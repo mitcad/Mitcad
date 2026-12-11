@@ -1119,6 +1119,10 @@ QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& argument
   if (name == QStringLiteral("feedback_refine")) {
     return mcpFeedbackRefine(arguments);
   }
+  // The message band's close button, for an agent (mitcad#4286).
+  if (name == QStringLiteral("ui_close_message")) {
+    return mcpCloseMessage();
+  }
   // Clicks, keys and dialogs for viewing (mitcad#1735), only in a run
   // started with --mcp-folder.
   if (name == QStringLiteral("ui_click")) {

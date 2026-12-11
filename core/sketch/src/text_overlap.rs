@@ -352,6 +352,7 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
         out.push(PlacedContour {
             id: renumbered(&template, number),
             parts,
+            edges: Vec::new(),
         });
     }
     out.sort_by_key(|c| contour_index(&c.id));

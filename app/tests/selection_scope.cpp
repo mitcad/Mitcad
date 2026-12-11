@@ -368,6 +368,9 @@ void intersectTests() {
   const SelectionScope scope = SelectionScope::intersect();
   CHECK(commandSelectionScope(QStringLiteral("sketch.intersect")).has_value());
   CHECK(commandSelectionScope(QStringLiteral("sketch.intersect"))->name() == QStringLiteral("intersect"));
+  // Intersect with Options… picks as Intersect (mitcad#4128).
+  CHECK(commandSelectionScope(QStringLiteral("sketch.intersect_with_options")).has_value());
+  CHECK(commandSelectionScope(QStringLiteral("sketch.intersect_with_options"))->name() == QStringLiteral("intersect"));
   CHECK(scope.describe() == QStringLiteral("visible-edges=cross, occluded-edges=empty, faces=square, bodies=square, "
                                            "other-sketch-geometry=cross, reference-geometry=square"));
   CHECK(scope.kinds(false) == (SelectKind::Edge | SelectKind::Face | SelectKind::Body | SelectKind::SketchCurve |

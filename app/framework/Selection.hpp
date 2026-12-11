@@ -279,6 +279,29 @@ QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& sn
 // topological name or an id (a name not in the snapshot is left out).
 QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot);
 
+// What a sketch lies on (mitcad#4296, GitHub mitcad/Mitcad#1456), in the
+// interface language, for its Browser tooltip, the Timeline's tooltip, the
+// idle card and the Sketch Palette: "On: XY plane of Origin" (an origin
+// plane; "of Bracket:1's Origin" for a sketch not in the root), "On:
+// Plane1" (a construction plane), "On: a face of Body1" ("a curved face"
+// on a developed face, mitcad#1768; "in Group:1 › Bracket:1" for a body
+// in another component), then the placement Redefine Sketch Plane gave it
+// where it is not zero (", offset 5 mm, angle 30 deg, flipped"). `lost`:
+// the plane or face is gone ("On: a face that is gone"), shown in the
+// warning colour. Empty for a 3D sketch (no plane) and for a feature that
+// is no sketch. `definition` is the `feature` query's `def` of the sketch
+// `sketchUid`; `valueText` gives a placement value's text (a parameter's
+// expression, CommandContext::valueText; without it a number or the name
+// as stored). Computed from the snapshot alone, no geometry query; never
+// an id or a topological name (mitcad#1741).
+struct SketchPlaneText {
+  QString text;
+  bool lost = false;
+};
+SketchPlaneText sketchPlaneText(const QJsonObject& definition, const QString& sketchUid,
+                                const DocumentSnapshot& snapshot,
+                                const std::function<QString(const QJsonValue&)>& valueText = {});
+
 // A selected profile, sketch curve, point, constraint or dimension on the
 // idle card (mitcad#1741), in the interface language: its kind and where it
 // is (`title`: "Profile of Sketch3", "Line of Sketch3", "Horizontal

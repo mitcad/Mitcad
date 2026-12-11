@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# One Flange on four edges that do not meet, picked in the view, on the
+# reported design of MitCad Cloud report #1531 (mitcad#4051; app/COMMANDS.md
+# "Flange"): its sheet Face1 (body F3.b3) is one flat plate of five panels in
+# one plane, whose front and back the kernel joins into one face each, named
+# after one of the panels; SheetFlange1 to SheetFlange4 (F29 to F32) are
+# single flanges (90 deg, Inner Length 22 mm, Bend Line) on the two ends of
+# each side flap: the walls of curves c963 and c965 of panel 5, c971 and
+# c977 of panel 7. Each end is picked as the edge between its wall and the
+# joined front or back (the reported picks):
+#   1. SheetFlange1 edited: the round end of a slot in the plate (arc
+#      c411; the thickness edges at the flaps' corners and a round hole's
+#      rim are no pick places in the edit's view) is refused with its own
+#      reason (a curved edge), never with "Select a straight edge"; Esc.
+#   2. SheetFlange1 edited again: the three other ends' edges picked beside
+#      its own, the preview builds every time, no failure; Esc.
+#   3. SheetFlange1 to SheetFlange4 deleted; a new Flange on the four edges,
+#      Inner Length 22 mm: the preview builds, OK adds it, no failed feature,
+#      and the model holds the volume it held with the four single flanges.
+# Run by tools/ui-sheet-flange-edges-apart-reported-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The edit of SheetFlange1: a curved edge (a slot's round end) refused
+# in its own words.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F29 with Flange$'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side3[(]F1:sheet_curve[(]c411[[])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Panel Flange error: Edge 2: The edge is curved; a flange goes on straight edges' 60
+wait-idle
+expect-no-log '^Panel Flange error: .*[Ss]elect a straight edge'
+expect-no-log '^Panel Flange (error|message box): .*([EV][{]|sheet_side|sheet_curve)'
+mark
+key Escape
+wait-log '^Command Flange cancelled$'
+wait-idle
+
+# 2. The edit of SheetFlange1 with the other three ends: no failure.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F29 with Flange$'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side5[(]F1:sheet_curve[(]c963[[]c962,c964[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 1 face, 1 edge ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side7[(]F1:sheet_curve[(]c977[[]c972,c973[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 1 face, 2 edges ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side7[(]F1:sheet_curve[(]c971[[]c973,c972[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 1 face, 3 edges ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+expect-no-log '^Panel Flange error: '
+mark
+key Escape
+wait-log '^Command Flange cancelled$'
+wait-idle
+
+# 3. The four single flanges replaced by one Flange on their four edges.
+model-command '{"cmd":"set_marker","position":9}'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F32"}' status '^ok$'
+capture-model-number singles '{"query":"properties"}' total.volume
+model-command '{"cmd":"delete_feature","uid":"F32"}'
+model-command '{"cmd":"delete_feature","uid":"F31"}'
+model-command '{"cmd":"delete_feature","uid":"F30"}'
+model-command '{"cmd":"delete_feature","uid":"F29"}'
+model-command '{"cmd":"set_marker","position":5}'
+wait-idle
+mark
+command sheet.flange
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side5[(]F1:sheet_curve[(]c965[[]c964,c962[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 1 edge ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side5[(]F1:sheet_curve[(]c963[[]c962,c964[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 2 edges ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side7[(]F1:sheet_curve[(]c977[[]c972,c973[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 3 edges ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+click-pick 'edge F3[.]b3/E[{](?=[^ ]*F3:sheet_side7[(]F1:sheet_curve[(]c971[[]c973,c972[]][)][)])(?=[^ ]*F3:sheet_(?:front|back)[(])'
+wait-log '^Flange Edge: 4 edges ' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+qt-choice input_length_mode 'Inner Length'
+wait-idle
+type-in '^Panel Flange input length at ' '22 mm'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+expect-no-log '^Panel Flange error: '
+expect-input-text angle '^90'
+expect-choice-text position '^Bend Line$'
+mark
+button '^OK$'
+wait-log '^Added Flange as F[0-9]+$' 60
+wait-idle
+expect-no-log 'Failed features: [^n]'
+capture-model-number one '{"query":"properties"}' total.volume
+expect-near ${one} ${singles} 1e-9 0.001

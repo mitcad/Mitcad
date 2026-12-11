@@ -8,7 +8,10 @@
 # edge's highlight is drawn Selected line width's logical pixels times the
 # device pixel ratio wide, wider than a plain edge, in Preferences ›
 # Display › Selection color; a change of either draws the selection anew,
-# in the view and in sketch mode. Through the real UI, the input script
+# in the view and in sketch mode. Selected face color (mitcad#4295): a
+# selected face filled in Selection color while it has none, in its own
+# once chosen, its outline and a selected edge in Selection color. Through
+# the real UI, the input script
 # tools/ui-scripts/selection-look.mitcad-ui (also run by
 # tools/ui-windows-selection-look-test.ps1) on a design that mitcad-cli
 # makes (tools/ui-scripts/selection-look.json). The script also measures
@@ -46,6 +49,9 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'View selection look: color #1f7aff, line width normal; ' 'Normal and the selection blue by default'
 ui_expect_log 'Preferences: selection color #d02090, line width normal' 'Selection color saved'
 ui_expect_log 'Preferences: selection color #d02090, line width thick' 'Selected line width saved'
+ui_expect_log 'View highlight fill: face #ffff00, boundaries #ffff00' 'no Selected face color: the face filled in Selection color'
+ui_expect_log 'Preferences: selected face color #806000' 'Selected face color saved'
+ui_expect_log 'View highlight fill: face #806000, boundaries #ffff00' 'the face filled in Selected face color, outlined in Selection color'
 ui_expect_log 'TestDriver: done' 'the selection drawn in the chosen color and width, in the view and in sketch mode'
 
 # Each "View highlight line: <kind> <px> px (<logical> x ratio <r>), color
@@ -72,7 +78,8 @@ done <<< "$lines"
 expected="edge $((4 * UI_SCALE)) #1f7aff
 edge $((4 * UI_SCALE)) #d02090
 edge $((6 * UI_SCALE)) #d02090
-sketch curve $((6 * UI_SCALE)) #d02090"
+edge $((6 * UI_SCALE)) #ffff00
+sketch curve $((6 * UI_SCALE)) #ffff00"
 seen=$(sed -n 's/^View highlight line: \([a-z ]*\) \([0-9.]*\) px .*, color \(#[0-9a-f]*\);.*/\1 \2 \3/p' "$UI_LOG")
 missing=$(awk -v want="${expected//$'\n'/|}" 'BEGIN { n = split(want, w, "|"); i = 1 }
   i <= n && $0 == w[i] { i++ }

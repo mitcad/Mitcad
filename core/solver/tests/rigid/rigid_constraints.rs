@@ -695,6 +695,66 @@ fn faces_nearly_square_on_three_square_planes_hold() {
     assert!(!a.redundant.is_empty(), "{a:?}");
 }
 
+/// Two free parts, none grounded, whose three plane rows already hold
+/// where the parts are as well as they agree (mitcad#4025): the faces of
+/// one are 5e-7 rad from square and 1 m from the other's planes, as an
+/// imported assembly's are where the file places them. The rows are
+/// redundant and cannot all hold exactly; the solve is `Converged` and
+/// leaves both parts where they are, within what placing them before the
+/// iteration moves (5e-7 rad, a fraction of a micrometre per metre).
+/// Before, the iteration went on towards the rows' least-squares place,
+/// and in the reported assembly every part turned 2.9e-4 rad and the
+/// frames and profiles slid 10 mm apart in one solve.
+#[test]
+fn rows_that_hold_as_well_as_they_agree_leave_free_parts_where_they_are() {
+    let e = 5e-7;
+    let n = (1.0_f64 + e * e).sqrt();
+    let parts = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let faces = [
+        frame([1050.0, 50.0, 3.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+        frame(
+            [1050.0, 2.0, 50.0],
+            [e / n, -1.0 / n, 0.0],
+            [1.0 / n, e / n, 0.0],
+        ),
+        frame([1001.0, 50.0, 50.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ];
+    let planes = [
+        frame([0.0, 0.0, 3.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        frame([0.0, 2.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+        frame([1001.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ];
+    let mut s = RigidSystem::new();
+    let part = s.add_body(false);
+    let frame_body = s.add_body(false);
+    let ids: Vec<JointId> = faces
+        .iter()
+        .zip(&planes)
+        .map(|(f, p)| {
+            s.add_constraint(constraint(Some(part), *f, Some(frame_body), *p, &parts))
+                .unwrap()
+        })
+        .collect();
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(r.conflicts.is_empty(), "{r:?}");
+    for j in &ids {
+        let (d, angle) = s.joint_error(*j);
+        assert!(d < 1e-3 && angle < 1e-6, "{j:?}: {d} mm, {angle} rad");
+    }
+    for body in [part, frame_body] {
+        let p = s.body_pose(body);
+        let moved = p.translation.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let turned = ((p.rotation[0][0] + p.rotation[1][1] + p.rotation[2][2] - 1.0) / 2.0)
+            .clamp(-1.0, 1.0)
+            .acos();
+        assert!(
+            moved < 1e-3 && turned < 1e-6,
+            "{body:?}: moved {moved} mm, turned {turned} rad"
+        );
+    }
+}
+
 /// A constraint between a frame that an earlier constraint places and a
 /// part no constraint has placed yet moves the part (mitcad#4006): the
 /// frame stays where it is. The new constraint's planes are across the
@@ -744,4 +804,141 @@ fn a_new_constraint_moves_the_part_not_the_frame_placed_before() {
         s.body_pose(part).translation,
         [-20.0 * n[0], 0.0, -20.0 * n[2]],
     );
+}
+
+/// Three free bodies as in an imported end cap assembly (mitcad#4245):
+/// a holder's bottom on a relief part's top (`on_relief`), the relief
+/// part's bottom on a cap's top and its axis on the cap's centre axis
+/// (`on_cap`, `centred`); a captured position left the holder 3 mm off
+/// the cap's second axis. The constraints, in order, and the new one: the
+/// holder's axis concentric with that axis of the cap (side a the cap).
+fn end_cap() -> (RigidSystem, [BodyId; 3], Vec<JointId>) {
+    let plane = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let axes = [P::OriginX, P::OriginY, P::Parallel(Sense::Either)];
+    let up = [0.0, 0.0, 1.0];
+    let down = [0.0, 0.0, -1.0];
+    let x = [1.0, 0.0, 0.0];
+    let mut s = RigidSystem::new();
+    let cap = s.add_body(false);
+    let relief = s.add_body(false);
+    let holder = s.add_body(false);
+    let holder_at = [0.5, -3.0, 2.0];
+    let mut ids = Vec::new();
+    for (a, fa, b, fb, parts) in [
+        // The holder's bottom on the relief part's top.
+        (
+            holder,
+            frame(holder_at, down, x),
+            relief,
+            frame([0.0, 0.0, 2.0], up, x),
+            &plane[..],
+        ),
+        // The relief part's bottom on the cap's top.
+        (
+            relief,
+            frame([0.0; 3], down, x),
+            cap,
+            frame([0.0; 3], up, x),
+            &plane[..],
+        ),
+        // The relief part's axis on the cap's centre axis.
+        (
+            relief,
+            frame([0.0; 3], up, x),
+            cap,
+            frame([0.0; 3], up, x),
+            &axes[..],
+        ),
+        // New: the cap's second axis and the holder's axis concentric.
+        (
+            cap,
+            frame([0.0, -6.0, 0.0], up, x),
+            holder,
+            frame(holder_at, up, x),
+            &axes[..],
+        ),
+    ] {
+        ids.push(
+            s.add_constraint(constraint(Some(a), fa, Some(b), fb, parts))
+                .unwrap(),
+        );
+    }
+    (s, [cap, relief, holder], ids)
+}
+
+/// How far a body moved and turned since it was added (mm; the largest
+/// entry of its rotation off the identity's).
+fn moved(s: &RigidSystem, body: BodyId) -> (f64, f64) {
+    let p = s.body_pose(body);
+    let length = p.translation.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let turn = (0..3).fold(0.0_f64, |m, r| {
+        (0..3).fold(m, |m, c| {
+            let identity = if r == c { 1.0 } else { 0.0 };
+            m.max((p.rotation[r][c] - identity).abs())
+        })
+    });
+    (length, turn)
+}
+
+/// A new constraint between two free sides that earlier constraints both
+/// relate moves the side whose move keeps them (mitcad#4245). The holder,
+/// related first, used to stay and the cap moved off its two constraints
+/// with the relief part; the iteration then moved all three part of the
+/// way (in the reported assembly the cap 1.417 mm and the holder 0.74 mm,
+/// where the file moves only the holder). Sliding the holder along the
+/// relief part's top keeps every constraint: it alone moves.
+#[test]
+fn a_new_constraint_moves_the_side_its_earlier_constraints_let_move() {
+    let (mut s, [cap, relief, holder], ids) = end_cap();
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert_holds(&s, &ids);
+    for body in [cap, relief] {
+        let (length, turn) = moved(&s, body);
+        assert!(
+            length < 1e-7 && turn < 1e-9,
+            "{body:?}: {length} mm, {turn}"
+        );
+    }
+    assert_near(s.body_pose(holder).translation, [-0.5, -3.0, 0.0]);
+    assert_near(column(&s.body_pose(holder), 2), [0.0, 0.0, 1.0]);
+}
+
+/// After it, the holder's side face on a plane of the cap (mitcad#4245, the
+/// next relationship of the reported assembly): it takes a quarter turn
+/// about the holder's axis. Placing turns the holder about the cap
+/// plane's origin, off the axis, so the concentric constraint is 2 mm off;
+/// the iteration then slides the holder back onto the axis along the
+/// planes it is on, the cap and the relief part staying (before, they
+/// moved with it part of the way: 6.3 mm in the reported assembly).
+#[test]
+fn the_side_a_new_constraint_placed_moves_first_in_the_iteration() {
+    let (mut s, [cap, relief, holder], mut ids) = end_cap();
+    let plane = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    ids.push(
+        s.add_constraint(constraint(
+            Some(cap),
+            frame([2.0, -6.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+            Some(holder),
+            frame([0.5, -3.0, 2.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            &plane,
+        ))
+        .unwrap(),
+    );
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert_holds(&s, &ids);
+    for body in [cap, relief] {
+        let (length, turn) = moved(&s, body);
+        assert!(
+            length < 1e-4 && turn < 1e-6,
+            "{body:?}: {length} mm, {turn}"
+        );
+    }
+    // A quarter turn about z through the axis, which ends on the cap's
+    // second axis: (0.5, -3, 2) to (0, -6, 2).
+    let p = s.body_pose(holder);
+    assert!(near(p.translation, [-3.0, -6.5, 0.0], 1e-4), "{p:?}");
+    assert!(near(column(&p, 0), [0.0, 1.0, 0.0], 1e-6), "{p:?}");
+    assert!(near(column(&p, 2), [0.0, 0.0, 1.0], 1e-6), "{p:?}");
 }

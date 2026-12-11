@@ -22,11 +22,18 @@ aluminium housing is of its housing's aluminium, the stainless tube is of
 the built-in Stainless Steel's 8000 kg/m3, and a part left without a
 material says why (`no_material`).
 
-    python3 profile-materials-test.py --libraries <tools/libraries>
+mitcad#3734: with `--library`, the generated parts library (a clone of the
+parts repository after make-parts-library.py) is checked too: every part
+of the group files is in its manifest, and its manifest entry's build
+block has the material part_build gives it (the part's and each row's),
+or none when the part says why it has none.
+
+    python3 profile-materials-test.py --libraries <tools/libraries> [--library <generated library>]
 """
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -71,9 +78,47 @@ def says(entry, word):
     return re.search(word, text, re.IGNORECASE) is not None
 
 
+def check_library(library, entries, builds, left):
+    """The generated library's manifest against the group files (mitcad#3734):
+    each part's build material (and each row's) as part_build gives it, none
+    for a part that says why it has none."""
+    with open(os.path.join(library, "mitcad-library.json"), encoding="utf-8") as f:
+        manifest = json.load(f)
+    made = {c.get("id"): c for c in manifest.get("components") or [] if isinstance(c, dict)}
+    version = manifest.get("library_version") or manifest.get("version")
+    carried = rows = 0
+    for entry in entries:
+        pid = entry.get("id")
+        if pid not in builds and pid not in left:
+            continue
+        component = made.get(pid)
+        check(component is not None, f"{pid}: not in the generated library")
+        if component is None:
+            continue
+        got = component.get("build") or {}
+        if pid in left:
+            check(not isinstance(got.get("material"), dict),
+                  f"{pid}: says why it has no material, and the library gives it {got.get('material')}")
+            continue
+        wanted = builds[pid][1]
+        if isinstance(wanted.get("material"), dict):
+            carried += 1
+            check(got.get("material") == wanted["material"],
+                  f"{pid}: the library's material is {got.get('material')}, not {wanted['material']}")
+        for row, block in (wanted.get("rows") or {}).items():
+            if isinstance(block, dict) and isinstance(block.get("material"), dict):
+                rows += 1
+                own = ((got.get("rows") or {}).get(row) or {}).get("material")
+                check(own == block["material"],
+                      f"{pid} {row}: the library's row material is {own}, not {block['material']}")
+    print(f"generated library {version}: {carried} parts and {rows} rows carry their material, "
+          f"{len(left)} parts say why they have none")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--libraries", required=True, help="tools/libraries")
+    parser.add_argument("--library", help="a generated parts library (its folder with mitcad-library.json)")
     args = parser.parse_args()
     libraries = os.path.abspath(args.libraries)
     sys.path.insert(0, libraries)
@@ -207,6 +252,8 @@ def main():
 
     print(f"profile materials: {len(slot_profiles)} slot profiles and {named} parts named aluminium of "
           f"aluminium, {both} rows of a material, {len(tubes)} steel tubes, {len(timber)} timber members")
+    if args.library:
+        check_library(os.path.abspath(args.library), entries, builds, left)
     if FAILURES:
         sys.exit("profile materials: FAILED:\n" + "\n".join(FAILURES))
     print("profile materials: ok")

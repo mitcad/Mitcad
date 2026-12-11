@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A reported drill index (27 items, mitcad#1175): a blank cut and pasted
+# into its own component, which the file keeps as the blank (hidden)
+# and a copy of it, then 15 holes in the copy's flange, a boss with
+# embossed sizes and holes. The paste comes in as a copy in place (no
+# base feature before the holes), the holes parametric, the hidden blank
+# hidden, and both bodies have the stored volumes. The holes' places
+# are where the history removes material (inferred). The sizes run
+# round a circle below it (the text-path constraint's placements,
+# mitcad#1177): the sketch (#6) gives the text along its path, and the
+# emboss (#24) selects the text's 59 letters (read), with no base
+# feature after it.
+parametric: #5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#24,#25,#26
+inferred: #7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#25,#26
+volume tolerance: 1e-6

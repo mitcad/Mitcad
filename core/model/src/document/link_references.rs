@@ -353,6 +353,62 @@ impl<K: Kernel> Document<K> {
         self.mixed_read(source, &link.path, top.as_ref(), origin)
     }
 
+    /// The sketches and construction geometry of a design file linked
+    /// with options (a derived part, mitcad#4271), read in its options
+    /// `configured` (the design in its row and values), the file at
+    /// `path`. A link that brings none yet (`have` None) takes them when
+    /// the design comes in flat and shows one, as linked whole
+    /// (mitcad#3800); one that brings some (`have`) reads all of them
+    /// again. None: the link brings none.
+    pub(super) fn options_reference_read(
+        &self,
+        configured: &DocState,
+        path: &str,
+        have: Option<&LinkReferences>,
+    ) -> Result<Option<ReferenceRead>, ModelError> {
+        if have.is_none() && (!flat(configured, None) || !shows_references(configured)) {
+            return Ok(None);
+        }
+        let mut read = self
+            .reference_read(configured, path, None, false)?
+            .unwrap_or_default();
+        // The derived part gives the component its mount frames.
+        read.mounts.clear();
+        if have.is_none() && read.items.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(read))
+    }
+
+    /// [`Self::options_reference_read`] planned against the linked
+    /// component `component` of `state` (mitcad#4271): what reading the
+    /// sketches and construction geometry of its design again in its
+    /// options `configured` does to it, with a line for each of them a
+    /// feature of this design uses that the design no longer has. None
+    /// when the link brings none.
+    pub(super) fn options_reference_update(
+        &self,
+        state: &DocState,
+        component: ComponentUid,
+        configured: &DocState,
+    ) -> Result<Option<(ReferenceUpdate, Vec<String>)>, ModelError> {
+        let Some(link) = state
+            .assembly
+            .component(component)
+            .and_then(|c| c.link.as_ref())
+        else {
+            return Ok(None);
+        };
+        let have = link.references.as_ref();
+        let Some(read) = self.options_reference_read(configured, &link.path, have)? else {
+            return Ok(None);
+        };
+        let have = have.cloned().unwrap_or_default();
+        Ok(Some(
+            state.plan_reference_update(component, &have, read, &link.path),
+        ))
+    }
+
     /// The shown bodies of a design linked with its sketches and
     /// construction geometry, in the coordinates they are read in (its one
     /// component's when `top` is given), each recording where it comes

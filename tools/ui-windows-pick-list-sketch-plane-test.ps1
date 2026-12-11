@@ -6,8 +6,9 @@
 # on the design that mitcad-cli makes
 # (tools/ui-scripts/pick-list-sketch-plane.json: a body over the origin
 # planes, Plane1 inside it), in the Floating and the Docked layout. A click
-# over XY sketches on the body's top face in front of it, as before; a press
-# held there lists the planes behind the face; the XY row and
+# over XY sketches on XY, which the view draws over the body's top face while
+# the pick lasts (mitcad#4299); a press held there lists the face and the
+# planes behind it; the XY row and
 # Plane1's start one sketch each on that plane, the face's row one on the
 # face, and with the body Transparent the XY row one sketch and, in Create
 # 3D Sketch, one 3D sketch on XY.

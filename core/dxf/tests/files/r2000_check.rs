@@ -6,8 +6,8 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use mitcad_dxf::{
-    Drawing, DxfVersion, Geometry, Layer, Linetype, Point2, Spline, Text, Units, WriteOptions,
-    check_r2000, read_str, write_string,
+    Drawing, DxfVersion, Geometry, Layer, Linetype, Point2, Spline, Text, TextStyle, Units,
+    WriteOptions, check_r2000, read_str, write_string,
 };
 
 fn p(x: f64, y: f64) -> Point2 {
@@ -903,4 +903,127 @@ fn the_check_is_strict() {
     )
     .unwrap();
     assert_refused(&r12, "is not R2000");
+}
+
+/// The STYLE table's entries (name, font file) and each TEXT's style
+/// (group 7), in the order written, from written DXF text.
+type Styles = (Vec<(String, String)>, Vec<Option<String>>);
+
+fn styles_and_texts(text: &str) -> Styles {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut records: Vec<Vec<(i32, String)>> = Vec::new();
+    for pair in lines.chunks(2) {
+        let code: i32 = pair[0].trim().parse().unwrap();
+        let value = pair.get(1).copied().unwrap_or_default().to_owned();
+        if code == 0 {
+            records.push(Vec::new());
+        }
+        if let Some(record) = records.last_mut() {
+            record.push((code, value));
+        }
+    }
+    let value = |record: &[(i32, String)], code: i32| {
+        record
+            .iter()
+            .find(|(c, _)| *c == code)
+            .map(|(_, v)| v.clone())
+    };
+    let kind = |record: &[(i32, String)], name: &str| record[0].1 == name;
+    let styles = records
+        .iter()
+        .filter(|r| kind(r, "STYLE"))
+        .map(|r| (value(r, 2).unwrap(), value(r, 3).unwrap()))
+        .collect();
+    let texts = records
+        .iter()
+        .filter(|r| kind(r, "TEXT"))
+        .map(|r| value(r, 7))
+        .collect();
+    (styles, texts)
+}
+
+fn named(styles: &[(&str, &str)]) -> Vec<(String, String)> {
+    styles
+        .iter()
+        .map(|(name, font)| ((*name).to_owned(), (*font).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_hangul_text_names_a_font_with_hangul_and_latin_texts_keep_txt() {
+    // mitcad#4020: a Korean note in the shape font `txt` showed each
+    // syllable as `?` in a receiving program.
+    let note = |y: f64, content: &str| {
+        Geometry::Text(Text {
+            position: p(10.0, y),
+            height: 3.5,
+            rotation: 0.0,
+            content: content.into(),
+        })
+    };
+    let mut d = Drawing::new(Units::Millimeters);
+    d.push("Notes", note(10.0, "Scale 1:2"));
+    d.push("Notes", note(20.0, "주의: M10 볼트 체결"));
+    d.push("Notes", note(30.0, "部品 ボルト"));
+    let text = r2000(&d);
+    assert_passes(&text);
+    let (styles, texts) = styles_and_texts(&text);
+    assert_eq!(
+        styles,
+        named(&[
+            ("Standard", "txt"),
+            ("Korean", "malgun.ttf"),
+            ("Japanese", "msgothic.ttc"),
+        ])
+    );
+    assert_eq!(
+        texts,
+        [None, Some("Korean".to_owned()), Some("Japanese".to_owned())]
+    );
+    assert_eq!(TextStyle::of("주의: M10 볼트 체결"), TextStyle::KOREAN);
+    // The texts read back as they were.
+    let read: Vec<String> = read_str(&text)
+        .unwrap()
+        .entities
+        .iter()
+        .filter_map(|e| match &e.geometry {
+            Geometry::Text(t) => Some(t.content.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(read, ["Scale 1:2", "주의: M10 볼트 체결", "部品 ボルト"]);
+
+    // A drawing of Latin texts has Standard alone and no group 7: written
+    // as before.
+    let latin = r2000(&every_kind());
+    assert_eq!(
+        styles_and_texts(&latin),
+        (named(&[("Standard", "txt")]), vec![None])
+    );
+
+    // A text naming a style the table does not have is refused.
+    assert_refused(
+        &changed(&text, "  7\nKorean\n", "  7\nHangul\n"),
+        "TEXT: style Hangul is not in the STYLE table",
+    );
+
+    // R12 names the same fonts.
+    let r12 = write_string(
+        &d,
+        &WriteOptions {
+            version: DxfVersion::R12,
+            ..WriteOptions::default()
+        },
+    )
+    .unwrap();
+    let (styles, texts) = styles_and_texts(&r12);
+    assert_eq!(
+        styles,
+        named(&[
+            ("STANDARD", "txt"),
+            ("Korean", "malgun.ttf"),
+            ("Japanese", "msgothic.ttc"),
+        ])
+    );
+    assert_eq!(texts[1].as_deref(), Some("Korean"));
 }

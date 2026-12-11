@@ -602,6 +602,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::PocketInsert(_) => false,
         // Composite curves (mitcad#3866): the chain is joined again.
         FeatureDef::CompositeCurve(_) => false,
+        // Curves through points (mitcad#4130): made again from the points.
+        FeatureDef::CurveThroughPoints(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,

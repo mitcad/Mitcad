@@ -803,11 +803,21 @@ impl System {
                         out.push((d.y, target[1]));
                     }
                 }
-                DragGoal::Radius { entity, target } => {
-                    if let Ok(EntityData::Circle { r, .. }) = self.ent(entity) {
-                        out.push((*r, target));
+                DragGoal::Radius { entity, target } => match self.ent(entity) {
+                    Ok(EntityData::Circle { r, .. }) => out.push((*r, target)),
+                    // An ellipse's minor radius (mitcad#3899).
+                    Ok(EntityData::Ellipse { b, .. }) => out.push((*b, target)),
+                    // An elliptical arc's ends keep their ellipse
+                    // parameters as far as the constraints allow: they
+                    // stay at the same place on the ellipse as it grows,
+                    // so the arc keeps its sweep.
+                    Ok(EntityData::EllipticalArc { b, ts, te, .. }) => {
+                        out.push((*b, target));
+                        out.push((*ts, self.params[*ts]));
+                        out.push((*te, self.params[*te]));
                     }
-                }
+                    _ => {}
+                },
             }
         }
         out

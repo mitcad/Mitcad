@@ -117,6 +117,24 @@ pub struct BodyReport {
     /// mitcad#2175); none when not checked or the kernel cannot check.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub valid: Option<bool>,
+    /// The name of the body's own appearance (the file's colour,
+    /// mitcad#4191); none: MitCad's look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<String>,
+}
+
+/// A document appearance the file's colours made (mitcad#4191): one per
+/// colour and opacity, with the bodies and the number of faces it was
+/// given to.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AppearanceReport {
+    pub name: String,
+    /// sRGB bytes.
+    pub color: [u8; 3],
+    pub opacity: f64,
+    /// The bodies, by the file's names.
+    pub bodies: Vec<String>,
+    pub faces: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -213,6 +231,8 @@ pub struct SolidcraftReport {
     pub notes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<CheckReport>,
+    /// The file's colours as document appearances (mitcad#4191).
+    pub appearances: Vec<AppearanceReport>,
 }
 
 impl SolidcraftReport {
@@ -359,6 +379,16 @@ impl SolidcraftReport {
                     Some(false) => ", not valid",
                     None => "",
                 }
+            );
+        }
+        for a in &self.appearances {
+            let [r, g, b] = a.color;
+            out += &format!(
+                "  appearance {}: color {r} {g} {b}, opacity {:.2}, {} bodies, {} faces\n",
+                a.name,
+                a.opacity,
+                a.bodies.len(),
+                a.faces
             );
         }
         for n in &self.notes {

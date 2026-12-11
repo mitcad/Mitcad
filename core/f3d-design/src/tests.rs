@@ -4228,14 +4228,11 @@ fn recipe(kind: &str, entities: &[(&str, i32)], second: &[(&str, i32)]) -> Vec<u
     ])
 }
 
-#[test]
-fn fillet_tail_and_face_selections() {
-    // mitcad#96: a fillet that refers to a health object near its start
-    // too (its tail ends at the last one); its set of an edge and a face
-    // in two groups (8: edges, 16: faces) that share the holders after
-    // them; a group of a face the next group repeats (9) left out; an edge
-    // recipe with a second entity list; an edge named first by its own
-    // (negative) tag.
+/// The design of [`fillet_tail_and_face_selections`]: a fillet whose input
+/// list is `inputs` (of its set inputs 710, 720 and 730, its edge and face
+/// inputs 711, 712, 721 and 731, its parameter holders 740 and 741), as the
+/// dump gives it.
+fn fillet_selection_design(inputs: [u64; 9]) -> serde_json::Value {
     const FILLET: &str = "A07D5F17-68CB-464D-9935-BF68E98A865F";
     const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
     const SELECTS: &str = "2DF7DA30-0000-0000-0000-000000000000";
@@ -4269,15 +4266,15 @@ fn fillet_tail_and_face_selections() {
             &[0, 1, 0, 0, 0],
             &r(710),
             &u32b(9),
-            &r(710),
-            &r(711),
-            &r(712),
-            &r(720),
-            &r(721),
-            &r(730),
-            &r(731),
-            &r(740),
-            &r(741),
+            &r(inputs[0]),
+            &r(inputs[1]),
+            &r(inputs[2]),
+            &r(inputs[3]),
+            &r(inputs[4]),
+            &r(inputs[5]),
+            &r(inputs[6]),
+            &r(inputs[7]),
+            &r(inputs[8]),
             &tail(9, "Fillet", 1, "", [0, 0, 0], 703),
         ]),
     );
@@ -4326,7 +4323,38 @@ fn fillet_tail_and_face_selections() {
     let p = parameter(30, Some(740), "1 mm", "Radius", "", "mm", "d30", 0.1);
     d.obj(742, PARAMETER, p);
     let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap()
+}
+
+/// The edge set of the fillet of [`fillet_selection_design`]: its
+/// edges' kinds and recipes.
+fn fillet_selection_kinds(v: &serde_json::Value) -> Vec<(String, String)> {
+    let sets = v["timeline"]["items"][2]["detail"]["edgeSets"]
+        .as_array()
+        .unwrap();
+    assert_eq!(sets.len(), 1, "{sets:?}");
+    sets[0]["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["kind"].as_str().unwrap().to_owned(),
+                e["_f3d"]["recipe"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn fillet_tail_and_face_selections() {
+    // mitcad#96: a fillet that refers to a health object near its start
+    // too (its tail ends at the last one); its set of an edge and a face
+    // in two groups (8: edges, 16: faces) that share the holders after
+    // them; a group of a face the next group repeats (9) left out; an edge
+    // recipe with a second entity list; an edge named first by its own
+    // (negative) tag.
+    let v = fillet_selection_design([710, 711, 712, 720, 721, 730, 731, 740, 741]);
     let item = &v["timeline"]["items"][2];
     assert_eq!(item["objectType"], "FilletFeature");
     assert_eq!(item["name"], "Fillet1");
@@ -4355,6 +4383,30 @@ fn fillet_tail_and_face_selections() {
     assert_eq!(edges[0]["_f3d"]["producer"], 1);
     assert_eq!(edges[0]["_f3d"]["body_index"], 0);
     assert!(edges[1]["_f3d"].get("producer").is_none());
+}
+
+#[test]
+fn fillet_holders_before_its_selections() {
+    // mitcad#3992: the set's parameter holders before its groups of edges
+    // and of faces with their edges, none after them: one set of them all
+    // (before, the holders were taken for no group and the fillet had no
+    // edges).
+    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
+        v.iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    };
+    let first = fillet_selection_design([740, 741, 710, 711, 712, 720, 721, 730, 731]);
+    assert_eq!(
+        fillet_selection_kinds(&first),
+        pairs(&[("edge", "edge"), ("edge", "edge"), ("face", "bounded_face")])
+    );
+    // As where they come after them.
+    let after = fillet_selection_design([710, 711, 712, 720, 721, 730, 731, 740, 741]);
+    assert_eq!(
+        fillet_selection_kinds(&after),
+        fillet_selection_kinds(&first)
+    );
 }
 
 #[test]
@@ -7833,4 +7885,109 @@ fn construction_items_take_the_names_their_objects_keep() {
         decode::decode(&seg).timeline[0].name.as_deref(),
         Some("Plane1")
     );
+}
+
+/// A sketch drawn on a face (mitcad#4081): its plane is the face by its
+/// names (the face input's recipe), which the history then finds with its
+/// point, not a face without them (the import cannot tell the halves of a
+/// face split in two apart without the point).
+#[test]
+fn a_sketch_on_a_face_names_its_face() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    let mut d = sample();
+    for g in [FACE_REF, RECIPE] {
+        d.class(g, ROOT, 1);
+    }
+    d.objects.retain(|o| o.0 != 10);
+    d.obj(
+        10,
+        SKETCH_FEATURE,
+        cat(&[&[0, 0], &r(312), &tail(-1, "Sketch", 1, "", [0, 0, 0], 11)]),
+    );
+    d.obj(312, FACE_REF, cat(&[&[0, 0], &r(314)]));
+    d.obj(314, RECIPE, face_recipe("3", &[5]));
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let plane = &v["timeline"]["items"][0]["detail"]["referencePlane"];
+    assert_eq!(plane["kind"], "face", "{plane}");
+    assert_eq!(plane["objectType"], "BRepFace", "{plane}");
+    assert_eq!(plane["_f3d"]["object_id"], 312, "{plane}");
+    assert_eq!(plane["_f3d"]["recipe"], "face", "{plane}");
+    assert!(
+        plane["_f3d"]["entities"]
+            .as_array()
+            .is_some_and(|e| !e.is_empty()),
+        "{plane}"
+    );
+}
+
+/// A mid plane between a face and the plane of a profile whose sketch was
+/// deleted afterwards (mitcad#4227): the profile source still keeps the
+/// sketch's object id, which names no object of the file. The plane is a
+/// mid plane of the face and a profile of no sketch, which the import
+/// places by the plane the file stores; an existing sketch's profile keeps
+/// its sketch.
+#[test]
+fn a_mid_plane_keeps_the_profile_of_a_deleted_sketch() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    let mut d = sample();
+    for (g, v) in [(CONSTRUCTION_PLANE, 3), (FACE_REF, 3), (RECIPE, 3)] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    let ids = [10, 20, 700, 800];
+    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
+    for id in ids {
+        timeline.extend(r(id));
+    }
+    d.obj(3, TIMELINE, timeline);
+    let plane = |d: &mut Doc, id: u64, inputs: [u64; 2], index: u32| {
+        d.obj(
+            id,
+            CONSTRUCTION_PLANE,
+            cat(&[
+                &[0, 0],
+                &[1],
+                &u32b(3),
+                &u32b(2),
+                &r(inputs[0]),
+                &r(inputs[1]),
+                &tail(-1, "WorkPlane", index, "", [0, 0, 0], id + 1),
+            ]),
+        );
+        d.obj(id + 1, HEALTH, vec![0, 0]);
+    };
+    // Plane 700: a face and a profile of sketch 872, which the file does
+    // not have.
+    plane(&mut d, 700, [710, 720], 1);
+    d.obj(710, FACE_REF, cat(&[&[0, 0], &r(711)]));
+    d.obj(711, RECIPE, face_recipe("3", &[301]));
+    d.obj(720, PROFILE_SOURCE, cat(&[&[0, 0], &s16("872")]));
+    // Plane 800: the same face and a profile of the sample's sketch 40.
+    plane(&mut d, 800, [810, 820], 2);
+    d.obj(810, FACE_REF, cat(&[&[0, 0], &r(811)]));
+    d.obj(811, RECIPE, face_recipe("3", &[301]));
+    d.obj(820, PROFILE_SOURCE, cat(&[&[0, 0], &s16("40")]));
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    let by_object = |id: u64| {
+        items
+            .iter()
+            .find(|i| i["_f3d"]["object_id"] == id)
+            .unwrap_or_else(|| panic!("no item of object {id}: {items:?}"))
+    };
+    let def = &by_object(700)["detail"]["definition"];
+    assert_eq!(def["_type"], "ConstructionPlaneMidplaneDefinition", "{def}");
+    assert_eq!(def["planarEntityOne"]["kind"], "face", "{def}");
+    let gone = &def["planarEntityTwo"];
+    assert_eq!(gone["kind"], "profile", "{def}");
+    assert!(gone["sketch"].is_null(), "{def}");
+    assert!(gone["sketch_timeline_index"].is_null(), "{def}");
+    let def = &by_object(800)["detail"]["definition"];
+    assert_eq!(def["_type"], "ConstructionPlaneMidplaneDefinition", "{def}");
+    let kept = &def["planarEntityTwo"];
+    assert_eq!(kept["kind"], "profile", "{def}");
+    assert!(kept["sketch_timeline_index"].is_number(), "{def}");
 }

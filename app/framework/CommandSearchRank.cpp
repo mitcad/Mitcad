@@ -323,17 +323,20 @@ QLatin1String recentCommandListKey() {
   return QLatin1String("recentCommands");
 }
 
-} // namespace
-
-bool recordsRecentStart(const QString& id, bool sketchEditing) {
-  return !sketchEditing && !id.isEmpty() && id != QLatin1String("tools.search") &&
-         id != QLatin1String("tools.recent");
+// The sketch's own list (mitcad#4127).
+QLatin1String recentSketchCommandListKey() {
+  return QLatin1String("recentSketchCommands");
 }
 
-QStringList recentCommandList() {
-  // As written by rememberRecentListCommand; a list edited by hand is read
-  // with each command once and at most the limit.
-  QStringList used = QSettings().value(recentCommandListKey()).toStringList();
+// Not the dialogs themselves, which would head their own lists.
+bool recordedCommand(const QString& id) {
+  return !id.isEmpty() && id != QLatin1String("tools.search") && id != QLatin1String("tools.recent");
+}
+
+QStringList storedList(const QString& key) {
+  // As written by rememberIn; a list edited by hand is read with each
+  // command once and at most the limit.
+  QStringList used = QSettings().value(key).toStringList();
   used.removeAll(QString());
   used.removeDuplicates();
   while (used.size() > kRecentCommandList) {
@@ -342,12 +345,40 @@ QStringList recentCommandList() {
   return used;
 }
 
-void rememberRecentListCommand(const QString& id) {
-  const QStringList before = recentCommandList();
+void rememberIn(const QString& key, const QString& id) {
+  const QStringList before = storedList(key);
   const QStringList after = withRecentCommand(before, id, kRecentCommandList);
   if (after != before) {
-    QSettings().setValue(recentCommandListKey(), after);
+    QSettings().setValue(key, after);
   }
+}
+
+} // namespace
+
+bool recordsRecentStart(const QString& id, bool sketchEditing) {
+  return !sketchEditing && recordedCommand(id);
+}
+
+QStringList recentCommandList() {
+  return storedList(recentCommandListKey());
+}
+
+void rememberRecentListCommand(const QString& id) {
+  rememberIn(recentCommandListKey(), id);
+}
+
+bool recordsRecentSketchStart(const QString& id, bool sketchEditing) {
+  // Not Finish Sketch, which ends every sketch and would head the list of
+  // the next one.
+  return sketchEditing && recordedCommand(id) && id != QLatin1String("sketch.finish");
+}
+
+QStringList recentSketchCommandList() {
+  return storedList(recentSketchCommandListKey());
+}
+
+void rememberRecentSketchCommand(const QString& id) {
+  rememberIn(recentSketchCommandListKey(), id);
 }
 
 Listing listRecent(const std::vector<Candidate>& candidates, const QString& text, const QStringList& used,

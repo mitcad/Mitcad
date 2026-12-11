@@ -182,8 +182,9 @@ public:
   // asks nothing); before the window is made.
   static void setOfferEarlierCrashes(bool offer);
 
-  // A recent action for reports (a command's id, a model command's name;
-  // no design content): kept in memory and by the crash handler.
+  // A recent action for reports (a command's id, a model command's name,
+  // a save's failure, mitcad#4218; no design content): kept in memory and
+  // by the crash handler.
   void noteAction(const QString& action);
   // The 3D view's OpenGL renderer and version, for the diagnostics.
   void setGraphics(const QString& renderer, const QString& version);

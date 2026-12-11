@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: MIT
+# Curve Through Points (mitcad#4130, GitHub mitcad/Mitcad#1353) through the
+# real UI on curve-through-points.json: four points of Points from
+# Coordinates, Point1 to Point4 (F1 to F4) at (0, 0, -10), (40, 0, 10),
+# (40, 30, 20) and (80, 30, 0), not in one plane; no sketch, no body.
+#   1. Curve Through Points, Type Spline: the four points clicked in order
+#      on their rows in the Browser (in the view a floating panel may cover
+#      one); the preview and its result line; OK adds the spline (one undo
+#      step).
+#   2. Again with Type Straight: the four rows clicked in order, a Corner
+#      Radii row for each of the two inner points; the sharp path's length
+#      (121.07 mm), then 5 mm in the first row rounds the second point's
+#      corner (119.54 mm); OK adds it.
+#   3. Pipe along the straight curve: its Browser row clicked as the
+#      Path, Size 4 mm; OK makes the pipe.
+# Run by tools/ui-curve-through-points-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+capture-undo-depth start
+expect-ever '^Browser Root/Construction/Point1 at ' 30
+expect-ever '^Browser Root/Construction/Point2 at ' 30
+expect-ever '^Browser Root/Construction/Point3 at ' 30
+expect-ever '^Browser Root/Construction/Point4 at ' 30
+
+# 1. A spline through the four points.
+mark
+command solid.curve_through_points
+wait-log '^Command Curve Through Points started' 30
+wait-log '^Panel Curve Through Points input points at ' 30
+wait-idle
+expect-choice-text form '^Spline$'
+click-logged '^Panel Curve Through Points input points at '
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point1 at '
+wait-log '^Curve Through Points Points: 1 ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point2 at '
+wait-log '^Curve Through Points Points: 2 ' 20
+wait-log '^Preview Curve Through Points: ok' 30
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point3 at '
+wait-log '^Curve Through Points Points: 3 ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point4 at '
+wait-log '^Curve Through Points Points: 4 ' 20
+wait-log '^Preview Curve Through Points: ok' 30
+wait-log '^Panel Curve Through Points note: Length [0-9.]+ mm$' 30
+wait-idle 30
+mark
+click-logged '^Panel Curve Through Points OK at '
+wait-log '^Added curve through 4 point[(]s[)], spline' 30
+wait-log '^Added Curve Through Points as F5$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.points.0.at' '^F1$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.points.3.at' '^F4$'
+# The Browser's Construction folder has the curve's row now: the points'
+# rows are where it shows them since.
+expect-ever '^Browser Root/Construction/CurveThroughPoints1 at ' 30
+expect-ever '^Browser Root/Construction/Point4 at ' 30
+wait-idle
+
+# 2. A straight path through them, a 5 mm corner at the second point.
+mark
+command solid.curve_through_points
+wait-log '^Command Curve Through Points started' 30
+wait-log '^Panel Curve Through Points input points at ' 30
+wait-idle
+qt-choice input_form 'Straight'
+wait-idle
+click-logged '^Panel Curve Through Points input points at '
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point1 at '
+wait-log '^Curve Through Points Points: 1 ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point2 at '
+wait-log '^Curve Through Points Points: 2 ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point3 at '
+wait-log '^Curve Through Points Points: 3 ' 20
+wait-log '^Panel Curve Through Points input radii[.]0[.]radius at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point4 at '
+wait-log '^Curve Through Points Points: 4 ' 20
+wait-log '^Panel Curve Through Points input radii[.]1[.]radius at ' 30
+wait-log '^Preview Curve Through Points: ok' 30
+wait-log '^Panel Curve Through Points note: Length 121[.][01][0-9]* mm$' 30
+wait-idle 30
+expect-input-text radii.0.radius '^0 mm$'
+expect-input-text radii.1.radius '^0 mm$'
+mark
+type-in '^Panel Curve Through Points input radii[.]0[.]radius at ' '5 mm'
+wait-log '^Preview Curve Through Points: ok' 30
+wait-log '^Panel Curve Through Points note: Length 119[.][45][0-9]* mm$' 30
+wait-idle 30
+mark
+click-logged '^Panel Curve Through Points OK at '
+wait-log '^Added curve through 4 point[(]s[)], straight' 30
+wait-log '^Added Curve Through Points as F6$' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.form' '^straight$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.points.1.at' '^F2$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.points.1.radius' '.'
+
+# 3. A pipe along the straight curve.
+expect-ever '^Browser Root/Construction/CurveThroughPoints2 at ' 30
+mark
+command solid.pipe
+wait-log '^Command Pipe started' 30
+wait-idle
+click-logged '^Panel Pipe input path at '
+wait-idle
+mark
+click-logged '^Browser Root/Construction/CurveThroughPoints2 at '
+wait-log '^Pipe Path: 1 feature \[feature F6\]$' 20
+wait-idle 30
+mark
+type-in '^Panel Pipe input size at ' '4 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Pipe OK at '
+wait-log '^Added Pipe as F7$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.path.feature' '^F6$'
+expect-never 'Recompute failed|TestDriver: FAIL'

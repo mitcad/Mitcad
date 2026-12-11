@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <map>
@@ -32,12 +33,12 @@
 #include <QSet>
 #include <QTemporaryDir>
 
-#include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
-#include <TopLoc_Location.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 
 #include "framework/Appearances.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad_bridge/lib.h"
 #include "render/RenderBatch.hpp"
 #include "render/RenderDevice.hpp"
@@ -206,7 +207,22 @@ DocumentScene documentScene(const mitcad::Document& document, const QString& fol
     for (const auto& [id, faces] : byAppearance) {
       body.faces.push_back({faces, known.value(id)});
     }
-    BRepBndLib::Add(body.shape.Moved(TopLoc_Location(body.placement)), scene.box);
+    // The box the views are fitted to: the body's as the model measures it
+    // (its trimmed faces', geometry::bounding_box, mitcad#2020), placed.
+    // OCCT's BRepBndLib::Add boxes a face without a mesh by its surface's
+    // control points over the face's parameters: a supplier's spline faces
+    // reached half a metre from a castor 70 mm across, which the iso view
+    // then framed as a speck (mitcad#4275).
+    const mitcad::geometry::BoundingBox bounds = mitcad::geometry::bounding_box(*shape);
+    if (!bounds.empty) {
+      for (const double x : {bounds.min.X(), bounds.max.X()}) {
+        for (const double y : {bounds.min.Y(), bounds.max.Y()}) {
+          for (const double z : {bounds.min.Z(), bounds.max.Z()}) {
+            scene.box.Add(gp_Pnt(x, y, z).Transformed(body.placement));
+          }
+        }
+      }
+    }
     scene.bodies.push_back(std::move(body));
   }
   // Textures whose base colour images are missing show their base colour;

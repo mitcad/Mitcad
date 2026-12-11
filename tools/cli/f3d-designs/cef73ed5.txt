@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# An assembly of ten documents of its own that are not beside it (62
+# items, mitcad#3988, the fifth link of the sketch-dims chain): rows of
+# its relationships between profiles of one document left empty here
+# agree only to the file's own precision, 1.1e-4 to 2.5e-4 mm and the
+# profiles' faces 5e-8 rad from square. They were left out as not
+# holding, or as a set the joint solver could not hold; they hold within
+# the import's geometric tolerance now, and the solver holds redundant
+# rows as well as they agree: with the sides inside the missing
+# documents placed by the file (mitcad#3923), the first seven
+# relationships come in whole (#3 to #19, their flips and offset signs
+# chosen where the file places the occurrences: inferred), 21 of 44 rows
+# against 8. The positions inside the missing documents stay out.
+# mitcad#4025: the sets whose joint solve turned the whole frame
+# 2.9e-4 rad and slid its profiles 10 mm (the rows agree only within
+# the conflict tolerance, and the iteration went on to their
+# least-squares place) now leave the parts where the rows agree, and a
+# row whose occurrence the file keeps no placement for at the item is
+# also measured where the file next records it: #24, #29, #30, #35,
+# #39 and #43 whole too (inferred as the others), 38 of 44 rows.
+# mitcad#4040: where a set does not hold with its occurrences at their
+# end placements, those a later captured position places start where
+# the file has them at the item (a nut housing 25 mm higher and a belt
+# idler sub-assembly turned over 220 mm away there), and a set may move
+# an occurrence the file next places by a captured position (a magazine
+# the file keeps no placement of its relationship's move for): #28,
+# #34, #47 and #48 whole too, 42 of 44 rows.
+# mitcad#4159: a relationship slides a T-nut inside the belt idler
+# sub-assembly (a missing document) 76.15 mm and leaves the
+# sub-assembly where it is; the placement kept with the T-nut's face is
+# where it was picked, before that move. Its row is measured where the
+# next captured position has the T-nut: #50 whole too, 43 of 44 rows.
+parametric: #3,#5,#8,#10,#12,#15,#17,#19,#22,#24,#28,#29,#30,#32,#34,#35,#39,#43,#47,#48,#50,#61
+inferred: #3,#5,#8,#10,#12,#17,#19,#24,#28,#29,#30,#34,#35,#39,#43,#47,#48,#50

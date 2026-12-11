@@ -1470,6 +1470,245 @@ void test_a_network_of_arcs_and_lines_runs_through_every_curve() {
   CHECK_NEAR_TOL(area(*again), area(*grid), 1e-6);
 }
 
+// --- A loop of the edges of several bodies (mitcad#4146, GitHub #1393)
+
+// The free edge of a surface body of one face nearest the point at height
+// `z` over the middle of the body's box: a wall's top (or bottom) edge.
+gp_Pnt box_middle(const g::Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape.occt(), box, false, false);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  return gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+}
+
+g::BoundaryCurve wall_edge(const g::ShapePtr& wall, double z, g::Continuity continuity) {
+  const gp_Pnt middle = box_middle(*wall);
+  g::BoundaryCurve curve;
+  curve.kind = g::BoundaryCurve::Kind::Edges;
+  curve.edges.body = wall.get();
+  curve.edges.openings = {{0, {}, {gp_Pnt(middle.X(), middle.Y(), z)}}};
+  curve.continuity = continuity;
+  return curve;
+}
+
+// Of `walls`, the one standing where `wall` stands (its box's middle in x
+// and y).
+g::ShapePtr wall_like(const std::vector<g::ShapePtr>& walls, const g::ShapePtr& wall) {
+  const gp_Pnt there = box_middle(*wall);
+  g::ShapePtr found;
+  double best = 1.0e9;
+  for (const g::ShapePtr& candidate : walls) {
+    const gp_Pnt here = box_middle(*candidate);
+    const double d = std::hypot(here.X() - there.X(), here.Y() - there.Y());
+    if (d < best) {
+      best = d;
+      found = candidate;
+    }
+  }
+  return found;
+}
+
+// The four walls of a 20 x 10 rectangle from z 0 to `top`, each a body of
+// its own.
+// The walls (sides c1..c4) of a `width` x `depth` rectangle at (x, y), from
+// z 0 to `top`, each a body of its own.
+std::vector<g::ShapePtr> separate_walls_of(const std::string& feature, double x, double y, double width,
+                                           double depth, double top) {
+  g::ExtrudeSpec spec;
+  spec.feature = feature;
+  g::Region r = g::rectangle_region(x, y, width, depth);
+  r.name = "r1";
+  for (std::size_t i = 0; i < r.loops.front().segments.size(); ++i) {
+    r.loops.front().segments[i].name = "c" + std::to_string(i + 1);
+  }
+  spec.regions = {r};
+  spec.start = 0.0;
+  spec.end = top;
+  const g::ShapePtr walls = g::open_faces(*g::extrude(spec), feature, {"start", "end"});
+  const auto [rest, apart] =
+      g::unstitch(*walls, {feature + ":side(c1)", feature + ":side(c2)", feature + ":side(c3)"});
+  std::vector<g::ShapePtr> all = apart;
+  all.push_back(rest);
+  return all;
+}
+
+// Of `walls`, the one whose box's middle is at (x, y).
+g::ShapePtr wall_at(const std::vector<g::ShapePtr>& walls, double x, double y) {
+  for (const g::ShapePtr& wall : walls) {
+    const gp_Pnt middle = box_middle(*wall);
+    if (std::hypot(middle.X() - x, middle.Y() - y) < 1.0e-3) {
+      return wall;
+    }
+  }
+  return nullptr;
+}
+
+std::vector<g::ShapePtr> separate_walls(const std::string& feature, double top) {
+  const auto [rest, apart] =
+      g::unstitch(*walls_at(feature, 0.0, top), {feature + ":side(c1)", feature + ":side(c2)", feature + ":side(c3)"});
+  std::vector<g::ShapePtr> walls = apart;
+  walls.push_back(rest);
+  return walls;
+}
+
+void test_a_loop_of_the_edges_of_several_bodies_is_filled() {
+  // The four walls' top edges, each of a body of its own, through the
+  // edges: the flat lid of 20 x 10, one valid face.
+  const std::vector<g::ShapePtr> walls = separate_walls("F2", 5.0);
+  CHECK(walls.size() == 4);
+  if (walls.size() != 4) {
+    return;
+  }
+  std::vector<g::BoundaryCurve> tops;
+  for (const g::ShapePtr& wall : walls) {
+    tops.push_back(wall_edge(wall, 5.0, g::Continuity::G0));
+  }
+  const g::ShapePtr lid = g::boundary_fill("F5", tops);
+  CHECK(named(*lid, "F5:boundary") == 1);
+  CHECK(BRepCheck_Analyzer(lid->occt()).IsValid());
+  CHECK_NEAR_TOL(area(*lid), 200.0, 1e-3);
+  CHECK_NEAR_TOL(z_range(*lid).first, 5.0, 1e-4);
+
+  // One wall 0.005 mm taller: its corners lie that far from the others',
+  // within the join of 0.01 mm, so the loop still closes.
+  std::vector<g::BoundaryCurve> within = tops;
+  const std::vector<g::ShapePtr> taller = separate_walls("F3", 5.005);
+  within.front() = wall_edge(wall_like(taller, walls.front()), 5.005, g::Continuity::G0);
+  const g::ShapePtr closed = g::boundary_fill("F5", within);
+  CHECK(BRepCheck_Analyzer(closed->occt()).IsValid());
+  CHECK_NEAR_TOL(area(*closed), 200.0, 1e-3);
+
+  // 0.05 mm taller: a gap, refused in words with both ends painted.
+  std::vector<g::BoundaryCurve> apart = tops;
+  const std::vector<g::ShapePtr> tall = separate_walls("F4", 5.05);
+  apart.front() = wall_edge(wall_like(tall, walls.front()), 5.05, g::Continuity::G0);
+  try {
+    g::boundary_fill("F5", apart);
+    CHECK(false);
+  } catch (const std::invalid_argument& error) {
+    const std::string text = error.what();
+    CHECK(g::error_message(text) ==
+          "boundary surface: the loop does not close: there is a gap between two of its boundary edges");
+    CHECK(text.find("0.05 mm from boundary") != std::string::npos);
+    std::size_t points = 0;
+    for (std::size_t at = text.find("\"kind\":\"point\""); at != std::string::npos;
+         at = text.find("\"kind\":\"point\"", at + 1)) {
+      ++points;
+    }
+    CHECK(points == 2);
+    if (points != 2) {
+      std::fprintf(stderr, "unexpected error: %s\n", text.c_str());
+    }
+  }
+
+  // A continuity of each chain's own: the top edge of a wall in y = 0
+  // (G1, the face beside it the wall) and the bottom edge of another such
+  // wall 10 higher (G1), joined by two sketch lines (G0): the plane y = 0
+  // continued between them, 20 x 10.
+  const g::ShapePtr low = walls_at("F6", 0.0, 5.0);
+  const g::ShapePtr high = walls_at("F7", 15.0, 20.0);
+  g::BoundaryCurve from;
+  from.kind = g::BoundaryCurve::Kind::Edges;
+  from.edges = side_edge(low, "F6:side(c1)", 2.5, true);
+  from.continuity = g::Continuity::G1;
+  g::BoundaryCurve to;
+  to.kind = g::BoundaryCurve::Kind::Edges;
+  to.edges = side_edge(high, "F7:side(c1)", 17.5, false);
+  to.continuity = g::Continuity::G1;
+  g::BoundaryCurve left = sketch_curve("c1", gp_Pnt(0, 0, 5), gp_Pnt(0, 0, 15));
+  g::BoundaryCurve right = sketch_curve("c2", gp_Pnt(20, 0, 15), gp_Pnt(20, 0, 5));
+  for (g::BoundaryCurve* side : {&left, &right}) {
+    side->plane = gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0));
+  }
+  const g::ShapePtr between = g::boundary_fill("F8", {from, right, to, left});
+  CHECK(BRepCheck_Analyzer(between->occt()).IsValid());
+  CHECK_NEAR_TOL(area(*between), 200.0, 1e-3);
+  CHECK_NEAR_TOL(z_range(*between).first, 5.0, 1e-4);
+  CHECK_NEAR_TOL(z_range(*between).second, 15.0, 1e-4);
+  // The low wall's chain at G2 (the filling takes G2 as its order 2; the
+  // order's enumerator GeomAbs_G2 was refused): the same plane.
+  from.continuity = g::Continuity::G2;
+  const g::ShapePtr curved = g::boundary_fill("F8", {from, right, to, left});
+  CHECK(BRepCheck_Analyzer(curved->occt()).IsValid());
+  CHECK_NEAR_TOL(area(*curved), 200.0, 1e-3);
+
+  // Chains that end on another chain, as separate surfaces round a hole
+  // lie edge on edge: the 20 x 10 rectangle's front wall (y = 0, x 0 to
+  // 20) and three walls of a 10 x 10 square on it (x 5 to 15), whose top
+  // edges end on the front wall's top edge at x 5 and 15. The front
+  // wall's edge is cut there and keeps its part between: a lid of 10 x 10.
+  const std::vector<g::ShapePtr> square = separate_walls_of("F9", 5.0, 0.0, 10.0, 10.0, 5.0);
+  const g::ShapePtr front = wall_at(walls, 10.0, 0.0);
+  const g::ShapePtr right_side = wall_at(square, 15.0, 5.0);
+  const g::ShapePtr back = wall_at(square, 10.0, 10.0);
+  const g::ShapePtr left_side = wall_at(square, 5.0, 5.0);
+  CHECK(front && right_side && back && left_side);
+  if (front && right_side && back && left_side) {
+    const g::ShapePtr inner = g::boundary_fill(
+        "F10", {wall_edge(front, 5.0, g::Continuity::G0), wall_edge(right_side, 5.0, g::Continuity::G0),
+                wall_edge(back, 5.0, g::Continuity::G0), wall_edge(left_side, 5.0, g::Continuity::G0)});
+    CHECK(BRepCheck_Analyzer(inner->occt()).IsValid());
+    CHECK(named(*inner, "F10:boundary") == 1);
+    CHECK_NEAR_TOL(z_range(*inner).first, 5.0, 1e-4);
+    // Bounded by the square, not by the front wall's whole edge.
+    CHECK_NEAR_TOL(area(*inner), 100.0, 1e-3);
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(inner->occt(), box, false, false);
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR_TOL(x0, 5.0, 1e-4);
+    CHECK_NEAR_TOL(x1, 15.0, 1e-4);
+    CHECK_NEAR_TOL(y1, 10.0, 1e-4);
+  }
+
+  // The same over a front of two walls in line (x 0 to 10 and 10 to 20, one
+  // body), its chain two top edges: the square's walls end on both, and
+  // each end lies on the line of the other edge too, past its end, where it
+  // is not on that edge. Each edge is cut at the end on it: a lid of 10 x
+  // 10 again, not one ending at x 10.
+  g::ExtrudeSpec spec;
+  spec.feature = "F11";
+  g::Region r;
+  r.name = "r1";
+  r.loops.emplace_back();
+  const gp_Pnt2d corners[5] = {{0.0, 0.0}, {10.0, 0.0}, {20.0, 0.0}, {20.0, 10.0}, {0.0, 10.0}};
+  for (int i = 0; i < 5; ++i) {
+    g::Segment line;
+    line.kind = g::SegmentKind::Line;
+    line.name = "c" + std::to_string(i + 1);
+    line.start = corners[i];
+    line.end = corners[(i + 1) % 5];
+    r.loops.front().segments.push_back(line);
+  }
+  spec.regions = {r};
+  spec.start = 0.0;
+  spec.end = 5.0;
+  const g::ShapePtr box = g::open_faces(*g::extrude(spec), "F11", {"start", "end"});
+  const auto [halves, others] = g::unstitch(*box, {"F11:side(c3)", "F11:side(c4)", "F11:side(c5)"});
+  CHECK(others.size() == 3);
+  g::BoundaryCurve in_line;
+  in_line.kind = g::BoundaryCurve::Kind::Edges;
+  in_line.edges.body = halves.get();
+  in_line.edges.openings = {{0, {}, {gp_Pnt(5.0, 0.0, 5.0), gp_Pnt(15.0, 0.0, 5.0)}}};
+  in_line.continuity = g::Continuity::G0;
+  if (right_side && back && left_side) {
+    const g::ShapePtr front_lid =
+        g::boundary_fill("F12", {in_line, wall_edge(right_side, 5.0, g::Continuity::G0),
+                                 wall_edge(back, 5.0, g::Continuity::G0), wall_edge(left_side, 5.0, g::Continuity::G0)});
+    CHECK(BRepCheck_Analyzer(front_lid->occt()).IsValid());
+    CHECK(named(*front_lid, "F12:boundary") == 1);
+    CHECK_NEAR_TOL(area(*front_lid), 100.0, 1e-3);
+    Bnd_Box box_of_lid;
+    BRepBndLib::AddOptimal(front_lid->occt(), box_of_lid, false, false);
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of_lid.Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR_TOL(x0, 5.0, 1e-4);
+    CHECK_NEAR_TOL(x1, 15.0, 1e-4);
+    CHECK_NEAR_TOL(y1, 10.0, 1e-4);
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -1510,6 +1749,8 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
   test::guarded("test_a_plane_is_extended_past_a_curved_edge", test::test_a_plane_is_extended_past_a_curved_edge);
   test::guarded("test_a_network_of_arcs_and_lines_runs_through_every_curve",
                 test::test_a_network_of_arcs_and_lines_runs_through_every_curve);
+  test::guarded("test_a_loop_of_the_edges_of_several_bodies_is_filled",
+                test::test_a_loop_of_the_edges_of_several_bodies_is_filled);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

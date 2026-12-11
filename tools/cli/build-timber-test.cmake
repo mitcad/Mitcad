@@ -324,7 +324,8 @@ endif()
 #    category, every row a profile, a cover width not over its width and
 #    an area; no supplier. Their designs at two rows: the body's volume at
 #    a length of 1 mm is the row's area (so the mass, the density times
-#    it, is the cut list's); a board that joins the next has its tongue
+#    it, is the cut list's; the length's minimum, 100 mm, is taken off
+#    first, as a limit clamps the value, mitcad#665); a board that joins the next has its tongue
 #    and groove the cover width apart.
 foreach(entry IN ITEMS "floorboard-tg|tongue-and-groove|tongue_and_groove|8|28x120|21x95"
                        "panel-board-tg|tongue-and-groove|tongue_and_groove|8|15x95|20x120"
@@ -376,7 +377,7 @@ foreach(entry IN ITEMS "floorboard-tg|tongue-and-groove|tongue_and_groove|8|28x1
     build_field("${id}" area rows ${row} board area)
     file(WRITE "${WORK}/${id}-${row}.json" "[
   {\"cmd\": \"apply_configuration\", \"name\": \"${row}\"},
-  {\"cmd\": \"set_parameter\", \"name\": \"L\", \"expression\": \"1 mm\"},
+  {\"cmd\": \"set_parameter\", \"name\": \"L\", \"expression\": \"1 mm\", \"min\": null},
   {\"expect\": {\"bodies\": 1}},
   {\"expect\": {\"total_volume\": ${area}, \"tolerance\": 1e-5}}
 ]")

@@ -59,7 +59,9 @@ public:
   bool isEmpty() const { return m_rows.empty(); }
 
   // A row as one line of tab-separated text: its number, what was picked
-  // and each value ("1\tFace of Body1 ↔ Face of Body2\tDistance 40 mm").
+  // and each value ("1\tFace of Body1 ↔ Face of Body2\tDistance 40 mm"),
+  // a value's other unit left out (mitcad#4288: "Distance 25.4 mm (1.000
+  // in)" is copied as "Distance 25.4 mm").
   static QString tabSeparated(const Row& row);
   // Every row so, newest first, one per line.
   QString tabSeparated() const;

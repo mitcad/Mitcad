@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Copy and Paste of bodies between designs (mitcad#4094) into the reporter's
+# design (MitCad Cloud report 1541), the input script of
+# tools/ui-body-paste-reported-test.sh. The app opens the hardware library
+# (body-paste-library.json: Screw at the root, Nut:1 placed 20 mm up); the
+# script opens the reporter's design, unpacked by the runner as
+# reported.mitcad in MITCAD_TEST_WORK, in a window of its own and makes a
+# new component Pasted there, the active one.
+#   1. In the library, Screw's row and Nut:1's row selected, Copy.
+#   2. In the reporter's design, Paste on Pasted's row: the two bodies come
+#      in, Move/Copy opens, OK; one undo step, and Undo takes it back.
+#   3. The library does not change.
+expect-ever 'View area'
+wait-idle
+capture-document-window library
+expect-model-bodies 2 230.4
+capture-undo-depth libraryStart
+open-file '${MITCAD_TEST_WORK}/reported.mitcad'
+wait-idle 600
+capture-document-window reported
+expect-document-windows 2
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle 600
+model-command '{"cmd":"create_component","name":"Pasted"}'
+wait-idle 600
+capture-undo-depth reportedStart
+
+# 1. Screw and Nut:1 copied in the library.
+focus-document-window library
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Screw at '
+wait-idle
+click-logged '^Browser Root/Nut:1 at ' left ctrl
+wait-idle
+context-menu-logged '^Browser Root/Bodies/Screw at ' 'Copy'
+wait-log '^Copied bodies for a paste: 2 [(]Screw, Nut[)]$' 30
+wait-idle
+
+# 2. Pasted into the new component of the reporter's design.
+focus-document-window reported
+wait-idle 600
+mark
+context-menu-logged '^Browser Root/Pasted:1 at ' 'Paste'
+wait-log '^Pasted 2 bodies Screw( [(][0-9]+[)])?, Nut( [(][0-9]+[)])? from .* [(]another design[)] as ' 600
+wait-log '^Command Move/Copy started' 60
+wait-log '^Panel Move/Copy input tx at ' 60
+wait-idle 600
+mark
+button '^OK$'
+wait-log '^Placed 2 pasted bodies [(]Paste 2 Bodies[)]$' 600
+wait-idle 600
+expect-undo-depth ${reportedStart} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste 2 Bodies$' 600
+wait-idle 600
+expect-undo-depth ${reportedStart} 0
+
+# 3. The library as it was.
+focus-document-window library
+wait-idle
+expect-model-bodies 2 230.4
+expect-undo-depth ${libraryStart} 0
+expect-never 'OCCT view event failed|TestDriver: FAIL'
+quit

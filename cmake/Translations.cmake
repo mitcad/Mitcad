@@ -82,7 +82,15 @@ foreach(code IN LISTS MITCAD_UI_LANGUAGES)
   set(qt_qm "${mitcad_qm_dir}/qtbase_${code}.qm")
   set(qt_base "${mitcad_qt_translations}/qtbase_${code}.qm")
   set(qt_dialogs "${mitcad_ts_dir}/qt_dialogs_${code}.ts")
-  if(EXISTS "${qt_base}")
+  if(EXISTS "${qt_base}" AND EXISTS "${qt_dialogs}")
+    # Qt's catalogue with MitCad's additions where it lacks texts (Slovak:
+    # the macOS application menu's, MAC_APPLICATION_MENU and QCocoaMenuItem).
+    add_custom_command(
+      OUTPUT "${qt_qm}"
+      COMMAND Qt6::lconvert -i "${qt_base}" "${qt_dialogs}" -o "${qt_qm}"
+      DEPENDS "${qt_base}" "${qt_dialogs}"
+      VERBATIM)
+  elseif(EXISTS "${qt_base}")
     add_custom_command(
       OUTPUT "${qt_qm}"
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${qt_base}" "${qt_qm}"

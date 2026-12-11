@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# An enclosure of two halves round a circuit board, another save of the
+# c3e08097 design family (78 items; mitcad#4212, the seventeenth link of
+# the other fallback chain). Extrude2 (#18) comes in since mitcad#4123's
+# offsets held in space. Extrude4 (#20), suppressed in the file, cuts from
+# the round top face of a switch inside the board document (the switch
+# placed several times there, the board without history, the face stored
+# as a flat spline): its names fit faces of three of the board's stored
+# bodies, and the replay takes the place that lies on the switch's own
+# bodies; its definition comes in as a sketch on that face, its side
+# inferred. Every item parametric but the inserts, rigid groups and
+# occurrence (#0 to #3, #14: no geometry), #22 (failed in the file: no
+# target body) and #24 (its change built as #76); #15's and #20's inputs
+# inferred, #32's and #42's unknown. Every item within 2.6e-9 of its
+# history state, the stored volumes the same; the lid has 122 faces
+# against the file's 120.
+parametric: #4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#18,#19,#20,#21,#23,#76,#25,#26,#77,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75
+inferred: #15,#20,#32,#42
+volume tolerance: 1e-5

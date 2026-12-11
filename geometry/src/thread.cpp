@@ -307,6 +307,9 @@ struct Thread {
   // length along `along`; the radii above are those at the origin (0 for a
   // straight thread).
   double slope = 0.0;
+  // The radius of a rounded profile's crests and roots (mitcad#4160,
+  // rounded_profile); 0 for flat ones.
+  double rounding = 0.0;
 
   double crest() const { return internal ? minor_radius : major_radius; }
   double root() const { return internal ? major_radius : minor_radius; }
@@ -537,6 +540,167 @@ std::vector<occ::handle<Geom_Surface>> screw_surfaces(const Thread& t, double th
                                   !t.right_handed, kScrewExact);
 }
 
+// A rounded profile (mitcad#4160, ThreadSpec::rounding) in the axial
+// section, with the groove's middle at s = 0 along the axis and y the
+// depth from the crest's line towards the root's: the crests' arcs of
+// radius rho centred at (+-P/2, rho), the roots' at (+-root_flat, D - rho)
+// (D the depth between the crest and the root diameters), the flanks
+// tangent to both at the flank angle. `root_flat` is half the flat between
+// a root's arcs, 0 where they meet. Throws where the diameters leave the
+// flanks no length or the roots' arcs no room.
+struct RoundedProfile {
+  double rho = 0.0;
+  double depth = 0.0;
+  double root_flat = 0.0;
+};
+
+RoundedProfile rounded_profile(const Thread& t) {
+  RoundedProfile p;
+  p.rho = t.rounding;
+  p.depth = std::abs(t.root() - t.crest());
+  const double flank_sin = t.flank_tan * t.flank_cos;
+  // The flanks run from the crest's tangent point rho (1 - sin) below the
+  // crest to the root's as far above the root.
+  if (!(p.depth > 2.0 * p.rho * (1.0 - flank_sin) + kSame)) {
+    throw std::invalid_argument(
+        "the thread's rounded crests and roots do not fit between its diameters: they leave the flanks no length");
+  }
+  // From the crest's arc tangent to the flank, the flank's half-width of
+  // the groove at the crest's line is P/2 + rho tan - rho / cos; the root's
+  // arc tangent to it lies at that, less the depth's run along the flank,
+  // less rho / cos.
+  const double flat =
+      t.pitch / 2.0 + 2.0 * p.rho * t.flank_tan - p.depth * t.flank_tan - 2.0 * p.rho / t.flank_cos;
+  if (flat < -kSame) {
+    throw std::invalid_argument("the thread's rounded crests and roots do not fit between its diameters: the "
+                                "roots' arcs have no room");
+  }
+  // (The basic profile's arcs meet: its rounded numbers leave a flat of
+  // under a micrometre, taken as none.)
+  p.root_flat = flat > kSame ? flat : 0.0;
+  return p;
+}
+
+// The rounded profile's loop (mitcad#4160) in the axial half-plane at the
+// angle `start`, the groove's middle where the helix is there: one pitch
+// from a crest's top to the next one's (half the crest's arc, the flank,
+// the root's arcs and its flat, the other flank and half the next crest's
+// arc), closed along the crest's line (`top`, its side whose turns meet);
+// `away` points from that side away from the profile.
+struct RoundedLoop {
+  detail::NamedWire loop;
+  TopoDS_Edge top;
+  gp_Dir away;
+};
+
+RoundedLoop rounded_loop(const Thread& t, double start) {
+  const RoundedProfile p = rounded_profile(t);
+  const gp_Dir start_direction = t.direction(start);
+  const gp_Pnt base = t.origin.Translated(gp_Vec(t.along) * t.groove_centre(start));
+  // Depth y runs from the crest towards the root: into the material.
+  const double crest = t.crest();
+  const double towards_root = t.internal ? 1.0 : -1.0;
+  const auto at = [&](double s, double y) {
+    return base.Translated(gp_Vec(t.along) * s + gp_Vec(start_direction) * (crest + towards_root * y));
+  };
+  const double half = t.pitch / 2.0;
+  const double rho = p.rho;
+  const double flank_cos = t.flank_cos;
+  const double flank_sin = t.flank_tan * t.flank_cos;
+  const double d = p.depth;
+  const double f = p.root_flat;
+  // An arc from `a` to `b` about the centre `c` (all as (s, y)), through
+  // the point halfway round.
+  const auto arc = [&](double as, double ay, double bs, double by, double cs, double cy) {
+    double ms = (as - cs) + (bs - cs);
+    double my = (ay - cy) + (by - cy);
+    const double norm = std::hypot(ms, my);
+    ms = cs + rho * ms / norm;
+    my = cy + rho * my / norm;
+    GC_MakeArcOfCircle made(at(as, ay), at(ms, my), at(bs, by));
+    if (!made.IsDone()) {
+      throw std::runtime_error("the thread's rounded profile could not be built");
+    }
+    return BRepBuilderAPI_MakeEdge(made.Value()).Edge();
+  };
+  const auto line = [&](double as, double ay, double bs, double by) {
+    return BRepBuilderAPI_MakeEdge(at(as, ay), at(bs, by)).Edge();
+  };
+  // The points: the crests' tops, the crests' and the roots' tangent points
+  // on the flanks, the roots' bottoms.
+  const double crest_s = half - rho * flank_cos;
+  const double crest_y = rho - rho * flank_sin;
+  const double root_s = f + rho * flank_cos;
+  const double root_y = d - rho + rho * flank_sin;
+  std::vector<TopoDS_Edge> edges;
+  edges.push_back(arc(-half, 0.0, -crest_s, crest_y, -half, rho));
+  edges.push_back(line(-crest_s, crest_y, -root_s, root_y));
+  edges.push_back(arc(-root_s, root_y, -f, d, -f, d - rho));
+  if (f > kSame) {
+    edges.push_back(line(-f, d, f, d));
+  }
+  edges.push_back(arc(f, d, root_s, root_y, f, d - rho));
+  edges.push_back(line(root_s, root_y, crest_s, crest_y));
+  edges.push_back(arc(crest_s, crest_y, half, 0.0, half, rho));
+  edges.push_back(line(half, 0.0, -half, 0.0));
+  BRepBuilderAPI_MakeWire wire;
+  for (const TopoDS_Edge& edge : edges) {
+    wire.Add(edge);
+    if (!wire.IsDone()) {
+      throw std::runtime_error("the thread's rounded profile could not be built");
+    }
+  }
+  RoundedLoop out;
+  out.loop.wire = wire.Wire();
+  out.away = t.internal ? start_direction.Reversed() : start_direction;
+  // The side along the crest's line (the wire's last edge, as the wire
+  // keeps it).
+  const gp_Pnt top_a = at(half, 0.0);
+  const gp_Pnt top_b = at(-half, 0.0);
+  for (TopExp_Explorer e(out.loop.wire, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
+    const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+    if ((a.Distance(top_a) < kSame && b.Distance(top_b) < kSame) ||
+        (a.Distance(top_b) < kSame && b.Distance(top_a) < kSame)) {
+      out.top = edge;
+    }
+  }
+  if (out.top.IsNull()) {
+    throw std::runtime_error("the thread's rounded profile could not be built");
+  }
+  return out;
+}
+
+// The rounded profile's grooves and what lies beyond its crest
+// (mitcad#4160): its loop (rounded_loop) screwed along the helix for
+// `turns` turns from `theta` (from its other end for a left-hand thread) as
+// one B-rep whose turns meet at the crests' tops (detail::screwed_brep, as
+// the bodies stored in files keep such threads), with a core beyond the
+// crest's line `beyond` deep (twice that at its middle).
+TopoDS_Shape rounded_grooves(const Thread& t, double theta, int turns, double beyond) {
+  const double start = t.right_handed ? theta : theta + kTwoPi * turns;
+  const RoundedLoop r = rounded_loop(t, start);
+  // (Faces split every turn, as groove_sweep's are: a third of a turn, as a
+  // path sweep's helix has them, gives three times the faces to the
+  // booleans. Helices of degree 7, as the screw surfaces': the cubic ones
+  // have some 250 spans a turn, and the booleans that cut the grooves
+  // sample every span, which took a G 1 thread over two seconds.)
+  const ShapePtr tool =
+      detail::screwed_brep(r.loop, gp_Ax1(t.origin, t.along), t.lead, static_cast<double>(turns), !t.right_handed,
+                           NameList{}, NameList{}, detail::MeetingSide{r.top, r.away, beyond}, 1.0, 7);
+  return tool->occt();
+}
+
+// The surfaces rounded_grooves' faces approximate over `turns` turns from
+// `theta` (on_screw_surfaces), as screw_surfaces gives a flat profile's.
+std::vector<occ::handle<Geom_Surface>> rounded_screws(const Thread& t, double theta, int turns) {
+  const double start = t.right_handed ? theta : theta + kTwoPi * turns;
+  const RoundedLoop r = rounded_loop(t, start);
+  return detail::screwed_surfaces(r.loop, gp_Ax1(t.origin, t.along), t.lead, static_cast<double>(turns),
+                                  !t.right_handed, kScrewExact);
+}
+
 // The turn about the thread's axis that takes its first start's groove to
 // the k-th start's (mitcad#893): k / starts of a whole turn.
 gp_Trsf start_turn(const Thread& t, int k) {
@@ -620,7 +784,8 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
   }
   // (A taper pipe thread's faces lie on no screw surface.)
   if (batch == 0 && t.slope == 0.0) {
-    screws = screw_surfaces(t, span.first, span.turns, low, high);
+    screws = t.rounding > 0.0 ? rounded_screws(t, span.first, span.turns)
+                              : screw_surfaces(t, span.first, span.turns, low, high);
     const std::size_t one = screws.size();
     for (int k = 1; k < t.starts; ++k) {
       const gp_Trsf turn = start_turn(t, k);
@@ -639,7 +804,9 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
     // nothing at its ends and it is a moved copy of any other such batch.
     const double a = t.groove_centre(span.first + kTwoPi * begin);
     const double b = t.groove_centre(span.first + kTwoPi * end);
-    const double half = std::max(std::abs(t.groove_half(low)), std::abs(t.groove_half(high)));
+    // (A rounded profile's loop spans a pitch, mitcad#4160.)
+    const double half = t.rounding > 0.0 ? 0.5 * t.pitch
+                                         : std::max(std::abs(t.groove_half(low)), std::abs(t.groove_half(high)));
     const double spare = t.lead + t.pitch;
     if (std::min(a, b) - half - spare > from && std::max(a, b) + half + spare < to) {
       std::unique_lock<std::mutex> lock(templates->mutex);
@@ -663,7 +830,20 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
       return moved.Shape();
     }
   }
-  TopoDS_Shape sweep = groove_sweep(t, span.first + kTwoPi * begin, end - begin, low, high);
+  TopoDS_Shape sweep;
+  if (t.rounding > 0.0) {
+    // A rounded profile (mitcad#4160): the grooves with what lies beyond
+    // the crest, out past `outer` (an external thread's) or in past the
+    // face (an internal one's), the core twice as deep at its middle.
+    const double beyond = t.internal ? std::max(0.0, t.crest() - t.face_radius) + 0.1 * t.pitch
+                                     : outer - t.crest() + 0.1 * t.pitch;
+    if (t.internal && !(2.0 * beyond < 0.9 * t.crest())) {
+      throw std::invalid_argument("the thread's rounded crests need a bore wider than this face");
+    }
+    sweep = rounded_grooves(t, span.first + kTwoPi * begin, end - begin, beyond);
+  } else {
+    sweep = groove_sweep(t, span.first + kTwoPi * begin, end - begin, low, high);
+  }
   if (t.starts > 1) {
     // The starts' grooves lie apart from each other (the teeth between
     // them): one argument of the common, a compound of them all.
@@ -691,14 +871,15 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
   return common_of(sweep, length, "the thread's grooves could not be cut to length");
 }
 
-// Whether the body has material just past the end of the threaded part
-// (`side` -1 below `at`, +1 above it) where the thread's tools would
-// reach: the radii between `inner` and `outer` at eight angles.
+// Whether the body has material `past` pitches past the end of the
+// threaded part (`side` -1 below `at`, +1 above it) between the radii
+// `inner` and `outer`, at eight angles.
 // (The body's sides, `sides`, told by rays where they can, mitcad#1796: a
 // classifier of a body of long spline edges, a loft's, took seconds for a
 // thread's checks.)
-bool material_past(detail::PointSide& sides, const Thread& t, double at, double side, double inner, double outer) {
-  const double s = at + side * 0.25 * t.pitch;
+bool material_at(detail::PointSide& sides, const Thread& t, double at, double side, double past, double inner,
+                 double outer) {
+  const double s = at + side * past * t.pitch;
   for (int k = 0; k < 8; ++k) {
     for (const double f : {0.05, 0.5, 0.95}) {
       if (sides.state(t.point(s, kTwoPi * k / 8.0, inner + f * (outer - inner)), 1.0e-7) != TopAbs_OUT) {
@@ -707,6 +888,47 @@ bool material_past(detail::PointSide& sides, const Thread& t, double at, double 
     }
   }
   return false;
+}
+
+// Whether the body has material past the end of the threaded part where
+// the thread's tools would reach as they run out through it (the radii
+// between `inner` and `outer`): the end is free only with none there. What
+// decides it is whether the body goes on past the end at all within the
+// run-out: material a quarter of a pitch past the end, or a twentieth,
+// where a body that ends sooner has its last material (mitcad#4160: a
+// chamfer's cone 0.22 mm long ending the body past a G 1 thread of pitch
+// 2.31, which the grooves run out a pitch would cut).
+bool material_past(detail::PointSide& sides, const Thread& t, double at, double side, double inner, double outer) {
+  return material_at(sides, t, at, side, 0.05, inner, outer) || material_at(sides, t, at, side, 0.25, inner, outer);
+}
+
+// Whether the body's material past an end that is not free stops the
+// grooves running out through it (mitcad#1300): `face` the radius of the
+// threaded face (after its band), `inner` to `outer` the tools' reach.
+// What decides it is where that material lies against the face and the
+// crest, the side of them the thread's mate lies on (towards the axis for
+// an internal thread, away from it for an external one):
+// - on the mate's side of the face (in the bore past a floor or a lip that
+//   narrows it, on a shaft past a shoulder), anywhere a twentieth or a
+//   quarter of a pitch past the end, as material_past looks: the run-out
+//   would cut into it;
+// - between the face and the crest, only where it is still there a quarter
+//   of a pitch past the end, the face going on as it is. A face that opens
+//   away from the thread there (a countersink above a bore, a cone at a
+//   shaft's end) starts at the face's radius, inside the crest, and leaves
+//   it within that: the run-out's cut beyond the crest takes that start as
+//   it takes the face's own material beyond the crest, and the grooves run
+//   out into the rest.
+bool run_out_stopped(detail::PointSide& sides, const Thread& t, double at, double side, double face, double inner,
+                     double outer) {
+  const double mate_face_in = t.internal ? inner : face;
+  const double mate_face_out = t.internal ? face : outer;
+  if (mate_face_out > mate_face_in && material_past(sides, t, at, side, mate_face_in, mate_face_out)) {
+    return true;
+  }
+  const double crest_in = t.internal ? inner : t.crest();
+  const double crest_out = t.internal ? t.crest() : outer;
+  return material_at(sides, t, at, side, 0.25, crest_in, crest_out);
 }
 
 // How far a face covers its cylinder all round at its ends (mitcad#901),
@@ -822,6 +1044,7 @@ Thread thread_of(const CylinderFace& cylinder, const ThreadSpec& spec) {
   // A flank moved by c perpendicular to itself, at the flank angle to the
   // radius, moves c / cos(flank angle) along the axis.
   t.relief = spec.flank_clearance / t.flank_cos;
+  t.rounding = spec.groove ? spec.rounding : 0.0;
   return t;
 }
 
@@ -1447,12 +1670,10 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
       detail::PointSide sides(body.occt());
       free_low = from <= kSame && !material_past(sides, t, from, -1.0, inner, outer);
       free_high = to >= t.length - kSame && !material_past(sides, t, to, 1.0, inner, outer);
-      const double mate_inner = t.internal ? inner : t.crest();
-      const double mate_outer = t.internal ? t.crest() : outer;
-      run_low = free_low || (!spec.flat_ends && from <= kSame &&
-                             !material_past(sides, t, from, -1.0, mate_inner, mate_outer));
+      run_low = free_low ||
+                (!spec.flat_ends && from <= kSame && !run_out_stopped(sides, t, from, -1.0, face, inner, outer));
       run_high = free_high || (!spec.flat_ends && to >= t.length - kSame &&
-                               !material_past(sides, t, to, 1.0, mate_inner, mate_outer));
+                               !run_out_stopped(sides, t, to, 1.0, face, inner, outer));
     }
     // At an end against the body that is uneven (mitcad#901: a shank under
     // a head's serrated underside), the tools stop a little short of where
@@ -1495,8 +1716,10 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     } else if (cone_high) {
       to = std::min(t.length, to + runout_reach(t, chamfers.high_tan, inner, outer));
     }
-    // What lies beyond the crest goes first, then the grooves.
-    if (std::abs(face - t.crest()) > kSame) {
+    // What lies beyond the crest goes first, then the grooves. (A rounded
+    // profile's grooves take it with them, mitcad#4160: its crests' tops
+    // would touch the face that cut leaves.)
+    if (std::abs(face - t.crest()) > kSame && t.rounding <= 0.0) {
       std::vector<double> key{face, from, to, margin};
       for (const HalfPlane& h : limits) {
         key.insert(key.end(), {h.a, h.b, h.c});
@@ -1510,7 +1733,8 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
                        },
                        std::move(key)});
     }
-    const double reach_out = t.major_radius + margin;
+    // (A rounded profile's grooves reach past the face, mitcad#4160.)
+    const double reach_out = t.rounding > 0.0 && !t.internal ? outer : t.major_radius + margin;
     steps.push_back(grooves_step(p.name, t, from, to, reach_out, limits));
     return steps;
   }
@@ -2524,7 +2748,8 @@ std::vector<double> thread_key(const Thread& t) {
           t.right_handed ? 1.0 : 0.0,
           t.angle,
           t.relief,
-          t.slope};
+          t.slope,
+          t.rounding};
 }
 
 // How near two faces' numbers (thread_key, Step::key: millimetres, radians
@@ -3057,6 +3282,22 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
   }
   if (spec.flank_clearance < 0.0) {
     throw std::invalid_argument("the thread's flank clearance must not be negative");
+  }
+  // Rounded crests and roots (mitcad#4160).
+  detail::require_finite("thread rounding", spec.rounding);
+  if (spec.rounding < 0.0) {
+    throw std::invalid_argument("the thread's rounding must not be negative");
+  }
+  if (spec.rounding > 0.0 && spec.groove) {
+    if (spec.taper > 0.0) {
+      throw std::invalid_argument("a taper pipe thread is not made with rounded crests and roots");
+    }
+    if (spec.starts != 1) {
+      throw std::invalid_argument("a thread of several starts is not made with rounded crests and roots");
+    }
+    if (spec.radial_clearance > 0.0 || spec.flank_clearance > 0.0) {
+      throw std::invalid_argument("a thread with rounded crests and roots takes no extra clearance");
+    }
   }
   return detail::run("thread", [&] {
     ThreadTrace trace(spec.feature + " faces=" + std::to_string(spec.faces.size()));
@@ -4019,6 +4260,9 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     throw std::invalid_argument("the shell's wall follows only a modeled straight thread on one face, without "
                                 "end chamfers, fades or undercuts");
   }
+  if (spec.rounding > 0.0) {
+    throw std::invalid_argument("the shell's wall does not follow a thread with rounded crests and roots");
+  }
   return detail::run("shell", [&]() -> ShapePtr {
     const FacePlan plan = plan_face(plain, spec, 0, nullptr);
     const Thread& t = plan.thread;
@@ -4049,10 +4293,11 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
       detail::PointSide sides(plain.occt());
       const bool free_low = from <= kSame && !material_past(sides, t, from, -1.0, inner, outer);
       const bool free_high = to >= t.length - kSame && !material_past(sides, t, to, 1.0, inner, outer);
+      const double face = std::max(t.face_radius, t.crest());
       const bool run_low = free_low || (!spec.flat_ends && from <= kSame &&
-                                        !material_past(sides, t, from, -1.0, t.crest(), outer));
+                                        !run_out_stopped(sides, t, from, -1.0, face, inner, outer));
       const bool run_high = free_high || (!spec.flat_ends && to >= t.length - kSame &&
-                                          !material_past(sides, t, to, 1.0, t.crest(), outer));
+                                          !run_out_stopped(sides, t, to, 1.0, face, inner, outer));
       const double short_of = kUnevenEndClearance * t.pitch;
       if (!run_low && from <= kSame && plan.even_low > from + kSame) {
         from = plan.even_low + short_of;

@@ -669,6 +669,27 @@ pub fn reference_kept(
                         answer.as_object_mut().expect("an object").extend(found);
                     }
                 }
+                // The kernel joins the coplanar caps of panels that meet at
+                // a seam into one face named after one of them (mitcad#4051:
+                // a flat sheet of several panels, its whole front one face):
+                // the edge between a panel's wall and that face is still the
+                // wall's panel's boundary.
+                (
+                    PickedFace::Wall(SheetDomainRef::Panel(panel), curve),
+                    PickedFace::Surface(SheetDomainRef::Panel(other)),
+                )
+                | (
+                    PickedFace::Surface(SheetDomainRef::Panel(other)),
+                    PickedFace::Wall(SheetDomainRef::Panel(panel), curve),
+                ) if coplanar_panels(state, thickness, *panel, *other) => {
+                    let domain = SheetDomainRef::Panel(*panel);
+                    answer["domain"] = json!(domain);
+                    if let Value::Object(found) =
+                        boundary(state, thickness, domain, curve, at, stored)?
+                    {
+                        answer.as_object_mut().expect("an object").extend(found);
+                    }
+                }
                 // The thickness edge where a panel's wall meets the side of
                 // a bend (mitcad#1765): the corner of the panel between
                 // that wall and its tangent line to the bend, which Corner
@@ -698,6 +719,41 @@ pub fn reference_kept(
         _ => return Err("give either a face or an edge".into()),
     }
     Ok(answer)
+}
+
+/// Whether two flat panels' surfaces lie in one plane (mitcad#4051), so
+/// that the kernel may join their caps into one face: three points of the
+/// front of `other` lie on the front or on the back of `panel` (within
+/// [`ON_CHART`]), all on the same one.
+fn coplanar_panels(state: &SheetState, thickness: f64, panel: PanelId, other: PanelId) -> bool {
+    let plane = |id: PanelId| {
+        state
+            .charts
+            .iter()
+            .find(|p| p.domain == SheetDomainRef::Panel(id))
+            .and_then(|p| match &p.embedding {
+                SheetEmbedding::Plane { front_frame, .. } => Some((p, *front_frame)),
+                _ => None,
+            })
+    };
+    let (Some((patch, _)), Some((_, front))) = (plane(panel), plane(other)) else {
+        return false;
+    };
+    let points = [
+        front.origin,
+        std::array::from_fn(|i| front.origin[i] + front.x_axis[i]),
+        std::array::from_fn(|i| front.origin[i] + front.y_axis[i]),
+    ];
+    let depths: Option<Vec<f64>> = points
+        .iter()
+        .map(|p| chart_coordinates(&patch.embedding, *p, thickness).map(|(_, depth)| depth))
+        .collect();
+    let Some(depths) = depths else {
+        return false;
+    };
+    [0.0, thickness]
+        .iter()
+        .any(|level| depths.iter().all(|d| (d - level).abs() <= ON_CHART))
 }
 
 /// The face name of the wall along `curve` of `panel`:

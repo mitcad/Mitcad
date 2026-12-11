@@ -17,6 +17,19 @@
 #   5. Edited from the timeline: both stored ends marked at once.
 #   6. Curve 2 cleared in the edit: its marker goes, the prompt comes back;
 #      the edge picked near its other end: End 2 at (80, 30, 10). Cancel.
+#   7. Open edges of two one-face surfaces (mitcad#4096, GitHub
+#      mitcad/Mitcad#1389; Extrude1 from x 0 to 20 and Extrude2 from x 40
+#      to 60 at y = -30, 10 high): the top edge of each picked into Curve 1
+#      and Curve 2 with its end marked, the blend added, its edit marking
+#      both ends.
+#   8. Blend Surface between the two surfaces, an open side edge picked
+#      per side as that single edge: the preview, OK.
+#   9. The same two edges selected before Blend Surface: a side each.
+#  10. The Sketch tab's Blend Curve in Sketch3 on XZ (mitcad#4138):
+#      Extrude2's open top edge picked into Curve 1 near its end, End 1
+#      where its projection onto the sketch ends, (60, 0, 10); its open
+#      side edge at x = 40 into Curve 2 near its bottom, End 2 at (40, 0,
+#      0); the preview, OK: both edges projected and the blend added.
 # Run by tools/ui-blend-curve-ends-test.sh in the Floating and the Docked
 # layout.
 wait-idle
@@ -114,5 +127,120 @@ wait-log '^Panel Blend Curve prompt cleared$'
 wait-log '^Preview Blend Curve: ok'
 key Escape
 wait-log '^Command Blend Curve cancelled'
+wait-idle
+
+# 7. Open edges of the two surfaces (mitcad#4096): Extrude1's top edge,
+# which has no name, under the pointer near its end and clicked into
+# Curve 1, End 1 at (20, -30, 10); Extrude2's top edge clicked near its
+# start into Curve 2, End 2 at (40, -30, 10); the preview, OK; edited, both
+# stored ends marked again.
+mark
+command solid.blend_curve
+wait-log '^Command Blend Curve started'
+mark
+move-view-point 17,-30,10
+wait-log '^Pick marker Blend Curve End 1 provisional world 20[.]000000,-30[.]000000,10[.]000000 at '
+mark
+click-view-point 17,-30,10
+wait-log '^Blend Curve Curve 1: '
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
+wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,-30[.]000000,10[.]000000 at '
+wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-idle
+mark
+click-view-point 43,-30,10
+wait-log '^Blend Curve Curve 2: '
+wait-log '^Pick marker Blend Curve End 2 world 40[.]000000,-30[.]000000,10[.]000000 at '
+wait-log '^Preview Blend Curve: ok'
+key Return
+wait-log '^Added blend curve, tangent at the first end and tangent at the second$'
+wait-idle
+mark
+dblclick-logged '^Timeline BlendCurve2 at '
+wait-log '^Editing F[0-9]+ with Blend Curve$'
+wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,-30[.]000000,10[.]000000 at '
+wait-log '^Pick marker Blend Curve End 2 world 40[.]000000,-30[.]000000,10[.]000000 at '
+key Escape
+wait-log '^Command Blend Curve cancelled'
+wait-idle
+
+# 8. Blend Surface between the two surfaces, an edge per side: Extrude1's
+# open side edge at x = 20 into First Edges and Extrude2's at x = 40 into
+# Second Edges, each as that single edge (Whole Opening off at first, so a
+# click does not take the surface's whole rim); the preview, OK.
+mark
+command surface.blend
+wait-log '^Command Blend Surface started'
+click-view-point 20,-30,5
+wait-log '^Blend Surface First Edges: 1 edge [[]edge [{]"at":[^ ]* of F4[.]b0' 20
+click-logged '^Panel Blend Surface input to_edges at '
+wait-idle
+mark
+click-view-point 40,-30,5
+wait-log '^Blend Surface Second Edges: 1 edge [[]edge [{]"at":[^ ]* of F6[.]b0' 20
+wait-log '^Preview Blend Surface: ok' 60
+button '^OK$'
+wait-log '^Added blend surface [(]g1, g1[)]$' 60
+wait-idle 60
+
+# 9. Undone; both open edges selected before Blend Surface, Extrude2's
+# first: a side each in pick order, the preview, OK.
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick edge F6[.]b0/[{]"at":\[(39|40)' 20
+wait-log '^Pick edge F4[.]b0/[{]"at":\[(19|20)' 20
+click-pick 'edge F6[.]b0/[{]"at":\[(39|40)[^ ]* at '
+wait-log '^Selected: 1 edge' 20
+click-pick 'edge F4[.]b0/[{]"at":\[(19|20)[^ ]* at ' ctrl
+wait-log '^Selected: 2 edges' 20
+mark
+command surface.blend
+wait-log '^Blend Surface First Edges: 1 edge [[]edge [{]"at":[^ ]* of F6[.]b0' 20
+wait-log '^Blend Surface Second Edges: 1 edge [[]edge [{]"at":[^ ]* of F4[.]b0' 20
+wait-log '^Preview Blend Surface: ok' 60
+button '^OK$'
+wait-log '^Added blend surface [(]g1, g1[)]$' 60
+wait-idle 60
+
+# 10. The Sketch tab's Blend Curve from open edges (mitcad#4138): in
+# Sketch3 on XZ, Extrude2's top edge, which has no name, under the pointer
+# and clicked near its end into Curve 1: End 1 where its projection ends,
+# (60, 0, 10), before Curve 2; its side edge at x = 40 clicked near its
+# bottom into Curve 2: End 2 at (40, 0, 0); the preview, OK.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F7 [(]Sketch3[)]'
+key F6
+wait-idle
+mark
+command sketch.blend_curve
+wait-log '^Command Blend Curve started'
+key F6
+wait-idle
+mark
+move-view-point 57,-30,10
+wait-log '^Pick marker Blend Curve End 1 provisional world 60[.]000000,-?0[.]000000,10[.]000000 at '
+mark
+click-view-point 57,-30,10
+wait-log '^Blend Curve Curve 1: '
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
+wait-log '^Pick marker Blend Curve End 1 world 60[.]000000,-?0[.]000000,10[.]000000 at '
+wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+expect-no-log '^Preview Blend Curve: ok'
+wait-idle
+mark
+click-view-point 40,-30,2
+wait-log '^Blend Curve Curve 2: '
+wait-log '^Pick marker Blend Curve End 2 world 40[.]000000,-?0[.]000000,-?0[.]000000 at '
+wait-log '^Preview Blend Curve: ok' 60
+key Return
+wait-log '^Added Blend Curve'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

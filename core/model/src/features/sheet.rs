@@ -592,9 +592,72 @@ pub enum ReliefKind {
     Round,
     /// A corner relief, or a legacy square-ended bend relief in a saved file.
     Tear,
+    /// A bend relief that removes no material (mitcad#4052, the panels'
+    /// Tear): a slit through the bend zone beside the bend's end,
+    /// [`TEAR_CLEARANCE`] wide, from just behind the bend's start line out
+    /// through the material beside it; its width and depth are not used.
+    /// The Flat Pattern draws it as one cut line.
+    Slit,
 }
 
-const LEGACY_BEND_RELIEF: &str = "This saved Tear bend relief cuts a rectangular slot. Choose Rectangular or Round to replace it.";
+/// The width of a Tear bend relief's slit, and how far it reaches behind
+/// the bend's start line (mm, mitcad#4052): the smallest gap a sound body
+/// holds, as a half open corner's seam ([`super::sheet_folded::HALF_OPEN_SEAM`],
+/// docs/sheet-metal.md "Corner joints of a closing flange"). Material
+/// beside a bend's end that touched the bend's end over a face would give
+/// no sound solid.
+pub const TEAR_CLEARANCE: f64 = super::sheet_folded::HALF_OPEN_SEAM;
+
+impl Relief<f64> {
+    /// The width a bend relief cuts beside a bend's end: a Tear's
+    /// clearance, else its width.
+    pub fn cut_width(&self) -> f64 {
+        if self.kind == ReliefKind::Slit {
+            TEAR_CLEARANCE
+        } else {
+            self.width
+        }
+    }
+
+    /// How far a bend relief reaches behind the bend's start line: a
+    /// Tear's clearance, else its depth.
+    pub fn cut_depth(&self) -> f64 {
+        if self.kind == ReliefKind::Slit {
+            TEAR_CLEARANCE
+        } else {
+            self.depth
+        }
+    }
+
+    /// The refusal of a bend relief that cuts material but has no size
+    /// (mitcad#4052), in words; none for a sized one or a Tear.
+    pub fn size_refusal(&self) -> Option<String> {
+        if self.kind == ReliefKind::Slit
+            || [self.width, self.depth]
+                .iter()
+                .all(|v| v.is_finite() && *v > crate::sheet::TOLERANCE)
+        {
+            return None;
+        }
+        Some(match self.kind {
+            ReliefKind::Round => ROUND_RELIEF_SIZE.to_owned(),
+            _ => RECTANGULAR_RELIEF_SIZE.to_owned(),
+        })
+    }
+}
+
+/// A Rectangular (or a saved Tear slot's) bend relief without a size
+/// (mitcad#4052).
+const RECTANGULAR_RELIEF_SIZE: &str = "A Rectangular bend relief needs a width and a depth above 0. \
+     Give it a size, or choose Tear for a relief that removes no material.";
+/// A Tear given as a corner relief (mitcad#4052).
+pub(crate) const CORNER_SLIT: &str = "A corner relief is Rectangular, Round or Tear: the slit of a \
+     bend relief's Tear does not relieve a corner.";
+/// A Round bend relief without a size (mitcad#4052).
+const ROUND_RELIEF_SIZE: &str = "A Round bend relief needs a width and a depth above 0. Give it a \
+     size, or choose Tear for a relief that removes no material.";
+
+const LEGACY_BEND_RELIEF: &str = "This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -708,16 +771,29 @@ impl<P> SheetRulesDef<P> {
 
 impl SheetRulesDef<f64> {
     fn validate(&self) -> Result<(), String> {
+        // A Tear (mitcad#4052) is a bend relief's: a corner relief's Tear is
+        // the crossing of the two bends.
+        if self.corner_relief.kind == ReliefKind::Slit {
+            return Err(CORNER_SLIT.into());
+        }
+        let slit = self.bend_relief.kind == ReliefKind::Slit;
         self.map_params(&mut |slot, value| {
             let good = if slot.starts_with("allowance.") {
                 allowance_value_ok(slot, *value)
-            } else if slot == "kerf" {
+            } else if slot == "kerf" || (slit && slot.starts_with("bend_relief.")) {
+                // A Tear's width and depth are not used.
                 value.is_finite() && *value >= 0.0
             } else {
                 value.is_finite() && *value > TOLERANCE
             };
             if good {
                 Ok(*value)
+            } else if slot.starts_with("bend_relief.") {
+                // In words: the shape needs a size, or Tear (mitcad#4052).
+                Err(self
+                    .bend_relief
+                    .size_refusal()
+                    .unwrap_or_else(|| format!("invalid sheet rule {slot}: {value}")))
             } else {
                 Err(format!("invalid sheet rule {slot}: {value}"))
             }

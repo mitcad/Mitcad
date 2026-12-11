@@ -235,7 +235,9 @@ constexpr FieldLabel kFieldLabels[] = {
     {"weight", QT_TRANSLATE_NOOP("WhereUsedField", "Weight")},
     {"width", QT_TRANSLATE_NOOP("WhereUsedField", "Width")},
     {"x", QT_TRANSLATE_NOOP("WhereUsedField", "X")},
+    {"x_offset", QT_TRANSLATE_NOOP("WhereUsedField", "X Offset")},
     {"y", QT_TRANSLATE_NOOP("WhereUsedField", "Y")},
+    {"y_offset", QT_TRANSLATE_NOOP("WhereUsedField", "Y Offset")},
     {"z", QT_TRANSLATE_NOOP("WhereUsedField", "Z")},
 };
 

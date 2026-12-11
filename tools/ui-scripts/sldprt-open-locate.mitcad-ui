@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Opening a .sldasm assembly and Locate Missing File (mitcad#2929), run 1
+# of tools/ui-sldprt-import-test.sh: the application started with --open
+# of the reader's test assembly Top.SLDASM (mitcad-cli import-sldprt
+# --write-test), which asks nothing, so its part Gone.sldprt, which is not
+# there, comes in as an empty component beside the three parts and the
+# sub-assembly that are; its Browser row's context menu offers Locate
+# Missing File..., which imports a part of another name
+# (moved/renamed/Spare.sldprt) into the component.
+# With MITCAD_TEST_WORK the folder of files/ and moved/ (forward slashes).
+# ASCII only.
+wait-log '^Import report verdict: Top\.SLDASM: ' 300
+expect-log '^Import report: Top\.SLDASM: 4 part files: 3 imported, 1 missing, 0 failed$'
+expect-never '^Missing Files dialog opened'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+focus-main
+
+# The empty component's row: Locate Missing File... from its context menu.
+expect-ever '^Browser [^/]+/Gone:1 at ' 60
+wait-idle
+mark
+context-menu-logged '^Browser [^/]+/Gone:1 at ' 'Locate Missing File'
+wait-log '^Locate Missing File of Gone: Gone\.sldprt$' 20
+focus-dialog '^Locate Gone\.sldprt$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved/renamed/Spare.sldprt"
+sleep 300
+key Return
+wait-log '^Locate Missing File of Gone: part Spare\.sldprt imported, 1 bodies, 0 occurrences placed, another name; 0 of its files missing$' 120
+wait-idle 60
+expect-never 'TestDriver: FAIL'

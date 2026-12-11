@@ -147,6 +147,9 @@ fn classify(
         // Refine with AI in Send Feedback (mitcad#2626): the refined wish
         // fills the open feedback form, which the user checks and sends.
         "feedback_refine" => (Class::Read, "form_edit", None),
+        // The message band's close button (mitcad#4286): the message stays
+        // in the history and its stub; nothing of the design changes.
+        "ui_close_message" => (Class::Read, "read", None),
         "document_save" => (Class::Guarded, "document_save", path()),
         "document_open" => (Class::Guarded, "document_open", path()),
         "model_export" => (Class::Guarded, "model_export", path()),

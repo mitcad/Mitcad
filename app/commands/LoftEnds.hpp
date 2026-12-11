@@ -37,9 +37,11 @@ const QVector<QPair<QString, QString>>& loftEndChoices(const CommandState& state
 
 // An end whose chosen condition (`start_condition`, `end_condition`) its
 // section does not take, the sections changed or selected before the
-// command, is Free again where the section takes Free (mitcad#3822); a
-// point's ends, which have no Free, stay as they are. For Surface Loft's
-// Sections onChange and its selection made before the command.
+// command, is Free again where the section takes Free (mitcad#3822); at a
+// point, which has no Free, a condition it does not take is Point Sharp
+// (mitcad#4290: a sharp tip is left out of the definition as Free is, so a
+// loaded loft has none). For Surface Loft's Sections onChange, its
+// selection made before the command and its load.
 void settleLoftEnds(CommandState& state);
 
 } // namespace mitcad::cmd

@@ -117,6 +117,24 @@ fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
     }
 }
 
+/// True when fillet or chamfer `def` (feature `uid`) rounds an edge of a
+/// face the pattern copies (`copied`, its own faces aside): a hole and the
+/// chamfer on its rim patterned together. Where the copies of those faces
+/// lack the edge, the rounding is left out there with a warning, also at
+/// every element: a copy the body's other faces cut differently has its
+/// rim in pieces, not the original's edge (mitcad#4080: a grid's size
+/// changed, the copy of a magnet hole crosses the end of the cell's floor).
+/// A rounding patterned without the features whose edges it rounds finds
+/// nothing to round at any element and fails the pattern.
+fn rounds_copied_edges(def: &FeatureDef, uid: FeatureUid, copied: &BTreeSet<FeatureUid>) -> bool {
+    matches!(def, FeatureDef::Fillet(_) | FeatureDef::Chamfer(_))
+        && named_edges(def).iter().any(|edge| {
+            edge.faces()
+                .iter()
+                .any(|face| face.feature != uid && copied.contains(&face.feature))
+        })
+}
+
 /// The corners a vertex chamfer cuts off (mitcad#4022), each vertex with
 /// its Three Distances edges (none for Equal Distance); none for other
 /// features.
@@ -1099,7 +1117,12 @@ pub(crate) fn repeat_dressup<K: Kernel>(
             None => work.push((body, vec![(element.index, def)])),
         }
     }
-    if work.is_empty() {
+    // A rounding of edges of faces the pattern copies, whose copies lack
+    // them at every element (mitcad#4080): left out with the warning below,
+    // as where some elements lack them.
+    let cut_differently =
+        !by_name_only && !missing.is_empty() && rounds_copied_edges(&entry.def, uid, copied);
+    if work.is_empty() && !cut_differently {
         // Every image lacks its edges by their names: repeated nowhere, as
         // asked, which is no failure.
         return Ok(by_name_only && missing.is_empty());
@@ -1514,5 +1537,57 @@ mod tests {
         // A vertex without a name, or none there.
         assert!(found(10.0).is_none());
         assert!(found(20.001).is_none());
+    }
+
+    #[test]
+    fn roundings_of_copied_edges_are_left_out_where_the_copies_lack_them() {
+        // mitcad#4080: the hole F10 cut into the floor F4, the chamfer F11
+        // on its rim, patterned together; the rim's copy is in pieces where
+        // the floor ends under it.
+        let rim = edge("F10:side(c32)", "F4:end(r{c14})");
+        let chamfer = |edges: Vec<EdgeName>| {
+            FeatureDef::Chamfer(ChamferDef {
+                body: "F2.b0".parse().unwrap(),
+                sets: vec![ChamferSetDef {
+                    edges,
+                    faces: Vec::new(),
+                    all_edges: false,
+                    size: ChamferSizeDef::EqualDistance {
+                        distance: ParamId::from_raw(1),
+                    },
+                    reference_face: None,
+                    flip: false,
+                    tangent_chain: true,
+                }],
+                corner: ChamferCorner::Chamfer,
+                vertices: Vec::new(),
+                setbacks: Vec::new(),
+            })
+        };
+        let together: BTreeSet<FeatureUid> = [FeatureUid(10), FeatureUid(11)].into();
+        assert!(rounds_copied_edges(
+            &chamfer(vec![rim.clone()]),
+            FeatureUid(11),
+            &together
+        ));
+        // Patterned without the hole: nothing of it copied, the pattern
+        // fails where no copy has the edge (as before).
+        let alone: BTreeSet<FeatureUid> = [FeatureUid(11)].into();
+        assert!(!rounds_copied_edges(
+            &chamfer(vec![rim.clone()]),
+            FeatureUid(11),
+            &alone
+        ));
+        // An edge between the chamfer's own face and the floor: its own
+        // faces do not count.
+        let own = edge(
+            "F11:chamfer(E{F10:side(c32)|F4:end(r{c14})})",
+            "F4:end(r{c14})",
+        );
+        assert!(!rounds_copied_edges(
+            &chamfer(vec![own]),
+            FeatureUid(11),
+            &alone
+        ));
     }
 }

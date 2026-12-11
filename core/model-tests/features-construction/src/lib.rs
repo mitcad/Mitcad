@@ -28,3 +28,6 @@ mod frame_move_tests;
 // Point Offset from Plane or Face and Points from Coordinates, and the
 // Flex items and 3D sketch routes through them (mitcad#3953).
 mod point_offset_tests;
+// Point at Body Center of Mass: a construction point at one body's volume
+// centroid (mitcad#4148).
+mod body_center_4148_tests;

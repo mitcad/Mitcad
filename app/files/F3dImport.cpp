@@ -305,6 +305,18 @@ bool isThreeDmFile(const QString& path) {
   return QFileInfo(path).suffix().compare(QStringLiteral("3dm"), Qt::CaseInsensitive) == 0;
 }
 
+// A .sldasm assembly (mitcad#2929): its referenced files listed and asked
+// for as an .iam's are.
+bool isSldasmFile(const QString& path) {
+  return QFileInfo(path).suffix().compare(QStringLiteral("sldasm"), Qt::CaseInsensitive) == 0;
+}
+
+// A .sldprt part or a .sldasm assembly, by import_sldprt (mitcad#2929).
+bool isSldprtFile(const QString& path) {
+  return isSldasmFile(path) ||
+         QFileInfo(path).suffix().compare(QStringLiteral("sldprt"), Qt::CaseInsensitive) == 0;
+}
+
 // The worker's exit status. While import threads that the hang watchdog
 // gave up still run (their geometry kernel call has not returned), the
 // worker ends here, without the static destructors that would tear down
@@ -331,8 +343,10 @@ int runListing(const QByteArray& path, bool links, const QString& optionsFile, c
       options = QJsonDocument::fromJson(file.readAll()).object();
     }
   }
-  // An .iam assembly's referenced files and how each is found (mitcad#2658).
-  const bool iam = !links && isIamFile(QString::fromUtf8(path));
+  // An .iam assembly's referenced files and how each is found (mitcad#2658),
+  // or a .sldasm one's (mitcad#2929).
+  const bool sldasm = !links && isSldasmFile(QString::fromUtf8(path));
+  const bool iam = !links && (isIamFile(QString::fromUtf8(path)) || sldasm);
   options.insert(links ? QStringLiteral("list_links")
                  : iam ? QStringLiteral("list_files")
                        : QStringLiteral("list_references"),
@@ -340,8 +354,9 @@ int runListing(const QByteArray& path, bool links, const QString& optionsFile, c
   QJsonObject listed;
   try {
     rust::Box<Document> document = new_document();
-    listed = links ? parseObject(document->import_rvt(rustStr(path), rustStr(compactJson(options))))
-             : iam ? parseObject(document->import_iam(rustStr(path), rustStr(compactJson(options))))
+    listed = links    ? parseObject(document->import_rvt(rustStr(path), rustStr(compactJson(options))))
+             : sldasm ? parseObject(document->import_sldprt(rustStr(path), rustStr(compactJson(options))))
+             : iam    ? parseObject(document->import_iam(rustStr(path), rustStr(compactJson(options))))
                    : parseObject(document->import_f3d_timeline(rustStr(path), rustStr(compactJson(options))));
   } catch (const std::exception& e) {
     std::fprintf(stderr, "import-failed %s\n", e.what());
@@ -363,7 +378,7 @@ int runImportWorker(int argc, char* argv[]) {
   QCommandLineParser parser;
   const QCommandLineOption worker(QStringLiteral("import-worker"),
                                   QStringLiteral(".f3d, .f3z, .FCStd, .ipt, .iam, .ifc, .ifczip, .rvt, .rfa, "
-                                                 ".sc, .solidcraft, .dwg or .3dm file"),
+                                                 ".sc, .solidcraft, .dwg, .3dm, .sldprt or .sldasm file"),
                                   QStringLiteral("file"));
   const QCommandLineOption output(QStringLiteral("output"), QStringLiteral("Design file to write"),
                                   QStringLiteral("file"));
@@ -425,6 +440,9 @@ int runImportWorker(int argc, char* argv[]) {
   const bool dwg = isDwgFile(QString::fromUtf8(path));
   // A .3dm model's bodies likewise.
   const bool threeDm = isThreeDmFile(QString::fromUtf8(path));
+  // A .sldprt part's bodies or a .sldasm assembly's components likewise
+  // (mitcad#2929).
+  const bool sldprt = isSldprtFile(QString::fromUtf8(path));
   QJsonObject moreOptions;
   if (parser.isSet(more)) {
     QFile file(parser.value(more));
@@ -441,7 +459,7 @@ int runImportWorker(int argc, char* argv[]) {
   // imports, once each (mitcad#2635; import_f3d's `count_items` with the
   // import's own options), not the largest design's of a package.
   try {
-    if (!freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm) {
+    if (!freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt) {
       QJsonObject count = moreOptions;
       count.insert(QStringLiteral("count_items"), true);
       if (!testDump.isEmpty()) {
@@ -471,6 +489,9 @@ int runImportWorker(int argc, char* argv[]) {
       : threeDm
           ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_3dm")},
                         {QStringLiteral("path"), QString::fromUtf8(path)}}
+      : sldprt
+          ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_sldprt")},
+                        {QStringLiteral("path"), QString::fromUtf8(path)}}
       : ipt   ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("import_ipt")},
                             {QStringLiteral("path"), QString::fromUtf8(path)},
                             {QStringLiteral("hang_limit"), kHangLimit}}
@@ -481,7 +502,7 @@ int runImportWorker(int argc, char* argv[]) {
                             // (mitcad#95): the logical cores, at most 8.
                             {QStringLiteral("threads"), importThreads()}};
   // (A building project's: the linked models' files chosen, mitcad#275.)
-  if (!freecad && !ipt && !ifc && !solidcraft && !dwg && !threeDm) {
+  if (!freecad && !ipt && !ifc && !solidcraft && !dwg && !threeDm && !sldprt) {
     for (auto it = moreOptions.begin(); it != moreOptions.end(); ++it) {
       command.insert(it.key(), it.value());
     }
@@ -491,8 +512,9 @@ int runImportWorker(int argc, char* argv[]) {
   if (isIamFile(QString::fromUtf8(path)) && moreOptions.contains(QStringLiteral("history"))) {
     command.insert(QStringLiteral("history"), moreOptions.value(QStringLiteral("history")).toBool());
   }
-  // Its folders searched and files chosen for missing files (mitcad#2658).
-  if (isIamFile(QString::fromUtf8(path))) {
+  // Its folders searched and files chosen for missing files (mitcad#2658),
+  // a .sldasm's too (mitcad#2929).
+  if (isIamFile(QString::fromUtf8(path)) || isSldasmFile(QString::fromUtf8(path))) {
     for (const QString& key : {QStringLiteral("search_paths"), QStringLiteral("files")}) {
       if (moreOptions.contains(key)) {
         command.insert(key, moreOptions.value(key));
@@ -500,7 +522,7 @@ int runImportWorker(int argc, char* argv[]) {
     }
   }
   // (For tests, the dump above.)
-  if (!testDump.isEmpty() && !freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm) {
+  if (!testDump.isEmpty() && !freecad && !ipt && !ifc && !rvt && !solidcraft && !dwg && !threeDm && !sldprt) {
     command.insert(QStringLiteral("dump"), testDump);
   }
   QJsonObject answer;
@@ -596,7 +618,7 @@ void F3dImport::start() {
   if (m_preset) {
     // (Run again with the options of the import before, mitcad#379.)
   } else if (!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) && !isRvtFile(m_path) &&
-             !isSolidcraftFile(m_path) && !isDwgFile(m_path) && !isThreeDmFile(m_path)) {
+             !isSolidcraftFile(m_path) && !isDwgFile(m_path) && !isThreeDmFile(m_path) && !isSldprtFile(m_path)) {
     // The documents it refers to, listed by the worker (mitcad#922); the
     // import starts once they are asked for (finishReferences).
     m_folder = QFileInfo(m_path).absolutePath();
@@ -629,6 +651,18 @@ void F3dImport::start() {
     if (!folders.isEmpty()) {
       m_options.insert(QStringLiteral("search_paths"), QJsonArray::fromStringList(folders));
       qInfo().noquote() << QStringLiteral("Import of %1: %2 remembered search folders").arg(name).arg(folders.size());
+    }
+    if (m_ask) {
+      m_folder = QFileInfo(m_path).absolutePath();
+      listIamFiles();
+      return;
+    }
+  } else if (isSldasmFile(m_path)) {
+    // A .sldasm assembly's missing files as an .iam's (mitcad#2929): the
+    // remembered folders searched, the files still missing asked first.
+    const QStringList folders = iamSearchFolders(QSettings());
+    if (!folders.isEmpty()) {
+      m_options.insert(QStringLiteral("search_paths"), QJsonArray::fromStringList(folders));
     }
     if (m_ask) {
       m_folder = QFileInfo(m_path).absolutePath();
@@ -674,7 +708,7 @@ void F3dImport::startImport() {
   m_listing.clear();
   m_dialog->setStoppable(!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) &&
                          !isRvtFile(m_path) && !isSolidcraftFile(m_path) && !isDwgFile(m_path) &&
-                         !isThreeDmFile(m_path));
+                         !isThreeDmFile(m_path) && !isSldprtFile(m_path));
   qInfo().noquote() << QStringLiteral("Import of %1 started").arg(QFileInfo(m_path).fileName());
   QStringList arguments{QStringLiteral("--import-worker"), m_path, QStringLiteral("--output"),
                         m_dir.filePath(QStringLiteral("import.mitcad")), QStringLiteral("--result"),

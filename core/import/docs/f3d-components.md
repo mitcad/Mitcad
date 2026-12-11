@@ -299,8 +299,36 @@ out from the placements the earlier positions gave the levels above it
 (a position names the levels it moves and leaves those it does not), the
 last one where the paths agree, and every placement kept for the items
 between (`Captures::placement_at`). The captured positions come in as
-`capture_position` features at the end. It is all one undo step with the
-import.
+`capture_position` features at their own points of the timeline, with
+the design's captured position that lists them (`Linker::place_at`,
+mitcad#4025: before, they came in at the end, and the items between were
+replayed with the occurrences inside where their own documents leave
+them: a threaded rod inside a frame document stayed 20 mm from where the
+design's positions have it, and the relationship rows making parts
+concentric with it were left out); those of no captured position of the
+timeline (the design's own paths through the copies) come in at the end.
+A position's placement in its parent is read relative to where the file
+has the design's own occurrences above it right after the captured
+position's item (`Captures::placement_after`, `Linker::set_outer`),
+where the same captured position does not list them itself. A position
+comes in at its point only while the file leaves those occurrences where
+they are and no joint of the design comes until the occurrence inside
+is placed again (by a later captured position, or by the design's paths
+at the end; `Plan::not_at_point`): in the file a joint leaves the
+occurrences inside a component of another document where that document
+has them, and the file tells nothing of where the occurrence inside is
+once the one above it moves; the position then comes in as before, the
+occurrence inside where its last placement puts it all through the
+timeline. Relationships, as-built joints and rigid groups keep the
+positions inside (a frame assembly's rows hold with a threaded rod
+inside the frame document where the captured positions before them put
+it). A board inside a driver document came in 215 mm off the joint right
+after its position (read where the driver is at the end, turned by 90°,
+and placed at its point although that joint moves the driver), and a
+cage inside a wheel's side assembly 1 mm off a joint three items after
+its position; both joints hold in the file only with them where their
+documents have them, as the design's paths have them at the end. It is
+all one undo step with the import.
 
 **Occurrences moved by a part inside them (mitcad#1892).** A joint whose
 side is on a part inside an inserted design (the valve servo design: the
@@ -1087,23 +1115,52 @@ them):
 | sketches on a derived body's face (were on fixed planes) | 4 / 6 |
 | linked curves of the sketches after them as projections (were kept fixed) | 144 / 229 |
 
-The two derives that stay fallbacks: one design's derived body is its
-source part's body of an earlier state (59 faces: the part's history state
-five items before its end), not the referenced version's final body
-(3.0 % more volume, its centre 4.9 mm away), so the file keeps a derive that
-was not updated to the version it refers to; the other's source version
+The two derives that stayed fallbacks then: one design's derived body is
+not the referenced version's final body (3.0 % more volume, its centre
+4.9 mm away; mitcad#4185 below); the other's source version
 is not in the reference folders (another version of the document stands
-in, a different body). Their sketches stay on fixed planes with their 77
+in, a different body; since mitcad#4035 such a derive, whose result is
+not the file's, is a base feature of the bodies the file stores for it,
+parametric and read: the version it derived is not at hand). Their sketches stay on fixed planes with their 77
 linked curves fixed, as before. The other 8 linked curves still fixed are
 in a design that derives the same body twice to the same place: each
 follows two coincident edges.
+
+**A derive made in a version of its source design that is not at hand
+(mitcad#4185).** The first of those two derives is in no state of the
+part's file at all: it has the 59 faces of the part's state after its
+tenth item, but the part 10 mm longer (2.6 % more volume, 1532 mm² more
+area, its centre 5 mm along the length), so the derive is of another
+version of the part. The derive was made in version 3 of the assembly
+(its source design's URN; the design's `Manifest.dat` names version 4),
+and the reference folder it is kept in holds version 6 of that assembly,
+which places the part's version the folder has; the version the derive
+took its body from is not at hand. The
+reference lookup finds the assembly (the derive's source design, read for
+its placements) only at another version than the one the derive names
+(`Found::note`); it marks such a derive's source in the dump
+(`_f3d.found_other_version`, `mark_sources_of_other_versions` in
+`core/import-replay/src/derive.rs`, called from
+`core/ffi/src/f3d_import.rs`). A marked derive whose derive of the bodies
+at hand is not the file's state comes in as a base feature of the bodies
+the file stores for it (parametric, read), as a derive whose documents are
+not found or are found only at another version does
+(`source_of_other_version`): those bodies are what it brought. A marked
+derive whose result is the file's state stays MitCad's `derive`. The items
+after it (sketches on the derived body's faces, extrusions, a modelled
+thread, fillets and a chamfer) are drawn on those bodies as the file's are.
 
 **Tests.** `core.f3d`: a synthetic derive record (source, placements,
 one body, the linked properties) and one that lists nothing; the
 placement of an occurrence path in a source tree. `core.import`: a part
 deriving the block of another document from an assembly (the hidden
 filled component, its placement, the derive's link and copy), a derive
-that brings nothing, and one whose document is not found.
+that brings nothing, and one whose document is not found
+(`fallback_tests.rs`: with the file's history, such a derive is the base
+feature of its stored bodies, mitcad#4016; so is one whose document is
+found only at another version than the design used and whose result is
+not the file's, mitcad#4035, while at the version used it stays a
+fallback).
 `core.model` (`link_tests.rs`): the derive feature, its link, following
 the source, the design file, and Paste New of a component holding its
 hidden source.
@@ -1146,8 +1203,24 @@ uses them (`linked.rs`):
   the only one against it. It comes in on that face with a `plane_link`
   (the occurrence path from the root to the face's component, and the one
   the sketch's component is seen at: its first path) instead of a fixed
-  plane; the note names the component and occurrence. Two such faces
-  (two parts' faces at one height) leave the fixed plane. The faces are
+  plane; the note names the component and occurrence. Of several such
+  faces, those through the point of the file's record of the face the
+  sketch is drawn on are taken where any is, within the import's
+  geometric tolerance (mitcad#4081: a knob's top split in two by a
+  groove, a sketch on the inner half whose points lie on both). The
+  `.f3d` streams name that face by its recipe (`face_input` in
+  `core/f3d-design/src/build.rs`; before, a face without names), and the
+  history finds it at the sketch's point of the timeline in every
+  component's history, as a construction plane's face
+  (`core/f3d-design/src/inputs.rs`): its point, inside the face, is in
+  the coordinates of the face's body; an external dump's point is moved
+  as the sketch's frame is. The same point orders the planar faces of the
+  sketch's own component. Two faces left (two parts' faces at one height)
+  leave the fixed plane. A sketch drawn on a profile of another sketch (a
+  `referencePlane` of kind `profile`) takes that sketch's `plane` and
+  `plane_link` where both are sketches of one component in one plane
+  facing one way: MitCad has no plane of a profile of its own, and a
+  profile lies in its sketch's plane, so the two move together. The faces are
   each placed body's (`planes::body_planar_faces`), not the replay's body
   view, which leaves the copies of other documents out while the design is
   replayed: before mitcad#3120 a sketch on a face of an inserted part came
@@ -1609,7 +1682,8 @@ back and the next one tried.
   only such positions is left out as the file has it (mitcad#3003: the
   reported assembly package's top design names occurrences of deleted
   inserts so). The positions inside components of other documents come in
-  after the timeline (`references::plan_inside`), each occurrence at the
+  with their captured position (since mitcad#4025; before, after the
+  timeline; `references::plan_inside`), each occurrence at the
   last position that places it, the earlier ones honoured for the items
   between: a position a later captured position (or the design's own
   path through the copy) replaces is told in the note without making the
@@ -1701,7 +1775,10 @@ higher. Where the file places the occurrences, two planes hold `(o2 −
 o1)·z1 = offset` (side two's plane that far along side one's normal), a
 point or an axis on a plane `(o1 − o2)·z2 = offset`, two axes are
 collinear, two circles share their axis with their planes `offset` apart,
-a centring's two pairs of faces share their middle plane, and an angle's
+a centring's two pairs of faces share their middle plane (for two faces
+across each other, a wedge's, the plane that halves their angle: a
+frame assembly centres a profile on a part's two slanted faces, whose
+`center` row MitCad refused until mitcad#4256), and an angle's
 axes are at its angle. Of the 282 rows of the corpora (75 in the 37 items
 of `MITCAD_F3D_CORPUS`, 207 in 109 items of a second corpus, a backup of
 designs), 183 have both sides in the occurrence tree: 125 hold where the
@@ -1724,7 +1801,11 @@ point). Each frame goes on geometry of the side's component at the
 item's point of the timeline that gives its plane, axis, circle or point
 (planar faces through its origin across z, cylindrical and conical faces
 about z, circular edges centred on it, spheres centred on it; the one
-nearest the point picked on it first), else on fixed geometry with the
+nearest the point picked on it first; exactly there, else within the
+import's geometric tolerance and 1e-5 rad, mitcad#4256: the faces of a
+mirrored component were 3.5e-6 mm and 3e-7 rad from the file's frames,
+the noise of the placements the mirror is seen through, and two items
+had a side on fixed geometry), else on fixed geometry with the
 frame (the item `partial`). A side on a component of another document
 (an empty component here) is fixed geometry of it with the file's frame;
 a circle there has no edge to go on and the row is left out. A side
@@ -1766,7 +1847,31 @@ driver on a rail; the rows were 78, 145 and 347 mm off where the import
 had the occurrences, each side's frame where the file had picked its face
 before the item). Those paths' objects give the occurrence its placement
 after the item where they all move it alike, and a pattern's copies of
-it where their paths inside are (SCHEMA.md, `_f3d.placements`).
+it where their paths inside are (SCHEMA.md, `_f3d.placements`). One path
+inside that moves may also be a part's move inside the occurrence alone
+(mitcad#4041: a relationship between a profile and a T-nut inside an
+inserted belt idler moved the T-nut alone; read as the idler's move, it
+placed the idler 43 mm off and turned over). The paths inside do not tell
+the two apart: the file also leaves the paths of parts inside at their
+first item where the whole occurrence moved, so a part inside that stays
+is no evidence, and such a move is still read as the occurrence's.
+
+**Parts moved inside a copy (mitcad#4041).** A relationship may move a
+part inside a component of another document rather than the occurrence
+placing it; the file then keeps the move only on the path to the part,
+which the import's copies do not read. Where a row does not hold with the
+part where the replay has it inside the copy (where the last captured
+position put it) but holds where the design's next captured position
+places it inside (`Captures::next_in_copy`), the row is measured there, and
+the occurrence placing the copy (each level of the path above the part)
+is made flexible before the set is added ([Flexible
+subassemblies](../../model-api/src/commands.md#flexible-subassemblies-mitcad1793)):
+the set's solve moves the part inside it, as the file's relationship
+does, not the whole occurrence, and the item's note says so. Before, such a
+row was measured with the part where the earlier captured position had it
+(a T-nut inside a belt idler 32.24 mm off: "the offset is 102.24 mm there,
+the file's 70 mm") and left out; with the part there, the rigid copy's set
+would have moved the whole idler.
 
 **Checked when added.** The set is added; every occurrence must stay
 where it was, where the file places it after the item, or where it ends
@@ -1786,7 +1891,73 @@ housings put on threaded rods: 16 rows left out). Axes, circles' centres
 and points of a row must also meet where the file places the occurrences
 (within the geometric tolerance): until mitcad#4006 only their directions
 were checked, and a hole made concentric with a rod 20 mm from it there
-came in and pulled the part over. The report counts
+came in and pulled the part over.
+
+**Where the rows' occurrences start (mitcad#4040).** The occurrences
+start the replay at their end placements, which is the file's state at an
+item only for those nothing moves after it. Where a relationship's (or
+tangent relationship's) set does not hold where the replay has the
+occurrences, an occurrence of its rows that nothing earlier
+in the timeline placed (it is still at its own placement, its end one),
+that the file did not move before the item (every placement it records
+for it before the item is one and the same) and that a later captured
+position places (so that its end placement comes from there, not from
+where it starts) is put where the file places it right after the item
+(where the item records no placement of it, where the file has it before
+the item; `Captures::start_at`), and the set is tried again. Not where
+the file has it before an item that moves it: a part the file inserts
+away from the assembly and its relationship puts in place is moved by
+the file's own solve along directions the rows leave free too, and the
+replay's solve from the insert placement ended 12 to 600 mm elsewhere
+along them (nine sets of that assembly were left out when tried so). Its
+own placement is set there, where it moves alone (a member of a rigid
+group, or an occurrence an earlier row holds, would move others with it:
+it then stays where it was); where the set does not hold there either,
+the occurrences go back where they were (the sets that came in with the
+occurrences at their end placements keep coming in so). An occurrence no
+later captured position places keeps its end placement, so that its
+bodies end where the file has them also where the relationships that
+move it are left out. Until then a nut housing of the frame assembly of
+mitcad#3988 sat 7.64 mm along a profile and 25 mm higher than the file
+has it at the relationship that places it, and a belt idler sub-assembly
+turned over and 220 mm away, where a later captured position puts them:
+the sets' solves moved them from there to where their rows hold, off the
+file's placements along the directions the rows leave free, and the sets
+were left out.
+
+An occurrence a row names that the file records no placement for at the
+item and places next by a captured position may also end wherever the
+set's rows all hold (the check above): the file keeps nothing of the
+item's own move to compare with, and the captured position puts the
+occurrence where the file next has it. In that assembly a relationship
+moves a magazine 231.36 mm back along a profile; the file's next
+placement of it, a captured position's, also lifts it 56.34 mm, so the
+solve's place matched neither the placement before the item nor the next
+one, though the row's direction is exactly the file's.
+
+**Sets whose rows hold where the file places the occurrences
+(mitcad#4233).** Each row is measured where the file places the
+occurrences right after the item and also where it places them at the end
+of its timeline (each at its last captured placement, else its own). Where
+every row of a set holds at both places, the same way (the same flip and
+sense of the offset), an occurrence a row names whose next placement in
+the file is a captured position's may also end wherever the set's solve
+leaves it with the rows holding. The solve starts where the replay has the
+occurrence, which is not where the file has it when an earlier item that
+moved it is left out: in a room assembly a tangent relationship moved an
+occurrence 713 mm and turned it, and it is left out because later captured
+positions move the occurrence off it (MitCad's row would pull it back
+there at the end). The next relationship's row, two planes coinciding,
+holds where the file places the occurrence after it and at the end; its
+solve, from where the captured position before the tangent left the
+occurrence, moved it 2.33 mm onto the plane, near neither of the file's
+placements, and the set was left out. Its place differs from the file's
+only along directions the rows leave free, and the captured position after
+it puts the occurrence where the file has it, so the set comes in. A
+tangent relationship is held so where its faces touch outside at both
+places; one that does not hold at the end stays left out.
+
+The report counts
 the sets, rows, rows translated, their sides on fixed geometry and on
 components of other documents, the tangent relationships and the rows
 left out by reason (`relationships`).
@@ -1822,6 +1993,28 @@ relationships are parametric, 15 of 15 rows (narrow test
 `cli.f3d_relationship_contexts`). Without the documents (the cabinet's
 cache copy) the inner levels' placement is unknown, nothing is worked
 out, and those three stay skipped as before.
+
+**Which occurrence a set moves (mitcad#4245).** A set's rows between two
+occurrences that nothing grounds are placed by the joint solver's rules
+(`core/solver/README.md`, *Assembly constraints*): where earlier
+constraints relate both sides, the side whose move takes fewer of them
+off moves, and the iteration after it moves what the placing moved
+first. In an end cap assembly (three versions of one design; nothing
+grounded) a tube holder held on a plane of a strain relief part by one
+relationship, and the strain relief part held on the end cap by two,
+were made concentric (the end cap the row's `a`), and then a face of the
+holder put on a plane of the end cap. The file moves only the holder,
+from where a captured position left it. The solver kept the holder
+(related first) and moved the end cap off its two relationships, then
+moved all three part of the way: the end cap and the strain relief part
+1.417 mm, the holder 0.74 mm (the second relationship: 6.35 mm and a
+quarter turn). Near none of the poses the import accepts, both were left
+out ("it moves …"). Now the holder slides along its plane onto the axis,
+then turns a quarter turn about it, the end cap and the strain relief
+part staying where the file keeps them (synthetic test
+`relationship_side_4245_tests`). The import itself is unchanged: the
+side order of the rows stays as above, as with both sides related before
+the solver's choice does not depend on it.
 
 **Tangent relationships** (the decoder's `TangentRelationship`, a contact
 between two bodies). A `tangent` row between the faces of the sides'
@@ -1965,7 +2158,21 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   sunk) are parametric and verified against the history.
   Bodies derived from other designs (`DerivedContext`) come in as MitCad's
   derives where the documents they come from are found (*Derived designs*
-  below), else the history states stand in. Bodies derived from another
+  below); where they are not found among the references (mitcad#4016: a
+  design copied away from the designs it was drawn in), a base feature
+  of the bodies the file stores for the derive is its translation, as for
+  `ExternalDerived` below (parametric, read, where those bodies alone come
+  in from its history state; nothing is there to derive from). So is a
+  derive whose documents are found only in a file of another version
+  than the one the design used (mitcad#4035: a design drawn in an early
+  version of another design, kept beside that design's later file) where
+  the derive of that version's bodies is not the file's history state:
+  the version it derived is not at hand either (`derive_other_version` in
+  `core/import-replay/src/derive.rs`; the reference lookup passes those
+  documents as `Options::other_versions`). A derive whose documents are
+  not found often has no placement for its bodies either (the design the
+  derive was made in, which places them, is not at hand); no warning is
+  given for it, as the derive needs none (mitcad#4243). Bodies derived from another
   design by the derive's base class (`ExternalDerived`, mitcad#641: its
   record is not `DerivedContext`'s) are static in the source too, as the
   design they follow is not in the file: like the file's own base feature,
@@ -2796,6 +3003,28 @@ of them has 15 faces against the file's 13, as the mirrored part's own
 body has in its own document's import (the same volume): a difference of
 that document's replay, not of the mirror.
 
+**A mirrored assembly (mitcad#4256).** In a frame assembly of the backup
+corpus the item mirrors two occurrences of an inserted bearing assembly
+(another document: a housing component, and a bearing sub-assembly of a
+ring, balls, a retainer, seals and two set screws) across a plane 500 mm
+above them. The file names only the new top component; the occurrence
+tree places a mirrored component for each component inside, at the
+images of their occurrences. The import had made the two mirrored
+occurrences occurrences of two components (the copies made for
+occurrences arranged differently inside), and the item fell back to the
+stored bodies ("it mirrors occurrences of several components"). Now the
+mirrored tree and the new one are walked together from the pair of top
+occurrences: the occurrences inside each pair where the plane reflects
+the mirrored one's origin onto the new one's (the first in order where
+several do, as the four parts at the sub-assembly's origin), and each new
+component whose mirrored one has bodies gets the derive, the mirror and
+the copies taken out, its copies seen through the paired paths: six new
+components here. Occurrences of several components are taken when each
+has an image among the new component's occurrences (copies of one
+component of the file); otherwise the item falls back as before
+(`core/import-replay/src/mirror_component.rs`; unit test
+`a_mirrored_assembly_s_occurrences_pair_by_their_reflected_origins`).
+
 Tests: `geometry.transform` (`test_tools_of_faces_on_a_round_body`: a
 slot capped by the bar's cylinder, a notch along the bar's length by its
 faces extended), `mitcad-f3d-design`'s
@@ -3189,3 +3418,54 @@ and as wide as the base),
 `an_edge_of_a_renumbered_piece_is_found_on_the_piece_that_meets_the_face`
 and `a_renumbered_piece_finds_no_edge_where_it_could_be_several`
 (`core/model/src/features/renamed.rs`).
+
+## A profile face of a part placed several times in another document (mitcad#4212)
+
+A suppressed cut of an enclosure's lid takes as its profile the round top
+face of a switch inside the circuit board document the enclosure places
+(the switch placed several times in the board, each part of the board
+stored as a body of its own, the board document without history). Its
+definition did not come in ("the extrusion does not cut into any
+participant body": the last sketch's regions stood in for the face). Four
+causes, each in the real route:
+
+1. The face's names (its own number and its neighbour's) fit faces of three
+   of the board's stored bodies: each body numbers its faces from its own
+   start, so `find_in_stored` (mitcad#332) left the face unfound. Where the
+   reference names its occurrence (`_f3d.context`), the place each body
+   gives the face is kept now (`_f3d.candidates`, SCHEMA.md), and the
+   replay takes the one face of the bodies of that occurrence's component
+   that one of them finds (`resolve_face_candidate` in
+   `core/import-replay/src/refs.rs`); other places that find another face
+   leave it unfound.
+2. The switch's top face is flat but stored as a spline surface: a profile
+   face is a plane or a face the kernel gives a plane (`face_plane`, as for
+   sheet walls).
+3. The bodies of other documents' components are outside
+   `Document::bodies` (their import scope): the profile face's body is
+   looked up by its shape (`body_scope::shape`).
+4. The switch's component is placed several times (once per switch), so
+   "its one occurrence" did not exist: the sketch on the face, its
+   projection and the regions on it take the occurrence the reference
+   found the face in (`hint_path` / `hinted_path`), else the component's
+   only one.
+
+The face lies 5.45 mm below the last sketch's plane, so the face-profile
+route makes a sketch on the face itself (linked through the occurrence),
+its outline projected, and cuts 20 mm from it. The item is suppressed, so
+the file's history has no state to check the side against; the side that
+cuts into the lid is taken, and the inputs count as inferred.
+
+In the two later versions of the design (`c3e08097`, `bd57969c`) the same
+cut is active. It took the last sketch before it (the file's sketch on the
+switch face, which the import puts on the neighbouring switch: its plane's
+names fit both) and came within 1.4e-4 of its history state, after which
+the lid was brought to the file's state. By the face route it comes within
+1.3e-10, nothing is brought to the file's state, and the lid ends with 68
+faces against the file's 66: the rounded corners of the corner holders and
+of the lid's rim stay two cylinder faces each where the file merges them
+into one (the same as the rank 81 design's 122 against 120). Tests:
+`a_face_whose_names_fit_several_stored_bodies_keeps_their_places_for_its_occurrence`
+(`core/f3d-design/src/inputs.rs`) and the design in
+`tools/cli/f3d-designs/` (both saves of it, `8ab68f93.txt` and
+`64c09d06.txt`).

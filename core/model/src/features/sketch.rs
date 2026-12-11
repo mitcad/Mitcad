@@ -161,6 +161,11 @@ impl FeatureInfo for SketchDef {
             if let Some(body) = projection.body {
                 ctx.body(body)?;
             }
+            // An open edge of a surface (mitcad#4138): of one body, the
+            // faces of its opening made before the sketch.
+            if let Some(free) = projection.source.free_edge() {
+                crate::document::free_edge_projection::check(ctx, projection, free)?;
+            }
             if let Some(after) = projection.after {
                 ctx.feature(after)
                     .map_err(|e| format!("projection of {topo}: {e}", topo = projection.source))?;
@@ -393,6 +398,14 @@ pub(crate) fn topo_features(source: &ProjectionSource) -> BTreeSet<FeatureUid> {
         // A construction feature's datum (mitcad#3238); an origin datum
         // names none.
         ProjectionSource::Datum(datum) => datum.feature().into_iter().collect(),
+        // An open edge of a surface (mitcad#4138): the features of the
+        // faces its opening runs along.
+        ProjectionSource::FreeEdge(free) => free
+            .opening
+            .faces
+            .iter()
+            .flat_map(FaceName::features)
+            .collect(),
     }
 }
 
@@ -1068,6 +1081,13 @@ pub(crate) fn source_curves<K: Kernel>(
                 projection.section,
             )
             .unwrap_or_default());
+        }
+        // An open edge of a surface (mitcad#4138): the free edge of its
+        // opening nearest its point, found again on the body as it is now.
+        ProjectionSource::FreeEdge(free) => {
+            return crate::document::free_edge_projection::source_curves(
+                projection, free, frame, ctx,
+            );
         }
     };
     let what = if projection.section {

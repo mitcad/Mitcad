@@ -235,3 +235,117 @@ fn checks_in_words() {
     assert_eq!(kind["type"], json!("chamfer_2d"), "{ops}");
     assert_eq!(kind["tip_offset"], json!(0.25), "{ops}");
 }
+
+// A sloped edge chain (mitcad#4157): the box's edge at x = 40 given as
+// `curves`, the step far away (y 45 to 61).
+
+/// A second edge of the box's top at x = 40.
+const SLOPE: &str = "E{F1:side2|F1:top}";
+
+/// The box and the far step, with `EDGE` and `SLOPE` the curves given.
+fn sloped_part(edge: [[f64; 3]; 2], slope: [[f64; 3]; 2]) -> Document<MockKernel> {
+    let kernel = MockKernel::default();
+    kernel.box_faces.set(true);
+    for (name, [start, end]) in [(EDGE, edge), (SLOPE, slope)] {
+        kernel
+            .named_curves
+            .borrow_mut()
+            .insert(name.into(), Curve3::Line { start, end });
+    }
+    let mut doc = Document::new(kernel);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+             "length": 40, "width": 30, "height": 10, "operation": "new_body"}},
+            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [40, 45],
+             "length": 20, "width": 16, "height": 10, "operation": "new_body"}},
+            {"cmd": "cam_machine_put", "machine": router()},
+            {"cmd": "cam_setup_add", "setup": {}},
+        ]),
+    );
+    doc
+}
+
+/// A 2D Chamfer (or, with `kind`, another operation) of both edges, its
+/// retract height 5 mm above the top.
+fn of_both(kind: Value) -> Value {
+    json!({"kind": kind, "tool": 2,
+           "heights": {"clearance": 15, "retract": 5},
+           "inputs": [{"kind": "edges", "body": "F1.b0", "edges": [EDGE, SLOPE]}]})
+}
+
+/// The operation's cutting moves' ends (work coordinates), or its error.
+fn cuts(doc: &mut Document<MockKernel>, operation: Value) -> Result<Vec<[f64; 3]>, String> {
+    command(
+        doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
+    );
+    let paths = query(doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    let path = paths["operations"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    if let Some(e) = path.get("error").and_then(Value::as_str) {
+        return Err(e.to_owned());
+    }
+    Ok(path["toolpath"]["moves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["kind"] != json!("rapid"))
+        .map(|m| std::array::from_fn(|k| m["to"][k].as_f64().unwrap()))
+        .collect())
+}
+
+#[test]
+fn a_sloped_edge_chain_is_chamfered_along_its_slope() {
+    // Level along the box's top from y = 0 to 20, then rising 2 mm over
+    // the last 10 above it.
+    let mut doc = sloped_part(
+        [[40.0, 0.0, 10.0], [40.0, 20.0, 10.0]],
+        [[40.0, 20.0, 10.0], [40.0, 30.0, 12.0]],
+    );
+    let chamfer_2d = json!({"type": "chamfer_2d", "side": "outside", "width": 1});
+    let pts = cuts(&mut doc, of_both(chamfer_2d)).unwrap();
+    let beside: Vec<[f64; 3]> = pts
+        .into_iter()
+        .filter(|p| (p[0] - 40.5).abs() < 1e-6 && p[2] < 4.0)
+        .collect();
+    // The tip 1.5 below the level part's start (work Z 0 at the top), and
+    // at the chain's high end below it by the depth the slope of 1 in 5
+    // asks for.
+    let low = beside.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    assert!((low + 1.5).abs() < 1e-6, "{beside:?}");
+    let end = beside
+        .iter()
+        .find(|p| (p[1] - 30.0).abs() < 1e-6)
+        .unwrap_or_else(|| panic!("{beside:?}"));
+    let expected = 2.0 - 1.5 * (1.0f64 - 0.2 * 0.2).sqrt();
+    assert!((end[2] - expected).abs() < 1e-6, "{end:?}: {expected}");
+    // Another operation keeps refusing edges that are not level.
+    let contour = json!({"type": "contour", "side": "outside"});
+    let mut flat = of_both(contour);
+    flat["tool"] = json!(1);
+    flat["depths"] = json!({"bottom": -3});
+    let e = cuts(&mut doc, flat).unwrap_err();
+    assert!(e.contains("not level with the work plane"), "{e}");
+}
+
+#[test]
+fn the_part_standing_above_a_sloped_edge_is_refused_with_its_place() {
+    // The edge sinking from the box's top (work Z 0) to 2 mm below it at
+    // y = 0: the box's top there stands over the chamfer mill's cone.
+    let mut doc = sloped_part(
+        [[40.0, 30.0, 10.0], [40.0, 20.0, 9.0]],
+        [[40.0, 20.0, 9.0], [40.0, 0.0, 8.0]],
+    );
+    let chamfer_2d = json!({"type": "chamfer_2d", "side": "outside", "width": 1});
+    let e = cuts(&mut doc, of_both(chamfer_2d)).unwrap_err();
+    let (message, at) = refusal(&e);
+    assert!(message.contains("beside the chamfer"), "{message}");
+    // On the box, below its top.
+    assert!(at[0] <= 40.0 + 1e-6 && at[2] <= 10.0 + 1e-6, "{at:?}");
+}

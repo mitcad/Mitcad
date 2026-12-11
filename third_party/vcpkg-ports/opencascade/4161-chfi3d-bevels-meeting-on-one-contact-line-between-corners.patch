@@ -1,0 +1,122 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: two contours whose contact lines on a face between
+their edges are one line, the face going on past the line's ends (0270),
+where the blends of the face's other edges meet theirs at the edges'
+vertices, and where the two edges run opposite ways along the line
+(mitcad#4161).
+
+A plate's underside with a ring standing under it, the ring cut by three
+slots 3 wide, every edge of the underside chamfered 1.5: in each slot the
+two walls' bevels meet on the slot's middle line, and the arcs' bevels on
+either side meet them at both ends of that line, on the circles of radius
+10.5 and 16.5. The underside falls into the disc inside the ring and the
+rest. OCCT's chamfer failed: the check of the stripes' interferences found
+the walls' bevels intersecting each other (ChFi3d_StripeEdgeInter,
+"fillets have too big radiuses").
+
+- ChFi3d_Builder::Compute: the pair is recorded (0153's, 0270's) also
+  where B's line runs from A's end to its start (the two walls of a slot,
+  one running out of the ring and the other back in), when the face is not
+  a strip between the edges; ApplyRides already takes a ride that runs
+  against the line ridden on (rideRunsAgainst). And another stripe reaching a vertex of the two edges
+  no longer keeps the pair out (mitcad#1883) where its edge is an edge of
+  the face too: its corner with A or B then ends on the line's end inside
+  the face, which ApplyRides checks.
+- ApplyRides: at such an end inside the face, the points where the other
+  stripes' contacts on the face meet there (the arcs' bevels on either
+  side of the slot, each with its own point at the corner) are recorded
+  as 1340's part ride ends are: no crossing in the check of the stripes'
+  interferences, and made one once all stripes are in the data structure.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4161.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 50c47d47..3cc02752 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -475,6 +475,19 @@ static TopoDS_Edge spineEdgeOf(const occ::handle<ChFiDS_Spine>& Sp, const TopoDS
+   return TopoDS_Edge();
+ }
+ 
++// Whether edge E bounds face F.
++static bool isEdgeOfFace(const TopoDS_Shape& E, const TopoDS_Face& F)
++{
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    if (ex.Current().IsSame(E))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // The edge of spine Sp that bounds face F where surfdata D lies (its side
+ // OnS on F): where several edges of the spine bound F (a chain running
+ // along F, as round a U-shaped face), the one at D's middle spine
+@@ -7850,6 +7863,18 @@ void ChFi3d_Builder::ApplyRides()
+       // B's points on the line are A's.
+       for (int f = 0; f < 2; f++)
+       {
++        // (At an end inside F where the bevels of F's other edges at the
++        // vertices of A's and B's edges meet A's and B's (mitcad#4161: the
++        // arcs' bevels on either side of a slot whose walls' bevels meet on
++        // its middle line), their contacts on F, which cut F off there,
++        // meet at that point too: those stripes made their own points
++        // there, made one once all are in the data structure, and are no
++        // crossing.)
++        if (atPoint[f] && !aPart)
++        {
++          ChFi3d_PartRideEnds().Append(SA->Vertex(f == 0, onA).Point());
++          ChFi3d_PartRideEndFaces().Append(F);
++        }
+         if (aPartEnd[f] || aJunction[((f == 0) != against) ? 0 : 1])
+         {
+           ChFi3d_PartRideEnds().Append(SA->Vertex(f == 0, onA).Point());
+@@ -9423,8 +9448,16 @@ void ChFi3d_Builder::Compute()
+             {
+               continue;
+             }
++            // (Where F goes on past the line's ends, B's line may run
++            // against A's, from A's end to its start, mitcad#4161: a slot's
++            // two walls, one running out of the ring and the other back in;
++            // ApplyRides takes such a ride against A.)
++            const bool aReversed =
++              !isStripBetween(F, EA, EB)
++              && SB->Vertex(true, onB).Point().Distance(SA->Vertex(false, onA).Point()) <= tolc
++              && SB->Vertex(false, onB).Point().Distance(SA->Vertex(true, onA).Point()) <= tolc;
+             if (!sameContact(DStr, SA, onA, SB, onB, tolc) || !sameContact(DStr, SB, onB, SA, onA, tolc)
+-                || SB->Vertex(true, onB).Point().Distance(SA->Vertex(true, onA).Point()) > tolc)
++                || (SB->Vertex(true, onB).Point().Distance(SA->Vertex(true, onA).Point()) > tolc && !aReversed))
+             {
+               // One open stripe's contact, both of whose ends lie inside F,
+               // along a part of the other's (a boss's foot rounded part of
+@@ -9475,6 +9508,12 @@ void ChFi3d_Builder::Compute()
+             // its ends rounded too): the corners there were built round a
+             // face that vanishes, and the body came out invalid. Without
+             // the ride the corners cut the roundings by each other.
++            // Another stripe there whose edge at the vertex is an edge of F
++            // too (mitcad#4161: a slot's two walls bevelled to meet on its
++            // middle line, the bevels of the arcs of F's rim at its ends
++            // meeting them there) leaves the ride: the corners at the
++            // line's ends then end at one point inside F, on the curves
++            // that cut F off there (ApplyRides checks those ends).
+             bool otherAtEnds = false;
+             for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itC(myListStripe);
+                  itC.More() && !otherAtEnds;
+@@ -9487,6 +9526,10 @@ void ChFi3d_Builder::Compute()
+               }
+               for (int ie = 1; ie <= C->Spine()->NbEdges() && !otherAtEnds; ie++)
+               {
++                if (isEdgeOfFace(C->Spine()->Edges(ie), F))
++                {
++                  continue;
++                }
+                 for (TopExp_Explorer exc(C->Spine()->Edges(ie), TopAbs_VERTEX); exc.More() && !otherAtEnds;
+                      exc.Next())
+                 {

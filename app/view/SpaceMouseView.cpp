@@ -174,6 +174,10 @@ void OcctViewer::stepSpaceMouse() {
   try {
     const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
     if (m_spaceMouseTiming.frames == 0) {
+      // The glide into a sketch's view ends at the sketch's view, as the
+      // other input in the sketch does (mitcad#4293); another animated
+      // move stops where it got to.
+      endSketchGlideForInput();
       AbortViewAnimation(); // the device takes over from an animated move
     }
     // Outside a 2D sketch the hybrid mode is perspective once the motion

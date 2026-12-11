@@ -1,0 +1,14 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A rounded Whitworth thread in the Thread panel (mitcad#4186, tools/ui-thread-rounded-test.sh): a pin 1/4 in across (6.35 mm) and 12 mm long (Sketch1 F1, Extrude1 F2), threaded 1/4-20 BSW Medium over its whole side by Thread1 (F3), modeled with rounded crests and roots, as the JSON commands and the .f3d import make it."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F1","center":[0,0],"diameter":6.35},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1}"}],
+    "extent":{"type":"distance","distance":12},"operation":"new_body"}},
+  {"comment":"The side face is checked before the modeled thread, which replaces it with the thread's faces."},
+  {"expect":{"feature":"Extrude1","status":"ok","body":"F2.b0","has_face":"F2:side(c1)"}},
+  {"cmd":"add_feature","def":{"type":"thread","faces":[{"body":"F2.b0","face":"F2:side(c1)"}],
+    "thread":{"standard":"whitworth","designation":"1/4-20 BSW","class":"Medium"},"modeled":true,"rounded":true}},
+  {"expect":{"feature":"Extrude1","status":"ok","body":"F2.b0"}},
+  {"expect":{"feature":"Thread1","status":"ok"}}
+]

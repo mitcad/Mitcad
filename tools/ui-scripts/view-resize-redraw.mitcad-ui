@@ -14,8 +14,8 @@
 #      after each (Windows' session 0, where the Windows UI tests run, does
 #      not maximize the window: no resize there).
 #   3. The view answers: Top turns the camera.
-# The wrappers check the lines' samples: on Windows a resize draws without
-# multisampling until its size rests, elsewhere with the view's samples.
+# The wrappers check the lines' samples: a resize keeps the view's samples
+# on every platform (Windows too since mitcad#2874).
 # Run by tools/ui-view-resize-redraw-test.sh (Linux),
 # tools/ui-windows-view-resize-redraw-test.ps1 (Windows) and
 # tools/ui-macos-view-resize-redraw-test.sh (macOS), in both layouts.

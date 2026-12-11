@@ -33,9 +33,81 @@ use crate::{Candidate, CandidateCore, Importer, InputProvenance, trace_clock, tr
 pub const BRINGS_NOTHING: &str =
     "no geometry: a derive whose record lists no entities of the other design";
 
+/// Why a derive whose bodies come from a document that is not at hand is
+/// not MitCad's `derive` ([`Importer::derive_documents_missing`]).
+pub const DOCUMENT_NOT_FOUND: &str = "its bodies come from another design, whose file was not \
+                                      found among the references";
+
 /// The name of the component standing for a derived body's document until
 /// its copy names it.
 const SOURCE: &str = "Derived source";
+
+/// The mark a derive's source design gets in the dump (`source._f3d`)
+/// where its file was found only at another version than the one the
+/// derive was made in ([`mark_sources_of_other_versions`], mitcad#4185).
+pub const SOURCE_OTHER_VERSION: &str = "found_other_version";
+
+/// The note of a derive made in a version of its source design that is
+/// not at hand, whose bodies are not the file's ([`source_of_other_version`],
+/// mitcad#4185): it comes in as a base feature of the bodies the file
+/// stores for it.
+pub(crate) const FILE_DERIVED_IN_OTHER_VERSION: &str = "bodies derived from another design in a version of it that is not at hand (its file found \
+     is another version): its bodies as the file stores them (none of this design's parameters \
+     drives them)";
+
+/// Marks the derives whose source designs (the designs they were made in)
+/// the reference lookup found only at another version than the one they
+/// name (`urns`: those source designs' URNs as the derives name them);
+/// how many it marked (mitcad#4185). The import reads the mark
+/// ([`source_of_other_version`]).
+pub fn mark_sources_of_other_versions(dump: &mut Dump, urns: &[String]) -> usize {
+    if urns.is_empty() {
+        return 0;
+    }
+    let Some(items) = dump.timeline.as_mut().and_then(|t| t.items.as_mut()) else {
+        return 0;
+    };
+    let mut marked = 0;
+    for item in items.iter_mut() {
+        if item.object_type() != Some("DerivedContext") {
+            continue;
+        }
+        let Some(mitcad_dump::Detail::Other(map)) = item.detail.as_mut() else {
+            continue;
+        };
+        let Some(Value::Object(f3d)) = map.get_mut("source").and_then(|s| s.get_mut("_f3d")) else {
+            continue;
+        };
+        if f3d
+            .get("urn")
+            .and_then(Value::as_str)
+            .is_some_and(|u| urns.iter().any(|x| x == u))
+        {
+            f3d.insert(SOURCE_OTHER_VERSION.to_owned(), Value::Bool(true));
+            marked += 1;
+        }
+    }
+    marked
+}
+
+/// Whether a derive was made in a version of its source design that is not
+/// at hand: the reference lookup found the source design's file only at
+/// another version ([`mark_sources_of_other_versions`], mitcad#4185). That
+/// version placed its own versions of the parts the derive took bodies
+/// from: a design drawn in an early version of an assembly, kept in a
+/// reference folder of the assembly's later version, derived a part 10 mm
+/// longer than the part's file of that folder (2.6 % more volume, the same
+/// 59 faces as the part's state after its tenth feature; no state of the
+/// file is it). The bodies the file stores for the derive are what it
+/// brought.
+pub(crate) fn source_of_other_version(item: &TimelineItem) -> bool {
+    entities(item).is_some_and(|e| !e.is_empty())
+        && detail(item)
+            .and_then(|d| d.get("source"))
+            .and_then(|s| s.pointer(&format!("/_f3d/{SOURCE_OTHER_VERSION}")))
+            .and_then(Value::as_bool)
+            == Some(true)
+}
 
 /// Where the import placed a derived entity's document
 /// ([`crate::components::ComponentReport::derived`]).
@@ -249,6 +321,15 @@ impl<K: Kernel> Importer<'_, K> {
                     continue;
                 };
                 let Some(local) = entity_placement(derive, e) else {
+                    // An entity of a document not at hand has its placement
+                    // from the design the derive was made in, which is not
+                    // at hand either where the design was copied away from
+                    // them; the derive is the bodies the file stores for it
+                    // and its note says why ([`Self::derive_documents_missing`],
+                    // mitcad#4243): no warning of a placement it needs not.
+                    if self.derive_documents_missing(item) {
+                        continue;
+                    }
                     self.report.warnings.push(format!(
                         "derive {}: entity {j} has no placement",
                         item.name().unwrap_or("?")
@@ -301,6 +382,34 @@ impl<K: Kernel> Importer<'_, K> {
         }
     }
 
+    /// Whether a derive brings a body of a document that is not at hand:
+    /// not found among the design's references, so not imported
+    /// (mitcad#4016: a design copied away from the designs it was drawn
+    /// in). Nothing can be derived from it; the bodies the file stores for
+    /// the derive are all there is of it.
+    pub(crate) fn derive_documents_missing(&self, item: &TimelineItem) -> bool {
+        entities(item).is_some_and(|list| {
+            list.iter().any(|e| {
+                text(e, "urn").is_some_and(|urn| !self.sources.is_some_and(|s| s.contains_key(urn)))
+            })
+        })
+    }
+
+    /// Whether a derive brings a body of a document whose file was found
+    /// only at another version than the one the design uses
+    /// ([`crate::Options::other_versions`], mitcad#4035: a design drawn
+    /// in an early version of another design, kept beside that design's
+    /// later file). Its bodies there may be other bodies than those the
+    /// derive brought; the version it brought them from is not at hand.
+    pub(crate) fn derive_other_version(&self, item: &TimelineItem) -> bool {
+        entities(item).is_some_and(|list| {
+            list.iter().any(|e| {
+                text(e, "urn")
+                    .is_some_and(|urn| self.options.other_versions.iter().any(|u| u == urn))
+            })
+        })
+    }
+
     /// A derive as Mitcad's `derive` feature: the bodies of the copies of
     /// their documents, linked through the hidden occurrences placed for
     /// them.
@@ -312,6 +421,9 @@ impl<K: Kernel> Importer<'_, K> {
         let list = entities(item).ok_or("the derive record was not decoded")?;
         if list.is_empty() {
             return Err(BRINGS_NOTHING.to_owned());
+        }
+        if self.derive_documents_missing(item) {
+            return Err(DOCUMENT_NOT_FOUND.to_owned());
         }
         // Each entity's body and its link, in order.
         let mut copies: Vec<(String, Value)> = Vec::new();

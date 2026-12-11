@@ -1159,6 +1159,206 @@ fn a_derive_of_a_design_the_file_does_not_hold_is_its_stored_bodies() {
     );
 }
 
+/// A derive of bodies of other documents (`DerivedContext`) in a design
+/// copied away from the designs it was drawn in (mitcad#4016): its
+/// documents are not found among the references, so nothing can be
+/// derived and its placement in the source design cannot be looked up.
+/// The bodies the file stores for it are what it brings: a base feature of
+/// them is its translation, as for a derive of a design the file does not
+/// hold, so the item is parametric and read, its note says why, and its
+/// feature gets no import note.
+#[test]
+fn a_derive_whose_documents_are_not_found_is_its_stored_bodies() {
+    let urn = "urn:mitcad.test:fs.file:vf.panel?version=8";
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({
+            "index": 2, "name": "DerivedContext1", "objectType": "DerivedContext",
+            "detail": {
+                "source": {"kind": "design", "name": "Assembly",
+                           "_f3d": {"key": "00000000000000bb",
+                                    "urn": "urn:mitcad.test:fs.file:vf.assembly?version=3",
+                                    "document_guid": "74c61ef7-0894-4b42-8532-24fb6b04aa22",
+                                    "component_object": 3}},
+                "placements": [{}, {}],
+                "entities": [{
+                    "kind": "body",
+                    "_f3d": {"key": "00000000000000aa", "urn": urn,
+                             "document_guid": "9016787c-cb67-4d88-bd1a-387e9083cdb3",
+                             "object_id": 2495}
+                }]
+            }
+        }),
+    ];
+    // The file's states: nothing, the block, then the derived body beside it.
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference);
+    let mut derived = block.clone();
+    derived.push(MockShape::imported("derived body", 6));
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), block, derived],
+        items: HashMap::from([(1, 1), (2, 2)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options::default(),
+    );
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
+    let note = item.note.as_deref().unwrap_or_default();
+    assert!(
+        note.starts_with("bodies derived from another design, whose file was not found"),
+        "{}",
+        report.text()
+    );
+    // The note names no document.
+    assert!(!note.contains("urn:"), "{note}");
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base");
+    assert_eq!(doc.import_note(uid), None, "{}", report.text());
+    // Only the derived body is in the base feature; the block stays the
+    // extrusion's.
+    assert_eq!(doc.bodies().len(), 2, "{}", report.text());
+    assert!(
+        report.items.iter().all(|i| i.outcome != Outcome::Fallback),
+        "{}",
+        report.text()
+    );
+}
+
+/// A derive of another document's body (`DerivedContext`) whose document
+/// is found only at another version than the one the design used
+/// (mitcad#4035: a design drawn in version 2 of another design, kept beside
+/// that design's version 8 file, whose body has changed since). The derive
+/// of the body that version has is not the file's state, and the version
+/// the design derived is not at hand: the bodies the file stores for the
+/// derive are what it brought, a base feature of them its translation, as
+/// for a derive whose documents are not found at all (mitcad#4016). Where
+/// the document found is of the version the design uses, a derive whose
+/// result is not the file's stays a fallback.
+#[test]
+fn a_derive_of_another_version_of_its_document_is_its_stored_bodies() {
+    let urn = "urn:mitcad.test:fs.file:vf.endcap?version=2";
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({
+            "index": 2, "name": "DerivedContext1", "objectType": "DerivedContext",
+            "detail": {
+                "source": {"kind": "design", "name": "Endcap",
+                           "_f3d": {"key": "00000000000000bb", "urn": urn,
+                                    "document_guid": "9016787c-cb67-4d88-bd1a-387e9083cdb3",
+                                    "component_object": 3}},
+                "placements": [{}, {}],
+                "entities": [{
+                    "kind": "body",
+                    "placement": {"transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
+                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
+                    "_f3d": {"key": "00000000000000aa", "urn": urn,
+                             "document_guid": "9016787c-cb67-4d88-bd1a-387e9083cdb3",
+                             "object_id": 2495}
+                }]
+            }
+        }),
+    ];
+    // The document found: the block, whose body the derive names.
+    let mut endcap = Document::new(TestKernel::default());
+    let endcap_report = import_design(
+        &mut endcap,
+        &block_dump(),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let entities = BTreeMap::from([(2495, endcap.bodies()[0].uid)]);
+    let stored = HashMap::new();
+    let sources = HashMap::from([(
+        urn.to_owned(),
+        crate::references::Referenced {
+            document: &endcap,
+            occurrence_guids: &endcap_report.components.occurrence_guids,
+            occurrence_objects: &endcap_report.components.occurrence_objects,
+            name: "Endcap".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &entities,
+            object_guids: None,
+        },
+    )]);
+    // The file's states: nothing, the block, then beside it the body the
+    // derive brought from the version the design used, not the block.
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference);
+    let mut derived = block.clone();
+    derived.push(MockShape::imported("derived body of version 2", 6));
+    let run = |other_versions: Vec<String>| {
+        let mut geometry = TestGeometry {
+            states: vec![Vec::new(), block.clone(), derived.clone()],
+            items: HashMap::from([(1, 1), (2, 2)]),
+            ..TestGeometry::default()
+        };
+        let mut doc = Document::new(TestKernel::default());
+        let report = crate::import_design_with(
+            &mut doc,
+            &timeline_dump(items.clone()),
+            &mut geometry,
+            &Options {
+                other_versions,
+                ..Options::default()
+            },
+            Some(&sources),
+        );
+        (report, doc)
+    };
+    // Found only at another version: the stored bodies, parametric and read.
+    let (report, doc) = run(vec![urn.to_owned()]);
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
+    let note = item.note.as_deref().unwrap_or_default();
+    assert!(
+        note.starts_with(
+            "bodies derived from another design, whose file found is of another version"
+        ),
+        "{}",
+        report.text()
+    );
+    assert!(!note.contains("urn:"), "{note}");
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base");
+    assert_eq!(doc.import_note(uid), None, "{}", report.text());
+    assert!(
+        report.items.iter().all(|i| i.outcome != Outcome::Fallback),
+        "{}",
+        report.text()
+    );
+    // Found at the version the design uses: a result that is not the
+    // file's is a fallback, as before.
+    let (report, _) = run(Vec::new());
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Fallback,
+        "{}",
+        report.text()
+    );
+}
+
 #[test]
 fn symptoms_and_kernel_failures_of_definitions() {
     // What only says the result is not the file's (mitcad#325) ...
@@ -1217,4 +1417,66 @@ fn inputs_not_decoded_fail_on_any_bodies() {
     ));
     assert!(!undecoded("an edge of its path was not found"));
     assert!(!undecoded(NOT_IN_HISTORY));
+}
+
+/// A history whose last state is the first body (as the `.sldprt` import's
+/// imported body, mitcad#2930): the extrusion after it has no state to be
+/// checked against. Where the states may end it replays as without a
+/// history (unchecked); else it is matched against a state that is not
+/// there and is not replayed.
+#[test]
+fn after_the_last_state_an_item_replays_without_one_where_the_states_may_end() {
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        extrude(2, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference);
+    let run = |states_may_end: bool| {
+        let mut geometry = TestGeometry {
+            states: vec![Vec::new(), block.clone()],
+            items: HashMap::from([(1, 1)]),
+            ..TestGeometry::default()
+        };
+        let mut doc = Document::new(TestKernel::default());
+        let options = Options {
+            states_may_end,
+            ..Options::default()
+        };
+        import_design(
+            &mut doc,
+            &timeline_dump(items.clone()),
+            &mut geometry,
+            &options,
+        )
+    };
+    let report = run(true);
+    assert_eq!(
+        report.items[1].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    assert_eq!(report.items[2].verified, None, "{}", report.text());
+    let report = run(false);
+    assert_ne!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
 }

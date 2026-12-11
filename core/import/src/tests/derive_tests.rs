@@ -139,10 +139,10 @@ fn a_derive_whose_document_is_not_found_says_so() {
     let mut doc = Document::new(MockKernel::default());
     let report = import(&mut doc, &derive_dump(block_entity()));
     let item = &report.items[0];
+    // (Without the file's history there are no stored bodies to bring.)
     assert_ne!(item.outcome, Outcome::Parametric, "{item:?}");
     let note = item.note.clone().unwrap_or_default();
-    assert!(note.contains("which was not imported"), "{note}");
-    assert!(note.contains(BLOCK_URN), "{note}");
+    assert!(note.contains(crate::derive::DOCUMENT_NOT_FOUND), "{note}");
     // The document is one the design refers to, so the caller looks for it.
     let documents = crate::components::external_documents(&derive_dump(block_entity()));
     assert_eq!(documents.len(), 1);
@@ -151,6 +151,28 @@ fn a_derive_whose_document_is_not_found_says_so() {
     let sources = crate::derive::source_documents(&derive_dump(block_entity()));
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].urn, ASSEMBLY_URN);
+}
+
+/// A design copied away from the designs it was drawn in (mitcad#4243):
+/// neither the block's document nor the assembly the derive was made in is
+/// at hand, so the block's body has no placement (the assembly gives it).
+/// The derive's note says its document was not found; no warning of the
+/// missing placement is added to it, and nothing is placed for the body.
+#[test]
+fn a_derive_whose_document_is_not_found_needs_no_placement() {
+    let mut entities = block_entity();
+    entities[0].as_object_mut().unwrap().remove("placement");
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &derive_dump(entities));
+    let note = report.items[0].note.clone().unwrap_or_default();
+    assert!(note.contains(crate::derive::DOCUMENT_NOT_FOUND), "{note}");
+    assert!(
+        !report.warnings.iter().any(|w| w.contains("placement")),
+        "{:?}",
+        report.warnings
+    );
+    assert!(report.components.derived.is_empty());
+    assert!(doc.assembly().occurrences.is_empty());
 }
 
 /// The part's derive with the block's import as its source: the report

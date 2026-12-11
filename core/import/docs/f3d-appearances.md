@@ -104,7 +104,8 @@ geometry tests build the same from primitives (`test_fillet_cutouts.cpp`:
 ten flats cut into a pole, lugs on a wall), each against the rounding of
 the body without them with them put back afterwards (volume and faces).
 
-`f3d.corpus_designs` (`tools/cli/f3d-designs.cmake`) checks the design
+`f3d.corpus_designs` (`tools/cli/f3d-designs.cmake`, the design's row file
+in `tools/cli/f3d-designs/`) checks the design
 item by item where it is found by its content id under
 `MITCAD_F3D_CORPUS` or `MITCAD_F3D_BACKUP`: the items above parametric,
 none falling back, no parametric item after a retry on the exact
@@ -816,7 +817,14 @@ placeholders.
   the maker's body, checked against the history state after it, had right;
   a wider rule (the record's body must be one its maker made) lost 83
   removals, as the replay's list of an item's bodies does not follow the
-  bodies that cut and paste and body transfers moved.
+  bodies that cut and paste and body transfers moved. The second rule
+  gives way where the record's body and the maker's are pieces of one
+  split (mitcad#4135, `Importer::split_siblings`): which piece keeps the
+  split body's id is the replay's choice (the first in geometric order),
+  not the file's, and the record tells the pieces apart. In a stand of two
+  mirrored plates of equal volume, the two halves of one cut, two later
+  cuts named each plate the other way round and took it from the history;
+  their participants are read now.
 - **The 12 removals** came in as remove features: one by its record in
   the stored body's component (a copy and its original lay in one place,
   in two components), one by its maker among two copies in one place, 10

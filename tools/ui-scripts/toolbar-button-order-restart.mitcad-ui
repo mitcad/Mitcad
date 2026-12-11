@@ -24,7 +24,7 @@ wait-log '^Toolbar menu SKETCH/CREATE/Arcs sketch\.arc: Pin to Toolbar.*Move But
 wait-idle
 mark
 click-logged '^Ribbon SKETCH/CREATE at '
-expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Include \| Sketch Dimension \| Sketch Chamfer$'
+expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Intersect \| Sketch Dimension \| Sketch Chamfer$'
 key Escape
 wait-idle
 

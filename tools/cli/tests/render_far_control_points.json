@@ -1,0 +1,20 @@
+[
+  {"comment": "A small body on large spline surfaces (mitcad#4275; render-framing-test.py): a loft from a 1000 mm square on XY (Sketch1, F1) to a 1000 mm diamond 1000 mm up (Plane1 F2, Sketch2 F3) has twisted ruled sides (Loft1, F4), each a spline surface whose control points are its corners a metre apart. Its piece in a box 200 x 100 x 100 at the side x = 500 (Plane2 F5 at z = 450, Box1 F6, intersect) is about 133 x 100 x 100 mm, with faces on those surfaces trimmed to a few centimetres."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-500, -500], "width": 1000, "height": 1000},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 1000}}},
+  {"cmd": "sketch.create", "plane": "F2"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [0, -707], "end": [707, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [707, 0], "end": [0, 707]},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [0, 707], "end": [-707, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [-707, 0], "end": [0, -707]},
+  {"cmd": "add_feature", "def": {"type": "loft", "sections": [
+    {"type": "profile", "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"},
+    {"type": "profile", "sketch": "F3", "region": "r{c1[c10,c4],c4[c1,c7],c7[c4,c10],c10[c7,c1]}"}],
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 450}}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "F5", "corner": [400, -50],
+    "length": 200, "width": 100, "height": 100, "operation": "intersect", "participants": ["F4.b0"]}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F4.b0", "min": [400, -50, 450], "max": [532.7285, 50, 550], "tolerance": 0.01}}
+]

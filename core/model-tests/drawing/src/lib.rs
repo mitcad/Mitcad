@@ -109,3 +109,15 @@ mod arrow_side_4120_tests;
 // A drawing's Decimal Separator, point or comma, on the sheet and in its
 // files (mitcad#4118).
 mod decimal_separator_4118_tests;
+
+// Hidden Edges in isometric views, off by default; read off in older
+// design files (mitcad#4116).
+mod isometric_hidden_4116_tests;
+
+// The Decimal Separator in edge break and weld symbols, on the sheet and in
+// the PDF, SVG, DXF and DWG (mitcad#4149).
+mod decimal_separator_4149_tests;
+
+// Export Face as DXF of cylindrical and conical faces laid flat
+// (mitcad#4131).
+mod face_dxf_curved_4131_tests;

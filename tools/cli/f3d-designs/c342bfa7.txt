@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A frame of profiles with two assembly relationships (11 items,
+# mitcad#3674; the same file in three folders): the profiles are
+# copied by two occurrence patterns, and the second relationship ties a
+# part inside an inserted sub-assembly to them. The patterns' copies'
+# placements were read as the copied profiles' own (one shown 620 mm
+# up, the other where its last copy is), and the sub-assembly's paths
+# to its parts as its own; with them the first relationship came in
+# partial (a plane listed before a point also read as two axes) and
+# the second was left out. Both are constraint sets now, every row
+# holding where the file places the occurrences; their rows' flips and
+# offset signs are chosen there (inferred). The other items place
+# occurrences or name other documents (skipped).
+parametric: #6,#9
+inferred: #6,#9

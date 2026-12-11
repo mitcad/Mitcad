@@ -238,6 +238,17 @@ QStringList MainWindow::exportBodies(const Selection& items) const {
   return meshItemsBodies(chosen, instances);
 }
 
+QJsonObject MainWindow::selectionExportOccurrences(const Selection& items) const {
+  const QVector<MeshItem> chosen = meshItems(items);
+  QJsonArray instances;
+  if (std::any_of(chosen.begin(), chosen.end(),
+                  [](const MeshItem& item) { return item.kind == MeshItem::Kind::Component; })) {
+    instances = query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}})
+                    .toArray();
+  }
+  return meshItemsOccurrences(chosen, instances);
+}
+
 MeshPlan MainWindow::saveAsMeshPlan(const Selection& items) const {
   const QVector<MeshItem> chosen = meshItems(items);
   QHash<QString, MeshBody> bodies;

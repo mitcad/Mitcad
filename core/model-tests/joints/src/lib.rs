@@ -132,3 +132,6 @@ mod pointer_ray_drag_4053_tests;
 // Rigid groups across levels act as one: Move features carry their levels, and
 // the holder question counts them by whole paths (mitcad#4036).
 mod rigid_group_across_levels_4036_tests;
+// A joint's X Offset and Y Offset beside Offset: a part slid along the
+// joint's x and y, flush on two faces (mitcad#4298).
+mod joint_side_offsets_4298_tests;

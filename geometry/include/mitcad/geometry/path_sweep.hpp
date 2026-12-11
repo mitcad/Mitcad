@@ -12,6 +12,7 @@
 
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/profile.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -135,6 +136,22 @@ struct SweepSpec {
   ShapePtr profile_body;
   std::string profile_face;
   std::string profile_key;
+  // Points as profiles (mitcad#4115): a tip at the path's start or at its
+  // end (as the path runs), within 0.01 mm of it. The sweep then covers the
+  // whole path on that side of the profile (`extent2` or `extent1` must be
+  // 1) and narrows to a sharp tip at the point: each side of the profile is
+  // swept on its own and the sides are fused. A side to a tip is OCCT's
+  // pipe shell through the profile and the point (as a loft's point section
+  // along a centre line), in the sweep's orientation and frame; with a
+  // twist it is the profile's copies along the side, turned and shrunk in
+  // proportion to the length run, lofted to the point. A side without a
+  // tip is swept as the sweep's own. One profile without holes; not with a
+  // taper, an end scale, guide rails or guide surfaces, a closed path, or a
+  // tip at the end the profile lies at. Faces: side(<segment>), no cap at a
+  // tip; the other caps as named above (start ends side one, end side two,
+  // with the profile inside the swept part).
+  std::optional<gp_Pnt> start_tip;
+  std::optional<gp_Pnt> end_tip;
 };
 
 ShapePtr sweep(const SweepSpec& spec);

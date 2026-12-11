@@ -164,6 +164,11 @@ private:
   QString m_text;
 };
 
+// A panel's close button (the small cross of the panels' title rows), for
+// a small window's header of its own that looks like a panel's title row
+// (Recent Commands, mitcad#4104). Shown always; no keyboard focus.
+QAbstractButton* newPanelCloseButton(QWidget* parent = nullptr);
+
 // A panel's title row: the dock's title in small grey text and its float
 // and close buttons, which show while the mouse is over the row. A dock
 // with a vertical title bar (the timeline) gets a strip at its left with the

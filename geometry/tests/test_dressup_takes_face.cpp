@@ -48,6 +48,9 @@
 // corner with 2: the ball rolls over the tip's strip and the earlier
 // rounding onto the slanted side beyond, both consumed under the new
 // rounding although the earlier one reaches beyond its contact (mitcad#4029).
+// A boss as high as the radius it is rounded with at both its foot and its
+// top edge: the foot's rounding whole, the side gone under it, the top's
+// rounding rolling on it (mitcad#4082).
 
 #include <algorithm>
 #include <cmath>
@@ -1532,6 +1535,59 @@ void test_tip_rounded_over_its_strip_and_an_earlier_rounding() {
   CHECK(inside(*rounded, gp_Pnt(1.0, cy - 2.0 + 0.01, 15)));
 }
 
+// A boss 3 high on a plate (mitcad#4082): a plate 40 x 30 x 5 and on its
+// top a boss over x 15 to 25, y 10 to 19, z 5 to 8. The foot and the top
+// edge of both long sides (x = 15 and x = 25) are rounded together with 3,
+// listed as the design lists them (the left foot, the left top, the right
+// top, the right foot): each rounding alone takes the side away whole, its
+// contact on the exact far edge. The geometry kernel's single build fails
+// there; the concave rounding of the foot comes first, the side gone under
+// it, and the convex rounding of the top is built on that result, its ball
+// rolling on the boss's top and on the foot's rounding: at the left side
+// the foot's arc about (12, 8), the top's about (12 + 3 sqrt 3, 5), 6 from
+// it, the two meeting half-way (14.598, 6.5). The design's stored body has
+// it so (the convex rounding first would put the S 0.8 farther in, about
+// (18, 5) and (18 - 3 sqrt 3, 8)). Each side's section then holds
+// 3 * 3 (1 - sqrt 3 / 2) more than the sharp step (the S point-symmetric
+// about its middle, 3 (1 - sqrt 3 / 2) out of the side's place), 9 long.
+// Valid, every face named, 13 faces (the sides gone, four roundings), the
+// volume within a millionth, and the material at the side's old place
+// half-way up, in the S.
+void test_boss_rounded_at_foot_and_top_as_high_as_it_is() {
+  const ShapePtr plate = extrude("F1", {rectangle(1, 0, 0, 40, 30)}, 0, 5);
+  const ShapePtr boss = extrude("F2", {rectangle(5, 15, 10, 10, 9)}, 5, 8);
+  const ShapePtr body = boolean(BooleanOp::Join, {plate.get()}, *boss).pieces.at(0).shape;
+  const std::vector<std::string> edges{edge_at(*body, gp_Pnt(15, 14.5, 5)), edge_at(*body, gp_Pnt(15, 14.5, 8)),
+                                       edge_at(*body, gp_Pnt(25, 14.5, 8)), edge_at(*body, gp_Pnt(25, 14.5, 5))};
+  for (const std::string& name : edges) {
+    CHECK(!name.empty());
+  }
+  ShapePtr rounded;
+  std::string error;
+  try {
+    rounded = fillet("F3", *body, edges, 3);
+  } catch (const std::runtime_error& failed) {
+    error = failed.what();
+  }
+  if (!rounded) {
+    std::fprintf(stderr, "boss rounded at foot and top: %s\n", error_message(error).c_str());
+    CHECK(rounded != nullptr);
+    return;
+  }
+  CHECK(valid(*rounded));
+  CHECK(all_faces_named(*rounded));
+  CHECK(rounded->face_count() == 13);
+  const double per_side = 9.0 * 9.0 * (1.0 - std::sqrt(3.0) / 2.0);
+  CHECK_NEAR_TOL(volume_of(*rounded), 40.0 * 30.0 * 5.0 + 10.0 * 9.0 * 3.0 + 2.0 * per_side, 1e-6);
+  // At the sides' old places half-way up: material (the S's convex arc
+  // first would leave air there).
+  CHECK(inside(*rounded, gp_Pnt(15, 14.5, 6.5)));
+  CHECK(inside(*rounded, gp_Pnt(25, 14.5, 6.5)));
+  // Within the foot's ball and within the top's: air.
+  CHECK(!inside(*rounded, gp_Pnt(13, 14.5, 6.5)));
+  CHECK(!inside(*rounded, gp_Pnt(16, 14.5, 7.9)));
+}
+
 void dressup_takes_face_tests() {
   guarded("octagon on disc", test_octagon_on_disc);
   guarded("step", test_step);
@@ -1563,6 +1619,7 @@ void dressup_takes_face_tests() {
   guarded("ball-swept square rounded as wide as both faces", test_ball_swept_square_rounded_as_wide_as_both_faces);
   guarded("tip rounded over its strip and an earlier rounding",
           test_tip_rounded_over_its_strip_and_an_earlier_rounding);
+  guarded("boss rounded at foot and top as high as it is", test_boss_rounded_at_foot_and_top_as_high_as_it_is);
 }
 
 } // namespace test

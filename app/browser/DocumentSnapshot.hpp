@@ -112,12 +112,13 @@ struct DocumentSnapshot {
     // take: an Intersection Curve (mitcad#1405), a Helix Curve
     // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
     // (mitcad#3116), a Reference Edges (mitcad#3200), a 3D Equation
-    // Curve (mitcad#3222) or a Composite Curve (mitcad#3866).
+    // Curve (mitcad#3222), a Composite Curve (mitcad#3866) or a Curve
+    // Through Points (mitcad#4130).
     static bool makesCurve(const QString& featureType) {
       return featureType == QStringLiteral("intersection_curve") || featureType == QStringLiteral("helix_curve") ||
              featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
              featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve") ||
-             featureType == QStringLiteral("composite_curve");
+             featureType == QStringLiteral("composite_curve") || featureType == QStringLiteral("curve_through_points");
     }
     bool makesCurve() const { return makesCurve(type); }
     // Construction planes, axes and points, the curve features

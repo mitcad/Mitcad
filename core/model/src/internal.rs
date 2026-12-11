@@ -97,6 +97,8 @@ pub mod joints {
     pub use crate::joints::{absolute_override, relative_form, relative_override};
     // Directions of origins on points (mitcad#3185).
     pub use crate::joints::{aimed, direction_frame, joint_origin_frame};
+    // Offsets along all three axes (mitcad#4298).
+    pub use crate::joints::shifted_alignment;
 }
 
 /// Links to other components' geometry.

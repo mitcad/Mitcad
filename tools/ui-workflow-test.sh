@@ -31,7 +31,7 @@ ui_expect_log "Sketches shown: F1" "the sketch's curves are shown"
 
 ui_mark
 ui_step "extrude (E)"                    ui_key e
-ui_step "type the distance"              xdotool type "20"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "20"
 ui_step "confirm (Enter)"                ui_key Return
 ui_expect_new "Added extrude (New Body), distance 20" "extrusion built"
 ui_expect_new "Sketches shown: none" "the used sketch is hidden"

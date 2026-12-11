@@ -620,7 +620,20 @@ pub enum SplineGeom {
         distance: f64,
         against: bool,
     },
+    /// A vertex blend (`VBL_SURF`) stored without its approximation
+    /// (mitcad#3992): the n-sided patch that closes the corner where
+    /// roundings meet, defined by the face's boundary and the faces beside
+    /// it; the builder makes it as a plate through the face's edges.
+    VertexBlend,
     Unsupported(String),
+}
+
+/// The subtype names of a vertex blend surface ([`SplineGeom::VertexBlend`]).
+const VERTEX_BLENDS: &[&str] = &["VBL_SURF", "vbl_spl_sur"];
+
+/// Whether a spline surface's subtype is a vertex blend.
+fn is_vertex_blend(name: &str) -> bool {
+    VERTEX_BLENDS.contains(&name)
 }
 
 /// What a rolling ball rolls on, on one side.
@@ -1430,6 +1443,9 @@ pub fn spline_surface_subtype(
                 (Err(e), None) => {
                     SplineGeom::Unsupported(format!("{name} without a stored approximation: {e}"))
                 }
+                // A vertex blend stored without its approximation
+                // (mitcad#3992): its face is built from its edges.
+                (Ok(None), None) if is_vertex_blend(&name) => SplineGeom::VertexBlend,
                 (Ok(None), None) => {
                     SplineGeom::Unsupported(format!("{name} without a stored approximation"))
                 }
@@ -2414,6 +2430,49 @@ pub(crate) mod tests {
                 root: [0.0, 5.0, 0.0],
                 dir: [0.0, 0.0, 2.0]
             }
+        );
+    }
+
+    #[test]
+    fn vertex_blends_without_their_approximation_are_made_from_their_edges() {
+        // A vertex blend (mitcad#3992) of some definition and no stored
+        // B-spline: the builder makes it from its face's edges. Another
+        // procedural surface without one stays unsupported.
+        let record = |name: &str| {
+            file_with(|w| {
+                w.record("spline-surface")
+                    .head()
+                    .bool(false)
+                    .sub_start()
+                    .ident(name)
+                    .int(3)
+                    .dbl(0.5)
+                    .pos([0.0, 0.0, 0.0])
+                    .sub_end();
+                w.bool(false).bool(false).bool(false).bool(false).end();
+            })
+        };
+        let s = surface_record(&record("VBL_SURF"), 1).unwrap();
+        assert!(
+            matches!(
+                s,
+                AsmSurface::Spline {
+                    geom: SplineGeom::VertexBlend,
+                    ..
+                }
+            ),
+            "{s:?}"
+        );
+        let s = surface_record(&record("other_spl_sur"), 1).unwrap();
+        assert!(
+            matches!(
+                &s,
+                AsmSurface::Spline {
+                    geom: SplineGeom::Unsupported(why),
+                    ..
+                } if why.contains("without a stored approximation")
+            ),
+            "{s:?}"
         );
     }
 

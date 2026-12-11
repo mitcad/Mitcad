@@ -67,6 +67,8 @@ CONSTRUCT="$CONSTRUCT | - | Point at Vertex | Point Through Two Edges | Point Th
 CONSTRUCT="$CONSTRUCT | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path"
 # Points for cabling and piping (mitcad#3953).
 CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinates"
+# A point at a solid body's center of mass (mitcad#4148).
+CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
 INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"

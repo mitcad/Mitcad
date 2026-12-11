@@ -21,10 +21,10 @@ impl<K: Kernel> Document<K> {
         &self.state.appearances
     }
 
-    /// An appearance of the library or of the document by id.
+    /// An appearance of the library or of the document by id; a library
+    /// one with the texture set the design embeds for it (mitcad#4092).
     pub fn appearance(&self, id: &str) -> Option<&Appearance> {
-        appearance::library_appearance(id)
-            .or_else(|| self.state.appearances.iter().find(|a| a.id == id))
+        self.state.look(id)
     }
 
     /// The `appearances` query: the library's appearances, then the
@@ -35,8 +35,17 @@ impl<K: Kernel> Document<K> {
     /// colour or another map, mitcad#313) is listed as `"embedded": true`
     /// with its `image_sha256` instead of its data (the `appearance_image`
     /// query gives it).
+    ///
+    /// A library appearance that names a texture set on the internet
+    /// (mitcad#4092) has `online_texture`: `source` (`polyhaven`,
+    /// `ambientcg`), `source_name`, `asset`, `url` (its page), `license`,
+    /// `resolution`, `size` (mm, one repeat), `rotation` (radians),
+    /// `projection`, `bytes` (the download) and `embedded` (whether the
+    /// design embeds it: the listed texture is then the fetched set).
     pub fn appearances_json(&self) -> Value {
-        let library = appearance::library().iter().map(|a| (a, true));
+        let library = appearance::library()
+            .iter()
+            .map(|a| (self.state.look(&a.id).unwrap_or(a), true));
         let custom = self.state.appearances.iter().map(|a| (a, false));
         Value::Array(
             library
@@ -63,6 +72,21 @@ impl<K: Kernel> Document<K> {
                         });
                     }
                     value["library"] = json!(library);
+                    if let Some(set) = appearance::online_texture(&a.id).filter(|_| library) {
+                        value["online_texture"] = json!({
+                            "source": set.source.id(),
+                            "source_name": set.source.name(),
+                            "asset": set.asset,
+                            "url": set.url(),
+                            "license": appearance::ONLINE_TEXTURE_LICENSE,
+                            "resolution": appearance::ONLINE_TEXTURE_RESOLUTION,
+                            "size": [set.size, set.size],
+                            "rotation": set.rotation.to_radians(),
+                            "projection": set.projection(),
+                            "bytes": set.bytes,
+                            "embedded": self.state.library_looks.iter().any(|l| l.id == a.id),
+                        });
+                    }
                     value["display_color"] = json!(a.display_color());
                     // Its class, its own or worked out (mitcad#1102).
                     value["class"] = json!(a.material_class().id());
@@ -90,7 +114,8 @@ impl<K: Kernel> Document<K> {
         let map = map.unwrap_or(appearance::BASE_COLOR);
         if map != appearance::BASE_COLOR && !appearance::MAPS.contains(&map) {
             return Err(invalid(format!(
-                "“{map}” is no map: base_color, normal, roughness, metalness or occlusion"
+                "“{map}” is no map: base_color, normal, roughness, metalness, occlusion or \
+                 displacement"
             )));
         }
         let data = a
@@ -304,7 +329,14 @@ impl<K: Kernel> Document<K> {
         let Some(texture) = appearance.texture.as_mut() else {
             return Ok(());
         };
-        let mut images = appearance::embedded_images(&self.state.appearances);
+        // Also the images of the sets embedded for library appearances
+        // (mitcad#4092).
+        let mut images = appearance::embedded_images(
+            self.state
+                .appearances
+                .iter()
+                .chain(&self.state.library_looks),
+        );
         if let Some(old) = old {
             for (_, data) in old.images() {
                 images

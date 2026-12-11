@@ -62,4 +62,32 @@ CommandSearchDrag commandSearchDrag(const QString& platformName, bool ownWindow)
 // Wayland: the compositor places it there.
 bool commandSearchPlacesItself(const QString& platformName, bool ownWindow);
 
+// The popup's width (mitcad#4112, GitHub mitcad/Mitcad#1433): 520 px by
+// default; the user drags its right edge to change it, kept in the settings
+// under kCommandSearchWidthKey for every later opening of Command Search
+// and Recent Commands.
+constexpr int kCommandSearchDefaultWidth = 520;
+constexpr int kCommandSearchMinWidth = 360;
+constexpr const char* kCommandSearchWidthKey = "commandSearch/width";
+
+// The width `wanted` for a popup whose left edge is at `left` (global
+// pixels) on the screen whose available area is `area`: at least
+// kCommandSearchMinWidth, and its right edge within the area (a screen
+// narrower than the least width gives the area's width). An empty area
+// (no screen known) limits nothing but the least width.
+int fitCommandSearchWidth(int wanted, int left, const QRect& area);
+
+// The result list's columns (mitcad#4112): the command's name, its place
+// and its shortcut, in a list `room` pixels wide whose widest name needs
+// `name` pixels and widest shortcut `shortcut` pixels. The shortcut is
+// shown whole, the name gets its width next (cut only when it alone is
+// wider than the room left beside the shortcut), and the place takes what
+// is left, its text elided at its end; never less than zero.
+struct CommandSearchColumns {
+  int name = 0;
+  int place = 0;
+  int shortcut = 0;
+};
+CommandSearchColumns commandSearchColumns(int room, int name, int shortcut);
+
 } // namespace mitcad

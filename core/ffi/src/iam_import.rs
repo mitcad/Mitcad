@@ -1909,6 +1909,12 @@ impl Document {
         if !file.is_file() {
             return Err(ApiError("the chosen file is not there".to_owned()));
         }
+        // A missing file of a .sldasm import (mitcad#2929): filled by that
+        // import.
+        let saved_path = Path::new(saved_name(&saved));
+        if mitcad_sldprt::is_part_path(saved_path) || mitcad_sldprt::is_assembly_path(saved_path) {
+            return self.locate_missing_sldprt(component, &saved, &file);
+        }
         let chosen = mitcad_ipt::IptFile::open(&file)
             .map_err(|e| ApiError(format!("the chosen file cannot be read: {e}")))?;
         let wants_assembly = saved_name(&saved).to_lowercase().ends_with(".iam");

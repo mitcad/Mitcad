@@ -106,11 +106,21 @@ fn several_edges_their_gap_and_miters_are_kept_and_reopened() {
 #[test]
 fn several_edges_are_refused_in_words_before_any_geometry() {
     let (mut doc, body, sketch) = sheet();
-    // Opposite edges meet nowhere.
+    // Opposite edges meet nowhere: each gets a wall of its own
+    // (mitcad#4051), so nothing refuses them before the geometry (which
+    // the mock kernel does not build).
     let mut apart = flange(body, sketch);
     apart["boundaries"] = json!([edge(body, sketch, "c3[c2,c4]")]);
     apart["corner_miters"] = json!([]);
-    refused(&mut doc, apart, "must be connected at their ends");
+    match doc.add_feature(&def(apart), None) {
+        Err(error) => assert!(!error.to_string().contains("connected"), "{error}"),
+        Ok(added) => {
+            if let Some(FeatureStatus::Failed(error)) = doc.status(added.uid) {
+                assert!(!error.message.contains("connected"), "{}", error.message);
+            }
+            doc.undo();
+        }
+    }
     // A corner's miter on edges the flange does not have.
     let mut beyond = flange(body, sketch);
     beyond["corner_miters"] = json!([{"edges":[0,2],"miter":"bisect"}]);
@@ -230,9 +240,11 @@ fn the_corners_of_a_flange_on_several_edges_are_found() {
         (at(1)[0] - 40.0).abs() < 1e-6 && (at(1)[1] - 20.0).abs() < 1e-6,
         "{found}"
     );
-    // Edges that meet nowhere are refused in words.
+    // Edges that meet nowhere have no corner (mitcad#4051: walls of their
+    // own, not a refusal).
     let apart = [edges[0].clone(), edges[2].clone()];
-    assert!(doc.sheet_flange_corners_json(body, &apart).is_err());
+    let none = doc.sheet_flange_corners_json(body, &apart).unwrap();
+    assert_eq!(none["corners"], json!([]), "{none}");
 }
 
 /// A flange along the straight run of its boundary (mitcad#2117): `run`

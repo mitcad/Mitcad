@@ -142,7 +142,7 @@ Ui-ExpectLog 'Sketch finished' 'sketch finished'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the new profile'
-Ui-Step 'type the distance 20'           { Ui-Type '20' }
+Ui-Step 'type the distance 20'           { Ui-TypeIn 'Panel Extrude input distance' '20' }
 Ui-Step 'confirm (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance 20' 'extrusion built'
 Ui-ExpectVolume 'New body \S+ \(F2\.b0\): volume ([0-9.]+) mm3' 20000 'the extruded body'

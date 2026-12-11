@@ -44,13 +44,26 @@ impl<K: Kernel> Document<K> {
         let beside = self.component_parent_beside(component);
         // An Envelope's body takes its source's appearance (mitcad#1271).
         let appearance = self.made_appearance(def, component);
-        self.apply(|state| {
-            state.marker = position;
-            let added = state.add_feature_in(def, name, component)?;
-            state.marker = marker + 1;
-            state.place_made_beside(added.uid, None, beside);
-            state.take_appearance(added.uid, appearance.as_deref());
-            Ok((format!("Add {}", added.name), added))
-        })
+        // Setback Corners the geometry refuses refuse the command
+        // (mitcad#4000).
+        let checked = super::setback_refusal::lists_setbacks(def);
+        let added_uid = std::cell::Cell::new(None);
+        self.apply_checked(
+            |state| {
+                state.marker = position;
+                let added = state.add_feature_in(def, name, component)?;
+                state.marker = marker + 1;
+                state.place_made_beside(added.uid, None, beside);
+                state.take_appearance(added.uid, appearance.as_deref());
+                added_uid.set(Some(added.uid));
+                Ok((format!("Add {}", added.name), added))
+            },
+            |state, result| match added_uid.get() {
+                Some(uid) if checked => {
+                    super::setback_refusal::refuse_failed_setbacks(state, result, uid)
+                }
+                _ => Ok(()),
+            },
+        )
     }
 }

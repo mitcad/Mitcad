@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/render app/framework/Appearances.cpp app/framework/Appearances.hpp app/commands/MaterialCommands.cpp
+# check-all sources: app/render app/framework/Appearances.cpp app/framework/Appearances.hpp app/commands/MaterialCommands.cpp app/browser/AppearanceDialog.cpp
 # Appearances in the rendered view (mitcad#46, docs/rendering.md): a box in
 # red plastic and a sphere in chrome, rendered through the real UI:
 #   - The scene sent to the worker names each body's appearance.
@@ -16,10 +16,11 @@
 #   - mitcad#538: an embedded textured appearance (base colour, normal,
 #     roughness and occlusion images) swapped in and out while rendering,
 #     in one worker session: assigned (the Appearance tool), undone, redone,
-#     its texture removed (edit_appearance "texture": null) and that undone;
-#     after each change the box renders in the colours it should (the
-#     texture's orange, the copy's teal, the appearance's own white), never
-#     black.
+#     its base colour image removed (the Base color row's Remove,
+#     mitcad#4093: the normal, roughness and light grey occlusion maps
+#     stay) and that undone; after each change the box renders in the
+#     colours it should (the texture's orange, the copy's teal, the
+#     appearance's own white under the occlusion), never black.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-materials-test.sh [directory for screenshots]
@@ -330,13 +331,15 @@ ui_expect_new "Appearances dialog opened" "the window opened"
 dialog_search "Test Ply" test_ply
 ui_expect_new "Appearance selected: test_ply" "the textured appearance is selected"
 ui_mark
-ui_step "Remove (the texture)"          ui_click_logged "Appearances field texture_remove"
-ui_expect_new "Appearance test_ply texture removed" "the texture is removed"
+ui_step "Remove (the base color image)" ui_click_logged "Appearances field texture_remove_base_color"
+ui_expect_new "Appearance test_ply texture base_color removed" "the base color image is removed"
+ui_expect_new "Appearance test_ply texture: embedded, maps normal roughness occlusion, source none, projection box, no base color image" \
+  "the other maps stay"
 ui_expect_new "Render body F1.b0: appearance test_ply" "the render gets the appearance without it"
 ui_step "Close"                         ui_click_logged "Appearances close"
 ui_focus_main
 ui_step "Escape (clear the selection)"  ui_key Escape
-swapped "the texture removed"
+swapped "the base color image removed"
 shot bare
 expect_box bare white "the box renders in the appearance's own white"
 

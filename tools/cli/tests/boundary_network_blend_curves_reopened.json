@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design boundary_network_blend_curves_reported.json saved (mitcad#3909, tools/cli/boundary-network-blend-curves-reported-test.cmake), opened again: BoundarySurface1 (F13) still refers to both blends in their order and builds its one face through them."},
+  {"expect": {"feature": "BoundarySurface1", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F13"},
+              "result": {"def": {"v": [{"feature": "F11"}, {"feature": "F12"}]}}}},
+  {"expect": {"body": "F13.b0", "faces": 1, "has_face": "F13:boundary"}}
+]

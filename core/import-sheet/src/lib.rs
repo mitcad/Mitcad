@@ -13,3 +13,8 @@
 mod sheet;
 
 pub use sheet::Sheets;
+
+// Contour flanges: base flanges of open profiles (mitcad#2930).
+mod contour;
+
+pub use contour::Contours;

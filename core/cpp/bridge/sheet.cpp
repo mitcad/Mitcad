@@ -197,11 +197,9 @@ rust::Vec<SheetFootprintFace> sheet_cylinder_footprint(const geometry::Shape& sh
   return result;
 }
 
-SheetDevelopedFace sheet_face_development(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
-                                          double neutral_depth, double thickness) {
-  std::vector<std::string> names;
-  for (const auto& face : faces) names.emplace_back(face);
-  const auto developed = geometry::sheet_face_development(shape, names, neutral_depth, thickness);
+namespace {
+
+SheetDevelopedFace developed_output(const geometry::SheetFaceDevelopment& developed) {
   const auto point = [](const gp_XYZ& p) { return std::array<double, 3>{p.X(), p.Y(), p.Z()}; };
   SheetDevelopedFace result;
   result.cone = developed.cone;
@@ -226,9 +224,22 @@ SheetDevelopedFace sheet_face_development(const geometry::Shape& shape, rust::Sl
   return result;
 }
 
+} // namespace
+
+SheetDevelopedFace sheet_face_development(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                                          double neutral_depth, double thickness) {
+  std::vector<std::string> names;
+  for (const auto& face : faces) names.emplace_back(face);
+  return developed_output(geometry::sheet_face_development(shape, names, neutral_depth, thickness));
+}
+
 SheetFaceBending sheet_face_bending(const geometry::Shape& shape, rust::Str face) {
   const auto bending = geometry::face_bending(shape, std::string(face));
   return {bending.gaussian, bending.size};
+}
+
+SheetDevelopedFace face_own_development(const geometry::Shape& shape, rust::Str face) {
+  return developed_output(geometry::face_development(shape, std::string(face)));
 }
 
 } // namespace mitcad::bridge

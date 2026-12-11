@@ -483,6 +483,27 @@ vcpkg_from_github(
         3991-brepoffset-thick-solid-faces-put-aside.patch
         3898-geomfill-gordon-rational-network-with-polynomial-curves-and-unequal-contact-weights.patch
         3765-chfi3d-contour-stops-where-its-faces-meet-again-tangent.patch
+        4043-chfi3d-full-round-of-a-rim-whose-contacts-part-round-a-notch.patch
+        4018-chfi3d-chamfer-of-a-tabs-foot-wider-than-the-tab-cut-by-its-sides.patch
+        3880-brepoffset-faces-met-at-a-vertex-moved-apart-get-their-edge.patch
+        4147-chfi3d-stripe-with-both-ends-at-one-vertex.patch
+        4044-chfi3d-carried-end-corner-across-a-closed-sides-seam.patch
+        4066-chfi3d-carried-end-seam-cut-apart-from-the-end-edge.patch
+        4164-brepoffset-section-run-kept-past-a-seam-the-edge-does-not-cross.patch
+        4171-chfi3d-rim-full-round-whose-stripes-part-at-other-points.patch
+        4174-chfi3d-walked-blend-about-an-axis-is-a-torus.patch
+        4161-chfi3d-bevels-meeting-on-one-contact-line-between-corners.patch
+        4140-chfi3d-chamfer-guide-within-a-thousandth-of-its-distance-ends-bent-over-it.patch
+        4180-intcurve-unresolved-tangency-zone-of-curves-apart.patch
+        4194-brepoffset-thick-solid-step-of-a-removed-face.patch
+        4214-brepfill-filling-approximation-keeps-tangency-along-g1-bounds.patch
+        4019-breptools-bopalgo-seam-vertex-met-within-its-tolerance-on-the-face.patch
+        4249-geombndlib-periodic-bspline-box-of-a-range-shorter-than-the-parametric-confusion.patch
+        4265-chfi3d-rounding-end-cut-by-the-end-face-from-where-its-contact-left-the-wall.patch
+        3686-chfi3d-rounding-through-a-chamfer-mitre.patch
+        4257-brepoffset-thick-solid-of-a-notched-surface-of-extrusion.patch
+        4292-chfi3d-chamfer-join-guide-forty-sizes-along-the-far-piece.patch
+        3038b-chfi3d-tangent-edge-chamfer-start-into-each-face.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

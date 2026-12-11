@@ -9,7 +9,7 @@ model, the API, the file and MCP are done (`commands.md`, "Typed
 parameters and parameter forms (mitcad#2691)"), the form panel follows. It
 builds on parameter limits (mitcad#665), text parameters (mitcad#664),
 configurations ([configurations.md](configurations.md)) and parameter
-groups (mitcad#2180, [commands.md](../core/model-api/src/commands.md#parameter-groups-mitcad2180)).
+groups (mitcad#2180, [commands.md](../core/model-api/src/commands-2.md#parameter-groups-mitcad2180)).
 
 A configurable design has two audiences: the person who builds it and the
 person who uses it. The builder writes parameters, expressions, options

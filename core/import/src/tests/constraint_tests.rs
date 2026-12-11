@@ -871,9 +871,53 @@ fn datums_follow_several_sketch_curves_and_the_plane_of_a_profile() {
         def("Upright")["definition"]["type"],
         "normal_to_face_at_point"
     );
+    // The path in the file's order at the file's distance, where the file
+    // has the plane: read (mitcad#4177), as the axis's inputs. (The
+    // distance is the file's parameter, renamed as the import numbers the
+    // model parameters, not a distance from the other end.)
+    let distance = along["definition"]["distance"].as_str().unwrap_or_default();
+    assert!(
+        distance.starts_with('d') && distance[1..].chars().all(|c| c.is_ascii_digit()),
+        "{along}"
+    );
+    for i in [1, 2] {
+        assert_eq!(
+            report.items[i].input_provenance,
+            Some(InputProvenance::Read),
+            "{i}: {}",
+            report.text()
+        );
+    }
+}
+
+/// A plane along a path whose file's distance from the path's start does
+/// not put it where the file has it: the distance from the other end does,
+/// a guess (mitcad#4177: only the file's own reading is read).
+#[test]
+fn a_plane_along_a_path_from_its_other_end_is_inferred() {
+    let curve = |id: &str| {
+        json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
+               "sketch_timeline_index": 0, "id": id})
+    };
+    let items = vec![
+        rectangle_sketch(0),
+        // A quarter along the bottom line, from its end: 30 mm from its
+        // start, normal to it.
+        json!({"index": 1, "name": "Along", "objectType": "ConstructionPlane",
+               "detail": {"definition": {"_type": "ConstructionPlaneDistanceOnPathDefinition",
+                                         "distance": param("d9", "0.25", 0.25, ""),
+                                         "pathEntities": [curve("c0")]},
+                          "geometry": {"type": "Plane", "origin": [3.0, 0.0, 0.0],
+                                       "normal": [1.0, 0.0, 0.0]}}}),
+    ];
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &timeline_dump(items));
+    let text = report.text();
+    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
     assert_eq!(
-        report.items[2].input_provenance,
-        Some(InputProvenance::Read)
+        report.items[1].input_provenance,
+        Some(InputProvenance::Inferred),
+        "{text}"
     );
 }
 

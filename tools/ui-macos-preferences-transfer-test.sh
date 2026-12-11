@@ -21,6 +21,7 @@ if [ "$#" != 2 ]; then
   exit 2
 fi
 ui_init "$1" "$2"
+ui_fixture_documents
 UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"

@@ -29,7 +29,12 @@
 //!   with the side's faces and edges (`_f3d.context`, where the occurrence
 //!   they were picked in is before the item) tells where the side's own
 //!   occurrence is in it, and its frame and point are taken there; without
-//!   that placement the side is left out.
+//!   that placement the side is left out. Where the row does not hold
+//!   there, it is measured with the side's own occurrence where the first
+//!   later captured position that lists it has it (mitcad#4159: a
+//!   relationship slides a part inside that component, which keeps its
+//!   place; the placement kept with the face is where the part was
+//!   picked, before the item).
 //! - **Rows.** Side two is the row's `a`, side one its `b` (the file
 //!   measures side two's plane from side one's), except that a point or an
 //!   axis on a plane is `a` and the plane `b` (whichever side the plane is
@@ -58,6 +63,39 @@
 //!   one of the two there. Planes and circles must be parallel there, and
 //!   the offset the parameter or its negative (within [`held`]), else the
 //!   row does not hold.
+//! - **Where the rows' occurrences start (mitcad#4040).** Where the set
+//!   does not hold where the replay has the occurrences, an occurrence of
+//!   its rows that is still at its end placement (nothing earlier placed
+//!   it), that the file did not move before the item and that a later
+//!   captured position places is put where the file places it right after
+//!   the item (where the item records no placement of it, where the file
+//!   has it before the item; `Relationships::start_where_the_file_has`)
+//!   and the set tried again: its solve starts in the file's state, and
+//!   the captured position still puts the occurrence where it ends. When
+//!   the set does not hold there either, the occurrences go back. An
+//!   occurrence a row names that the file records no placement for at the
+//!   item and places next by a captured position may end wherever the
+//!   set's rows all hold: the file keeps nothing of the item's own move to
+//!   compare with.
+//! - **Rows that hold where the file places the occurrences
+//!   (mitcad#4233).** Each row is also measured where the file places the
+//!   occurrences at the end of its timeline. Where every row of the set
+//!   holds both there and right after the item (the same way), an
+//!   occurrence a row names whose next placement in the file is a captured
+//!   position's may end wherever the set's solve leaves it with the rows
+//!   holding: the solve started where an earlier item the replay left out
+//!   (a relationship that does not hold at the end) left the occurrence, so
+//!   it ends elsewhere than the file along directions the rows leave free,
+//!   and the captured position puts the occurrence where the file next has
+//!   it. A tangent relationship is held so where its faces touch outside
+//!   at both places.
+//! - **Parts moved inside a copy (mitcad#4041).** A row that holds only
+//!   with a part inside a copy of another document where the design's
+//!   next captured position places it inside (the file keeps the
+//!   relationship's move of the part only on the path to it) is measured
+//!   there, and the occurrences of the path above the part are made
+//!   flexible before the set is added, so that its solve moves the part
+//!   inside them and not the whole copy.
 //! - **Tangent relationships.** A `tangent` row between the planar,
 //!   cylindrical or spherical faces of the sides' components that the
 //!   file's points lie on (`flip` where the bodies touch inside), added as
@@ -104,6 +142,12 @@ fn held() -> f64 {
 /// each other where it places the occurrences (a few 1e-6 rad in the
 /// designs read), and an occurrence from where the file places it.
 const TURNED: f64 = 1e-5;
+
+/// Whether two placements are the same within [`held`] and [`TURNED`].
+fn same_place(p: &Transform, q: &Transform) -> bool {
+    geom::distance(p.translation, q.translation) <= held()
+        && (0..3).all(|i| (0..3).all(|j| (p.linear[i][j] - q.linear[i][j]).abs() <= TURNED))
+}
 
 /// What a frame of the file stands for.
 ///
@@ -169,6 +213,28 @@ pub struct Row {
     def: Value,
     fixed: usize,
     inserted: usize,
+    /// It holds, with the same flip and sense of its offset, where the
+    /// file places the occurrences at the end of its timeline too
+    /// (mitcad#4233).
+    at_end: bool,
+    /// The occurrences of copies of other documents to make flexible, so
+    /// that the set moves a part inside them where the file's relationship
+    /// does (mitcad#4041).
+    flex: Vec<OccurrenceUid>,
+}
+
+/// Where a row is measured ([`Relationships::measures`]): where the file
+/// places the occurrences of its paths right after the item, with those
+/// the file records no placement for at the item where it next records
+/// one, or where it places them at the end of its timeline.
+///
+/// `pub` only because the [`Relationships`] trait names it; the crate
+/// does not export it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    After,
+    Next,
+    End,
 }
 
 /// A row's reference (`Reference::origin`) as the model checks it: the
@@ -232,49 +298,90 @@ pub trait Relationships<K: ImportKernel> {
     fn relationship_item(&mut self, at: usize, index: i64, item: &TimelineItem);
 
     /// A row's definition in its component, or why it is left out; the
-    /// item is at timeline index `index`.
+    /// item is at timeline index `index`. With `next`, a side inside a
+    /// component of another document whose occurrences are not here is
+    /// where the file next records its own occurrence after the item
+    /// (mitcad#4159, see [`Relationships::row_side`]); an error when no
+    /// side is.
     fn relation_row(
         &self,
         item: &TimelineItem,
         index: i64,
         row: &Value,
+        next: bool,
     ) -> Result<(ComponentUid, Row), String>;
 
     /// A row's side (`occurrenceOne` with `entitiesOne`, or `Two`): the
     /// component its path starts in and its path; for a side inside a
     /// component of another document whose occurrences are not here, the
     /// path down to that component's occurrence and where the file has the
-    /// side's own occurrence in it (mitcad#3923).
+    /// side's own occurrence in it (mitcad#3923). With `next`, that is
+    /// where the first later captured position that lists the side's own
+    /// occurrence has it, where there is one (mitcad#4159: the item moved
+    /// it inside that component), and the last value says so.
     fn row_side(
         &self,
         item: &TimelineItem,
         index: i64,
         row: &Value,
         side: usize,
-    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>), String>;
+        next: bool,
+    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>, bool), String>;
+
+    /// Puts the occurrences of `paths` where the file places them right
+    /// after the item at timeline index `index` (mitcad#4040,
+    /// [`Captures::start_at`]), where the replay still has them where they
+    /// start, at their end placements: nothing earlier in the timeline
+    /// placed them, the file did not move them before the item, and a later
+    /// captured position puts them where they end. An occurrence that
+    /// cannot start there alone (others would move with it) stays where it
+    /// was. Whether any occurrence was moved (each one an undo step).
+    ///
+    /// [`Captures::start_at`]: mitcad_import_replay::captures::Captures::start_at
+    fn start_where_the_file_has(&mut self, index: i64, paths: &[Vec<OccurrenceUid>]) -> bool;
 
     /// Adds a constraint set to `component`; kept when every occurrence
     /// stays where it was, where the file places it after the item or
-    /// where it ends, within [`held`] (else taken back, with how far one
-    /// moved).
+    /// where it ends, within [`held`], or, for an occurrence the file
+    /// records no placement for at the item and next places by a captured
+    /// position, wherever the set's rows all hold (mitcad#4040: the file
+    /// keeps nothing of the item's own move to compare with, and the
+    /// captured position puts it where the file next has it). With
+    /// `at_file` (every row holds where the file places the occurrences
+    /// right after the item and at its end), an occurrence a row names
+    /// that the file places next by a captured position may also end
+    /// wherever the set's rows all hold (mitcad#4233: the solve started
+    /// elsewhere than the file's, where an earlier relationship that does
+    /// not come in left it). Else taken back, with how far one moved.
     fn add_held(
         &mut self,
         def: &Value,
         name: Option<&str>,
         component: ComponentUid,
         index: i64,
+        at_file: bool,
     ) -> Result<mitcad_model::FeatureUid, String>;
 
     /// What the `constraint_row` query measures between two references
     /// (mitcad#778: asked of the model, without the api), with their
     /// frames where the file places the occurrences of their paths right
-    /// after the item at timeline index `index` (mitcad#3937).
+    /// after the item at timeline index `index` (mitcad#3937); at
+    /// [`At::Next`], each occurrence the file records no placement for at
+    /// the item where it next records one (mitcad#4025,
+    /// [`Captures::next_step`]), and a part inside a copy of another
+    /// document where the design's captured positions next place it inside
+    /// (mitcad#4041, [`Captures::next_in_copy`]); at [`At::End`], each where
+    /// the file places it at the end of its timeline (mitcad#4233).
+    ///
+    /// [`Captures::next_step`]: mitcad_import_replay::captures::Captures::next_step
+    /// [`Captures::next_in_copy`]: mitcad_import_replay::captures::Captures::next_in_copy
     fn measures(
         &self,
         component: ComponentUid,
         a: (&Value, &[OccurrenceUid]),
         b: (&Value, &[OccurrenceUid]),
         index: i64,
+        at: At,
     ) -> Result<Map<String, Value>, String>;
 
     /// The reference for one of the file's frames on a side.
@@ -287,13 +394,16 @@ pub trait Relationships<K: ImportKernel> {
     ) -> Result<Reference, String>;
 
     /// Faces and edges of `component`'s bodies at the marker that give the
-    /// frame's plane, axis, circle or point, those nearest `point` first.
+    /// frame's plane, axis, circle or point, those nearest `point` first;
+    /// `widened`: within the import's geometric tolerance and [`TURNED`]
+    /// rather than exactly (mitcad#4256).
     fn geometry_for(
         &self,
         component: ComponentUid,
         kind: Kind,
         frame: &Transform,
         point: Option<Vec3>,
+        widened: bool,
     ) -> Vec<Value>;
 
     /// How far a point (the component's coordinates, mm) is from a face or
@@ -314,6 +424,34 @@ pub trait Relationships<K: ImportKernel> {
         component: ComponentUid,
         point: Vec3,
     ) -> Option<(Value, &'static str, SurfaceGeometry)>;
+
+    /// The levels of a side's path above its first occurrence that the
+    /// design's captured positions next place, after the item at `index`,
+    /// elsewhere inside a copy of another document than the replay has it
+    /// (mitcad#4041): the occurrences to make flexible so that a set moves
+    /// that part inside them. Empty where there is none.
+    fn moved_inside(&self, path: &[OccurrenceUid], index: i64) -> Vec<OccurrenceUid>;
+}
+
+/// Makes the occurrences of copies of other documents that `rows` move a
+/// part inside flexible (mitcad#4041, [`Row::flex`]): the set's solve then
+/// moves the part inside the occurrence, as the file's relationship does,
+/// not the whole occurrence. One the model refuses stays rigid (the set
+/// then moves the occurrence and is left out with how far).
+fn make_flexible<K: ImportKernel>(importer: &mut Importer<'_, K>, rows: &[&(usize, Row)]) {
+    for (_, row) in rows {
+        for o in &row.flex {
+            if importer.doc.is_flexible(*o) {
+                continue;
+            }
+            let made = importer.doc.set_occurrence_flexible(*o, true);
+            if let Err(e) = made
+                && mitcad_import_replay::tracing()
+            {
+                eprintln!("import: relationship set: {o} stays rigid: {e}");
+            }
+        }
+    }
 }
 
 impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
@@ -328,12 +466,34 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             self.note(at, Outcome::Skipped, "its constraints were not decoded");
             return;
         }
+        // The rows' occurrences, to start where the file has them at the
+        // item where the set does not hold where they are (mitcad#4040).
+        let paths: Vec<Vec<OccurrenceUid>> = rows
+            .iter()
+            .flat_map(|row| {
+                (0..2).filter_map(|side| {
+                    self.row_side(item, index, row, side, false)
+                        .ok()
+                        .map(|(_, path, _, _)| path)
+                })
+            })
+            .collect();
         // Each row's definition, or why it is left out.
         let mut component = None;
         let mut ready: Vec<(usize, Row)> = Vec::new();
         let mut reasons: Vec<String> = Vec::new();
         for (k, row) in rows.iter().enumerate() {
-            match self.relation_row(item, index, row) {
+            // A side inside a component of another document whose
+            // occurrences are not here is where the file has its own
+            // occurrence before the item; where the row does not hold there,
+            // it is measured where the file next records that occurrence
+            // (mitcad#4159: the item moved it inside that component).
+            // (A row left out for another reason is left out again there,
+            // with the first reason.)
+            let found = self
+                .relation_row(item, index, row, false)
+                .or_else(|why| self.relation_row(item, index, row, true).map_err(|_| why));
+            match found {
                 Ok((c, r)) if component.is_none_or(|x| x == c) => {
                     component = Some(c);
                     ready.push((k, r));
@@ -358,8 +518,30 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             json!({"type": "constraint_set",
                 "rows": rows.iter().map(|(_, r)| r.def.clone()).collect::<Vec<_>>()})
         };
+        // Whether every row holds where the file places the occurrences
+        // after the item and at its end (mitcad#4233).
+        let at_file = |rows: &[&(usize, Row)]| rows.iter().all(|(_, r)| r.at_end);
         let all: Vec<&(usize, Row)> = ready.iter().collect();
-        let mut uid = self.add_held(&set(&all), name, component, index).ok();
+        // Each try with the occurrences of copies its rows move a part
+        // inside made flexible (mitcad#4041), taken back with it.
+        let depth = self.doc.undo_depth();
+        make_flexible(self, &all);
+        let mut uid = self
+            .add_held(&set(&all), name, component, index, at_file(&all))
+            .ok();
+        if uid.is_none() {
+            // The whole set again with its occurrences where the file has
+            // them at the item (mitcad#4040); they go back where they were
+            // when it does not hold there either.
+            if self.start_where_the_file_has(index, &paths) {
+                uid = self
+                    .add_held(&set(&all), name, component, index, at_file(&all))
+                    .ok();
+            }
+            if uid.is_none() {
+                self.undo_to(depth);
+            }
+        }
         let mut kept = if uid.is_some() { all } else { Vec::new() };
         if uid.is_none() {
             // The rows one by one onto those that held (each trial taken
@@ -368,19 +550,28 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 let mut trial = kept.clone();
                 trial.push(r);
                 let depth = self.doc.undo_depth();
-                match self.add_held(&set(&trial), name, component, index) {
+                make_flexible(self, &trial);
+                match self.add_held(&set(&trial), name, component, index, at_file(&trial)) {
                     Ok(_) => {
                         self.undo_to(depth);
                         kept = trial;
                     }
                     Err(why) => {
+                        self.undo_to(depth);
                         self.report.relationships.skipped(&why_short(&why));
                         reasons.push(format!("row {}: {why}", r.0 + 1));
                     }
                 }
             }
             if !kept.is_empty() {
-                uid = self.add_held(&set(&kept), name, component, index).ok();
+                let depth = self.doc.undo_depth();
+                make_flexible(self, &kept);
+                uid = self
+                    .add_held(&set(&kept), name, component, index, at_file(&kept))
+                    .ok();
+                if uid.is_none() {
+                    self.undo_to(depth);
+                }
             }
         }
         let Some(uid) = uid else {
@@ -396,6 +587,13 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         let mut notes = Vec::new();
         if fixed > 0 {
             notes.push(format!("{fixed} sides on fixed geometry"));
+        }
+        if kept.iter().any(|(_, r)| !r.flex.is_empty()) {
+            notes.push(
+                "it moves a part inside a component of another document, whose occurrence is \
+                 flexible for it, as the file's relationship does"
+                    .to_owned(),
+            );
         }
         notes.extend(reasons.iter().cloned());
         let def = set(&kept);
@@ -416,6 +614,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         item: &TimelineItem,
         index: i64,
         row: &Value,
+        next: bool,
     ) -> Result<(ComponentUid, Row), String> {
         let kind = row["type"]
             .as_str()
@@ -442,8 +641,13 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         if n < 2 || geometry.len() != n {
             return Err("its geometry was not decoded".to_owned());
         }
-        let (component, one, inside_one) = self.row_side(item, index, row, 0)?;
-        let (component_two, two, inside_two) = self.row_side(item, index, row, 1)?;
+        let (component, one, inside_one, later_one) = self.row_side(item, index, row, 0, next)?;
+        let (component_two, two, inside_two, later_two) =
+            self.row_side(item, index, row, 1, next)?;
+        if next && !later_one && !later_two {
+            // Nothing to measure again (the caller keeps its first reason).
+            return Err(String::new());
+        }
         if component != component_two {
             return Err("its sides start in different components".to_owned());
         }
@@ -512,6 +716,9 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 .and_then(Value::as_f64)
         };
         let mut def = Map::new();
+        let mut at_end = false;
+        // The occurrences of copies the set must move a part inside.
+        let mut flex: Vec<OccurrenceUid> = Vec::new();
         let pair = (geometry[0], geometry[1]);
         let r = |k: usize| refs[k].origin.clone();
         match kind {
@@ -531,131 +738,180 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 };
                 def.insert("a".into(), r(a));
                 def.insert("b".into(), r(b));
-                let measures = self.measures(
-                    component,
-                    (&r(a), &sides[a].path),
-                    (&r(b), &sides[b].path),
-                    index,
-                )?;
-                let angle = measures.get("angle").and_then(Value::as_f64).unwrap_or(0.0);
-                let same_way = angle < std::f64::consts::FRAC_PI_2;
-                let row_type = match (kind, pair) {
-                    ("angle", _) => "angle",
-                    (_, (Kind::Circle, Kind::Circle)) => "insert",
-                    _ => "align",
-                };
-                def.insert("type".into(), json!(row_type));
-                match row_type {
-                    "angle" => {
-                        let want = file_value("angle").unwrap_or(0.0);
-                        let flip = if (angle - want).abs() <= ANGULAR.sqrt() {
-                            false
-                        } else if (std::f64::consts::PI - angle - want).abs() <= ANGULAR.sqrt() {
-                            true
-                        } else {
-                            return Err(format!(
-                                "it does not hold where the file places the occurrences: the \
-                                 angle is {:.6} rad there",
-                                angle
-                            ));
-                        };
-                        if let Some(v) = value("angle") {
-                            def.insert("angle".into(), v);
-                        }
-                        if flip {
-                            def.insert("flip".into(), json!(true));
-                        }
-                    }
-                    _ => {
-                        let planar = matches!(pair.0, Kind::Plane | Kind::Circle)
-                            && matches!(pair.1, Kind::Plane | Kind::Circle);
-                        // A point or an axis on a plane, whichever side
-                        // the plane is (mitcad#3674: side one's plane, side
-                        // two's point).
-                        let on_plane = matches!(
-                            pair,
-                            (Kind::Point | Kind::Axis, Kind::Plane)
-                                | (Kind::Plane, Kind::Point | Kind::Axis)
-                        );
-                        let axial = !planar && !on_plane;
-                        // Planes, circles and axes parallel there.
-                        let off = angle.min(std::f64::consts::PI - angle);
-                        if (planar || axial) && off > TURNED {
-                            return Err(format!(
-                                "it does not hold where the file places the occurrences: the \
-                                 {} are at {angle:.6} rad there",
-                                if axial { "axes" } else { "normals" }
-                            ));
-                        }
-                        // The same way (flip) or facing.
-                        if planar && same_way {
-                            def.insert("flip".into(), json!(true));
-                        }
-                        let want = file_value("offset").map_or(0.0, mm);
-                        // Axes, circles' centres and points together
-                        // there (mitcad#4006: a hole's axis 20 mm from the
-                        // rod it was made concentric with, where the file
-                        // places them, came in and pulled the part over).
-                        // (a is side two, of kind `pair.1`; b side one.)
-                        let apart = match (pair.1 == Kind::Point, pair.0 == Kind::Point) {
-                            _ if !axial && row_type != "insert" => None,
-                            (true, true) => Some("distance"),
-                            // b a point: its distance from a's axis.
-                            (false, true) => Some("radial_from_a"),
-                            _ => Some("radial"),
-                        };
-                        if let Some(key) = apart {
-                            let r = measures.get(key).and_then(Value::as_f64).unwrap_or(0.0);
-                            if r > held() {
-                                return Err(if key == "distance" {
-                                    format!(
-                                        "it does not hold where the file places the \
-                                         occurrences: the points are {r:.6} mm apart there"
-                                    )
-                                } else if axial {
-                                    format!(
-                                        "it does not hold where the file places the \
-                                         occurrences: the axes are {r:.6} mm apart there"
-                                    )
-                                } else {
-                                    format!(
-                                        "it does not hold where the file places the \
-                                         occurrences: the centres are {r:.6} mm apart there"
-                                    )
-                                });
-                            }
-                        }
-                        if axial {
-                            if want.abs() > LINEAR {
-                                return Err("an offset between axes".to_owned());
-                            }
-                        } else {
-                            let measured = measures
-                                .get("offset")
-                                .and_then(Value::as_f64)
-                                .ok_or("no offset measured")?;
-                            let tol = held() + 1e-6 * (measured.abs() + want.abs());
-                            let v = value("offset").unwrap_or(json!(want));
-                            // The sense nearer the measured offset (both
-                            // within the tolerance where the offset is
-                            // smaller than it).
-                            let (same, opposite) =
-                                ((measured - want).abs(), (measured + want).abs());
-                            if same <= tol && same <= opposite {
-                                if want != 0.0 {
-                                    def.insert("offset".into(), v);
-                                }
-                            } else if opposite <= tol {
-                                def.insert("offset".into(), negated(&v));
+                // The row's kind, flip and offset where the file places the
+                // occurrences right after the item (`At::Next`: where it
+                // next records them, see below; `At::End`: at its end).
+                let measured = |at: At| -> Result<Map<String, Value>, String> {
+                    let mut def = Map::new();
+                    let measures = self.measures(
+                        component,
+                        (&r(a), &sides[a].path),
+                        (&r(b), &sides[b].path),
+                        index,
+                        at,
+                    )?;
+                    let angle = measures.get("angle").and_then(Value::as_f64).unwrap_or(0.0);
+                    let same_way = angle < std::f64::consts::FRAC_PI_2;
+                    let row_type = match (kind, pair) {
+                        ("angle", _) => "angle",
+                        (_, (Kind::Circle, Kind::Circle)) => "insert",
+                        _ => "align",
+                    };
+                    def.insert("type".into(), json!(row_type));
+                    match row_type {
+                        "angle" => {
+                            let want = file_value("angle").unwrap_or(0.0);
+                            let flip = if (angle - want).abs() <= ANGULAR.sqrt() {
+                                false
+                            } else if (std::f64::consts::PI - angle - want).abs() <= ANGULAR.sqrt()
+                            {
+                                true
                             } else {
                                 return Err(format!(
-                                    "it does not hold where the file places the occurrences: \
-                                     the offset is {measured:.6} mm there, the file's {want:.6} mm"
+                                    "it does not hold where the file places the occurrences: the \
+                                 angle is {:.6} rad there",
+                                    angle
                                 ));
+                            };
+                            if let Some(v) = value("angle") {
+                                def.insert("angle".into(), v);
+                            }
+                            if flip {
+                                def.insert("flip".into(), json!(true));
+                            }
+                        }
+                        _ => {
+                            let planar = matches!(pair.0, Kind::Plane | Kind::Circle)
+                                && matches!(pair.1, Kind::Plane | Kind::Circle);
+                            // A point or an axis on a plane, whichever side
+                            // the plane is (mitcad#3674: side one's plane, side
+                            // two's point).
+                            let on_plane = matches!(
+                                pair,
+                                (Kind::Point | Kind::Axis, Kind::Plane)
+                                    | (Kind::Plane, Kind::Point | Kind::Axis)
+                            );
+                            let axial = !planar && !on_plane;
+                            // Planes, circles and axes parallel there.
+                            let off = angle.min(std::f64::consts::PI - angle);
+                            if (planar || axial) && off > TURNED {
+                                return Err(format!(
+                                    "it does not hold where the file places the occurrences: the \
+                                 {} are at {angle:.6} rad there",
+                                    if axial { "axes" } else { "normals" }
+                                ));
+                            }
+                            // The same way (flip) or facing.
+                            if planar && same_way {
+                                def.insert("flip".into(), json!(true));
+                            }
+                            let want = file_value("offset").map_or(0.0, mm);
+                            // Axes, circles' centres and points together
+                            // there (mitcad#4006: a hole's axis 20 mm from the
+                            // rod it was made concentric with, where the file
+                            // places them, came in and pulled the part over).
+                            // (a is side two, of kind `pair.1`; b side one.)
+                            let apart = match (pair.1 == Kind::Point, pair.0 == Kind::Point) {
+                                _ if !axial && row_type != "insert" => None,
+                                (true, true) => Some("distance"),
+                                // b a point: its distance from a's axis.
+                                (false, true) => Some("radial_from_a"),
+                                _ => Some("radial"),
+                            };
+                            if let Some(key) = apart {
+                                let r = measures.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+                                if r > held() {
+                                    return Err(if key == "distance" {
+                                        format!(
+                                            "it does not hold where the file places the \
+                                         occurrences: the points are {r:.6} mm apart there"
+                                        )
+                                    } else if axial {
+                                        format!(
+                                            "it does not hold where the file places the \
+                                         occurrences: the axes are {r:.6} mm apart there"
+                                        )
+                                    } else {
+                                        format!(
+                                            "it does not hold where the file places the \
+                                         occurrences: the centres are {r:.6} mm apart there"
+                                        )
+                                    });
+                                }
+                            }
+                            if axial {
+                                if want.abs() > LINEAR {
+                                    return Err("an offset between axes".to_owned());
+                                }
+                            } else {
+                                let measured = measures
+                                    .get("offset")
+                                    .and_then(Value::as_f64)
+                                    .ok_or("no offset measured")?;
+                                let tol = held() + 1e-6 * (measured.abs() + want.abs());
+                                let v = value("offset").unwrap_or(json!(want));
+                                // The sense nearer the measured offset (both
+                                // within the tolerance where the offset is
+                                // smaller than it).
+                                let (same, opposite) =
+                                    ((measured - want).abs(), (measured + want).abs());
+                                if same <= tol && same <= opposite {
+                                    if want != 0.0 {
+                                        def.insert("offset".into(), v);
+                                    }
+                                } else if opposite <= tol {
+                                    def.insert("offset".into(), negated(&v));
+                                } else {
+                                    return Err(format!(
+                                        "it does not hold where the file places the occurrences: \
+                                     the offset is {measured:.6} mm there, the file's {want:.6} mm"
+                                    ));
+                                }
                             }
                         }
                     }
-                }
+                    Ok(def)
+                };
+                // An occurrence of the row the file records no placement for
+                // at the item (the item moved it without the file keeping
+                // that move, mitcad#4025): where the file next records it is
+                // where the item left it, unless a later item moved it on,
+                // so the row is measured there too where it does not hold
+                // with the file's earlier placement.
+                // A part inside a copy of another document likewise where
+                // the design's captured positions next place it inside
+                // (mitcad#4041).
+                let unrecorded = [&sides[a].path, &sides[b].path].iter().any(|p| {
+                    p.iter().any(|o| {
+                        self.captures.next_step(*o, index).is_some()
+                            || self.captures.next_in_copy(*o, index).is_some()
+                    })
+                });
+                let more = match measured(At::After) {
+                    Ok(more) => more,
+                    Err(why) if unrecorded => {
+                        let more = measured(At::Next).map_err(|_| why)?;
+                        // Held only with a part inside a copy where the file
+                        // next places it inside: the set moves that part
+                        // inside the copy's occurrence, as the file's
+                        // relationship does.
+                        for side in &sides {
+                            for o in self.moved_inside(&side.path, index) {
+                                if !flex.contains(&o) {
+                                    flex.push(o);
+                                }
+                            }
+                        }
+                        more
+                    }
+                    Err(why) => return Err(why),
+                };
+                // The row holds where the file places the occurrences at
+                // its end too, the same way (mitcad#4233: `add_held` may
+                // then let a set's solve leave an occurrence elsewhere
+                // until a captured position places it).
+                at_end = measured(At::End).is_ok_and(|end| end == more);
+                def.extend(more);
             }
             _ => {
                 return Err(format!(
@@ -674,6 +930,8 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 def: Value::Object(def),
                 fixed,
                 inserted,
+                at_end,
+                flex,
             },
         ))
     }
@@ -684,13 +942,14 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         index: i64,
         row: &Value,
         side: usize,
-    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>), String> {
+        next: bool,
+    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>, bool), String> {
         let (key, entities, label) = match side {
             0 => ("occurrenceOne", "entitiesOne", "side one's occurrence"),
             _ => ("occurrenceTwo", "entitiesTwo", "side two's occurrence"),
         };
         let why = match self.occurrence_path(item, &row[key], label) {
-            Ok((component, path)) => return Ok((component, path, None)),
+            Ok((component, path)) => return Ok((component, path, None, false)),
             Err(why) if why.contains("inside a component of another document") => why,
             Err(why) => return Err(why),
         };
@@ -709,6 +968,36 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         };
         let (component, path) = self.occurrence_path(item, &outer, label)?;
         let a = self.doc.assembly();
+        if next {
+            // Where the first later captured position that lists the side's
+            // own occurrence (the levels inside, by their GUIDs) has it, in
+            // the occurrence of this design it is inside then (mitcad#4159).
+            let levels = outer
+                .pointer("/_f3d/path")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            let inner: Vec<String> = row[key]
+                .pointer("/_f3d/path_guids")
+                .and_then(Value::as_array)
+                .map(|g| {
+                    g.iter()
+                        .skip(levels)
+                        .map(|g| g.as_str().unwrap_or_default().to_owned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let later = (!inner.is_empty() && inner.iter().all(|g| !g.is_empty()))
+                .then(|| self.captures.next_inside(a, &path, &inner, index))
+                .flatten();
+            if let Some((above, placement)) = later {
+                return Ok((
+                    component,
+                    path,
+                    Some(inverse(&above).after(&placement)),
+                    true,
+                ));
+            }
+        }
         let before = path.iter().fold(Transform::IDENTITY, |t, o| {
             let stored = a
                 .occurrence(*o)
@@ -720,7 +1009,94 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                     .unwrap_or(stored),
             )
         });
-        Ok((component, path, Some(inverse(&before).after(&context))))
+        Ok((
+            component,
+            path,
+            Some(inverse(&before).after(&context)),
+            false,
+        ))
+    }
+
+    fn start_where_the_file_has(&mut self, index: i64, paths: &[Vec<OccurrenceUid>]) -> bool {
+        let mut any = false;
+        let mut seen: Vec<OccurrenceUid> = Vec::new();
+        for &o in paths.iter().flatten() {
+            if seen.contains(&o) {
+                continue;
+            }
+            seen.push(o);
+            let Some(start) = self.captures.start_at(o, index) else {
+                if mitcad_import_replay::tracing() {
+                    eprintln!(
+                        "import: item {index}: {} does not start where the file has it: {}",
+                        self.doc.assembly().occurrence_name(o),
+                        self.captures.why_not_start_at(o, index)
+                    );
+                }
+                continue;
+            };
+            let Some(x) = self.doc.assembly().occurrence(o) else {
+                continue;
+            };
+            if x.grounded || x.pattern.is_some() {
+                continue;
+            }
+            let own = x.transform;
+            let Some(now) = self.doc.placement(o) else {
+                continue;
+            };
+            // Still where it starts, at its end placement: nothing earlier
+            // in the timeline placed it.
+            let end = self.captures.final_placement(o, own);
+            if !same_place(&now, &own) || !same_place(&own, &end) || same_place(&now, &start) {
+                if mitcad_import_replay::tracing() {
+                    eprintln!(
+                        "import: item {index}: {} stays: now {:?}, own {:?}, end {:?}, where \
+                         the file has it {:?}",
+                        self.doc.assembly().occurrence_name(o),
+                        now.translation,
+                        own.translation,
+                        end.translation,
+                        start.translation
+                    );
+                }
+                continue;
+            }
+            let before = self.placements();
+            let depth = self.doc.undo_depth();
+            let moved = self.doc.set_occurrence_transform(o, start, false);
+            // It alone moves, and to where the file has it (a member of a
+            // rigid group would carry the others, an earlier row on it
+            // would move them).
+            let alone = moved.is_ok()
+                && self
+                    .doc
+                    .placement(o)
+                    .is_some_and(|p| same_place(&p, &start))
+                && before.iter().all(|(u, b)| {
+                    *u == o || self.doc.placement(*u).is_some_and(|p| same_place(&p, b))
+                });
+            if mitcad_import_replay::tracing() {
+                eprintln!(
+                    "import: item {index}: {} starts where the file has it after the item {:?} \
+                     instead of its end placement {:?}: {}",
+                    self.doc.assembly().occurrence_name(o),
+                    start.translation,
+                    now.translation,
+                    match (&moved, alone) {
+                        (Ok(_), true) => "moved".to_owned(),
+                        (Ok(_), false) => "taken back (others moved with it)".to_owned(),
+                        (Err(e), _) => format!("not moved: {e}"),
+                    }
+                );
+            }
+            if alone {
+                any = true;
+            } else {
+                self.undo_to(depth);
+            }
+        }
+        any
     }
 
     fn add_held(
@@ -729,6 +1105,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         name: Option<&str>,
         component: ComponentUid,
         index: i64,
+        at_file: bool,
     ) -> Result<mitcad_model::FeatureUid, String> {
         let depth = self.doc.undo_depth();
         let before = self.placements();
@@ -763,15 +1140,59 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             geom::distance(p.translation, q.translation) <= held
                 && (0..3).all(|i| (0..3).all(|j| (p.linear[i][j] - q.linear[i][j]).abs() <= TURNED))
         };
+        // Whether the set's rows all hold where its solve leaves the
+        // occurrences.
+        let rows_hold = self
+            .doc
+            .constraint_result(uid)
+            .is_some_and(|r| !r.rows.is_empty() && r.rows.iter().all(|row| row.holds));
+        // The occurrences the set's rows name (their paths' levels).
+        let named: Vec<String> = def["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|row| ["a", "a2", "b", "b2"].map(|k| row[k]["occurrence"].clone()))
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .flat_map(|path| path.split('/').map(str::to_owned).collect::<Vec<_>>())
+            .collect();
         let moved = a.occurrences.iter().find_map(|o| {
             let p = self.doc.placement(o.uid)?;
             let file = self.captures.final_placement(o.uid, o.transform);
+            // A row names it, the file records no placement of it at the
+            // item and places it next by a captured position (mitcad#4040:
+            // a relationship moved
+            // a magazine 231.36 mm back along a profile, and the next
+            // placement the file records, a captured position's, also lifts
+            // it 56.34 mm).
+            let unrecorded = || {
+                named.contains(&o.uid.to_string())
+                    && self
+                        .captures
+                        .next_step(o.uid, index)
+                        .is_some_and(|next| self.captures.captured_at(o.uid, next))
+            };
+            // A row names it, every row holds where the file places the
+            // occurrences right after the item and at its end, and the
+            // next item that places it is a captured position (mitcad#4233:
+            // an earlier relationship that does not come in left an
+            // occurrence 713 mm from where the file has it at a
+            // relationship whose solve only moves it 2.33 mm; the rows
+            // hold where the file
+            // has it, so the solve's place differs from the file's only
+            // along directions the rows leave free, and the captured
+            // position puts it where the file next has it).
+            let placed_next = || {
+                at_file
+                    && named.contains(&o.uid.to_string())
+                    && self.captures.next_placed_by_capture(o.uid, index)
+            };
             let kept = before.get(&o.uid).is_some_and(|b| near(&p, b))
                 || near(&p, &file)
                 || self
                     .captures
                     .placement_after(a, o.uid, index)
-                    .is_some_and(|t| near(&p, &t));
+                    .is_some_and(|t| near(&p, &t))
+                || (rows_hold && (unrecorded() || placed_next()));
             (!kept).then(|| {
                 format!(
                     "it moves {} by {}",
@@ -816,6 +1237,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         (a, a_path): (&Value, &[OccurrenceUid]),
         (b, b_path): (&Value, &[OccurrenceUid]),
         index: i64,
+        at: At,
     ) -> Result<Map<String, Value>, String> {
         let references = |e: String| format!("its references: {e}");
         if !self.doc.assembly().exists(component) {
@@ -840,10 +1262,32 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         // back into its path's end and placed where the file places the
         // path's occurrences right after the item, both sides in the one
         // state the file's rows hold in.
+        // At `Next`, an occurrence the file records no placement for at
+        // the item where it next records one, and a part inside a copy of
+        // another document where the design's captured positions next
+        // place it inside (mitcad#4041); at `End`, each where the file
+        // places it at the end of its timeline (its last captured
+        // placement, else its own placement).
+        let world = |path: &[OccurrenceUid]| {
+            let a = self.doc.assembly();
+            match at {
+                At::After => self.path_world(path, index, true),
+                At::Next => path.iter().fold(Transform::IDENTITY, |t, o| {
+                    let at = self
+                        .captures
+                        .next_step(*o, index)
+                        .and_then(|i| self.captures.placement_after(a, *o, i))
+                        .or_else(|| self.captures.next_in_copy(*o, index))
+                        .or_else(|| self.captures.placement_after(a, *o, index))
+                        .or_else(|| self.doc.placement(*o))
+                        .unwrap_or(Transform::IDENTITY);
+                    t.after(&at)
+                }),
+                At::End => end_world(self, path),
+            }
+        };
         let placed = |geo: &Geo, path: &[OccurrenceUid]| Geo {
-            frame: self
-                .path_world(path, index, true)
-                .after(&inverse(&self.doc.path_transform(path)).after(&geo.frame)),
+            frame: world(path).after(&inverse(&self.doc.path_transform(path)).after(&geo.frame)),
             ..*geo
         };
         let (a, b) = (placed(&row.a, a_path), placed(&row.b, b_path));
@@ -893,11 +1337,20 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 inserted: true,
             });
         }
-        match self
-            .geometry_for(side.end, kind, frame, point)
+        // Exactly where the file's frame is, else within the import's
+        // geometric tolerance (mitcad#4256: a mirrored component's faces
+        // 3.5e-6 mm and 3e-7 rad from the file's frames, the noise of the
+        // placements the mirror is seen through).
+        let found = self
+            .geometry_for(side.end, kind, frame, point, false)
             .into_iter()
             .next()
-        {
+            .or_else(|| {
+                self.geometry_for(side.end, kind, frame, point, true)
+                    .into_iter()
+                    .next()
+            });
+        match found {
             Some(g) => Ok(Reference {
                 origin: with_path(g),
                 fixed: false,
@@ -927,11 +1380,17 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         kind: Kind,
         frame: &Transform,
         point: Option<Vec3>,
+        widened: bool,
     ) -> Vec<Value> {
         let [o, _, _, z] = parts(frame);
-        let tol = LINEAR * (1.0 + o.iter().fold(0.0_f64, |m, v| m.max(v.abs())));
+        let exact = LINEAR * (1.0 + o.iter().fold(0.0_f64, |m, v| m.max(v.abs())));
+        let (tol, angular) = if widened {
+            (exact + held(), TURNED)
+        } else {
+            (exact, ANGULAR)
+        };
         let along =
-            |d: Vec3| geom::unit(d).is_some_and(|d| geom::norm(geom::cross(d, z)) <= ANGULAR);
+            |d: Vec3| geom::unit(d).is_some_and(|d| geom::norm(geom::cross(d, z)) <= angular);
         let on_axis = |p: Vec3, d: Vec3| {
             geom::unit(d)
                 .is_some_and(|d| geom::norm(geom::cross(geom::sub(o, p), d)) <= tol && along(d))
@@ -1054,28 +1513,57 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             refs.push((v, kind));
             surfaces.push((surface, path.clone()));
         }
+        // The faces touch where the file places the occurrences right after
+        // the item and at its end (mitcad#4233, see `add_held`).
+        let touching = |end: bool| {
+            let placed: Vec<SurfaceGeometry> = surfaces
+                .iter()
+                .map(|(s, path)| {
+                    let world = if end {
+                        end_world(self, path)
+                    } else {
+                        self.path_world(path, index, true)
+                    };
+                    placed(s, &world)
+                })
+                .collect();
+            surface_gap(&placed[0], &placed[1]).is_some_and(|g| g <= held())
+        };
+        let at_file = touching(false) && touching(true);
         let mut last = String::new();
-        for flip in [false, true] {
-            let mut row = json!({"type": "tangent", "a": refs[1].0, "b": refs[0].0});
-            if flip {
-                row["flip"] = json!(true);
+        // Where the replay has the occurrences, then with them where the
+        // file has them at the item (mitcad#4040), taken back when neither
+        // flip holds there either.
+        for at_item in [false, true] {
+            let depth = self.doc.undo_depth();
+            if at_item && !self.start_where_the_file_has(index, &[one.clone(), two.clone()]) {
+                break;
             }
-            let def = json!({"type": "constraint_set", "rows": [row]});
-            match self.add_held(&def, item.name(), component, index) {
-                Ok(uid) => {
-                    // The faces are found at the file's points and the flip
-                    // is the one that holds where the file places the
-                    // occurrences.
-                    let candidate = Candidate::new(def)
-                        .with_note(format!("a {} touching a {}", refs[1].1, refs[0].1))
-                        .with_provenance(InputProvenance::Inferred);
-                    self.accepted(at, index, &[uid], &candidate, None);
-                    let r = &mut self.report.relationships;
-                    r.sets += 1;
-                    return Ok(());
+            for flip in [false, true] {
+                let mut row = json!({"type": "tangent", "a": refs[1].0, "b": refs[0].0});
+                if flip {
+                    row["flip"] = json!(true);
                 }
-                Err(why) => last = why,
+                let def = json!({"type": "constraint_set", "rows": [row]});
+                // (The faces' gap is measured outside: the flipped row,
+                // touching inside, is not held so.)
+                match self.add_held(&def, item.name(), component, index, at_file && !flip) {
+                    Ok(uid) => {
+                        // The faces are found at the file's points and the
+                        // flip is the one that holds where the file places
+                        // the occurrences.
+                        let candidate = Candidate::new(def)
+                            .with_note(format!("a {} touching a {}", refs[1].1, refs[0].1))
+                            .with_provenance(InputProvenance::Inferred);
+                        self.accepted(at, index, &[uid], &candidate, None);
+                        let r = &mut self.report.relationships;
+                        r.sets += 1;
+                        return Ok(());
+                    }
+                    Err(why) => last = why,
+                }
             }
+            self.undo_to(depth);
         }
         // Where the faces are: the angle between their z axes and how far
         // the second's origin is from the first's plane (or axis point).
@@ -1150,6 +1638,20 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         }
         None
     }
+
+    fn moved_inside(&self, path: &[OccurrenceUid], index: i64) -> Vec<OccurrenceUid> {
+        let moved = path.iter().position(|o| {
+            self.captures.next_in_copy(*o, index).is_some_and(|next| {
+                self.doc
+                    .placement(*o)
+                    .is_none_or(|p| !same_place(&p, &next))
+            })
+        });
+        match moved {
+            Some(k) if k > 0 => path[..k].to_vec(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A plane, cylinder or sphere moved by `t`.
@@ -1174,6 +1676,19 @@ fn placed(s: &SurfaceGeometry, t: &Transform) -> SurfaceGeometry {
         },
         ref other => other.clone(),
     }
+}
+
+/// Where the file places a path's end at the end of its timeline
+/// (mitcad#4233): each occurrence at its last captured placement, else at
+/// its own placement.
+fn end_world<K: ImportKernel>(importer: &Importer<'_, K>, path: &[OccurrenceUid]) -> Transform {
+    let a = importer.doc.assembly();
+    path.iter().fold(Transform::IDENTITY, |t, o| {
+        let own = a
+            .occurrence(*o)
+            .map_or(Transform::IDENTITY, |x| x.transform);
+        t.after(&importer.captures.final_placement(*o, own))
+    })
 }
 
 /// How far two planes, cylinders or spheres are from touching (outside;

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# A double-click in the 3D view edits the feature that made the item
+# (mitcad#4143, app/COMMANDS.md "Double-click in the view edits the
+# feature"), on double-click-edit.json: Sketch1 (F1), Extrude1 (F2, F2.b0)
+# a 30 x 20 x 10 box, Fillet1 (F3) on its edge nearest to the view, Flex1
+# (F4, F4.b0) a short hose right of it.
+#   1. A single click on the box's top face only selects it: no edit opens.
+#   2. A double-click on the top face opens Extrude's edit panel; Esc
+#      closes it with the model unchanged (no undo step).
+#   3. A double-click on the fillet's face opens Fillet's edit panel; Esc
+#      closes it, the model unchanged.
+#   4. A double-click on the Flex item still opens its own edit session;
+#      Esc cancels it.
+# Run by tools/ui-double-click-edit-test.sh (Linux) and
+# tools/ui-windows-double-click-edit-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. A single click only selects.
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/F2:end'
+wait-log '^Selected: '
+wait-idle
+sleep 800
+expect-selection 1 0
+expect-no-log '^Editing |^Double-click on |^Command .* started'
+
+# 2. The top face: Extrude's edit; Esc closes it, nothing changed.
+idle-pick-places
+mark
+dblclick-pick 'face F2[.]b0/F2:end'
+wait-log '^Double-click on an item of F2 opens Edit Extrude1$'
+wait-log '^Editing F2 with Extrude$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 3. The fillet's face: Fillet's edit; Esc closes it, nothing changed.
+sleep 800
+idle-pick-places
+mark
+dblclick-pick 'face F2[.]b0/F3:'
+wait-log '^Double-click on an item of F3 opens Edit Fillet1$'
+wait-log '^Editing F3 with Fillet$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Fillet cancelled$'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 4. The Flex item: its own edit session, as before.
+sleep 800
+idle-pick-places
+mark
+dblclick-pick 'F4[.]b0/'
+wait-log '^Flex: double-click on F4 opens its edit session$'
+wait-log '^Editing F4 with Flex$'
+wait-idle
+expect-no-log '^Double-click on an item of '
+mark
+key Escape
+wait-log '^Command Flex cancelled$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'OCCT view event failed|Recompute failed'

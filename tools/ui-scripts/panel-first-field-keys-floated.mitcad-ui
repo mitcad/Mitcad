@@ -2,9 +2,10 @@
 # panel-first-field-keys.mitcad-ui with the Docked layout's Command panel
 # floated, a window of its own (mitcad#2391, GitHub mitcad/Mitcad#617: the
 # case reported): Extrude opened with E gives Distance the keyboard by
-# activating the floated panel's window, 25 typed without a click and Enter
-# add a 25 mm extrusion with the view unturned, and once the panel is
-# closed the 3D view has the keys again (the main window activated back).
+# activating the floated panel's window, 25 typed without a click (into the
+# value editor at the arrow, mitcad#4142) and Enter twice add a 25 mm
+# extrusion with the view unturned, and once the panel is closed the 3D view
+# has the keys again (the main window activated back).
 # Run by tools/ui-panel-first-field-keys-test.sh (Docked).
 expect-ever 'View area'
 wait-idle
@@ -25,20 +26,32 @@ wait-log '^Command Extrude started'
 wait-log '^Panel Extrude: first value field \(distance\) focused; ' 30
 # A new Extrude starts at 0 mm and waits for a distance (mitcad#2481).
 wait-log '^Preview Extrude: not built: Type a distance or drag the arrow[.]$' 30
+wait-log '^Manipulator Extrude distance at ' 30
 # The floated panel's window is activated a moment later (the system's
 # activation arrives as an event); the field's selection comes with it.
 sleep 500
 wait-idle
 capture-view-orientation opened
 
-# 2. 25 typed into Distance without a click; Enter is OK.
+# 2. 25 typed into Distance without a click: the first key opens the value
+# editor at the Distance arrow in the main window (mitcad#4142), which is
+# activated for it; a key that still reaches the floated panel's field goes
+# on to the editor. Enter keeps 25 mm and gives the field the keyboard;
+# Enter again is OK.
 mark
 type 25
-wait-log '^Panel field distance: ' 30
+wait-log '^Value box Extrude distance opened by typing: 2$' 30
+wait-log '^Extrude Distance: 25 = 25 mm' 30
 wait-log '^Preview Extrude: ok' 30
 wait-idle
-expect-input-text distance '^25$'
+expect-no-log '^Panel field distance: '
 expect-view-orientation ${opened} unchanged
+mark
+key Return
+wait-log '^Value box Extrude distance closed: 25 mm$' 30
+wait-log '^Value box Extrude distance: its panel field has the keyboard$' 30
+wait-idle
+expect-input-text distance '^25 mm$'
 mark
 key Return
 expect-log 'Added extrude \(New Body\), distance 25' 20

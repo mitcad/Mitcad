@@ -10,9 +10,9 @@
 # A Sketch Fillet refused for conflicting constraints (mitcad#1566), the
 # shared input script tools/ui-scripts/sketch-conflict.mitcad-ui (also run
 # by tools/ui-windows-sketch-conflict-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/sketch-conflict.json): two Equal lines between two
-# arcs whose centres are fixed, the upper one 2 mm from the centre line;
-# Sketch Fillet R 2 at the corner of the upper line and the left arc fails,
+# makes (tools/ui-scripts/sketch-conflict.json): an upper line Equal to a
+# 15 mm lower line and a fixed line it meets only where both are extended;
+# Sketch Fillet R 2 at that corner (25 mm up to it) fails,
 # the panel says in one whole message, without ids, that the fillet can't
 # hold with another constraint of the sketch (the log names the Equal), and
 # the Equal's symbol and lines are painted in the view, in the

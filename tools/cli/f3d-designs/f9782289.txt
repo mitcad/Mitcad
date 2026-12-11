@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# An earlier version of the sub-assembly c344e751, kept in another
+# parent's reference folder (15 items, mitcad#3670): five documents of
+# their own beside it, a ground, four captured positions, four joints
+# from the plates and the board to the terminal block's parts and a
+# sketch on a face of a block part. Before mitcad#3120 its documents
+# were not found, the joints and three positions were left out and the
+# last position came in partial. All parametric now (the second
+# position, which a later one replaces, skipped); the file stores no
+# bodies of its own.
+parametric: #1,#3,#4,#5,#8,#10,#11,#13,#14

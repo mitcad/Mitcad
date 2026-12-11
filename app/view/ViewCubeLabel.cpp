@@ -49,4 +49,6 @@ QPainterPath viewCubeLabelPath(const QString& label, int face, int heightPercent
   return path;
 }
 
+QString viewCubeFaceName(const QString& translated) { return translated.toUpper(); }
+
 } // namespace mitcad

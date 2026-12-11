@@ -121,16 +121,21 @@ protected:
 };
 
 // Texture settings (Preferences, Textures; the settings textures/folders,
-// textures/resolution, textures/allowNetwork).
+// textures/resolution, textures/allowNetwork, textures/libraryAsked).
 struct TextureSettings {
   QStringList folders;         // local texture folders, absolute
   QString resolution = QStringLiteral("2k"); // the browser's last choice
   bool allowNetwork = false; // sources that use the network may be asked
+  // Whether the question before the first fetch of a library look's
+  // texture (mitcad#4092, LibraryTextures) was asked on this machine: then
+  // setting a look asks no more, and allowNetwork is the answer.
+  bool libraryAsked = false;
 
   static TextureSettings load();
   void save() const;
   bool operator==(const TextureSettings& o) const {
-    return folders == o.folders && resolution == o.resolution && allowNetwork == o.allowNetwork;
+    return folders == o.folders && resolution == o.resolution && allowNetwork == o.allowNetwork &&
+           libraryAsked == o.libraryAsked;
   }
   bool operator!=(const TextureSettings& o) const { return !(*this == o); }
 };

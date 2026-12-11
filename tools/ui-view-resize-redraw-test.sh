@@ -11,8 +11,8 @@
 # starts with, in the Floating and the Docked layout: four resizes, each
 # logged once its size rests as drawn again at the view's size, a maximize
 # and a restore, then Top turns the camera. On Linux a resize keeps the
-# view's samples (only Windows draws it without multisampling while the
-# size changes): every "View resize:" line says so.
+# view's samples, as on Windows and macOS: every "View resize:" line says
+# so.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-resize-redraw-test.sh

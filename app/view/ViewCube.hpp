@@ -3,6 +3,7 @@
 
 #include <functional>
 
+#include <QPoint>
 #include <QToolButton>
 
 #include <AIS_ViewCube.hxx>
@@ -10,8 +11,10 @@
 #include <gp_Dir.hxx>
 #include <gp_XYZ.hxx>
 
+class QContextMenuEvent;
 class QEnterEvent;
 class QEvent;
+class QKeyEvent;
 class QMouseEvent;
 class QPaintEvent;
 
@@ -86,15 +89,40 @@ public:
   // The glass over a dark background or a light one.
   void setDark(bool dark);
 
+  // A menu of the button's own (mitcad#4119: the Home button opens the
+  // orientation cube's): a right-click on it (the right button released
+  // over it; macOS gives a Ctrl+click and a two-finger click as one) calls
+  // `request` with the pointer's place, the Menu key or Shift+F10 while it
+  // has the keyboard with the place below it (`keyboard` true). The right
+  // button's press and release are then the button's, not the view's
+  // beneath. Without one (the default, the corner's handle and its Pan and
+  // Zoom controls) the right button goes on to the view as before.
+  using MenuRequest = std::function<void(const QPoint& global, bool keyboard)>;
+  void setMenuRequest(MenuRequest request);
+
 protected:
   void paintEvent(QPaintEvent* event) override;
   void enterEvent(QEnterEvent* event) override;
   void leaveEvent(QEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
+  bool event(QEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
+  static bool isMenuKey(const QKeyEvent* event);
+  void requestMenu(const QPoint& global, bool keyboard);
+
   bool m_dark = false;
   bool m_hovered = false;
+  MenuRequest m_menuRequest;
+  // The right button pressed on the button, its release still to come.
+  bool m_rightPressed = false;
+  // A key's menu asked for in this pass of the event loop: the keyboard's
+  // context menu event a platform may send after the same key opens none.
+  bool m_keyMenu = false;
 };
 
 } // namespace mitcad

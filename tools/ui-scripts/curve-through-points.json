@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Curve Through Points UI test (mitcad#4130; tools/ui-curve-through-points-test.sh): four points of Points from Coordinates in the component's frame that do not lie in one plane, Point1 to Point4 (F1 to F4) at (0, 0, -10), (40, 0, 10), (40, 30, 20) and (80, 30, 0); no sketch and no body. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "construction_point",
+    "definition": {"type": "coordinates", "frame": "origin", "x": 0, "y": 0, "z": -10}}},
+  {"cmd": "add_feature", "def": {"type": "construction_point",
+    "definition": {"type": "coordinates", "frame": "origin", "x": 40, "y": 0, "z": 10}}},
+  {"cmd": "add_feature", "def": {"type": "construction_point",
+    "definition": {"type": "coordinates", "frame": "origin", "x": 40, "y": 30, "z": 20}}},
+  {"cmd": "add_feature", "def": {"type": "construction_point",
+    "definition": {"type": "coordinates", "frame": "origin", "x": 80, "y": 30, "z": 0}}},
+  {"expect": {"bodies": 0}},
+  {"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"point": [40, 30, 20]}}}
+]

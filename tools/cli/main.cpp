@@ -374,6 +374,30 @@ const char* const kUsage = R"(usage:
       newer writes it as a format version newer than the reader knows.
       .serp files themselves are imported with import_file (run, or the
       application's File > Open and Import).
+  mitcad-cli import-sldprt <file.sldprt|file.sldasm> [--save <out.mitcad>] [--report <report.json>]
+                           [--configuration <name>] [--search <folder>] [--json] [--check]
+                           [--no-history]
+  mitcad-cli import-sldprt <file.sldasm> --list-files [--search <folder>]
+  mitcad-cli import-sldprt --write-test <folder>
+      Imports a .sldprt part's bodies (its active configuration, or the one
+      named) as a base feature with their colours, or a .sldasm assembly's
+      components: each part file in each configuration a component with its
+      bodies, sub-assemblies nested, each reference an occurrence placed as
+      the file places it (suppressed ones left out, hidden ones hidden).
+      Referenced files are found where the assembly saved them, beside it,
+      relative to it, by name in its folders and then in the --search
+      folder; a file not found is an empty component. No feature history.
+      Prints the import report: per part its configuration, where its
+      bodies are kept, each body built, valid, its volume and faces, and
+      the checks (every body built and valid, each body's box holding its
+      own geometry, each part within the box the assembly stores for it),
+      and the assembly's mates: one joint per pair of mated components
+      where their mates map, the others listed with why;
+      --check exits with 1 when a check fails. --list-files lists the
+      referenced files and how each is found, importing nothing.
+      --no-history imports the stored bodies only, without replaying a
+      part's feature history.
+      --write-test writes the reader's test files into a folder.
   mitcad-cli export <file.mitcad> <out> [--bodies <b>,...] [--schema ap214|ap242]
                     [--unit mm|cm|m|in|ft] [--refinement low|medium|high]
                     [--deviation MM --angle DEG] [--ascii]
@@ -1669,6 +1693,9 @@ int run(int argc, char* argv[]) {
     }
     if (mode == "serp-test-file") {
       return mitcad::cli::serp_test_file(args);
+    }
+    if (mode == "import-sldprt") {
+      return mitcad::cli::import_sldprt(args);
     }
     if (mode == "export") {
       return export_bodies(args);

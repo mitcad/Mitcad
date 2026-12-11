@@ -24,6 +24,8 @@ namespace build {
 struct ProjectBomHost;
 } // namespace build
 
+class LibraryTextures;
+
 // What the browser, the timeline and the parameters dialog (U3) ask of the
 // main window, which owns the document and the modes.
 class DocumentHost {
@@ -464,6 +466,10 @@ public:
     return runModelCommand(command, result);
   }
   virtual void commandApplied(const QJsonObject& /*command*/) {}
+  // The library looks' texture sets on the internet (mitcad#4092): Edit
+  // Appearances shows whether a look's is fetched and offers Fetch; null
+  // where there are none (tests' hosts).
+  virtual LibraryTextures* libraryTextures() { return nullptr; }
 };
 
 } // namespace mitcad

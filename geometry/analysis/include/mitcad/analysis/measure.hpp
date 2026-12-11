@@ -69,6 +69,20 @@ double area(const TopoDS_Shape& shape);
 // that is not a face.
 double boundary_length(const TopoDS_Shape& face);
 
+// A planar face's boundary length split into its outer boundary and its
+// holes (mitcad#4132, Measure's "Outer" and "Inner" under "Total boundary
+// length"): `outer` the outer wire's length, `inner` every other wire's
+// added together, by boundary_length's rules (each edge once, seams and
+// degenerated edges left out; an edge of the outer wire counts as outer),
+// so that outer + inner is boundary_length. A face that is not planar (a
+// flat spline face counts as planar) or has no hole with a length gives
+// none. Throws Error for a shape that is not a face.
+struct BoundarySplit {
+  double outer = 0.0;
+  double inner = 0.0;
+};
+std::optional<BoundarySplit> boundary_split(const TopoDS_Shape& face);
+
 // A circular edge or arc, or a cylindrical or spherical face.
 struct Circle {
   Vec3 center; // circle centre; for a cylinder the axis point nearest the face's middle

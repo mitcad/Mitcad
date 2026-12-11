@@ -253,7 +253,7 @@ void TestDriver::runNativeControlStep(const QString& name, const QStringList& a,
                  selected.join(QLatin1Char(',')));
         return false;
       }
-      const QJsonObject state = window->query({{QStringLiteral("query"), QStringLiteral("timeline")}}).toObject();
+      const QJsonObject state = window->queryOrError({{QStringLiteral("query"), QStringLiteral("timeline")}}).toObject();
       const QSet<QString> filtered = timeline ? timeline->filteredFeatures() : QSet<QString>();
       // The features of the folded timeline groups (mitcad#1077), as the
       // shared timeline folds them.

@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: MIT
+# Middle click accepts (mitcad#4136, GitHub mitcad/Mitcad#1374; Tools ›
+# Preferences › Navigation, settings view/middleClickAccepts, off by
+# default), on middle-click-accepts.json (Sketch1 F1 with one point,
+# Sketch2 F2 with a 30 x 20 rectangle, unused):
+#   0. Turned on in Preferences; kept in the settings.
+#   1. Sketch1 edited: a Fit Point Spline of three clicked points ends with
+#      a still middle click (as Enter) and the sketch stays open; the next
+#      middle click ends the tool (as Enter), the one after it does nothing
+#      (no tool) and never finishes the sketch.
+#   2. Extrude with Sketch2's profile and Distance 10 mm: a middle drag
+#      pans and keeps the command open; a still middle click is OK.
+#   3. Undone, Extrude again: a middle double-click adds the extrusion once
+#      and shows no home view; the camera stays.
+#   4. The SW mapping, no command: a middle click on the block still sets
+#      the orbit center.
+#   5. Undone; turned off in Preferences: in Extrude a middle click does
+#      nothing (as before), the panel's OK adds the extrusion.
+# Preferences is a dialog on Windows and Linux (applied with OK). Return
+# (OK) is pressed in the empty search field (mitcad#2187). The script ends
+# with the preference off, as the next layout starts.
+# Run by tools/ui-middle-click-accepts-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 0. On in Preferences › Navigation.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget navigationMiddleClickAccepts
+expect-widget-property navigationMiddleClickAccepts checked false
+key space
+expect-widget-property navigationMiddleClickAccepts checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^View middle click accepts: on$'
+expect-setting view/middleClickAccepts true
+wait-idle
+# The test's own camera steps: no animations (the option stays on).
+view-navigation middle-pan
+wait-idle
+
+# 1. A Fit Point Spline in Sketch1 ends with a middle click.
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+mark
+command sketch.spline
+wait-log '^Sketch tool Fit Point Spline$' 10
+wait-idle
+sketch-click -8 -4
+wait-idle
+sketch-click 0 4
+wait-idle
+sketch-click 8 -4
+wait-idle
+mark
+click 50 50 middle
+wait-log '^Middle click: Enter in the sketch tool$' 10
+wait-idle
+wait-log '^Added spline c2 through 3 points$' 10
+expect-model-text '{"query": "sketch", "uid": "F1"}' 'entities.id=c2.type' '^[a-z_]*spline$'
+expect-no-log '^Sketch finished'
+expect-no-log '^Sketch tool ended'
+# Again with no point placed: Enter's step, the tool ends.
+mark
+click 50 50 middle
+wait-log '^Sketch tool ended: Fit Point Spline$' 10
+wait-idle
+# No tool: nothing to accept, the sketch stays open.
+mark
+click 50 50 middle
+wait-idle
+expect-no-log '^Middle click: '
+expect-no-log '^Sketch finished'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. Extrude: a middle drag pans and keeps it open, a middle click is OK.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+capture-view-target before_drag
+mark
+drag 50 50 70 60 middle
+wait-idle
+expect-view-pan ${before_drag} changed
+expect-no-log '^Middle click: '
+expect-no-log '^Added extrude'
+expect-no-log '^Command Extrude (cancelled|finished)'
+mark
+click 50 50 middle
+wait-log '^Middle click: OK in Extrude$' 10
+wait-log '^Added extrude [(]New Body[)], distance 10' 30
+wait-idle
+expect-model-bodies 1 6000
+
+# 3. Undone; a middle double-click in Extrude: OK once, no home view.
+mark
+command edit.undo
+wait-idle
+expect-model-bodies 0 0
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+capture-view-orientation before_double
+capture-view-height before_double_height
+capture-view-target before_double_target
+mark
+dblclick 50 50 middle
+wait-log '^Middle click: OK in Extrude$' 10
+wait-log '^Added extrude [(]New Body[)], distance 10' 30
+wait-idle
+expect-model-bodies 1 6000
+expect-no-log '^View (home|fit)'
+expect-view-orientation ${before_double} unchanged
+expect-view-zoom ${before_double_height} unchanged
+expect-view-pan ${before_double_target} unchanged
+
+# 4. The SW mapping with the option on, no command: a middle click on the
+# block sets the orbit center as before.
+view-navigation sw
+command view.fit
+wait-idle
+mark
+click 50 50 middle
+wait-log '^Orbit center set at '
+expect-no-log '^Middle click: '
+view-navigation middle-pan
+wait-idle
+
+# 5. Undone; off in Preferences: a middle click in Extrude is no OK.
+mark
+command edit.undo
+wait-idle
+expect-model-bodies 0 0
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget navigationMiddleClickAccepts
+expect-widget-property navigationMiddleClickAccepts checked true
+key space
+expect-widget-property navigationMiddleClickAccepts checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^View middle click accepts: off$'
+expect-setting view/middleClickAccepts false
+wait-idle
+view-navigation middle-pan
+wait-idle
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+click 50 50 middle
+wait-idle
+expect-no-log '^Middle click: '
+expect-no-log '^Added extrude'
+mark
+button '^OK$'
+wait-log '^Added extrude [(]New Body[)], distance 10' 30
+wait-idle
+expect-model-bodies 1 6000
+expect-never '^(TestDriver: FAIL|OCCT view event failed|View operation failed)'

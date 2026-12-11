@@ -25,16 +25,17 @@
 #      and Extrude's Start Object leave the origin hidden (mitcad#1030), and
 #      XY picked from the browser's Origin folder goes to the input; with
 #      the light bulb on, the origin stays shown during and after Offset
-#      Plane, and XY is picked in the view.
+#      Plane, and XZ is picked in the view.
 #   5. The same design with a component (Part, its body across the origin)
 #      and the root active: Create Sketch shows the origin planes too, the
-#      Origin folder's light bulb off and unchanged, behind the bodies for
-#      the pick: a click on Part's top face, which XZ and YZ run through
-#      and XY lies below, picks the face; the component's radio button
+#      Origin folder's light bulb off and unchanged, drawn over the bodies
+#      for the pick (mitcad#4299) at their size on the screen: a click on
+#      Part's top face, which XZ and YZ run through and XY lies below,
+#      beside the planes' squares picks the face; the component's radio button
 #      (another browser action) says "Finish the command or the sketch
 #      first." during the pick and during Extrude, where the component's
 #      light bulb works.
-#   6. The same design: a click on XZ beside the bodies picks the plane, and
+#   6. The same design: a click on XZ picks the plane, and
 #      after the pick the origin is hidden again, as its light bulb is off;
 #      the Origin folder's light bulb switched on during the pick: XY can
 #      be picked, and the origin stays shown in the sketch.
@@ -48,9 +49,11 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'sketch.create' = 'F7'; 'construct.offset_plane' = 'F8' } -StepPause 0
-# Parts built over the origin, beside which an origin plane or axis is
-# clicked: the origin as 100 mm Centered squares (mitcad#1748).
-Ui-OriginInMillimeters
+# The origin at its default size on the screen (80 px Corner squares), as
+# on Linux: drawn over the bodies while Create Sketch waits for a plane
+# (mitcad#4299), so that Part, built over the origin, no longer hides them,
+# and small enough that Part's top face shows beside them (100 mm squares
+# would cover it all).
 
 # The view's origin and the Origin folder's light bulb (mitcad#739).
 $originShown = "Design origin shown in the view; the Origin folder's light bulb off"
@@ -308,15 +311,17 @@ Ui-ExpectNew $originOn 'the origin shown'
 Ui-Mark
 Ui-Step 'offset plane (F8)'              { Ui-Key 'F8' }
 Ui-ExpectNew 'Command Offset Plane started' 'Offset Plane started'
-Ui-Step 'pick XY in the view'            { Ui-ClickLogged 'Datum xy' }
-Ui-ExpectNew 'Offset Plane Plane: 1 plane [plane xy]' 'XY picked in the view'
+# XZ: at the origin's default size on the screen (mitcad#4299) XY's place
+# lies under the orientation cube in session 0's 1024x768 desktop.
+Ui-Step 'pick XZ in the view'            { Ui-ClickLogged 'Datum xz' }
+Ui-ExpectNew 'Offset Plane Plane: 1 plane [plane xz]' 'XZ picked in the view'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-ExpectNew 'Command Offset Plane cancelled' 'Offset Plane cancelled'
 Ui-ExpectNone 'Design origin hidden in the view' 'the shown origin stayed shown during and after the command'
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Ui-StopApp
 
-Write-Host '--- A design with a component: the origin planes shown, behind the bodies (mitcad#844)'
+Write-Host '--- A design with a component: the origin planes shown, over the bodies (mitcad#844, mitcad#4299)'
 Ui-StartApp 'visibility-parts' @('--open', $parts)
 Ui-ExpectLog 'parts.mitcad' 'the design opened'
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
@@ -329,14 +334,15 @@ Ui-ExpectNew $originShown 'the design''s origin shown for the pick, its light bu
 Ui-ExpectNew 'Datum xy at' 'the XY plane can be picked'
 Ui-ExpectNew 'Pick face F4.b0/F4:end(' 'Body2''s top face can be picked'
 # Part's body lies across the origin: XZ and YZ run through it, XY lies
-# below it, so a plane is in front of or behind each point of its top face.
+# below it; its top face is picked beside the planes' squares, which a
+# click inside takes (mitcad#4299).
 Ui-ExpectNew 'Pick face F7.b0/F7:end(' 'Part''s top face, which the origin planes run through, can be picked'
 Ui-Mark
 Ui-Step 'activate Part (radio)'          { Ui-ClickLogged 'Browser radio Root/Part:1' }
 Ui-ExpectNew 'Create Sketch is waiting for a plane: pick one or press Esc.' 'other browser actions wait for the plane pick'
 Ui-ExpectNone 'Activated Part' 'Part not activated'
 Ui-Step 'pick Part''s top face'          { Ui-ClickPick 'face F7.b0/F7:end(' }
-Ui-ExpectNew 'Sketch started on {"body":"F7.b0","face":"F7:end(' 'the face is picked, not the plane through it'
+Ui-ExpectNew 'Sketch started on {"body":"F7.b0","face":"F7:end(' 'the face is picked beside the planes'' squares'
 Ui-ExpectNew $originHidden 'the design''s origin hidden again in the sketch'
 Ui-ExpectNone 'Visibility Root/Origin' 'the Origin''s light bulb not changed'
 Ui-Mark

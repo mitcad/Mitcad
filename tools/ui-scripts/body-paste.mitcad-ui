@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: MIT
+# Copy and Paste of bodies between designs (mitcad#4094, app/COMMANDS.md
+# "Copy and Paste of bodies between designs"), the shared input script of
+# tools/ui-body-paste-test.sh (Linux) and tools/ui-windows-body-paste-test.ps1
+# (Windows), each in the Floating and the Docked layout. The app opens the
+# hardware library (body-paste-library.json: Screw at the root, 144 mm3, and
+# Nut:1 placed 20 mm up, 86.4 mm3); the script opens the design pasted into
+# (body-paste-plate.json: Plate, 16000 mm3, in Holder, the active component)
+# in a window of its own. The runners set MITCAD_TEST_WORK to the folder of
+# both designs.
+#   1. In the library, Screw's row and Nut:1's row selected, Copy on Screw's
+#      row: two bodies copied; the library does not change.
+#   2. In the other window, Paste on Holder's row: the two bodies come in as
+#      a base feature of Holder, Move/Copy opens on them, 10 mm along X and
+#      OK; one undo step. Combine > Cut of the plate with the pasted screw
+#      works. Undo takes the cut, then the paste with its move in one step.
+#   3. The library still has its two bodies and no undo step.
+#   4. Nut:1 alone copied: it pastes into the other window as its one body;
+#      Cancel in Move/Copy takes the paste back.
+expect-ever 'View area'
+wait-idle
+capture-document-window library
+expect-model-bodies 2 230.4
+capture-undo-depth libraryStart
+open-file '${MITCAD_TEST_WORK}/plate.mitcad'
+wait-idle
+capture-document-window plate
+expect-document-windows 2
+expect-model-bodies 1 16000
+model-command '{"cmd":"activate_component","component":"Holder"}'
+wait-idle
+capture-undo-depth plateStart
+
+# 1. Screw and Nut:1 copied in the library.
+focus-document-window library
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Screw at '
+wait-idle
+click-logged '^Browser Root/Nut:1 at ' left ctrl
+wait-idle
+context-menu-logged '^Browser Root/Bodies/Screw at ' 'Copy'
+wait-log '^Copied bodies for a paste: 2 [(]Screw, Nut[)]$' 30
+wait-idle
+expect-model-bodies 2 230.4
+expect-undo-depth ${libraryStart} 0
+
+# 2. Pasted into Holder in the other window, moved 10 mm along X.
+focus-document-window plate
+wait-idle
+mark
+context-menu-logged '^Browser Root/Holder:1 at ' 'Paste'
+wait-log '^Pasted 2 bodies Screw, Nut from .* [(]another design[)] as ' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+qt-type-now input_tx '10 mm'
+wait-log '^Move/Copy X Distance: 10 mm = ' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Placed 2 pasted bodies [(]Paste 2 Bodies[)]$' 30
+wait-idle
+expect-model-bodies 3 16230.4
+expect-undo-depth ${plateStart} 1
+# Combine > Cut of the plate with the pasted screw (3 x 3 x 10 of it lies
+# in the plate).
+model-command '{"cmd":"add_feature","def":{"type":"combine","target":"F1.b0","tools":["F2.b0"],"operation":"cut"}}'
+wait-idle
+expect-model-bodies 2 15996.4
+mark
+command edit.undo
+wait-idle
+expect-model-bodies 3 16230.4
+mark
+command edit.undo
+wait-log '^Undo: Paste 2 Bodies$' 20
+wait-idle
+expect-model-bodies 1 16000
+expect-undo-depth ${plateStart} 0
+
+# 3. The library as it was.
+focus-document-window library
+wait-idle
+expect-model-bodies 2 230.4
+expect-undo-depth ${libraryStart} 0
+
+# 4. Nut:1 alone: it pastes as its body; Cancel takes it back.
+mark
+# Nut:1 is still selected from step 1, where a click would rename it: the
+# Bodies folder's row first, then Nut:1 alone.
+click-logged '^Browser Root/Bodies at '
+wait-idle
+click-logged '^Browser Root/Nut:1 at '
+wait-idle
+expect-never '^Renaming '
+context-menu-logged '^Browser Root/Nut:1 at ' 'Copy'
+wait-log '^Copied Nut:1$' 30
+wait-log '^Copied bodies for a paste: 1 [(]Nut[)]$' 30
+focus-document-window plate
+wait-idle
+mark
+context-menu-logged '^Browser Root/Holder:1 at ' 'Paste'
+wait-log '^Pasted 1 bodies Nut from .* [(]another design[)] as ' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+expect-model-bodies 2 16086.4
+mark
+button '^Cancel$'
+wait-log '^Paste of 1 copied bodies cancelled$' 30
+wait-idle
+expect-model-bodies 1 16000
+expect-undo-depth ${plateStart} 0
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'
+quit

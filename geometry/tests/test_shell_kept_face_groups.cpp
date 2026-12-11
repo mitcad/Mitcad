@@ -34,6 +34,9 @@
 //   of a torus with a boss hanging from its removed flat face beside the
 //   face's outer edge (the stress corpus's item): one valid solid, the
 //   exact volume of the two walls.
+// - Blind holes and a square notch across the removed top's edge
+//   (mitcad#4139, the stress corpus's items): one valid solid, the exact
+//   construction's volume, the block's wall following the notch.
 
 #include <cmath>
 #include <cstdio>
@@ -418,6 +421,59 @@ void test_half_torus_with_boss() {
   CHECK(std::abs(volume - expected) <= 1e-6 * expected);
 }
 
+// Blind holes and a square notch across the removed top's edge (mitcad#4139,
+// the stress corpus's "holes and a notch" items): a block 60 x 40 x 25,
+// holes 4 across, 10 deep at x -26, y -6 0 6, a notch 4.8 x 4.8, 12.5 deep
+// centred on the top's edge at y 20, shelled 2 inside with the top removed.
+// The block's group's wall (the holes put aside) follows the notch (port
+// patch 3991 keeps the top's outer bound there); one valid solid, the exact
+// construction's volume: the body's part outside the void (the box 2 inside
+// the block's sides and bottom less the notch grown by 2) or within 2 of a
+// hole (the cylinder 2 wider from 2 under its floor up).
+void test_holes_and_notch_across_the_edge() {
+  const gp_Pnt corner(-30.0, -20.0, 0.0);
+  const std::vector<std::pair<double, double>> holes{{-26.0, -6.0}, {-26.0, 0.0}, {-26.0, 6.0}};
+  ShapePtr body = block_with_holes(corner, 60.0, 40.0, 25.0, 2.0, 10.0, holes);
+  body = one_piece(BooleanOp::Cut, body, box("F5", gp_Pnt(-2.4, 17.6, 12.5), 4.8, 4.8, 12.5));
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::string top = top_of(*body, 25.0, 2000.0);
+  CHECK(!top.empty());
+  const ShapePtr result = open_shell(*body, top, 2.0);
+  if (!result) {
+    return;
+  }
+  const TopoDS_Shape& wall = result->occt();
+  CHECK(solids_of(wall) == 1);
+  CHECK(BRepCheck_Analyzer(wall).IsValid());
+  // Hollow; the notch open, its walls 2 round it and under its floor.
+  CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, 10.0)));
+  CHECK(!in_solid(wall, gp_Pnt(0.0, 18.8, 20.0)));
+  CHECK(in_solid(wall, gp_Pnt(0.0, 16.6, 20.0)));
+  CHECK(in_solid(wall, gp_Pnt(3.4, 18.8, 20.0)));
+  CHECK(in_solid(wall, gp_Pnt(0.0, 18.8, 11.5)));
+  CHECK(!in_solid(wall, gp_Pnt(0.0, 14.6, 20.0)));
+  // The holes open, their walls 2 round them and under their floors.
+  CHECK(!in_solid(wall, gp_Pnt(-26.0, 0.0, 20.0)));
+  CHECK(in_solid(wall, gp_Pnt(-26.0, 3.0, 20.0)));
+  CHECK(in_solid(wall, gp_Pnt(-26.0, 0.0, 14.0)));
+  CHECK(!in_solid(wall, gp_Pnt(-20.0, 0.0, 20.0)));
+  const TopoDS_Shape block = BRepPrimAPI_MakeBox(corner, 60.0, 40.0, 25.0).Shape();
+  const TopoDS_Shape inner = BRepPrimAPI_MakeBox(gp_Pnt(-28.0, -18.0, 2.0), 56.0, 36.0, 25.0).Shape();
+  const TopoDS_Shape grown_notch = BRepPrimAPI_MakeBox(gp_Pnt(-4.4, 15.6, 10.5), 8.8, 10.0, 20.0).Shape();
+  TopoDS_Shape walls = BRepAlgoAPI_Cut(block, BRepAlgoAPI_Cut(inner, grown_notch).Shape()).Shape();
+  for (const auto& [x, y] : holes) {
+    const TopoDS_Shape grown = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, 13.0), gp::DZ()), 4.0, 14.0).Shape();
+    walls = BRepAlgoAPI_Fuse(walls, grown).Shape();
+  }
+  const double volume = volume_of(wall);
+  const double expected = volume_of(BRepAlgoAPI_Common(walls, body->occt()).Shape());
+  std::printf("holes and a notch across the edge: %.4f mm3 (exact %.4f)\n", volume, expected);
+  CHECK(std::abs(volume - expected) <= 1e-6 * expected);
+}
+
 } // namespace
 } // namespace test
 
@@ -428,6 +484,7 @@ MITCAD_BUNDLED_TEST(shell_kept_face_groups) {
   test::guarded("test_pin_beside_the_side", test::test_pin_beside_the_side);
   test::guarded("test_pin_wall_meeting_no_other", test::test_pin_wall_meeting_no_other);
   test::guarded("test_half_torus_with_boss", test::test_half_torus_with_boss);
+  test::guarded("test_holes_and_notch_across_the_edge", test::test_holes_and_notch_across_the_edge);
   if (test::failures == 0) {
     std::puts("test_shell_kept_face_groups: all checks passed");
   }

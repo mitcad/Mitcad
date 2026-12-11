@@ -510,10 +510,16 @@ std::shared_ptr<F3dBuilt> f3d_build_body_from(const f3d::BrepBodyData& data, con
   }
   auto built = std::make_shared<F3dBuilt>();
   for (const std::string& message : result.report.messages) {
+    // (And the faces made on vertex blends stored without their surface,
+    // mitcad#3992.)
     if (message.rfind("healed as a whole", 0) == 0 || message.rfind("kept ", 0) == 0 ||
-        message.rfind("taken in ", 0) == 0) {
+        message.rfind("taken in ", 0) == 0 || message.find("vertex blend") != std::string::npos) {
       built->note += (built->note.empty() ? "" : ", ") + message;
     }
+  }
+  if (result.report.built && !result.report.solid) {
+    built->note += std::string(built->note.empty() ? "" : ", ") + "not a solid (" +
+                   std::to_string(result.report.faces_failed) + " faces not built)";
   }
   if (result.report.built && !result.shape.IsNull()) {
     built->shape = std::make_shared<geometry::Shape>(result.shape);

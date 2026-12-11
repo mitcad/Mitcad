@@ -141,7 +141,7 @@ Write-Host '--- Extrude on a root sketch'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the root''s square'
-Ui-Step 'type the distance 15'           { Ui-Type '15' }
+Ui-Step 'type the distance 15'           { Ui-TypeIn 'Panel Extrude input distance' '15' }
 Ui-ExpectNew 'Preview Extrude: ok' 'previewed' 30
 Ui-ExpectNew 'Preview bodies: ' 'the preview''s bodies logged'
 Expect-HiddenStayHidden
@@ -162,7 +162,7 @@ Ui-ExpectNew 'Command Extrude started' 'Extrude started with Board''s square'
 # test wants the new body, so New Body is chosen by hand (the drop-down's
 # wheel, one entry up from Join). A new Extrude starts at 0 mm and chooses
 # nothing until a distance is typed (mitcad#2481).
-Ui-Step 'type the distance 5'            { Ui-Type '5' }
+Ui-Step 'type the distance 5'            { Ui-TypeIn 'Panel Extrude input distance' '5' }
 Ui-ExpectNew 'Extrude: automatic Operation = Join' 'Join suggested: the square lies on Board''s body' 30
 Ui-Mark
 Ui-Step 'New Body (wheel)'               { Ui-WheelLogged 'Panel Extrude input operation' 1 }
@@ -185,7 +185,7 @@ if ($shown.Contains(' in O2')) { Ui-Fail "the linked body shown in the isolation
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the root''s square'
-Ui-Step 'type the distance 15'           { Ui-Type '15' }
+Ui-Step 'type the distance 15'           { Ui-TypeIn 'Panel Extrude input distance' '15' }
 Ui-ExpectNew 'Preview Extrude: ok' 'previewed' 30
 Ui-ExpectNew 'Preview bodies: ' 'the preview''s bodies logged'
 Expect-Drawn '^F2\.b0 in O1 at 60,0,0$' "Board's shown body where Board:1 puts it"

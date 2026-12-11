@@ -322,6 +322,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             Some("hem") => self.sheet_hem(sheet),
             Some("unfold") => self.sheet_unfold_item(sheet),
             Some("refold") => self.sheet_refold_item(sheet),
+            Some("contour") => crate::contour::Contours::sheet_contour_item(self, index, sheet),
             Some(kind) => Err(format!("a sheet-metal {kind}: not translated yet")),
             None => Err("a sheet-metal item of no kind".to_owned()),
         }

@@ -173,6 +173,7 @@
 #include "library/PartPicker.hpp"
 #include "platform/GpuPreference.hpp"
 #include "platform/MacChrome.hpp"
+#include "platform/PresentDiagnostics.hpp"
 #include "print/MakeBodyCard.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeMacWindow.hpp"
@@ -196,6 +197,7 @@
 #include "update/UpdateController.hpp"
 #include "report/ReportCenter.hpp"
 #include "view/ModeBanner.hpp"
+#include "view/OriginPlaneNames.hpp"
 #include "view/OriginPreference.hpp"
 #include "view/SelectionLook.hpp"
 #include "view/ConstrainedCurveLook.hpp"
@@ -1144,6 +1146,11 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
         command->trigger();
       },
       Qt::QueuedConnection);
+  // Middle click accepts (mitcad#4136): a still middle click in the view is
+  // the open panel's OK or Enter in the sketch tool, once the view's input
+  // has ended.
+  m_viewer->setMiddleClickAccepts([this] { return middleClickAccepts(); });
+  connect(m_viewer, &OcctViewer::middleClickAccepted, this, &MainWindow::acceptByMiddleClick, Qt::QueuedConnection);
   // Lock Rotation (mitcad#1910): the settings it and a device's default
   // button change are saved as Preferences saves them, and its check mark
   // follows the rotation's lock in the view as it is now.
@@ -1279,12 +1286,25 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   setUpSketch3d(); // 3D sketches (mitcad#1524): their palette page and Create Sketch's kind row
   setUpFlexEdit(); // a selected Flex item's handles in the view (mitcad#1713)
   setUpGravity();  // gravity's marker and a Flex item let hang (mitcad#1713)
+  setUpLibraryTextures(); // the library looks' textures (mitcad#4092, MainWindowLibraryTextures.cpp)
   m_controller->timeline()->setFeatureDetailsProvider([this](const QString& uid) {
     const auto* feature = m_snapshot.feature(uid);
     if (!feature) return QString();
-    return modelBusy() ? feature->name.toHtmlEscaped()
-                       : featurePresentation(*feature, m_snapshot, *this, *m_registry);
+    if (modelBusy()) return feature->name.toHtmlEscaped();
+    QString details = featurePresentation(*feature, m_snapshot, *this, *m_registry);
+    // What a sketch lies on (mitcad#4296), after its component; the
+    // timeline logs the details as its tooltip shows them.
+    if (const SketchPlaneText plane = sketchPlaneLine(uid); !plane.text.isEmpty()) {
+      details += QStringLiteral("<br>") + sketchPlaneHtml(plane);
+    }
+    return details;
   });
+  // The Browser's sketch rows' tooltips and the Sketch Palette say what the
+  // sketch lies on (mitcad#4296), read when asked.
+  m_controller->browser()->setSketchPlaneText([this](const QString& uid) { return sketchPlaneLine(uid); });
+  m_palette->setPlaneText([this](const QString& uid) { return sketchPlaneLine(uid); });
+  connect(&OriginPlaneNamesNotifier::instance(), &OriginPlaneNamesNotifier::changed, this,
+          [this] { forgetSketchPlaneTexts(); }); // an origin plane's name (mitcad#3284)
   connect(m_controller->timeline(), &TimelineWidget::featuresHovered, this, [this](const QStringList& features) {
     m_timelineHover = features;
     // The places its warning names (mitcad#1327), with its tooltip.
@@ -1341,6 +1361,9 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   // Made first, so that a lookup by the shared object name finds R's.
   m_recentSearch = new CommandSearch(*m_registry, this);
   m_search = new CommandSearch(*m_registry, this);
+  // In a 2D or 3D sketch, also over a sketch command's panel, Recent
+  // Commands lists the sketch's own starts (mitcad#4127).
+  m_recentSearch->setSketchList([this] { return sketchEditing(); });
   for (CommandSearch* search : {m_recentSearch, m_search}) {
     connect(search, &CommandSearch::chosen, this, &MainWindow::trigger, Qt::QueuedConnection);
     search->setModeHint([this](const CommandDef& def) { return modeHint(def); });
@@ -1545,11 +1568,19 @@ void MainWindow::present() {
   show();
   // Its frame within the screen once it is known (mitcad#1556).
   if (!shownBefore) capNewWindowToScreen(this);
-  // Whether its widgets reach the screen (mitcad#2031, PaintWatch).
-  if (!shownBefore && m_paintWatch != nullptr) {
+  if (!shownBefore) noteWindowShown();
+  mac::enableDocumentWindowTabs(this, [this](bool visible) { setDocumentVisible(visible); });
+}
+
+void MainWindow::noteWindowShown() {
+  // Whether its widgets reach the screen (mitcad#2031, PaintWatch). Armed
+  // here and not only in present(): a window in a document frame is shown
+  // by the frame, and until mitcad#3502 that start logged no paint check.
+  if (m_paintWatch != nullptr) {
     m_paintWatch->arm(QStringLiteral("after the window was shown"));
   }
-  mac::enableDocumentWindowTabs(this, [this](bool visible) { setDocumentVisible(visible); });
+  mitcad::present::watchWindow(window(), m_viewer);
+  mitcad::present::checkScreen(this, QStringLiteral("after the window was shown"));
 }
 
 void MainWindow::logLayout() const {
@@ -1851,20 +1882,22 @@ void MainWindow::registerCommands() {
   search.duringCommands = true;
   m_registry->add(search);
   // Recent Commands (mitcad#3492): the command search's dialog with the
-  // commands started last, the newest first. R in the 3D view and over a
-  // command's panel, never in a sketch, where R is 2-Point Rectangle; a
-  // text field that has the keyboard types the letter (QLineEdit takes
-  // the ShortcutOverride of a printable key).
+  // commands started last, the newest first; in a sketch the sketch's own
+  // list (mitcad#4127). Ctrl+R (Cmd+R) everywhere, sketches included
+  // (mitcad#4127); R too in the 3D view and over a model command's panel,
+  // never while a sketch is edited (also over a sketch command's panel),
+  // where R is 2-Point Rectangle. A text field that has the keyboard types
+  // the letter (QLineEdit takes the ShortcutOverride of a printable key).
   CommandDef recent = action("tools.recent", tr("Recent Commands"), "recent-commands", CommandDef::Mode::Any,
                              [this] { openRecentCommands(); });
-  recent.shortcut = QKeySequence(Qt::Key_R);
-  recent.shortcutContexts = ModelShortcutContext | CommandShortcutContext;
+  recent.shortcut = QKeySequence(Qt::CTRL | Qt::Key_R);
+  recent.shortcutContexts = AllShortcutContexts;
+  recent.alternates = {QKeySequence(Qt::Key_R)};
+  recent.alternateContexts = ModelShortcutContext | CommandShortcutContext;
+  recent.alternatesActive = [this] { return !sketchEditing(); };
   recent.tooltip = tr("List the commands you used last, the most recent first");
   recent.keywords = {QStringLiteral("recent"), QStringLiteral("history"), QStringLiteral("last used")};
   recent.duringCommands = true;
-  // Not while a sketch is edited, also over a sketch command's panel.
-  recent.enabled = [this] { return !sketchEditing(); };
-  recent.disabledReason = [] { return tr("finish the sketch first"); };
   m_registry->add(recent);
   // The timeline's search (mitcad#179); Ctrl+F (Cmd+F) where the timeline
   // or the browser has the keys, so no shortcut of its own.
@@ -3870,6 +3903,11 @@ void MainWindow::updateActions() {
       m_mode == Mode::Sketch && m_sketch3d != nullptr && m_sketch3d->isActive() && m_sketch3d->takesPlacementKeys();
   m_registry->setShortcutOverlay(drawing3d ? unsigned(Sketch3dToolShortcutContext) : 0u);
   m_registry->updateEnabled([this](const CommandDef& def) { return isAvailable(def); });
+  // Recent Commands kept visible follows a sketch entered or left with its
+  // list (mitcad#4127).
+  if (m_recentSearch != nullptr) {
+    m_recentSearch->followSketchList();
+  }
   // Hide/Show Bodies' text and Fade Bodies' check as the sketch has them,
   // also once it is left (mitcad#3236).
   syncSketchBodyActions();
@@ -3945,10 +3983,18 @@ void MainWindow::trigger(const QString& id) {
   // Recent Commands' list (mitcad#3492): the starts outside sketch editing,
   // from the ribbon, a menu, a key, the search, the list itself or Repeat;
   // the app's own starts (an edit's double-click, Paste) do not come here.
-  if (search::recordsRecentStart(def->id, sketchEditing())) {
+  const bool inSketch = sketchEditing();
+  if (search::recordsRecentStart(def->id, inSketch)) {
     search::rememberRecentListCommand(def->id);
     // Its starts for the Recent grid's Most used order (mitcad#3803).
     search::countRecentStart(def->id);
+  }
+  // The starts in a 2D or 3D sketch (also over a sketch command's panel)
+  // go into the sketch's own list, which Recent Commands shows there
+  // (mitcad#4127).
+  if (search::recordsRecentSketchStart(def->id, inSketch)) {
+    search::rememberRecentSketchCommand(def->id);
+    search::countRecentSketchStart(def->id);
   }
   // Delete in a 3D sketch removes its own selection (mitcad#1524).
   if (id == QStringLiteral("sketch.delete") && m_mode == Mode::Sketch && m_sketch3d != nullptr &&
@@ -4682,6 +4728,42 @@ void MainWindow::updateConfirmEnabled() {
   m_confirmAction->setEnabled(m_mode == Mode::Command || m_mode == Mode::Sketch || repeat);
 }
 
+bool MainWindow::middleClickAccepts() const {
+  if (m_session) {
+    return true; // the panel's OK, also when it is disabled: the panel says why
+  }
+  if (m_mode != Mode::Sketch) {
+    return false;
+  }
+  if (m_sketch3d != nullptr && m_sketch3d->isActive()) {
+    return m_sketch3d->toolActive();
+  }
+  return m_sketch->isActive() && (m_sketch->tool() != nullptr || m_sketch->valueEditorOpen());
+}
+
+void MainWindow::acceptByMiddleClick() {
+  // The state may have changed since the click (connected queued).
+  if (!middleClickAccepts()) {
+    qDebug() << "Middle click: nothing to accept now";
+    return;
+  }
+  if (m_session) {
+    qDebug().noquote() << QStringLiteral("Middle click: OK in %1").arg(m_session->def().name);
+    confirm(); // as Enter: the panel's OK
+    return;
+  }
+  // Enter's step in the sketch tool (MainWindow::confirm's sketch branch):
+  // a 3D sketch tool's, else the 2D tool's or its value editor's; never the
+  // repeat that follows there outside sketches.
+  if (m_sketch3d != nullptr && m_sketch3d->isActive()) {
+    qDebug() << "Middle click: Enter in the 3D sketch tool";
+    m_sketch3d->confirm();
+    return;
+  }
+  qDebug() << "Middle click: Enter in the sketch tool";
+  m_sketch->confirm();
+}
+
 void MainWindow::cancel() {
   if (m_controller->cancelEditing()) {
     return; // a rename in the browser or the timeline
@@ -4894,6 +4976,7 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
   noteKeptParameters(answer); // own parameters kept as user parameters (mitcad#1536)
   noteShownParents(name, answer); // hidden parents shown with what it added (mitcad#1995)
   noteRemarks(name, answer);      // what the feature's panel pointed out (mitcad#2810)
+  noteLinkMessages(name, answer); // own values a design linked with options lost (mitcad#4253)
   // The same command's earlier refusal on the same target is put right
   // (mitcad#3715, docs/ui-conventions.md "The message band"): not by a
   // dialog's preview (runPreviewCommand; its OK does it, commandApplied),
@@ -5508,6 +5591,21 @@ QJsonValue MainWindow::query(const QJsonObject& request) const {
   return value;
 }
 
+// A refusal as a value (mitcad#4144): the shape the app's other wrapped
+// refusals take (app/COMMANDS.md, `{"error": {"message"}}`), the model's
+// own English words, logged once. A refusal is not memoized: query() throws
+// before it stores an answer. ModelBusy and other errors still propagate.
+QJsonValue MainWindow::queryOrError(const QJsonObject& request) const {
+  try {
+    return query(request);
+  } catch (const rust::Error& error) {
+    const QString message = modelText(error);
+    qInfo().noquote() << QStringLiteral("Query %1 refused: %2")
+                             .arg(request.value(QStringLiteral("query")).toString(), message);
+    return QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), message}}}};
+  }
+}
+
 // While a job computes the model, the unit the window last read with the
 // document's structure (its snapshot): the document is the worker's then
 // (docs/architecture.md, "Background computation"). A value box closed by
@@ -5999,6 +6097,7 @@ void MainWindow::refreshScene() {
   // And a feature's inputs, kept by its last build (mitcad#957).
   m_featureInputLines.clear();
   m_browserCurveCache.clear(); // the sketches' curve rows (mitcad#1978)
+  forgetSketchPlaneTexts(); // what the sketches lie on (mitcad#4296)
   ScopedTiming total("refresh");
   ScopedTiming snapshot("refresh snapshot");
   const bool snapshotRead = refreshSnapshot();
@@ -6227,7 +6326,8 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
   // and the shaded view read (mitcad#53, mitcad#2186), of the appearances
   // bodies and faces use (the library's woods and panels have textures
   // too, whose images are written out only once one is used).
-  QHash<QString, Appearance> known = appearancesById(appearancesOf(queryArray(QStringLiteral("appearances"))));
+  const QJsonArray appearancesListed = queryArray(QStringLiteral("appearances"));
+  QHash<QString, Appearance> known = appearancesById(appearancesOf(appearancesListed));
   const QJsonArray bodiesListed = queryArray(QStringLiteral("bodies"));
   QSet<QString> used;
   for (const QJsonValue& value : bodiesListed) {
@@ -6236,6 +6336,13 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
     for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
       used.insert(face.toObject().value(QStringLiteral("appearance")).toString());
     }
+  }
+  // A library look set since the last refresh, on a body or a face, by
+  // hand, by its material or by its component (the `bodies` query's
+  // appearance is the one it shows), gets its texture set (mitcad#4092):
+  // not for a section round's targets.
+  if (unclipped == nullptr) {
+    noteLibraryLooks(appearancesListed, used);
   }
   const QString folder = documentFolder();
   for (Appearance& appearance : known) {
@@ -8376,8 +8483,11 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
         // through a face in front of it that the pick refuses (the filter
         // leaves that face out); the face says why instead. A plane chosen
         // from the pick list is named, not hit through the face, and is
-        // taken (mitcad#3340).
-        if (item.kind == SelectKind::Plane && !window && !m_viewer->clickNamedItem(click)) {
+        // taken (mitcad#3340). An origin plane is drawn over the bodies
+        // while the pick lasts and taken where it is drawn, whatever lies
+        // in front of it (mitcad#4299).
+        if (item.kind == SelectKind::Plane && !window && !m_viewer->clickNamedItem(click) &&
+            !m_viewer->drawsOriginPlaneOver(item)) {
           if (const std::optional<SelectionItem> front = m_viewer->untestedClickItem();
               front && front->kind == SelectKind::Face) {
             refusePlanePick(*front);
@@ -8401,9 +8511,10 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
   if (m_mode == Mode::Sketch && m_sketch->tool() != nullptr) {
     return;
   }
-  // A double-click on a Flex item opens its edit session (owner 14.11.2026);
-  // its first click selected it.
-  if (m_mode == Mode::Idle && !window && flexDoubleClicked(items, modifiers, click)) {
+  // A double-click on a face, edge, vertex or body opens the edit of the
+  // feature that made it (mitcad#4143), a Flex item its edit session (owner
+  // 14.11.2026); its first click selected it, the second changes nothing.
+  if (m_mode == Mode::Idle && !window && featureDoubleClicked(items, modifiers, click)) {
     return;
   }
   // A click selects, Ctrl or Shift adds or removes; a window
@@ -8708,6 +8819,10 @@ void MainWindow::updateIdleHighlights() {
         featureFaces << QStringLiteral("%1 %2").arg(item.owner).arg(faces.Extent());
       }
       HighlightDisplay shown{item, shape, selectionColor()};
+      // Faces, features' faces, profiles, planes, bodies and components
+      // filled in Selected face color (mitcad#4295); their boundaries, an
+      // edge's, a curve's and a point's highlight in Selection color.
+      shown.fillColor = selectedFaceColor();
       // A curve feature's curve is drawn as a selected edge is (mitcad#3074),
       // not inspected through the solids as a feature's faces are.
       shown.throughSolid = (item.kind == SelectKind::Feature && !isFeatureCurve(item)) ||
@@ -8728,6 +8843,7 @@ void MainWindow::updateIdleHighlights() {
       HighlightDisplay lines = item.kind == SelectKind::Feature ? inputLines(item, inputCount) : HighlightDisplay{};
       if (!lines.shape.IsNull()) {
         shown.color = kFeatureFacesColor;
+        shown.fillColor = QColor(); // filled in that colour too
         const DocumentSnapshot::Feature* feature = m_snapshot.feature(item.owner);
         featureInputs << QStringLiteral("%1 edges %2").arg(feature ? feature->name : item.owner).arg(inputCount);
       }
@@ -8875,12 +8991,71 @@ QString MainWindow::sketchItemBlock(const SelectionItem& item) {
 // The idle card's text: the selection, its measurements (measured once per
 // selection, m_idleMeasurements) and the selected features' and joints'
 // cards (updateIdleView).
+SketchPlaneText MainWindow::sketchPlaneLine(const QString& uid) {
+  if (const auto kept = m_sketchPlaneTexts.constFind(uid); kept != m_sketchPlaneTexts.cend()) {
+    return *kept;
+  }
+  // Only a sketch has a plane; the definition is not read while a job
+  // computes the model (it would wait for it).
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  if (feature == nullptr || !feature->isSketch()) {
+    return {};
+  }
+  if (modelBusy()) {
+    return m_lastSketchPlaneTexts.value(uid); // read again when it is done
+  }
+  SketchPlaneText plane;
+  try {
+    const QJsonObject definition =
+        queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
+            .value(QStringLiteral("def"))
+            .toObject();
+    // A placement value as Redefine Sketch Plane shows it: the sketch's
+    // own parameter's expression, a borrowed one by name.
+    plane = sketchPlaneText(definition, uid, m_snapshot,
+                            [this, &uid](const QJsonValue& value) { return valueText(value, uid); });
+  } catch (const std::exception&) {
+    return {}; // asked again after the next change
+  }
+  m_sketchPlaneTexts.insert(uid, plane);
+  m_lastSketchPlaneTexts.remove(uid);
+  return plane;
+}
+
+void MainWindow::forgetSketchPlaneTexts() {
+  for (auto it = m_sketchPlaneTexts.cbegin(); it != m_sketchPlaneTexts.cend(); ++it) {
+    m_lastSketchPlaneTexts.insert(it.key(), it.value());
+  }
+  m_sketchPlaneTexts.clear();
+}
+
+QString MainWindow::sketchPlaneHtml(const SketchPlaneText& plane) const {
+  if (plane.text.isEmpty()) {
+    return {};
+  }
+  return plane.lost ? QStringLiteral("<span style='color:%1'>%2</span>")
+                          .arg(warningColor(m_idleInfo != nullptr ? m_idleInfo->palette() : palette()).name(),
+                               plane.text.toHtmlEscaped())
+                    : plane.text.toHtmlEscaped();
+}
+
 void MainWindow::updateIdleCard() {
   QString text = tr("<b>No command</b><br>Press S to search for a command, or right-click the "
                     "selection for the commands that fit it.");
   QStringList jointCards; // the selected joints' lines of the card (mitcad#523)
   QStringList sketchBlocks; // the selected sketch items' blocks, logged (mitcad#1741)
   QStringList measuredBlocks; // the faces', edges' and bodies' measurements, logged (mitcad#2787)
+  QStringList planeLines; // what the selected sketches lie on, logged (mitcad#4296)
+  // A sketch's line of what it lies on (mitcad#4296), under its name.
+  const auto planeLine = [&](const QString& uid) -> QString {
+    const DocumentSnapshot::Feature* sketch = m_snapshot.feature(uid);
+    const SketchPlaneText plane = sketch == nullptr ? SketchPlaneText() : sketchPlaneLine(uid);
+    if (plane.text.isEmpty()) {
+      return {};
+    }
+    planeLines << QStringLiteral("%1: %2").arg(sketch->name, plane.text);
+    return QStringLiteral("<br>") + sketchPlaneHtml(plane);
+  };
   // A failed feature selected on the timeline has no faces to keep in the
   // selection: the timeline's selection alone has a card, with why it
   // failed (mitcad#961).
@@ -8923,7 +9098,7 @@ void MainWindow::updateIdleCard() {
           return withStatus(moved);
         }
       }
-      return withStatus(featurePresentation(feature, m_snapshot, *this, *m_registry, heading));
+      return withStatus(featurePresentation(feature, m_snapshot, *this, *m_registry, heading) + planeLine(feature.uid));
     };
     for (const QString& uid : m_timelineSelection.mid(0, 8)) {
       if (const auto* feature = m_snapshot.feature(uid)) {
@@ -9033,7 +9208,9 @@ void MainWindow::updateIdleCard() {
         lines << sketchItemBlock(item);
         sketchBlocks << lines.last();
       } else if (measurements.isEmpty()) {
-        lines << QStringLiteral("<b>%1</b>").arg(pickListText(item, m_snapshot).toHtmlEscaped());
+        // A sketch's row: what it lies on under its path (mitcad#4296).
+        lines << QStringLiteral("<b>%1</b>").arg(pickListText(item, m_snapshot).toHtmlEscaped()) +
+                     (item.kind == SelectKind::Sketch ? planeLine(item.owner) : QString());
       } else {
         lines << QStringLiteral("<b>%1</b><br>%2").arg(label.toHtmlEscaped(), measurements);
       }
@@ -9115,6 +9292,13 @@ void MainWindow::updateIdleCard() {
   if (plain != m_loggedIdleCard) {
     m_loggedIdleCard = plain;
     qDebug().noquote() << QStringLiteral("Idle card sketch items: %1").arg(plain.isEmpty() ? QStringLiteral("none") : plain);
+  }
+  // What the selected sketches lie on (mitcad#4296), for UI tests.
+  const QString planes = planeLines.join(QStringLiteral(" | "));
+  if (planes != m_loggedIdlePlane) {
+    m_loggedIdlePlane = planes;
+    qDebug().noquote() << QStringLiteral("Idle card sketch plane: %1")
+                              .arg(planes.isEmpty() ? QStringLiteral("none") : planes);
   }
   // What the card says of the selected joints, for UI tests.
   const QString cards = jointCards.join(QStringLiteral("; "))
@@ -9685,6 +9869,10 @@ void MainWindow::startSketch() {
   // that a face in front of a plane, or one a plane runs through, is the
   // pick, also another component's while one is active; a plane where no
   // face is still is. Put back when the pick ends (updateModeBanner).
+  // The origin's own planes are the exception (mitcad#4299): drawn over
+  // the bodies, see-through, and taken where they are drawn, also through
+  // a face in front (updateModeBanner's setOriginPlanesOver); construction
+  // planes keep the rule above.
   m_viewer->setPlanesBehind(true);
   m_viewer->setPlanesByDepth(true);
   inputActivated(kConstructionGeometry);
@@ -9979,10 +10167,12 @@ void MainWindow::enterSketch(const QString& uid, bool existing, const QString& p
   m_viewer->lookAtSketchPlane(true, sketchFace(uid));
   {
     // For UI tests: the sketch's frame in the design and the direction the
-    // view looks along (against the frame's normal).
+    // view looks along (against the frame's normal): where it goes, also
+    // while it glides there (mitcad#4293).
     const geometry::Frame& frame = m_sketch->model().frame;
     const gp_Dir normal = frame.normal();
-    const gp_Dir along = m_viewer->viewDirection();
+    const CameraState pending = m_viewer->pendingCamera();
+    const gp_Dir along(gp_Vec(pending.eye, pending.target));
     const auto xyz = [](double x, double y, double z) {
       const auto number = [](double value) {
         return QString::number(std::abs(value) < 5e-7 ? 0.0 : value, 'f', 6);
@@ -10787,6 +10977,12 @@ bool MainWindow::saveAsFile() {
   return writeFile(dialog.selectedFiles().constFirst());
 }
 
+void MainWindow::noteSaveFailure(const QString& failure) {
+  if (m_reports != nullptr) {
+    m_reports->noteAction(QStringLiteral("save failed: ") + QString(failure).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+  }
+}
+
 bool MainWindow::writeFile(const QString& path, const QString& description, VersionRecord* required) {
   if (m_inPlaceHolder) {
     showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
@@ -10806,6 +11002,7 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
   // version gets as why.
   const auto fail = [this, required](const QString& failure) {
     showError(failure);
+    noteSaveFailure(failure);
     if (required != nullptr) {
       required->failure = failure;
     }
@@ -10904,9 +11101,12 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
     if (m_locks != nullptr) {
       const LockController::WriteLock lock = m_locks->recheckSourceWrite(absolute);
       if (!lock.allowed || lock.newer) {
-        return fail(lock.refusal.isEmpty()
-                        ? tr("Could not verify the current version and edit lock of %1.").arg(documentName())
-                        : lock.refusal);
+        // A newer version saved elsewhere says so (mitcad#4278).
+        return fail(!lock.refusal.isEmpty() ? lock.refusal
+                    : lock.newer ? tr("Newer versions of the project are on the server: Sync Now takes them, then "
+                                      "save %1 again. The pending edits are still open.")
+                                       .arg(documentName())
+                                 : tr("Could not verify the current version and edit lock of %1.").arg(documentName()));
       }
     }
     const auto current = sourceSaveBase(absolute);
@@ -10926,6 +11126,7 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
   }
   std::optional<rust::String> json;
   QString error;
+  QString englishError;
   try {
     const Document& document = idleDocument();
     const auto bytes = rust::Slice<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(previewPng.constData()),
@@ -10936,11 +11137,14 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
       json = m_document->save_design_as_stamped(rustStr(m_filePath.toUtf8()), rustStr(path.toUtf8()), "auto", bytes);
     }
   } catch (const std::exception& e) {
-    error = mitcad::modelMessage(e.what());
+    englishError = QString::fromUtf8(e.what());
+    error = mitcad::modelMessage(englishError);
   }
   if (!json) {
     const QString failure = tr("Could not save %1:\n%2").arg(QDir::toNativeSeparators(path), error);
     qWarning().noquote() << failure;
+    // In English, as the model wrote it, for a report sent after it.
+    noteSaveFailure(QStringLiteral("Could not save %1: %2").arg(QDir::toNativeSeparators(path), englishError));
     sheetWarning(this, tr("MitCad"), failure);
     if (required != nullptr) {
       required->failure = failure;
@@ -11414,6 +11618,9 @@ bool MainWindow::installDocument(const QString& label, const QString& path, cons
   const qint64 viewMs = showing.elapsed();
   logOpenTimes(label, opening.elapsed(), readMs, milliseconds, recomputed, persisted, meshing, viewMs);
   m_viewer->logFirstFrame(QStringLiteral("Open %1").arg(label), opening);
+  // What the screen shows once the design's first frames are presented
+  // (Windows, mitcad#2874: a window kept the Start page on the screen).
+  mitcad::present::checkScreen(this, QStringLiteral("after a design opened"));
   if (newDesign) {
     logNewDesignActive();
   }

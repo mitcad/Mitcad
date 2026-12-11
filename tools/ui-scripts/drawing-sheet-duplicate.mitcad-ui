@@ -111,7 +111,7 @@ wait-idle
 # A real context-menu event there: a posted right click opens no menu.
 mark
 drawing-sheet-context-menu 300 230 'Paste'
-wait-log '^Context menu: Sheet… [|] Edit Title Block [|] Add Revision… [|] Add Sheet [|] Paste$'
+wait-log '^Context menu: Sheet… [|] Edit Title Block [|] Add Revision… [|] Add Sheet [|] Snap to Grid [|] Paste$'
 wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"at":\[)'
 wait-log '^Drawing items pasted: 2 views, 0 annotations$'
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4, 5, 6$'

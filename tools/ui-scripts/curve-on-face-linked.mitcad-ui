@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Curve on Face on another component's face, its start held at another
+# component's curve (mitcad#4183; app/COMMANDS.md "Curve on Face: other
+# components' faces and curves"), on curve-on-face-linked.json (Bracket:1,
+# O1, 100 mm along X, with a 60 x 40 block 20 high and CurveOnFace1, F3,
+# on its top from (2, 2, 20) to (12, 8, 20) in Bracket; the root active):
+#   1. Curve on Face in the root, Bracket's top clicked at (120, 10, 20) and
+#      (150, 30, 20) in the design: two points, the face linked from O1.
+#   2. A click on the curve half way, at (135, 20, 20), inserts a point
+#      there as point 2 of 3, between the two (not at the end).
+#   3. Start: Tangent, CurveOnFace1 clicked in O1 as its target: the start
+#      goes to its nearer end, (112, 8, 20) in the design, linked from O1.
+#   4. OK adds CurveOnFace2 (F4) with the three points in their order (the
+#      second at Bracket's (35, 20, 20)) and the held start, its curve F3
+#      linked from O1 (`datum_links`).
+#   5. CurveOnFace2 reopened from the timeline: its three points and the
+#      Tangent start loaded, the preview again; Cancel.
+# Run by tools/ui-curve-on-face-linked-test.sh (Linux) and
+# tools/ui-windows-curve-on-face-linked-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Construction shown: .*CurveOnFace1 in O1' 30
+
+# 1. Two points on Bracket's top, from the root.
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 120,10,20
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 150,30,20
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 2. A click on the curve between them inserts a point there.
+mark
+click-view-point 135,20,20
+wait-log '^Curve on Face: point 2 inserted at [-0-9.]+, [-0-9.]+, [-0-9.]+, 3 in all$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 3. The start Tangent to Bracket's CurveOnFace1.
+mark
+qt-choice input_start_condition 'Tangent'
+wait-log '^Curve on Face: Start = Tangent' 20
+wait-idle 30
+expect-ever '^Curve F3 in O1 at ' 30
+mark
+click-logged '^Curve F3 in O1 at '
+wait-log '^Curve on Face Start Target: 1 ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 4. OK: the points in their order, the start held at the linked curve.
+mark
+button '^OK$'
+wait-log '^Added curve on face through 3 points, start tangent$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*CurveOnFace2' 30
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start.curve.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.datum_links.F3.source' '^O1$'
+capture-model-number midX '{"query":"feature","uid":"F4"}' def.points.1.0
+expect-near ${midX} 35 0.5 0.5
+capture-model-number lastX '{"query":"feature","uid":"F4"}' def.points.2.0
+expect-near ${lastX} 50 0.5 0.5
+capture-model-number startX '{"query":"feature_curves"}' 1.points.0.0
+expect-near ${startX} 112 1e-6 1e-6
+
+# 5. Reopened with them; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace2 at '
+wait-log '^Editing F4 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

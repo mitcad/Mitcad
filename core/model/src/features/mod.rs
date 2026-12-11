@@ -415,7 +415,7 @@ pub use kerf_cuts::{KerfCutsDef, KerfCutsOutput};
 // Blend Curve: a 3D curve between two sketch curve ends, G1 or G2 at each
 // (mitcad#3116).
 pub mod blend_curve;
-pub use blend_curve::{BlendCurveDef, BlendEndRef, CurveEnd};
+pub use blend_curve::{BlendCurveDef, BlendEndRef, CurveEnd, EndCurve};
 // Contour Roll: a rolled sheet from an open profile turned about an axis
 // (mitcad#3126).
 pub mod sheet_contour_roll;
@@ -486,6 +486,12 @@ pub use print_regions::{AngleGrowth, HeightBand, PrintRegion, PrintRegionPick, P
 
 // Chamfer's vertex form: corners cut off (mitcad#3943).
 pub use chamfer::{ChamferEdgeDistanceDef, ChamferVertexDef, ChamferVertexSizeDef};
+// Curve Through Points: a spline or a straight path with corner radii
+// through points picked in order, without a sketch (mitcad#4130).
+pub mod curve_through_points;
+pub use curve_through_points::{
+    CurveThroughPointsDef, PointsEnd, ThroughEnd, ThroughForm, ThroughPoint,
+};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -739,6 +745,8 @@ feature_types! {
     CompositeCurve(CompositeCurveDef),
     // Print Regions (mitcad#3837).
     PrintRegions(PrintRegionsDef),
+    // Curve Through Points (mitcad#4130).
+    CurveThroughPoints(CurveThroughPointsDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -870,7 +878,8 @@ impl FeatureDef {
     /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
     /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
     /// (mitcad#3200), a 3D Equation Curve (mitcad#3222), a Curve on Face or
-    /// an Offset Curve (mitcad#3532), a Composite Curve (mitcad#3866).
+    /// an Offset Curve (mitcad#3532), a Composite Curve (mitcad#3866), a
+    /// Curve Through Points (mitcad#4130).
     pub fn makes_curve(&self) -> bool {
         matches!(
             self,
@@ -883,6 +892,7 @@ impl FeatureDef {
                 | FeatureDef::CurveOnFace(_)
                 | FeatureDef::OffsetCurve(_)
                 | FeatureDef::CompositeCurve(_)
+                | FeatureDef::CurveThroughPoints(_)
         ) || self.cosmetic_weld()
             // A Move of curves (mitcad#3223): the moved curves are its own.
             || matches!(self, FeatureDef::Move(m) if !m.curves.is_empty())
@@ -1329,6 +1339,12 @@ pub(crate) struct Env<'a, S> {
     /// (mitcad#3395, `recompute/positions.rs`), read through
     /// [`EvalContext::linked`] for a link that names one.
     pub positions: &'a crate::recompute::PositionStates<S>,
+    /// The bodies' names as the browser shows them (`DocState::
+    /// body_names`; a body gets its default name, `Body57`, after the
+    /// command that made it), read through [`EvalContext::body_label`]
+    /// for messages that name a body (mitcad#4219). Not a read: a
+    /// rename does not evaluate a feature again.
+    pub body_names: &'a BTreeMap<BodyUid, String>,
 }
 
 // (References only: an evaluation and its preview's extra see the same,
@@ -2273,6 +2289,17 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         self.env
             .feature(uid)
             .map_or_else(|| uid.to_string(), |f| f.name.clone())
+    }
+
+    /// The body's name as the browser shows it (mitcad#4219), None while
+    /// it has none yet (a body the same command made) or an empty one:
+    /// a message then says what the body is to the feature instead.
+    pub fn body_label(&self, uid: BodyUid) -> Option<String> {
+        self.env
+            .body_names
+            .get(&uid)
+            .filter(|name| !name.trim().is_empty())
+            .cloned()
     }
 
     /// Explains why the body has no such edge, naming the feature after

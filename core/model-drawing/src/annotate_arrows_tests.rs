@@ -49,6 +49,7 @@ fn laid(
         view_box,
         text: 3.5,
         standard,
+        separator: crate::DecimalSeparator::Point,
     };
     lay_out(&annotation, seen, &frame, Some(&value), &[])
         .unwrap_or_else(|e| panic!("{kind:?}: {e}"))

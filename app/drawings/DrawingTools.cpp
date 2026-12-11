@@ -319,6 +319,17 @@ QJsonObject annotationOn(const QString& drawing, const ToolPicks& picks, const Q
   return command;
 }
 
+// The command with where its first pick was clicked (mitcad#4109,
+// `picked_at`): on a round face seen from the side the symbol's arrow goes
+// to the outline clicked, not the one the model would take from the face's
+// axis (elsewhere the model leaves the arrow where it was).
+QJsonObject withPickedAt(QJsonObject command, const ToolPicks& picks) {
+  if (!picks.clicks.isEmpty()) {
+    command.insert(QStringLiteral("picked_at"), point(picks.clicks.first()));
+  }
+  return command;
+}
+
 // Whether the picks are there: on a view, `count` of them (kOpenPicks: two
 // at least; kAutoPicks: one or two), and the placing click when the tool
 // has one.
@@ -558,7 +569,7 @@ QJsonObject datumLabel(const QString& drawing, int /*sheet*/, const ToolPicks& p
   if (!picked(picks, 1, true)) {
     return {};
   }
-  QJsonObject command = annotationOn(drawing, picks, QStringLiteral("datum"));
+  QJsonObject command = withPickedAt(annotationOn(drawing, picks, QStringLiteral("datum")), picks);
   const QString letter = toolOption("drawing.datum", options, "letter").trimmed().toUpper();
   if (!letter.isEmpty()) {
     command.insert(QStringLiteral("letter"), letter);
@@ -578,22 +589,32 @@ QJsonObject controlFrame(const QString& drawing, int /*sheet*/, const ToolPicks&
   if (!picked(picks, 1, true) || frame.isEmpty()) {
     return {};
   }
-  QJsonObject command = annotationOn(drawing, picks, QStringLiteral("frame"));
+  QJsonObject command = withPickedAt(annotationOn(drawing, picks, QStringLiteral("frame")), picks);
   command.insert(QStringLiteral("frame"), frame);
   return command;
 }
 
-QJsonObject surfaceFinish(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
+QJsonObject surfaceFinish(const QString& drawing, int sheet, const ToolPicks& picks,
                           const QHash<QString, QString>& options) {
-  if (!picked(picks, 1, false)) {
-    return {};
-  }
-  QJsonObject command = annotationOn(drawing, picks, QStringLiteral("finish"));
   QJsonObject finish{{QStringLiteral("process"), toolOption("drawing.finish", options, "process")}};
   const QString text = toolOption("drawing.finish", options, "text").trimmed();
   if (!text.isEmpty()) {
     finish.insert(QStringLiteral("text"), text);
   }
+  // Clicked on the sheet away from every view: a symbol of the sheet, its
+  // root there (mitcad#4170: a general requirement, a legend's symbol).
+  if (picks.view == 0 && picks.picks.isEmpty() && picks.points.size() == 1) {
+    return {{QStringLiteral("cmd"), QStringLiteral("add_drawing_annotation")},
+            {QStringLiteral("drawing"), drawing},
+            {QStringLiteral("type"), QStringLiteral("finish")},
+            {QStringLiteral("sheet"), sheet},
+            {QStringLiteral("at"), point(picks.points.first())},
+            {QStringLiteral("finish"), finish}};
+  }
+  if (!picked(picks, 1, false)) {
+    return {};
+  }
+  QJsonObject command = withPickedAt(annotationOn(drawing, picks, QStringLiteral("finish")), picks);
   command.insert(QStringLiteral("finish"), finish);
   return command;
 }
@@ -619,7 +640,7 @@ QJsonObject weldSymbol(const QString& drawing, int /*sheet*/, const ToolPicks& p
   if (weld.isEmpty()) {
     return {};
   }
-  QJsonObject command = annotationOn(drawing, picks, QStringLiteral("weld"));
+  QJsonObject command = withPickedAt(annotationOn(drawing, picks, QStringLiteral("weld")), picks);
   command.insert(QStringLiteral("weld"), weld);
   return command;
 }
@@ -968,8 +989,8 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                 Text::tr("Click the edge of the face, or the round face, to tolerance"), {}, &controlFrame, true,
                 Text::tr("Click where the frame goes"), &onePick, &frameType, true});
   tools.append({QStringLiteral("drawing.finish"), Text::tr("Surface Finish"), QStringLiteral("drawing-finish"),
-                Text::tr("Puts a surface finish symbol on a face"), SheetPick::Picks,
-                Text::tr("Click the edge of the face the symbol stands on"),
+                Text::tr("Puts a surface finish symbol on a face or on the sheet"), SheetPick::Picks,
+                Text::tr("Click the edge of the face the symbol stands on, or the sheet for a general symbol"),
                 {choice(QStringLiteral("process"), Text::tr("Surface"),
                         {{QStringLiteral("any"), Text::tr("Any Process")},
                          {QStringLiteral("removal"), Text::tr("Material Removed")},
@@ -1748,6 +1769,22 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
       return {};
     }
     command.insert(field, value);
+  } else if (field == QStringLiteral("finish_rotation")) {
+    // Degrees counter-clockwise (mitcad#4170); empty: Auto, square to its
+    // edge (upright on the sheet).
+    QJsonObject changed = finish;
+    const QString text = value.trimmed();
+    if (text.isEmpty()) {
+      changed.remove(QStringLiteral("rotation"));
+    } else {
+      bool number = false;
+      const double degrees = text.toDouble(&number);
+      if (!number || !std::isfinite(degrees) || std::abs(degrees) > 360.0) {
+        return {};
+      }
+      changed.insert(QStringLiteral("rotation"), degrees);
+    }
+    command.insert(QStringLiteral("finish"), changed);
   } else if (field == QStringLiteral("process") || field == QStringLiteral("finish_text")) {
     QJsonObject changed = finish;
     if (field == QStringLiteral("process")) {
@@ -1951,7 +1988,22 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
     command.insert(field, amount);
     return command;
   }
-  if (field == QStringLiteral("sections_along_line") || field == QStringLiteral("drag_box")) {
+  // Its grid's step (mitcad#4137): empty for the default, 5 mm.
+  if (field == QStringLiteral("grid")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double step = text.toDouble(&number);
+    if (!number || !std::isfinite(step) || step < 0.1 || step > 100.0) {
+      return {};
+    }
+    command.insert(field, step);
+    return command;
+  }
+  if (field == QStringLiteral("sections_along_line") || field == QStringLiteral("drag_box") ||
+      field == QStringLiteral("snap_grid")) {
     if (text != QStringLiteral("true") && text != QStringLiteral("false")) {
       return {};
     }

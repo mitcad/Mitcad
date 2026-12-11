@@ -654,7 +654,7 @@ fn ui_tools() -> Vec<Value> {
         ),
         tool(
             "ui_state",
-            "The application's state: mode (idle, sketch, command, pick_plane), the active component, the sketch being edited with its Sketch Palette status and warnings (each with the entities it is about), the running command with its inputs and panel messages, the selection, the hint or error line, read-only state, unsaved changes, undo and redo labels, connected agents, the number of open comments (comments.open: notes the user pinned for an agent; read them first, from the resource mitcad://comments or model_query {\"query\": \"comments\", \"status\": \"open\"}), the application's version and build, and the dialog open in the application (dialog.title; null without one), which only the user can answer: edits wait until it is answered (blocked_reason says why). In a 2D sketch, sketch.plane gives its origin, normal, x_axis and y_axis in the design's coordinates (mm) and sketch.rotation_locked whether Lock Rotation holds; view_locked is \"rotation\" while it holds (reported only: ui_camera does not keep to it), else null. An agent that starts MitCad itself passes --no-recovery, so that the question about an earlier session's unsaved work does not wait at start-up.",
+            "The application's state: mode (idle, sketch, command, pick_plane), the active component, the sketch being edited with its Sketch Palette status and warnings (each with the entities it is about), the running command with its inputs and panel messages, the selection, the hint or error line (hint, hint_level: the status line, which a later message replaces), what the message band shows (message_band: null, or shown full or stub, text, level, time and an error's subject; an error stays there after another command's success until the same command succeeds on the same target or it is closed, ui_close_message), read-only state, unsaved changes, undo and redo labels, connected agents, the number of open comments (comments.open: notes the user pinned for an agent; read them first, from the resource mitcad://comments or model_query {\"query\": \"comments\", \"status\": \"open\"}), the application's version and build, and the dialog open in the application (dialog.title; null without one), which only the user can answer: edits wait until it is answered (blocked_reason says why). In a 2D sketch, sketch.plane gives its origin, normal, x_axis and y_axis in the design's coordinates (mm) and sketch.rotation_locked whether Lock Rotation holds; view_locked is \"rotation\" while it holds (reported only: ui_camera does not keep to it), else null. An agent that starts MitCad itself passes --no-recovery, so that the question about an earlier session's unsaved work does not wait at start-up.",
             json!({}),
             &[],
             true,
@@ -868,6 +868,15 @@ fn ui_tools() -> Vec<Value> {
                 "replaces_user_text": {"type": "boolean", "default": false, "description": "True when what, why and how hold everything the user's own text said, with their answers: it is not kept below them"}
             }),
             &["summary", "what", "why", "how"],
+            false,
+            false,
+        ),
+        // The message band's close button, for an agent (mitcad#4286).
+        tool(
+            "ui_close_message",
+            "Close the message the band above the timeline shows in full, as the user's close button does: the band then shows the dimmed one-line stub of the latest message, or nothing when that is a routine notice; View › Message History keeps it. An error stays in the band until the same command succeeds on the same target, the user closes it or the next command starts, while a later message replaces the status line (ui_state's hint): ui_state's message_band says what the band shows. Close an error only once the user has seen it or it no longer applies. The result: closed (false when no message was shown in full) and message_band after it.",
+            json!({"document": document}),
+            &[],
             false,
             false,
         ),

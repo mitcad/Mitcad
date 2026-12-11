@@ -55,6 +55,8 @@ fn source_features(source: &ProjectionSource) -> Vec<FeatureUid> {
         ProjectionSource::Sketch(entity) => vec![entity.sketch],
         ProjectionSource::Curve(feature) => vec![*feature],
         ProjectionSource::Datum(datum) => datum.feature().into_iter().collect(),
+        // An open edge of a surface (mitcad#4138): the faces of its opening.
+        ProjectionSource::FreeEdge(free) => free.opening.faces.iter().map(face_feature).collect(),
     }
 }
 
@@ -104,6 +106,8 @@ fn exact(def: &FeatureDef) -> Vec<(FeatureUid, Option<BodyUid>, &OccurrenceLink)
             out.extend(p.datum_links.iter().map(|(u, l)| (*u, None, l)));
         }
         FeatureDef::Flex(f) => out.extend(f.datum_links.iter().map(|(u, l)| (*u, None, l))),
+        // A Curve on Face's ends at what other components hold (mitcad#4183).
+        FeatureDef::CurveOnFace(c) => out.extend(c.datum_links.iter().map(|(u, l)| (*u, None, l))),
         _ => {}
     }
     out.extend(

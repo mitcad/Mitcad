@@ -46,6 +46,11 @@ hollow running into a small notch in a 1 mm spline plate's top edge
   notch away from the seam too, and the carried end's corner needs more
   below a rounding of 0.1
   ([below](#s8631-and-the-carried-ends-corner-traced-mitcad4037)).
+- **4292** (mitcad#4292) makes the top loop's chamfer with the notch away
+  from the seam fast: the chamfer's join over the notch took the far end's
+  whole piece into its guide and the walk dragged, 90 s in DRAW; its guide
+  now stops forty sizes past the notch, as 3739's did across a seam
+  ([below](#4292-the-chamfers-join-guide-stopped-past-the-notch)).
 
 ## The case
 
@@ -734,3 +739,220 @@ of its own.
   0.2 down with the notch 2e-5 and 1e-4 from the closing point: one valid
   solid each, and in boxes about the notch above its floor the plate's
   dressup less the notch (at the 1e-4 place) to 1e-5.
+
+## 4044: the carried end's corner on the notch's wall
+
+### 4044-chfi3d-carried-end-corner-across-a-closed-sides-seam
+
+Follow-up of mitcad#4037 (traced there: on the plate itself, no hollow,
+the top's outline chain alone rounded 0.05, 0.08 and 0.09 failed at the
+notch's near vertex with the notch 1e-4 from the closing point; 0.1 to 0.28
+built, and every radius built with the notch 3 mm away). Built in the OCCT
+lab on dev's chain (patch 3739 the last), lab case
+`4044-carried-end-corner-on-the-notch-wall`.
+
+1. **The other contact.** Patch 3739 carries the walk ending on the side's
+   seam over the sliver to the notch wall's vertical edge on the side; the
+   contact on the top is carried to the same section, where it lies inside
+   the top, 0.0175 (0.09) to 0.0218 (0.1) short of the notch's top edge.
+   With the notch away the walk ends with that contact on the top edge
+   (its line meets it past the wall's edge: the piece ends at w 2104.1018,
+   the spine at 2104.07005). With one contact inside its face the corner
+   at the vertex (three edges, one stripe: PerformOneCorner) found no face
+   holding both ends and handed the corner to PerformIntersectionAtEnd,
+   which filled it as one of more edges (PerformMoreThreeCorner); its plate
+   threw Standard_NoSuchObject below 0.1. Now the carry runs that contact
+   on over its own polynomial, at most one blend width, to an edge of the
+   top at the vertex (at 0.09 it meets the notch's top edge at (499.908765,
+   0.007895, 1), the point the walk reaches with the notch away), its end
+   on that edge as a walk's; the corner is the one-face corner on the
+   notch's wall.
+2. **The wall edge's transition.** That corner then gave an invalid solid
+   (the side's and the wall's wires not closed, as mitcad#4037 found): the
+   side face kept the wall edge's part above the rounding, the 1e-4 top
+   edge from the closing point and the outline's top edge, and dropped the
+   wall edge's part below. Patch 3739 gave the carried end on the wall's
+   edge the edge's orientation in the side face as the solid holds it
+   (the side REVERSED there), reversed at a start; a walk's end on an edge
+   (ChFi3d_FilCommonPoint) takes the edge as in the face taken FORWARD and
+   composes its orientation with the contact's transition on the face. So
+   it does now, for both contacts. The one-face corner across the seam
+   needed no periodic copy of the side (which the ticket had expected):
+   the corner cuts the blend by the notch's wall, and the side only takes
+   the contact's curve, whose crossing of the seam patch 3739 already
+   carries.
+3. **The points on the seam.** The solid was then valid, but bopcheck
+   found a vertex/vertex interference the notched plate does not have: the
+   seam's cut (the walk's point on it) and the end on the wall's edge, 1e-4
+   apart, joined by a 1e-4 piece of the contact, and patch 3739 gives the
+   points on the seam the seam's distance from the wall's edge (1e-4) as
+   their tolerance. With the crossing carried at the piece's end instead
+   (one vertex for both, as where patch 3739's join ends there) bopcheck
+   was clean, but the strip of the side between the seam and the wall's
+   edge was pinched to a vertex whose tolerance covers its width, and
+   every box common cutting across that strip below the vertex came out
+   empty (the boolean: "edges too small to split", faces left
+   unclassified); boxes from above the vertex were exact. Now, where the
+   other contact is run on, the seam's points take their own distance from
+   the seam, the contact and the blend as their tolerance (about 1e-5):
+   the strip is closed by the 1e-4 contact edge as the top's 1e-4 edge
+   closed it in the notched plate, and nothing interferes that does not in
+   the plate.
+4. **Results** (the top's outline chain, the notch 1e-4 from the closing
+   point; volumes in boxes from z = 0.55 up, above the notch's floor, of
+   6 mm about the notch, 2 mm beside the notch short of the closing point
+   and 1.9 mm over the rim past it, against the plate's rounding less the
+   notch):
+
+   | Radius | Before | After |
+   |---|---|---|
+   | 0.05, 0.08, 0.09 | failed at the notch's vertex | one valid solid, the three boxes the plate's rounding less the notch to 1e-6 mm3 (0.09: 7.787843, 1.728712, 0.921972) |
+   | 0.1, 0.12, 0.15, 0.2 | a valid solid, self-interfering (bopcheck V/V), the filled corner up to 1.1e-4 mm3 off in the 6 mm box (0.1: 7.785668 against 7.785560) and 3.4e-5 in the 2 mm one | one valid solid, the boxes to 1e-6 (0.1: 7.785559, 1.728334, 0.921196) |
+   | 0.28 | one valid solid | the same (its contact on the top passes the notch: no run-on) |
+
+   bopcheck finds in each result after the patch only the notched plate's
+   own V/E (the notch floor's vertex 1e-4 from the seam).
+
+   The 6 mm box's common of the 0.28 rounding comes out empty with and
+   without this patch: there patch 3739's corner leaves the seam and the
+   wall's edge one vertex (tolerance 1.8e-4) and the strip between them
+   pinched, as in item 3; the two boxes off the closing point are exact
+   (mitcad#4066 carries that strip: made since port patch 4066,
+   [below](#4066-the-join-over-the-notch-past-the-seam)).
+   The 2 and 1 mm boxes about the notch fail on the notched plate itself.
+   With the notch 3 mm away nothing changes (no carry).
+5. **The hollows.** The wall edge's transition (item 2) was wrong at
+   every end patch 3739 carries on a side the solid holds REVERSED. Two
+   hollow items of the lab's set change with it: the offset hollow's top
+   outer loop rounded 0.1 (lab case 3739-seam-and-notch-edge-one-boundary,
+   row hfil, the S8631 entry of section 3739, item 4) is now one valid
+   solid instead of an invalid one, and the hand-built hollow's rim, outer
+   chain and inner edges rounded 0.09 (lab case
+   4037-notched-plate-rim-rounded-at-the-closing-point) one valid solid
+   instead of failing; bopcheck finds in both only the unrounded hollow's
+   own V/E. Neither has a reference with the notch away (the offset fails
+   there): valid, not compared. The hand-built hollow at 0.1, a full round
+   of the rim, still fails with the notch anywhere (mitcad#4043).
+
+Tests: geometry.port.4044
+(geometry/tests/port/p4044-notched-plate-outline-rounded-at-the-closing-point.cpp,
+OCCT alone): the outline rounded 0.05 to 0.28 with the notch 1e-4 from the
+closing point, one valid solid each with no more self-interferences than
+the notched plate, and in the boxes above the notch's floor the plate's
+rounding less the notch to 1e-5. Of the lab's shared set: see
+opencascade-patch-tests.md, section 4044.
+
+## 4066: the join over the notch past the seam
+
+### 4066-chfi3d-carried-end-seam-cut-apart-from-the-end-edge
+
+Follow-up of mitcad#4044 (its item 4: the 0.28 rounding's 6 mm box).
+Built in the OCCT lab on dev's chain (patch 4044 the last), lab case
+`4066-seam-cut-apart-from-the-notch-wall-edge`, with the notch 1e-4 from
+the closing point: the top's outline alone rounded 0.28, and the whole top
+loop rounded 0.28 and chamfered 0.4 across, 0.2 down.
+
+1. **Where the vertex came from.** All three are joined over the notch
+   (port patch 2970, across the side's seam on its periodic copy since
+   3739), not cornered at the carried end: patch 3739's carried end piece
+   is replaced by the join's pieces, and the piece before the notch's wall
+   crosses the seam 1e-4 (in w and in space) before its end on the wall's
+   edge. Patch 3739 carried that crossing at the piece's end (the seam cut
+   at the end's point, its tolerance raised to take the seam), so
+   `ChFi3d_SplitContactAtSeam` cut the seam at the end's own data-structure
+   point: the seam and the wall's edge ended at one vertex, and the strip
+   of the side between them (1e-4 wide, from the notch's floor up to the
+   dressup) was pinched there. The vertex's final 1.8e-4 came from the
+   data structure's completion (`ChFi3d_Builder::Compute`), which raises
+   every point to the tolerance of each curve through it: the cut of the
+   join's piece by the notch's wall (`cutBetween`, the intersection's
+   `TolReached3d`, 1.8e-4); the walk's line on the side declares 9.8e-5.
+2. **The seam cut at the walk's own point.** The crossing is now carried
+   where the piece's contact on the side reaches its period's bound
+   (bisection on its p-curve on the periodic copy; w 2102.9482, the piece
+   ending at 2102.9483), the seam's point taking its own distance from the
+   seam, the contact and the blend (1.9e-7) as tolerance; the end on the
+   wall's edge, in that piece and in the cut piece past it, its own
+   distance from the edge and from both pieces' contacts and blends
+   (1.1e-6; the edge's own 5e-6). `ChFi3d_SplitContactAtSeam` then splits
+   the contact at the crossing, and its part from the seam to the wall's
+   edge, 1e-4 long, closes the strip as the top's 1e-4 edge closed it in
+   the notched plate (as patch 4044's run-on ends do).
+3. **The contacts' tolerances.** With the points so, both still came out
+   raised by the curves through them (the seam's to 9.8e-5, the end's to
+   1.8e-4): two vertices 1e-4 apart, bopcheck V/V. Measured at 401 samples
+   against their faces and blends, the walk's line on the side keeps to
+   1.2e-6 and the wall's cut to 1.24e-5: those two curves take twice their
+   measured deviation where it is below their estimate (2.4e-6, 2.5e-5).
+   The result's two vertices end at 9.3e-6 (the short edge's tolerance
+   once the faces are made same-parameter) and 2.5e-5.
+4. **Only where the edge can be split.** With the notch 2e-5 from the
+   closing point (3739's first place) the same cut gave a 2e-5 edge whose
+   vertices ended at 9.3e-6 each: valid, but the boolean found it too small
+   to split and the box commons, which patch 3739's single vertex gives
+   there, came out empty. The seam is now cut apart only where that edge
+   reaches past both points' tolerances by at least half the walk's 3d
+   tolerance (5e-5); at 2e-5 the crossing stays at the end as before.
+5. **Results** (boxes about the notch at 1e-4, from z = 0.55 up unless
+   said, against the plate's dressup less the notch):
+
+   | Item | Before | After |
+   |---|---|---|
+   | outline rounded 0.28 | valid, one vertex (1.8e-4); box 6 from 0.55 and 0.6 empty, from 0.75 4.237396 | valid, bopcheck only the plate's V/E, two vertices (2.5e-5, 9.3e-6); box 6 7.702894, from 0.6 6.836497, from 0.75 4.237396, all the reference |
+   | top loop rounded 0.28 | valid, box 6 empty | the same as the outline: 7.702894, 6.836497, 4.237396 |
+   | top loop chamfered 0.4 x 0.2 | valid, box 6 empty | valid, two vertices (9.7e-6 each); 7.568013, 6.701616, 4.102425 (reference 7.568014, 6.701617, 4.102426) |
+   | the same three at 2e-5 | valid, boxes made | unchanged |
+
+   The 2 and 1 mm boxes about the notch at 1e-4 stay empty: the notched
+   plate's own commons with them are empty too (its 6 mm box is made,
+   7.797573). That is the notched plate's own boolean (the notch floor's
+   vertex 1e-4 from the seam, tolerance 0.0019), before any dressup.
+
+Tests: geometry.port.4066
+(geometry/tests/port/p4066-notched-plate-join-seam-cut-apart-from-the-wall.cpp,
+OCCT alone): the three dressups with the notch 1e-4 from the closing
+point, one valid solid each with no more self-interferences than the
+notched plate, two vertices on the contact's height whose tolerances keep
+apart, and the 6 mm box from z = 0.55, 0.6 and 0.75 made and the plate's
+dressup less the notch to 1e-5. Of the lab's shared set: see
+opencascade-patch-tests.md, section 4066.
+
+## 4292: the chamfer's join guide stopped past the notch
+
+### 4292-chfi3d-chamfer-join-guide-forty-sizes-along-the-far-piece
+
+mitcad#4292 (follow-up of mitcad#4269): geometry.port.3172 took 170 to
+250 s of its 300 s limit in the bundle checks, 168 s of it in one step,
+the top loop of the plate with the notch at (0, -110) chamfered 0.4
+across and 0.2 down. Built in the OCCT lab on dev's chain (lab case
+`3739-notched-plate-times`, and the chamfer alone as the test builds it,
+`StopChainsAtTurns` and tangent edges): the notched plate's chamfer took
+91.5 s in DRAW, the plate's without the notch 8 ms, the notched loop's
+rounding 0.28 about 0.1 s.
+
+1. **Where the time went.** The chamfer is joined over the notch (port
+   patch 2970's join, taken for chamfers by 3426). A chamfer's join walks
+   along a guide made of A's spine from the walk's start to A's vertex, the
+   line where the side and the top meet over the notch, and B's spine from
+   B's vertex along B's end piece: 49 samples of that last part whatever
+   its length. Patch 3739 limited it to forty sizes past B's vertex, but
+   only for an end carried across the side's seam (the notch at the
+   closing point); with the notch away from the seam B's piece was taken
+   whole, its samples far apart, the guide strayed from the chamfer's
+   sections and the walk dragged, as 3739 found across the seam.
+2. **The guide stopped forty sizes past the notch for every chamfer's
+   join.** The joined piece is cut half a size past the notch's far side
+   (where its contact is back on the side, or past the cut by the notch's
+   wall) and B's piece trimmed there, so the walk never needs B's piece
+   farther than a few sizes. The rounding's join samples the ball centres
+   of the pieces' own sections and is unchanged.
+3. **Results.** The notched plate's chamfer takes 33 to 76 ms in DRAW
+   (91.5 s before): one valid solid, and in the box 10 across at the seam
+   the plate's chamfer, both differences 0, as before.
+   cli.notched_plate_top_loop_dressups and its script round trip chamfer
+   the same plate through MitCad's Chamfer and should drop by as much.
+
+Test: geometry.port.3172's chamfer step (the notched plate's chamfer must
+take under 10 s times the time scale; 168 s in bundle-dev-762's check
+before). Of the lab's shared set and OCCT's groups: see
+opencascade-patch-tests.md, section 4292.

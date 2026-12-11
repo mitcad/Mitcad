@@ -42,7 +42,13 @@ void MainWindow::locateMissingFile(const QString& component) {
   }
   // The saved path's file name, with either separator whatever the system.
   const QString name = saved.section(QRegularExpression(QStringLiteral("[\\\\/]")), -1);
-  const bool assembly = name.endsWith(QStringLiteral(".iam"), Qt::CaseInsensitive);
+  const bool assembly = name.endsWith(QStringLiteral(".iam"), Qt::CaseInsensitive) ||
+                        name.endsWith(QStringLiteral(".sldasm"), Qt::CaseInsensitive);
+  // Files of the missing one's own extension (.ipt and .iam, or .sldprt and
+  // .sldasm, mitcad#2929), in both spellings.
+  const QString suffix = QFileInfo(name).suffix().toLower();
+  const QString patterns = suffix.isEmpty() ? QStringLiteral("*")
+                                            : QStringLiteral("*.%1 *.%2").arg(suffix, suffix.toUpper());
   // From the design's folder, else the folder searched last.
   QString start = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
   if (const QStringList folders = iamSearchFolders(QSettings()); start.isEmpty() && !folders.isEmpty()) {
@@ -51,7 +57,8 @@ void MainWindow::locateMissingFile(const QString& component) {
   qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2").arg(componentName, name);
   const QString file =
       dialogChooseFile(this, tr("Locate %1").arg(name), start,
-                       assembly ? tr("Assemblies (*.iam)") : tr("Parts (*.ipt)"), tr("&Use"), tr("Cancel"));
+                       assembly ? tr("Assemblies (%1)").arg(patterns) : tr("Parts (%1)").arg(patterns), tr("&Use"),
+                       tr("Cancel"));
   if (file.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Locate Missing File of %1 cancelled").arg(componentName);
     return;

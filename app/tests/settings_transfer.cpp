@@ -255,6 +255,8 @@ void dockLayoutTests(const QString& folder) {
   CHECK(settingsGroupOf(text("dockLayout/browserDock/area")) == text("layout"));
   // View › Panels › Timeline's choice (mitcad#3663).
   CHECK(settingsGroupOf(text("view/timelineHidden")) == text("layout"));
+  // The command search's dragged width (mitcad#4112).
+  CHECK(settingsGroupOf(text("commandSearch/width")) == text("layout"));
   CHECK(settingsGroupOf(text("dockLayout/")).isEmpty());
   CHECK(settingsGroupOf(text("dockState/state")).isEmpty());
   CHECK(settingsGroupOf(text("dockState/floating/chatDock/screen")).isEmpty());

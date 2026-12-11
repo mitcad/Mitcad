@@ -54,6 +54,7 @@
 
 #include "history.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -680,6 +681,43 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
     }
   }
   return contained;
+}
+
+std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
+                              const std::string& message) {
+  std::vector<const Shape*> found;
+  std::string detail = message + "; " + kLostInputs;
+  for (const std::size_t i : lost) {
+    if (i >= shapes.size()) {
+      continue;
+    }
+    if (!found.empty()) {
+      detail += ", ";
+    }
+    detail += std::to_string(i);
+    found.push_back(shapes[i]);
+  }
+  if (found.empty()) {
+    return message;
+  }
+  // A point inside each lost shape, painted while the pointer is over the
+  // message; the first solid's first point (a shape OCCT fails on has
+  // none).
+  std::vector<ErrorPlace> places;
+  try {
+    std::vector<char> placed(found.size(), 0);
+    for (const InsidePoints& solid : points_inside(found)) {
+      if (solid.shape < found.size() && placed[solid.shape] == 0 && !solid.points.empty()) {
+        places.push_back(point_place(solid.points.front()));
+        placed[solid.shape] = 1;
+      }
+    }
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    places.clear();
+  }
+  return placed_error(message, detail, places);
 }
 
 } // namespace mitcad::geometry::detail

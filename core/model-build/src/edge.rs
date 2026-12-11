@@ -499,6 +499,8 @@ pub(crate) fn make_along(
                 ..FrameOverride::default()
             }),
         },
+        x_offset: None,
+        y_offset: None,
         offset: None,
         angle: (angle.abs() > 1e-12).then_some(ValueInput::Number(angle)),
         flip: true,

@@ -1,0 +1,25 @@
+## SPDX-License-Identifier: MIT
+## The winget default locale manifest's template (make-manifests.py; lines
+## that start with two hashes stay out of the manifest).
+# yaml-language-server: $$schema=https://aka.ms/winget-manifest.defaultLocale.${manifest_version}.schema.json
+
+PackageIdentifier: ${identifier}
+PackageVersion: ${version}
+PackageLocale: en-US
+Publisher: MitCad developers
+PublisherUrl: https://mitcad.org
+PublisherSupportUrl: https://github.com/mitcad/Mitcad/issues
+PackageName: MitCad
+PackageUrl: https://mitcad.org
+License: MIT
+LicenseUrl: https://github.com/mitcad/Mitcad/blob/main/LICENSE
+ShortDescription: Open source parametric desktop CAD
+Moniker: mitcad
+Tags:
+- cad
+- 3d
+- parametric
+- modeling
+ReleaseNotesUrl: ${notes_url}
+ManifestType: defaultLocale
+ManifestVersion: ${manifest_version}

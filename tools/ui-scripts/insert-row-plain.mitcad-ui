@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# A design without components linked in a configuration row (mitcad#4254),
+# the input script of tools/ui-insert-row-plain-test.sh, on an empty design
+# (linked-subassembly-row-holder.json) saved beside the design it links
+# (insert-row-plain-source.json, saved as bar.mitcad: its bar in the root as
+# long as Length, with the presets Short, 300 mm and the default, and Long,
+# 450 mm). The runner puts the absolute path of that design in place of
+# @SOURCE@ in a copy of this script. ASCII only.
+#   1. Insert Component of the design: the Preset chooser under Whole
+#      design offers Short and Long; Linked > Whole design in Long links it
+#      with options in that row (the `components` query's
+#      link_options.config and row Long, the bar 90000 mm3), and the Browser
+#      shows the row.
+#   2. The linked design opened in its tab, its preset Long changed to
+#      600 mm and saved; Update Link of the holder reads the file in Long
+#      again: the bar 120000 mm3, link_options.row still Long.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+capture-document-window holder
+expect-model-bodies 0 0
+
+# --- 1. Insert Component > Linked > Whole design, in the preset Long.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @SOURCE@
+key return
+wait-log '^Insert Component asked: bar[.]mitcad$' 30
+wait-log '^Insert Component rows: Short, Long [(]Short first[)]$' 10
+focus-dialog '^Insert Component$' 20
+qt-choice insertLinkRow 'Long'
+wait-log '^Insert Component row chosen: Long$' 10
+button '^OK$'
+wait-log '^Insert Component: linked, whole design$' 20
+wait-log '^Insert Component row: Long$' 20
+wait-log '^Inserted component bar [(]linked[)] from bar[.]mitcad$' 60
+wait-idle
+expect-model-bodies 1 90000
+expect-model-text '{"query":"components"}' 'components.name=bar.link' 'bar[.]mitcad$'
+expect-model-text '{"query":"components"}' 'components.name=bar.link_options.config' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=bar.link_options.row' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=bar.link_options.error' '^null$'
+wait-log '^Browser linked row Root/bar:1: Long$' 30
+expect-ever '^Browser Root/bar:1 at ' 30
+wait-idle
+
+# --- 2. The file changes: its preset Long 600 mm; Update Link reads it.
+mark
+context-menu-logged '^Browser Root/bar:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/bar[.]mitcad$' 20
+wait-idle
+expect-document-windows 2
+capture-document-window source
+expect-model-bodies 1 60000
+model-command '{"cmd":"set_configurations","configurations":{"options":["Length"],"closed":false,"default":"Short","rows":[{"name":"Short","values":{"Length":"300 mm"}},{"name":"Long","values":{"Length":"600 mm"}}]}}'
+mark
+command file.save
+wait-log '^Saved .*/bar[.]mitcad$' 30
+command file.close
+expect-document-window-gone source
+expect-document-windows 1
+focus-document-window holder
+wait-idle
+# Nothing is taken on its own.
+expect-model-bodies 1 90000
+capture-undo-depth baseline
+mark
+context-menu-logged '^Browser Root/bar:1 at ' 'Update Link'
+wait-log '^Update Link C[0-9]+: 1 updated' 60
+wait-idle
+expect-model-bodies 1 120000
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'components.name=bar.link_options.config' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=bar.link_options.row' '^Long$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

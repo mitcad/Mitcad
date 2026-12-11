@@ -189,13 +189,16 @@ struct MeshInsertChoice {
 std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& file);
 
 // Insert Component: linked, the whole design or chosen parts of it
-// (mitcad#2130), or a copy. A design with components and configuration
-// rows (`rows`, the `link_parts` query's, in order) linked whole is linked
-// in one of its rows (mitcad#2695): the Configuration row chooser under
+// (mitcad#2130), or a copy. A design with configuration rows (`rows`, the
+// `link_parts` query's, in order) linked whole is linked in one of its rows
+// (mitcad#2695; also one without components, as a derived part of the file,
+// mitcad#4254): the Configuration row chooser under
 // Whole design, `defaultRow` (else the first row) chosen first, is enabled
 // for Linked > Whole design only. No rows: no chooser. Choose parts… offers
-// its own under the parts' list (`chooseLinkParts`, mitcad#3958).
-enum class InsertLink { Whole, ChooseParts, Copy };
+// its own under the parts' list (`chooseLinkParts`, mitcad#3958). Whole
+// design and Choose parts… are asked for a copy too (mitcad#4094): a copy
+// of chosen parts brings only them, with their features.
+enum class InsertLink { Whole, ChooseParts, Copy, CopyChooseParts };
 struct InsertLinkChoice {
   InsertLink how = InsertLink::Whole;
   // The row chosen (`insert_component`'s `config`); empty: none offered,
@@ -203,10 +206,14 @@ struct InsertLinkChoice {
   QString row;
 };
 // `presets`: the rows are an open table's (mitcad#2691), the chooser
-// labelled Preset instead of Configuration row.
+// labelled Preset instead of Configuration row. `rowOnly` (mitcad#4254):
+// linked whole is decided already (Copy into the Project and Link,
+// `askOutsideLink`), so the same dialog asks only the row, its chooser
+// enabled; the answer is Whole with that row. Needs `rows`.
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
                                           const QStringList& rows = QStringList(),
-                                          const QString& defaultRow = QString(), bool presets = false);
+                                          const QString& defaultRow = QString(), bool presets = false,
+                                          bool rowOnly = false);
 
 // Choose Parts… and Choose Linked Parts… (mitcad#2130): the occurrences of
 // a design and the bodies of its root, as the `link_parts` query answers
@@ -236,10 +243,11 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
 // Insert Component of a file outside the design's project (mitcad#1719): a
 // link to it would not be followed when the design opens again. Copy into
 // the project and link (the default) the whole design or, with Choose parts…
-// ticked, chosen parts of the copy (mitcad#2137); insert as a copy; or
-// nothing when cancelled. `inProject`: the design is in a project (else the
-// rule is its folder).
-enum class OutsideLinkChoice { CopyIntoProject, CopyIntoProjectChooseParts, Copy };
+// ticked, chosen parts of the copy (mitcad#2137); insert as a copy, of
+// the whole design or, with Choose parts… ticked, of chosen parts with
+// their features (mitcad#4094); or nothing when cancelled. `inProject`: the
+// design is in a project (else the rule is its folder).
+enum class OutsideLinkChoice { CopyIntoProject, CopyIntoProjectChooseParts, Copy, CopyChooseParts };
 std::optional<OutsideLinkChoice> askOutsideLink(QWidget* parent, const QString& file, bool inProject);
 
 // Import or Open of a STEP file with an assembly (mitcad#1274): its parts

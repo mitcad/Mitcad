@@ -19,6 +19,7 @@
 
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "PatternFollow.hpp"
 #include "PatternOptions.hpp"
 #include "PatternPlaces.hpp"
 
@@ -256,20 +257,12 @@ bool follows(const CommandState& state) {
 // The command's own rows: shown unless the components follow a pattern.
 bool ownRows(const CommandState& state) { return !follows(state); }
 
-// A pattern components can follow: Rectangular, Circular or Path Pattern,
-// or Pattern at Points (no mirror: its copy is not moved and turned).
-bool followable(const QString& uid, const CommandContext& context) {
-  if (uid.isEmpty()) {
-    return false;
-  }
-  const QString type =
-      context.queryObject({{"query", "feature"}, {"uid", uid}}).value(QStringLiteral("type")).toString();
-  return type == QStringLiteral("rectangular_pattern") || type == QStringLiteral("circular_pattern") ||
-         type == QStringLiteral("path_pattern") || type == QStringLiteral("pattern_at_points");
-}
-
 // The Placement row and the Pattern to Follow pick; `own` names the
-// command's own placement (Directions, Axis, Path).
+// command's own placement (Directions, Axis, Path). A pattern components
+// can follow: Rectangular, Circular or Path Pattern, or Pattern at Points
+// (no mirror: its copy is not moved and turned); PatternFollow.hpp, which
+// also keeps a refused feature query from leaving the pointer's handler
+// (mitcad#4158, mitcad#4206).
 QVector<InputDef> followInputs(const CommandContext& context, const QString& own) {
   return {
       choiceInput(QStringLiteral("placement"), QObject::tr("Placement"),
@@ -280,13 +273,9 @@ QVector<InputDef> followInputs(const CommandContext& context, const QString& own
       selectionInput(QStringLiteral("follow"), QObject::tr("Pattern to Follow"), SelectKind::Feature | SelectKind::Face,
                      1, 1)
           .withTooltip(QObject::tr("A pattern in the timeline, or a face of one of its copies"))
-          .withAccepts([&context](const SelectionItem& item) {
-            return followable(item.kind == SelectKind::Feature ? item.owner : item.creatingFeature(), context);
-          })
+          .withAccepts([&context](const SelectionItem& item) { return followablePick(item, context); })
           .withConvert([](const SelectionItem& item) {
-            return SelectionItem{SelectKind::Feature,
-                                 item.kind == SelectKind::Feature ? item.owner : item.creatingFeature(), QString(),
-                                 QString(), item.occurrence};
+            return SelectionItem{SelectKind::Feature, followedFeature(item), QString(), QString(), item.occurrence};
           })
           .withVisible(follows),
   };

@@ -1,0 +1,19 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for Convert to Curve's options (mitcad#4133): two fixed points that frame the view's fit at (-10, -10) and (70, 70) (p1, p2); the reporter's base fixture: line A c7 from p3 (0, 0) to p4 (40, 0), a three-point arc c8 of radius 20 about its centre point p9 (40, 20) from p4 to p5 (60, 20), line C c10 from p5 to p6 (60, 60), A Tangent to the arc and the arc Tangent to C (a sketch's points and curves share one numbering; an arc takes its id before its centre point, but the centre point is listed first)."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-10,-10],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[70,70],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[0,0]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,0]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[60,20]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[60,60]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p3","end":"p4"},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"three_point","start":"p4","through":[54.142135623731,5.857864376269],"end":"p5"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p5","end":"p6"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"entities":[
+    {"id":"p1"},{"id":"p2"},{"id":"p3"},{"id":"p4"},{"id":"p5"},{"id":"p6"},
+    {"id":"c7","type":"line"},{"id":"p9"},{"id":"c8","type":"arc","center":"p9"},{"id":"c10","type":"line"}]}}},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"tangent","a":"c7","b":"c8","at":"p4"}},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"tangent","a":"c8","b":"c10","at":"p5"}}
+]

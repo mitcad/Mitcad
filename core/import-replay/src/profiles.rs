@@ -30,6 +30,16 @@
 //! arcs and circles; where their cuts contradict the file's count the
 //! rule gives way to the next one.
 //!
+//! An outer loop and a hole that both lost curves of the sketch and do not
+//! close without them, each leaving one open chain (a band between curves
+//! and their offset, whose offset the sketch later made of half the
+//! curves, mitcad#4220), bound the band between the two chains: each
+//! chain's last point is joined with a line to the other's first point
+//! where they are each other's nearest, the chains walked their loops' ways
+//! (an outer loop counter-clockwise, a hole clockwise, as the records'
+//! `reversed` give it) and no join crossing a curve of the profile
+//! ([`curves::joins`]).
+//!
 //! Where a profile has curves the rule cannot use (a kind it does not follow,
 //! or cuts the file contradicts) or selects nothing, its loops select the regions whose outer
 //! loops share most of their curves (at least half of the two together),
@@ -43,7 +53,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mitcad_dump::Geometry;
 use serde_json::Value;
 
-use curves::{Curve, bridges, closes, inside, pieces};
+use curves::{Curve, bridges, closes, inside, joins, pieces, pieces_near_ends};
 
 /// One record of a loop: the curve's sketch-local id (where the sketch
 /// has it) and its ids in the file, and which piece.
@@ -54,6 +64,9 @@ struct Piece {
     piece: usize,
     /// How many pieces the file says the curve is cut into.
     pieces: usize,
+    /// Whether the loop runs against the curve's direction (an outer
+    /// loop runs counter-clockwise, a hole clockwise).
+    reversed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -81,6 +94,7 @@ fn loops_of(v: &Value) -> Option<Vec<Loop>> {
                         key: (c["primary"].as_u64()?, c["secondary"].as_u64()?),
                         piece: c["piece"].as_u64()? as usize,
                         pieces: c["pieces"].as_u64()? as usize,
+                        reversed: c["reversed"].as_bool().unwrap_or(false),
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -212,6 +226,10 @@ fn by_geometry(
     let mut sketch_cutters: Option<Vec<(String, Curve)>> = None;
     let mut listed = Vec::new();
     let mut complete = true;
+    // The loops that lost curves and do not close without them: the
+    // points each of their listed pieces is walked from and to (see
+    // `joins` below).
+    let mut open: Vec<Vec<(curves::P, curves::P)>> = Vec::new();
     for l in &p.loops {
         // A hole whose curves are all gone from the sketch is no hole any
         // more: the profile is what its other loops enclose now (the
@@ -225,6 +243,25 @@ fn by_geometry(
                 );
             }
             continue;
+        }
+        if crate::tracing() {
+            let records: Vec<String> = l
+                .pieces
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{} {}/{}",
+                        r.id.as_deref().unwrap_or("?"),
+                        r.piece,
+                        r.pieces
+                    )
+                })
+                .collect();
+            eprintln!(
+                "import: profile loop ({}): {}",
+                if l.outer { "outer" } else { "hole" },
+                records.join(", ")
+            );
         }
         let mut known: Vec<(&Piece, Curve)> = Vec::new();
         // Records of curves the sketch no longer has (the profile is older
@@ -271,6 +308,15 @@ fn by_geometry(
             };
             known.push((r, curve));
         }
+        // Records naming a piece beyond their curve's cuts (see below).
+        let mut beyond = Vec::new();
+        // Where the loop walks each listed piece from and to.
+        let mut walk: Vec<(curves::P, curves::P)> = Vec::new();
+        // Whether a record's curve is cut into another number of pieces
+        // than the file counts, and no set of cutting curves gives the
+        // file's count: the loop's pieces then are no chain end to end, and
+        // their loose ends are no gap (see the lines closing gaps below).
+        let mut uncut = false;
         for (r, c) in &known {
             let others: Vec<&Curve> = known
                 .iter()
@@ -320,6 +366,36 @@ fn by_geometry(
                         matched = "the sketch's curves";
                     }
                 }
+                // Cuts closer to the curve's end than the curves' meeting
+                // distance (mitcad#4035: a projected edge ending on a line
+                // 0.1 µm from that line's end), where the file counts the
+                // piece they make: the loop's curves, the profile's, then
+                // the sketch's.
+                if matched == "no cuts" {
+                    let profile_set: Vec<&Curve> = by_profile
+                        .iter()
+                        .filter(|(id, _)| Some(id.as_str()) != own)
+                        .map(|(_, c)| c)
+                        .collect();
+                    let sketch_set: Vec<&Curve> = sketch_cutters
+                        .iter()
+                        .flatten()
+                        .filter(|(id, _)| Some(id.as_str()) != own)
+                        .map(|(_, c)| c)
+                        .collect();
+                    for (set, label) in [
+                        (&others, "the loop's curves, cut near an end"),
+                        (&profile_set, "the profile's curves, cut near an end"),
+                        (&sketch_set, "the sketch's curves, cut near an end"),
+                    ] {
+                        let alt = pieces_near_ends(c, set);
+                        if alt.len() == r.pieces {
+                            all = alt;
+                            matched = label;
+                            break;
+                        }
+                    }
+                }
                 if crate::tracing() {
                     eprintln!(
                         "import: profile record {:?} of curve {:?}: the file counts {} pieces, the loop's cuts give {}; {}",
@@ -337,6 +413,7 @@ fn by_geometry(
                 {
                     return None;
                 }
+                uncut |= matched == "no cuts";
             }
             let (t0, t1) = match all.get(r.piece.wrapping_sub(1)) {
                 Some(&range) => range,
@@ -350,7 +427,6 @@ fn by_geometry(
                             all.len()
                         );
                     }
-                    complete = false;
                     if crate::tracing() {
                         eprintln!(
                             "import:   a profile loop names piece {} of curve {:?}, which has {}",
@@ -359,24 +435,59 @@ fn by_geometry(
                             all.len()
                         );
                     }
-                    (0.0, 1.0)
+                    beyond.push((c.clone(), 0.0, 1.0));
+                    continue;
                 }
             };
+            let (a, b) = (c.point(t0), c.point(t1));
+            walk.push(if r.reversed { (b, a) } else { (a, b) });
             listed.push((c.clone(), t0, t1));
+        }
+        // A record naming a piece its curve no longer has (mitcad#4016:
+        // a projected edge of the model shortened after the profile was
+        // made, which no longer reaches the loop it once ran along) is
+        // left out where the loop's other pieces close up without it, as a
+        // record of a curve the sketch no longer has is below; else the
+        // whole curve stands in for it and the selection is not exact.
+        if !beyond.is_empty() {
+            if from < listed.len() && closes(&listed[from..]) {
+                if crate::tracing() {
+                    eprintln!(
+                        "import:   the loop closes without the {} pieces its curves no longer have",
+                        beyond.len()
+                    );
+                }
+            } else {
+                complete = false;
+                listed.extend(beyond);
+            }
         }
         // A record of a curve the sketch no longer has is left out where
         // the loop's other pieces close up without it: the loop's inside
         // is what they enclose, and the file's own reading of the profile
         // lists no curve of it (the original application's dumps of such
-        // profiles list the closed loop's curves only).
+        // profiles list the closed loop's curves only). Where they do not
+        // close, they may close with another such loop (`joins` below).
         if ghosts && !closes(&listed[from..]) {
-            complete = false;
+            if walk.len() == listed.len() - from {
+                open.push(walk);
+            } else {
+                complete = false;
+            }
         }
         // Every record names a curve the sketch has, and still the pieces
         // do not close: a curve of the loop was shortened after the profile
         // was made (mitcad#3766). The part cut off is closed with a line,
         // so that the even-odd rule's ray cannot leave through the gap.
+        // Not where the loop's records disagree with its cuts (`uncut`):
+        // a profile of the `.sldprt` import names whole curves, which the
+        // loop's other curves cut into more pieces than the file counts
+        // (a line ending on a slot's side, circles touched by tangent
+        // lines); their ends meet no other end without any gap, and lines
+        // between them would turn the even-odd rule's count round and drop
+        // regions the profile holds.
         if !ghosts
+            && !uncut
             && !closes(&listed[from..])
             && let Some(lines) = bridges(&listed[from..])
         {
@@ -388,6 +499,31 @@ fn by_geometry(
                 );
             }
             listed.extend(lines);
+        }
+    }
+    // An outer loop and a hole that lost the curves of the same side
+    // (mitcad#4220: a band between curves and their offset, whose offset
+    // the sketch later made of half the curves, the other half's linked
+    // curves projected again under new ids): what is left of each is one
+    // open chain, and the band is what lies between the two chains. Each
+    // chain's last point is joined with a line to the other's first point
+    // where the two are each other's nearest; the selection stays exact.
+    // A region a join passes through is taken where its inside point is
+    // inside, as with the lines that close a shortened curve's gap above.
+    if !open.is_empty() {
+        match joins(&open, &listed) {
+            Some(lines) => {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: {} profile loops that lost curves close as one: {} ends joined \
+                         with lines",
+                        open.len(),
+                        lines.len()
+                    );
+                }
+                listed.extend(lines);
+            }
+            None => complete = false,
         }
     }
     if listed.is_empty() {
@@ -548,6 +684,147 @@ mod tests {
         let loops = json!([{"loops": [{"outer": true, "curves": [
             rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1)]}], "children": []}]);
         assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+    }
+
+    /// mitcad#2930: a profile of the `.sldprt` import names its curves
+    /// whole (one piece each), also a line from the square's bottom side
+    /// into it, which cuts the bottom side into two pieces the file does
+    /// not count. The pieces do not close, but no curve was shortened: the
+    /// line's end and the square's corner are no gap. A line closing them
+    /// (mitcad#3766) crossed the ray of the square's region and dropped it.
+    #[test]
+    fn a_loop_of_whole_curves_cut_by_one_another_is_not_closed_with_lines() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([4.0, 4.0], [0.0, 4.0])),
+            ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
+            ("c5".to_owned(), line([2.0, 0.0], [2.0, 3.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        // The square (the line ending in it does not split it), and a
+        // region outside it.
+        let regions = vec![region(3.0, 1.0), region(-1.0, 2.0)];
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1), rec("c5", 1)]}],
+            "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+    }
+
+    /// mitcad#4016: a loop around a slot also names the middle piece (2 of
+    /// 3) of a projected edge that ran along the slot's side when the
+    /// profile was made; the model changed after, and the edge now ends
+    /// short of the slot, with no piece 2. Its whole curve, taken for the
+    /// piece, kept the loop from closing and selected every region; left
+    /// out, the loop's own curves close and select the square's regions
+    /// exactly.
+    #[test]
+    fn a_piece_its_curve_no_longer_has_is_left_out_where_the_loop_closes() {
+        let (mut curves, regions) = sketch();
+        // Along the square's right side, below it.
+        curves.insert("c6".to_owned(), line([4.0, -3.0], [4.0, -1.0]));
+        let loops = json!([{"loops": [
+            {"outer": true, "curves": [rec("c0", 1), rec("c1", 1), rec_n("c6", 2, 3),
+                                       rec("c2", 1), rec("c3", 1)]},
+            {"outer": false, "curves": [rec("c4", 1)]}], "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0, 1], true)));
+        // Without the side it ran along the loop does not close: the whole
+        // curve stands in, and nothing it selects is exact.
+        let open = json!([{"loops": [
+            {"outer": true, "curves": [rec("c0", 1), rec_n("c6", 2, 3), rec("c2", 1),
+                                       rec("c3", 1)]},
+            {"outer": false, "curves": [rec("c4", 1)]}], "children": []}]);
+        assert!(!mapped(&open, &curves, &regions).is_some_and(|(_, exact)| exact));
+    }
+
+    /// mitcad#4220: a band 0.2 cm wide inside a square of 4 cm (the
+    /// square's sides and their offset inwards), whose top and left sides
+    /// the sketch no longer has on either loop (the offset now made of
+    /// two sides only, the other two sides' curves made again under new
+    /// ids). What is left of each loop is one open chain; joined at their
+    /// ends they bound the band's bottom and right legs, which are selected
+    /// exactly. The outer loop walks counter-clockwise, the hole clockwise
+    /// (its records reversed).
+    #[test]
+    fn a_band_whose_loops_lost_the_same_sides_is_closed_at_its_ends() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([0.2, 0.2], [3.8, 0.2])),
+            ("c3".to_owned(), line([3.8, 0.2], [3.8, 3.8])),
+            ("c4".to_owned(), line([3.8, 3.8], [0.2, 3.8])),
+            ("c5".to_owned(), line([0.2, 3.8], [0.2, 0.2])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        // The bottom leg, the right leg, the inner square, outside the
+        // square, where the top leg was, and the bottom leg's end beside
+        // the join.
+        let regions = vec![
+            region(2.0, 0.1),
+            region(3.9, 2.0),
+            region(2.0, 2.0),
+            region(2.0, -1.0),
+            region(2.0, 3.9),
+            region(0.15, 0.1),
+        ];
+        let gone = |primary: u64| json!({"primary": primary, "secondary": 0, "piece": 1, "pieces": 1, "reversed": false});
+        let hole = |id: &str| {
+            json!({"id": id, "primary": 1, "secondary": 0, "piece": 1, "pieces": 1,
+                   "reversed": true})
+        };
+        // The records not in the loop's order, as the file lists them.
+        let band = json!([{"loops": [
+            {"outer": true, "curves": [gone(7), gone(8), rec("c1", 1), rec("c0", 1)]},
+            {"outer": false, "curves": [hole("c3"), gone(9), gone(10), hole("c2")]}],
+            "children": []}]);
+        assert_eq!(
+            mapped(&band, &curves, &regions),
+            Some((vec![0, 1, 5], true))
+        );
+        // A hole that lost its other two sides would join into a loop
+        // walking it the wrong way round: not joined, not exact.
+        let opposite = json!([{"loops": [
+            {"outer": true, "curves": [gone(7), gone(8), rec("c1", 1), rec("c0", 1)]},
+            {"outer": false, "curves": [hole("c4"), hole("c5"), gone(9), gone(10)]}],
+            "children": []}]);
+        assert!(!mapped(&opposite, &curves, &regions).is_some_and(|(_, exact)| exact));
+        // One loop alone that lost curves still does not close.
+        let alone = json!([{"loops": [
+            {"outer": true, "curves": [gone(7), gone(8), rec("c1", 1), rec("c0", 1)]}],
+            "children": []}]);
+        assert!(!mapped(&alone, &curves, &regions).is_some_and(|(_, exact)| exact));
+    }
+
+    /// mitcad#4220: a join that would cross a curve of the profile is no
+    /// side of the band; the loops are not joined.
+    #[test]
+    fn open_loops_are_not_joined_across_a_curve_of_the_profile() {
+        let chain =
+            |pieces: &[([f64; 2], [f64; 2])]| -> Vec<(curves::P, curves::P)> { pieces.to_vec() };
+        let piece = |s: [f64; 2], e: [f64; 2]| (Curve::of(&line(s, e)).unwrap(), 0.0, 1.0);
+        let outer = chain(&[([0.0, 0.0], [4.0, 0.0]), ([4.0, 0.0], [4.0, 4.0])]);
+        let inner = chain(&[([3.8, 3.8], [3.8, 0.2]), ([3.8, 0.2], [0.2, 0.2])]);
+        let mut listed = vec![
+            piece([0.0, 0.0], [4.0, 0.0]),
+            piece([4.0, 0.0], [4.0, 4.0]),
+            piece([3.8, 3.8], [3.8, 0.2]),
+            piece([3.8, 0.2], [0.2, 0.2]),
+        ];
+        let lines = joins(&[outer.clone(), inner.clone()], &listed).unwrap();
+        assert_eq!(lines.len(), 2);
+        // A hole's circle of the same profile across the join at the
+        // square's corner.
+        listed.push((Curve::of(&circle([0.1, 0.1], 0.05)).unwrap(), 0.0, 1.0));
+        assert_eq!(joins(&[outer.clone(), inner], &listed), None);
+        // A chain walked against itself is no chain.
+        let turned = chain(&[([3.8, 0.2], [3.8, 3.8]), ([3.8, 0.2], [0.2, 0.2])]);
+        assert_eq!(joins(&[outer, turned], &listed[..4]), None);
     }
 
     #[test]
@@ -840,5 +1117,40 @@ mod tests {
         let none = json!([{"loops": [{"outer": true, "curves": [rec_of("c4", 2, 5)]}],
                            "children": []}]);
         assert!(!mapped(&none, &curves, &regions).unwrap().1);
+    }
+
+    /// mitcad#4035: a line that ends on the square's bottom 0.1 µm from
+    /// the bottom's start cuts the bottom there in the file, which counts
+    /// two pieces of it (a projected edge ending a hair from a corner, as
+    /// beside a sliver profile between two nearly coincident projections).
+    /// The cut is closer to the end than the curves' meeting distance, so
+    /// the usual cuts give one piece and the record of piece 2 named a piece
+    /// the curve did not have: the whole bottom stood in and the selection
+    /// was not exact. Cut near the end where the file's count says so, the
+    /// loop takes the bottom's second piece and selects exactly.
+    #[test]
+    fn a_cut_a_hair_from_a_curves_end_is_one_where_the_file_counts_it() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([4.0, 4.0], [0.0, 4.0])),
+            ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
+            ("c6".to_owned(), line([2.0, 4.0], [1e-5, 0.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        // Right of the slanted line, and left of it.
+        let regions = vec![region(3.0, 2.0), region(0.5, 2.0)];
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec_n("c0", 2, 2), rec("c1", 1), rec_n("c2", 1, 2), rec("c6", 1)]}],
+            "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+        // The usual cuts merge the cut into the bottom's start.
+        let c0 = Curve::of(&curves["c0"]).unwrap();
+        let c6 = Curve::of(&curves["c6"]).unwrap();
+        assert_eq!(pieces(&c0, &[&c6]).len(), 1);
+        assert_eq!(pieces_near_ends(&c0, &[&c6]).len(), 2);
     }
 }

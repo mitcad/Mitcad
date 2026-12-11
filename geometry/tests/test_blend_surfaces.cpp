@@ -23,6 +23,7 @@
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_Ellipse.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
@@ -31,6 +32,7 @@
 #include <GeomConvert.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
 #include <Standard_Failure.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
@@ -462,6 +464,266 @@ void a_support_ending_where_the_face_does() {
   }
 }
 
+// A ball of 0.01 mm in the corner of the floor z = 0 and the wall x = 0,
+// its spine kept 0.006 mm off the line of its centre (x = z = 0.01) as a
+// file's approximated spine may be: the walk solves the true ball, and its
+// quarter-circle sections are minor arcs, judged by the sections themselves
+// (about the spine's point they looked like major arcs, mitcad#2929).
+void a_small_ball_whose_spine_is_off_by_much_of_its_radius() {
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  BlendSupport wall;
+  wall.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
+  const double r = 0.01;
+  const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(r + 0.006, 0, r), gp_Dir(0, 1, 0));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, wall, spine, r, 0.0, 1.0, 0.0, 1.0);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  s->Bounds(u0, u1, v0, v1);
+  for (const double v : {v0, 0.5 * (v0 + v1), v1}) {
+    for (const double u : {u0, 0.5 * (u0 + u1), u1}) {
+      const gp_Pnt p = s->Value(u, v);
+      // On the true ball about (r, y, r), between its contacts.
+      CHECK(std::abs(std::hypot(p.X() - r, p.Z() - r) - r) < 1e-6);
+      CHECK(p.X() <= r + 1e-6 && p.Z() <= r + 1e-6);
+    }
+  }
+}
+
+// A ball of 2 mm between the floor z = 0 and a wall that is the plane y = 0
+// up to x = 6.25 and then bends towards the ball (a parabola, 0.5 mm by
+// x = 10), the two joined with
+// their tangents but not their curvature, as a B-surface and its linear
+// continuation are at the edge of its domain (mitcad#2929: OCCT's walk
+// stopped at such an edge, the ball a step on still touching both): the
+// blend covers the face's whole extent across the joint, and on the flat
+// part it is the quarter cylinder about the line x = s, y = z = 2.
+void across_a_supports_curvature_jump() {
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  // The wall's section in the plane z = 0: degree 2, the line's two poles,
+  // then the parabola's (from x = 6.25, where the two spans meet, to 10).
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = gp_Pnt(-5, 0, 0);
+  poles(2) = gp_Pnt(5, 0, 0);
+  poles(3) = gp_Pnt(7.5, 0, 0);
+  poles(4) = gp_Pnt(10, 0.5, 0);
+  NCollection_Array1<double> knots(1, 3);
+  knots(1) = 0.0;
+  knots(2) = 1.0;
+  knots(3) = 2.0;
+  NCollection_Array1<int> mults(1, 3);
+  mults(1) = 3;
+  mults(2) = 1;
+  mults(3) = 3;
+  NCollection_Array2<gp_Pnt> wall_poles(1, 4, 1, 2);
+  for (int i = 1; i <= 4; ++i) {
+    wall_poles(i, 1) = gp_Pnt(poles(i).X(), poles(i).Y(), -10.0);
+    wall_poles(i, 2) = gp_Pnt(poles(i).X(), poles(i).Y(), 10.0);
+  }
+  NCollection_Array1<double> vknots(1, 2);
+  vknots(1) = 0.0;
+  vknots(2) = 1.0;
+  NCollection_Array1<int> vmults(1, 2);
+  vmults(1) = 2;
+  vmults(2) = 2;
+  BlendSupport wall;
+  wall.surface = new Geom_BSplineSurface(wall_poles, knots, vknots, mults, vmults, 2, 1);
+  // The spine: the ball's centre along the flat part, x = s, y = z = 2.
+  const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(0, 2, 2), gp_Dir(1, 0, 0));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, wall, spine, 2.0, 0.0, 9.0, 0.5, 8.5);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  s->Bounds(u0, u1, v0, v1);
+  CHECK(v0 <= 0.5 + 1e-6);
+  CHECK(v1 >= 8.5 - 1e-6);
+  for (const double v : {1.0, 3.0}) {
+    const gp_Pnt p = s->Value(0.5 * (u0 + u1), v);
+    CHECK(std::abs(std::hypot(p.Y() - 2.0, p.Z() - 2.0) - 2.0) < 1e-4);
+  }
+}
+
+// A spine checked against a hundredth of the ball's radius (mitcad#2929: a
+// 10 mm ball's spine started 0.012 mm off in a part): 0.05 mm off a 10 mm
+// ball in the corner of the floor and the wall, it is the blend's, and the
+// walk solves the true ball about x = z = 10; 0.05 mm off a 2 mm ball, it is
+// not.
+void a_spine_off_by_less_than_a_hundredth_of_the_radius() {
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  BlendSupport wall;
+  wall.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
+  const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(10.05, 0, 10), gp_Dir(0, 1, 0));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, wall, spine, 10.0, 0.0, 20.0, 0.0, 20.0);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  s->Bounds(u0, u1, v0, v1);
+  for (const double u : {u0, 0.5 * (u0 + u1), u1}) {
+    const gp_Pnt p = s->Value(u, 10.0);
+    CHECK(std::abs(std::hypot(p.X() - 10.0, p.Z() - 10.0) - 10.0) < 1e-4);
+  }
+  const Handle(Geom_Curve) small = new Geom_Line(gp_Pnt(2.05, 0, 2), gp_Dir(0, 1, 0));
+  CHECK(test::throws_with([&] { mitcad::brep::rolling_ball_surface(floor, wall, small, 2.0, 0.0, 10.0, 0.0, 10.0); },
+                          "off the radius"));
+}
+
+// The approximation is measured against its sections, not by OCCT's bound
+// for rational sweeps (mitcad#2929): a quarter of the cylinder about the
+// line x = z = 2 along y as the rational arcs from the floor to the wall,
+// swept from y = 0 to y = 10, lies on its own sections; a section 0.05 mm
+// off, also only between the surface's knots, is found; a section that is
+// not there makes it infinite.
+void approximation_measured_against_its_sections() {
+  const double w = std::sqrt(0.5);
+  const auto arc = [&](double y, double lift) {
+    NCollection_Array1<gp_Pnt> poles(1, 3);
+    poles(1) = gp_Pnt(2, y, lift);
+    poles(2) = gp_Pnt(0, y, lift);
+    poles(3) = gp_Pnt(0, y, 2 + lift);
+    NCollection_Array1<double> weights(1, 3);
+    weights(1) = 1.0;
+    weights(2) = w;
+    weights(3) = 1.0;
+    NCollection_Array1<double> knots(1, 2);
+    knots(1) = 0.0;
+    knots(2) = 1.0;
+    NCollection_Array1<int> mults(1, 2);
+    mults(1) = 3;
+    mults(2) = 3;
+    return Handle(Geom_Curve)(new Geom_BSplineCurve(poles, weights, knots, mults, 2));
+  };
+  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
+  NCollection_Array2<double> weights(1, 3, 1, 2);
+  for (int j = 1; j <= 2; ++j) {
+    const double y = j == 1 ? 0.0 : 10.0;
+    poles(1, j) = gp_Pnt(2, y, 0);
+    poles(2, j) = gp_Pnt(0, y, 0);
+    poles(3, j) = gp_Pnt(0, y, 2);
+    weights(1, j) = 1.0;
+    weights(2, j) = w;
+    weights(3, j) = 1.0;
+  }
+  NCollection_Array1<double> uknots(1, 2);
+  uknots(1) = 0.0;
+  uknots(2) = 1.0;
+  NCollection_Array1<int> umults(1, 2);
+  umults(1) = 3;
+  umults(2) = 3;
+  NCollection_Array1<double> vknots(1, 2);
+  vknots(1) = 0.0;
+  vknots(2) = 10.0;
+  NCollection_Array1<int> vmults(1, 2);
+  vmults(1) = 2;
+  vmults(2) = 2;
+  const Handle(Geom_BSplineSurface) surface =
+      new Geom_BSplineSurface(poles, weights, uknots, vknots, umults, vmults, 2, 1);
+  using mitcad::brep::distance_from_sections;
+  CHECK(distance_from_sections([&](double v) { return arc(v, 0.0); }, surface, 0.0, 10.0) < 1e-9);
+  CHECK_NEAR_TOL(distance_from_sections([&](double v) { return arc(v, 0.05); }, surface, 0.0, 10.0), 0.05, 1e-9);
+  // Off only about the middle of the one span.
+  CHECK_NEAR_TOL(
+      distance_from_sections([&](double v) { return arc(v, std::abs(v - 5.0) < 0.1 ? 0.05 : 0.0); }, surface, 0.0,
+                             10.0),
+      0.05, 1e-9);
+  CHECK(std::isinf(distance_from_sections(
+      [&](double v) { return v > 7.0 ? Handle(Geom_Curve)() : arc(v, 0.0); }, surface, 0.0, 10.0)));
+}
+
+// A ball rolled between two crossing cylinders from where they touch
+// (mitcad#2929): cylinders of radius 10 about the x axis and about the axis
+// 60 degrees from it in the xy plane, a ball of 2 outside both. Its centre
+// runs on the ellipse where the offset cylinders (radius 12) meet in the
+// plane y = x tan 30 degrees: 24 along (cos 30, sin 30, 0), 12 along z. At
+// its parameter -pi/2 and pi/2 (z = -12, 12) the cylinders touch, the
+// contacts meet and the face pinches; at 0 the arc between them is 120
+// degrees. The walk starts where the contacts meet, which do not tell the
+// arc's turn; taken from the rounding, the arcs past a quarter turn came
+// out the major ones. The section at 0 is the minor arc: its middle 2 from
+// the centre towards the crotch, at (19.05, 11, 0), not at (22.52, 13, 0).
+void a_blend_from_where_its_supports_touch() {
+  constexpr double kPi = 3.14159265358979323846;
+  BlendSupport along_x;
+  along_x.surface = new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 10.0);
+  BlendSupport across;
+  across.surface =
+      new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(std::cos(kPi / 3), std::sin(kPi / 3), 0)), 10.0);
+  const gp_Dir major(std::cos(kPi / 6), std::sin(kPi / 6), 0);
+  const gp_Dir normal = gp_Dir(major.XYZ().Crossed(gp_XYZ(0, 0, 1)));
+  const Handle(Geom_Curve) spine = new Geom_Ellipse(gp_Ax2(gp_Pnt(0, 0, 0), normal, major), 24.0, 12.0);
+  CHECK(spine->Value(0.5 * kPi).Distance(gp_Pnt(0, 0, 12)) < 1e-9);
+  const Handle(Geom_Surface) s =
+      mitcad::brep::rolling_ball_surface(along_x, across, spine, 2.0, -0.5 * kPi, 0.5 * kPi, -0.5 * kPi, 0.5 * kPi);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  s->Bounds(u0, u1, v0, v1);
+  const gp_Pnt middle = s->Value(0.5 * (u0 + u1), 0.0);
+  const gp_Pnt centre = spine->Value(0.0);
+  CHECK(std::abs(middle.Distance(centre) - 2.0) < 0.01);
+  CHECK(middle.Distance(gp_Pnt(19.053, 11.0, 0.0)) < 0.3);
+}
+
+// Two approximations of one blend's sections joined along v (mitcad#2929):
+// the quarter of the cylinder about the line x = z = 2 along y as rational
+// arcs from the floor to the wall, from y = 0 to 5 as a surface of degree
+// 1 in v and from 5 to 10 of degree 2. The join runs from 0 to 10, every
+// point on the cylinder at y = v, of degree 2 in v, C0 at 5.
+void pieces_of_a_blend_joined_along_v() {
+  const double w = std::sqrt(0.5);
+  const auto piece = [&](const std::vector<double>& ys, int vdegree) {
+    const int nv = static_cast<int>(ys.size());
+    NCollection_Array2<gp_Pnt> poles(1, 3, 1, nv);
+    NCollection_Array2<double> weights(1, 3, 1, nv);
+    for (int j = 1; j <= nv; ++j) {
+      const double y = ys[static_cast<std::size_t>(j - 1)];
+      poles(1, j) = gp_Pnt(2, y, 0);
+      poles(2, j) = gp_Pnt(0, y, 0);
+      poles(3, j) = gp_Pnt(0, y, 2);
+      weights(1, j) = 1.0;
+      weights(2, j) = w;
+      weights(3, j) = 1.0;
+    }
+    NCollection_Array1<double> uknots(1, 2);
+    uknots(1) = 0.0;
+    uknots(2) = 1.0;
+    NCollection_Array1<int> umults(1, 2);
+    umults(1) = 3;
+    umults(2) = 3;
+    NCollection_Array1<double> vknots(1, 2);
+    vknots(1) = ys.front();
+    vknots(2) = ys.back();
+    NCollection_Array1<int> vmults(1, 2);
+    vmults(1) = vdegree + 1;
+    vmults(2) = vdegree + 1;
+    return Handle(Geom_BSplineSurface)(
+        new Geom_BSplineSurface(poles, weights, uknots, vknots, umults, vmults, 2, vdegree));
+  };
+  const Handle(Geom_BSplineSurface) joined =
+      mitcad::brep::joined_along_v({piece({0.0, 5.0}, 1), piece({5.0, 7.5, 10.0}, 2)});
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  joined->Bounds(u0, u1, v0, v1);
+  CHECK_NEAR_TOL(v0, 0.0, 1e-12);
+  CHECK_NEAR_TOL(v1, 10.0, 1e-12);
+  CHECK(joined->VDegree() == 2);
+  for (const double v : {0.0, 1.3, 4.99, 5.0, 5.01, 8.7, 10.0}) {
+    for (const double u : {0.0, 0.3, 0.5, 0.8, 1.0}) {
+      const gp_Pnt p = joined->Value(u, v);
+      CHECK_NEAR_TOL(p.Y(), v, 1e-9);
+      CHECK_NEAR_TOL(std::hypot(p.X() - 2.0, p.Z() - 2.0), 2.0, 1e-9);
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(blend_surfaces) {
@@ -478,6 +740,14 @@ MITCAD_BUNDLED_TEST(blend_surfaces) {
     test::guarded("continued_past_its_contacts", continued_past_its_contacts);
     test::guarded("a_blend_not_walked_is_its_stored_approximation_and_said",
                   a_blend_not_walked_is_its_stored_approximation_and_said);
+    test::guarded("approximation_measured_against_its_sections", approximation_measured_against_its_sections);
+    test::guarded("a_small_ball_whose_spine_is_off_by_much_of_its_radius",
+                  a_small_ball_whose_spine_is_off_by_much_of_its_radius);
+    test::guarded("across_a_supports_curvature_jump", across_a_supports_curvature_jump);
+    test::guarded("a_spine_off_by_less_than_a_hundredth_of_the_radius",
+                  a_spine_off_by_less_than_a_hundredth_of_the_radius);
+    test::guarded("a_blend_from_where_its_supports_touch", a_blend_from_where_its_supports_touch);
+    test::guarded("pieces_of_a_blend_joined_along_v", pieces_of_a_blend_joined_along_v);
   } catch (const Standard_Failure& e) {
     std::fprintf(stderr, "blend surfaces threw: %s\n", e.what());
     ++test::failures;

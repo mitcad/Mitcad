@@ -104,3 +104,7 @@ pub use spatial::SpatialAlong;
 pub use types::OffsetAt;
 // Tangent handles of fitted splines (mitcad#3619).
 pub use types::{Handle, HandleDir};
+// A spline through points in space outside any sketch (mitcad#4130: Curve
+// Through Points).
+mod fit_spline;
+pub use fit_spline::{FitSpline, fit_spline_through};

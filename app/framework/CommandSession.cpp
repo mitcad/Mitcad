@@ -38,6 +38,7 @@
 #include "HybridAssembly.hpp"
 #include "InputPicks.hpp"
 #include "DefaultDistance.hpp"
+#include "GlassCard.hpp"
 #include "Json.hpp"
 #include "LengthUnits.hpp"
 #include "ManipulatorOverlay.hpp"
@@ -1566,6 +1567,9 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
     };
   }
   actions.valueFocused = [this](const QString& key, bool focused) { valueFocused(key, focused); };
+  // The first key typed into a field given the keyboard: the value editor
+  // at the input's arrow or ring (mitcad#4142).
+  actions.givenValueTyped = [this](const QString& key, const QString& text) { return typeAtHandle(key, text); };
   // The button beside a choice (InputDef::onButton, mitcad#418): once the
   // model is idle, with the input's state; it changes no input itself.
   actions.buttonClicked = [this](const QString& key) {
@@ -1993,9 +1997,15 @@ void CommandSession::activate(const QString& key) {
   // Move/Copy's Origin Point and Target Point: the point a click takes
   // marked, and the close-up beside the pick list (mitcad#3544); another
   // input closes a list that shows one.
-  viewer.setPointPickCue(input != nullptr && input->type == InputDef::Type::Selection && input->pickCloseUp
-                             ? m_def.name + QLatin1Char('/') + input->id
-                             : QString());
+  // Measure's Points on Faces too (mitcad#4114), whose mark follows the
+  // pointer over the face, without the face's highlight.
+  const bool clickPoints = input != nullptr && input->type == InputDef::Type::Selection && input->clickPoints;
+  viewer.setPointPickCue(
+      input != nullptr && input->type == InputDef::Type::Selection && (input->pickCloseUp || clickPoints)
+          ? m_def.name + QLatin1Char('/') + input->id
+          : QString());
+  viewer.setHoverHighlightShown(!clickPoints);
+  viewer.setExactFacePicks(clickPoints); // the point under the pointer, not OCCT's nearest
   if (input == nullptr) {
     viewer.setPickFilter(SelectFilter());
     viewer.setKeepsBusyClicks(false); // no input takes a click (mitcad#3827)
@@ -2712,6 +2722,11 @@ void CommandSession::updateHighlights() {
     if (slot.def->chosenByClick && slot.key != m_active) {
       continue;
     }
+    // Points where clicks hit faces (mitcad#4114): the command marks the
+    // points, not the whole faces.
+    if (slot.def->clickPoints) {
+      continue;
+    }
     const QColor color =
         m_failed ? kFailedColor : (m_presenter ? m_presenter->colorOf(slot.key) : QColor(Qt::blue));
     for (const SelectionItem& item : m_state.items(slot.key)) {
@@ -3308,6 +3323,50 @@ void CommandSession::openValueBox(const QString& key, const QPoint& at, bool ove
   }
 }
 
+bool CommandSession::typeAtHandle(const QString& key, const QString& text) {
+  if (m_done || m_suspended || m_valueBox || !m_manipulators || m_manipulators->isDragging() ||
+      m_host.asynchronousCommands() || text.isEmpty()) {
+    return false;
+  }
+  const auto anchor = m_manipulators->editorAnchor(key);
+  if (!anchor) {
+    qDebug().noquote() << QStringLiteral("Panel %1: %2 types in the panel: no arrow or ring of it in the 3D View")
+                              .arg(m_def.name, key);
+    return false;
+  }
+  if (!fieldTakesKeyboard(key)) {
+    return false;
+  }
+  openValueBox(key, anchor->at, anchor->overBox);
+  QLineEdit* box = m_valueBox;
+  if (box == nullptr || m_valueBoxKey != key) {
+    return false;
+  }
+  // What still has the keyboard while the view's window is not active yet
+  // (the panel's field in a window of its own): the keys typed meanwhile go
+  // on to the editor (eventFilter) until it closes.
+  if (QWidget* from = QApplication::focusWidget(); from != nullptr && from != box) {
+    m_typedFrom = from;
+    from->installEventFilter(this);
+  }
+  // The panel's window may be one of its own (a floating card, a torn-off
+  // dock) sharing the main window's keyboard: the view's window takes the
+  // keys, as a value field's window does (focusField, mitcad#2391).
+  QWidget* window = box->window();
+  const QWidget* active = QApplication::activeWindow();
+  if (active != nullptr && active != window && QApplication::activePopupWidget() == nullptr &&
+      GlassCard::keyboardHost(active) == GlassCard::keyboardHost(window)) {
+    window->activateWindow();
+    box->setFocus();
+  }
+  // The key replaces the text, selected whole as it was in the field; as
+  // typed (textEdited: the input and its preview follow, openValueBox).
+  box->selectAll();
+  box->insert(text);
+  qDebug().noquote() << QStringLiteral("Value box %1 %2 opened by typing: %3").arg(m_def.name, key, box->text());
+  return true;
+}
+
 void CommandSession::stepValueBox(bool back) {
   if (!m_valueBox || !m_manipulators) {
     return;
@@ -3386,19 +3445,26 @@ void CommandSession::closeValueBox(bool keep, bool focusField) {
   if (m_presenter != nullptr) {
     m_presenter->setInputEditedInView(key, false);
   }
+  // What was typed is the box's text (every edit of it goes through
+  // textEdited): the state has it only once the session's numeric input is
+  // idle, and lags behind it while the model computes (numericInputAction;
+  // mitcad#4221: Enter during a preview's display refinement).
+  const QString typed = box->text();
   if (!keep && !m_done && m_presenter != nullptr && m_presenter->actions().textEdited &&
-      m_state.text(key) != m_valueBoxBefore) {
+      (typed != m_valueBoxBefore || m_state.text(key) != m_valueBoxBefore)) {
     m_presenter->actions().textEdited(key, m_valueBoxBefore);
   }
+  QString kept = typed;
   if (keep && !m_done && m_presenter != nullptr && m_presenter->actions().textEdited) {
     // A bare number keeps its unit in the panel ("15" is "15 mm").
     const auto slot = slotOf(key);
-    const QString typed = m_state.text(key).trimmed();
-    if (slot && slot->def->valueKind != ValueKind::Unitless && parsePlainNumber(typed)) {
+    const QString number = typed.trimmed();
+    if (slot && slot->def->valueKind != ValueKind::Unitless && parsePlainNumber(number)) {
       // An angle with a degree sign, a length as "15 mm" (mitcad#656).
       const QString unit = slot->def->valueKind == ValueKind::Angle ? QString(QChar(0x00B0))
                                                                     : QLatin1Char(' ') + m_host.lengthUnit();
-      m_presenter->actions().textEdited(key, typed + unit);
+      kept = number + unit;
+      m_presenter->actions().textEdited(key, kept);
     }
   }
   if (keep && !m_done && m_presenter != nullptr && m_presenter->actions().valueCommitted) {
@@ -3406,14 +3472,18 @@ void CommandSession::closeValueBox(bool keep, bool focusField) {
   }
   m_valueBoxInvalid = false;
   box->removeEventFilter(this);
+  if (QWidget* from = std::exchange(m_typedFrom, nullptr)) {
+    from->removeEventFilter(this); // typeAtHandle's (mitcad#4142)
+  }
   box->hide();
   box->deleteLater();
   // The text the input keeps: after Esc the one it had before the box,
   // which textEdited above gives it back on the next turn (the state
-  // follows when the session's numeric input is idle, mitcad#3828).
+  // follows when the session's numeric input is idle, mitcad#3828); after
+  // Enter the one given to it above, not the state's, which may still wait
+  // for the model (mitcad#4221).
   qDebug().noquote() << QStringLiteral("Value box %1 %2 closed: %3")
-                            .arg(m_def.name, key,
-                                 m_done ? QString() : keep ? m_state.text(key) : m_valueBoxBefore);
+                            .arg(m_def.name, key, m_done ? QString() : keep ? kept : m_valueBoxBefore);
   // Enter, Esc or a press in the view (mitcad#3828): the panel's field of
   // the value goes on with the keyboard, its text selected, while it is
   // still shown and enabled.
@@ -3486,7 +3556,9 @@ void CommandSession::handOffDragFocus() {
                               .arg(m_def.name, key);
     return;
   }
-  if (m_presenter->focusValue(key)) {
+  // Given, not chosen: its first typed key may open the value editor at
+  // the handle (mitcad#4142).
+  if (m_presenter->focusValueGiven(key)) {
     qDebug().noquote() << QStringLiteral("Panel %1: the drag of %2 gives its field the keyboard: %3")
                               .arg(m_def.name, key, m_state.text(key));
   }
@@ -7055,6 +7127,13 @@ bool CommandSession::eventFilter(QObject* watched, QEvent* event) {
   if (m_done || m_suspended) {
     return QObject::eventFilter(watched, event);
   }
+  if (m_valueBox && m_typedFrom && watched == m_typedFrom.data() &&
+      (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+    // Typed into the panel's field before the view's window took the
+    // keyboard (typeAtHandle, mitcad#4142): the value editor's.
+    QCoreApplication::sendEvent(m_valueBox, event);
+    return true;
+  }
   if (m_valueBox && watched == m_valueBox) {
     // A handle's value box (mitcad#656): Enter keeps what was typed, Esc
     // puts the value back; neither reaches the window's OK or Cancel.
@@ -7676,6 +7755,8 @@ void CommandSession::finish(bool committed) {
   viewer.setOpeningEdges(false);
   viewer.setProfilesFirst(false);
   viewer.setPointPickCue(QString()); // mitcad#3544
+  viewer.setHoverHighlightShown(true); // mitcad#4114
+  viewer.setExactFacePicks(false);
   viewer.setHandleBoxes({}); // the handles' value boxes went with them
   viewer.setHandleAreas(nullptr, {}); // and the handles (mitcad#1105)
   viewer.setHighlights({});

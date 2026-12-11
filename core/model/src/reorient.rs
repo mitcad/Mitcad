@@ -433,7 +433,26 @@ fn turn_fields(
         }
     };
     match out {
-        FeatureDef::Sketch(sketch) => turn_sketch_plane(sketch, turn),
+        FeatureDef::Sketch(sketch) => {
+            turn_sketch_plane(sketch, turn);
+            // The points that pick projected open edges of surfaces
+            // (mitcad#4138), in the coordinates of the edge's body, as a
+            // Blend Curve's free edge ends.
+            for projection in sketch
+                .projections
+                .iter_mut()
+                .chain(sketch.unlinked_projections.iter_mut())
+            {
+                let crate::sketch::ProjectionSource::FreeEdge(free) = &mut projection.source else {
+                    continue;
+                };
+                let turn = match &projection.link {
+                    Some(link) => ctx.of(link.source_component(ctx.assembly)?),
+                    None => turn,
+                };
+                free.at = turn.vector(free.at);
+            }
+        }
         // A 3D sketch's support keeps its placed frame the same way
         // (mitcad#2465): turned, it is carried onto the turned face as the
         // turned frame.
@@ -686,6 +705,21 @@ fn turn_fields(
             };
             for point in &mut curve.points {
                 *point = turn.vector(*point);
+            }
+        }
+        // The points that pick a Blend Curve's free edge ends (mitcad#4096),
+        // in the coordinates of the edge's body, as a Curve on Face's.
+        FeatureDef::BlendCurve(blend) => {
+            for end in [&mut blend.first, &mut blend.second] {
+                let crate::features::EndCurve::FreeEdge { body, free_edges } = &mut end.curve
+                else {
+                    continue;
+                };
+                let turn = match blend.links.get(body) {
+                    Some(link) => ctx.of(link.source_component(ctx.assembly)?),
+                    None => turn,
+                };
+                free_edges.at.iter_mut().for_each(|p| *p = turn.vector(*p));
             }
         }
         _ => {}

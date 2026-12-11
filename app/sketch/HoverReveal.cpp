@@ -2,10 +2,25 @@
 #include "HoverReveal.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <initializer_list>
 
 #include "SketchModel.hpp"
 
 namespace mitcad::sketch {
+
+namespace {
+
+// The sketch's origin (a fixed point stored at [0, 0], SketchModel::
+// originPoint) or an axis line's far end: points that stand for the
+// sketch's frame, not points of the curve that ends there. A relation with
+// one of them holds the other side only, so a curve that merely starts at
+// the origin does not reveal what other curves have with the origin.
+bool standsForFrame(const PointData& p) {
+  return !p.axis.isEmpty() || (p.fixed && std::abs(p.at.x) < 1e-9 && std::abs(p.at.y) < 1e-9);
+}
+
+} // namespace
 
 QSet<QString> relatedAnnotations(const SketchModel& model, const QString& entity) {
   QSet<QString> related;
@@ -16,6 +31,14 @@ QSet<QString> relatedAnnotations(const SketchModel& model, const QString& entity
                                   [&entity](const PointData& p) { return p.id == entity; });
   const auto curve = std::find_if(model.curves.begin(), model.curves.end(),
                                   [&entity](const CurveData& c) { return c.id == entity; });
+  // What the constraints and dimensions are looked up by: the point or
+  // curve itself, and for a curve also its own end, center and shoulder
+  // (a conic's apex) points (mitcad#4297, GitHub mitcad/Mitcad#1457): a
+  // Coincident or Vertical that holds a line's end holds the line. Not a
+  // spline's other control or fit points, which would light up most of
+  // its neighbourhood, not those points' Fix symbols, and nothing for an
+  // axis line, which stands for the sketch's axis.
+  QStringList refs{entity};
   if (point != model.points.end()) {
     if (point->fixed) {
       related.insert(entity);
@@ -24,16 +47,31 @@ QSet<QString> relatedAnnotations(const SketchModel& model, const QString& entity
     if (curve->fixed) {
       related.insert(entity);
     }
+    if (curve->axis.isEmpty()) {
+      for (const QString& own : {curve->start, curve->end, curve->center, curve->apex}) {
+        if (own.isEmpty() || refs.contains(own)) {
+          continue;
+        }
+        const auto end = std::find_if(model.points.begin(), model.points.end(),
+                                      [&own](const PointData& p) { return p.id == own; });
+        if (end != model.points.end() && !standsForFrame(*end)) {
+          refs << own;
+        }
+      }
+    }
   } else {
     return related;
   }
+  const auto refersTo = [&refs](const QStringList& ids) {
+    return std::any_of(refs.begin(), refs.end(), [&ids](const QString& id) { return ids.contains(id); });
+  };
   for (const ConstraintData& k : model.constraints) {
-    if (k.refs.contains(entity)) {
+    if (refersTo(k.refs)) {
       related.insert(k.id);
     }
   }
   for (const DimensionData& d : model.dimensions) {
-    if (d.refs.contains(entity)) {
+    if (refersTo(d.refs)) {
       related.insert(d.id);
     }
   }

@@ -59,6 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import library_previews as previews  # noqa: E402
 import fastener_suppliers  # noqa: E402
 import library_tags  # noqa: E402
+import library_keep  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
@@ -1164,6 +1165,9 @@ def main():
             write(script, json.dumps(commands, indent=1))
             target = os.path.join(out, item["path"])
             os.makedirs(os.path.dirname(target), exist_ok=True)
+            # The library's design, kept when the new one holds the same
+            # (mitcad#4270: a rewritten copy stays in every Fetch).
+            old_design = library_keep.read_old(target)
             run([args.cli, "run", script, "--save", target])
             look = FINISH.get(item["id"], "zinc_plated")
             try:
@@ -1175,23 +1179,31 @@ def main():
                 previews.apply_appearance(args.cli, target, look, scratch, item["name"])
             except previews.PreviewError as e:
                 sys.exit(f"{item['id']}: {e}")
+            if library_keep.keep_design(args.cli, target, old_design, scratch):
+                print(f"design {item['id']}: kept (the same design)")
             preview_path = f"previews/{item['id']}.png"
             os.makedirs(os.path.join(out, "previews"), exist_ok=True)
+            old_preview = previews.read_old(os.path.join(out, preview_path))
             image, how = None, "drawn"
             if render:
                 try:
                     image, how = previews.render_preview(
                         args.cli, target, scratch, worker, up=[0, 0, 1],
-                        old=previews.read_old(os.path.join(out, preview_path)), force=args.rerender,
+                        old=old_preview, force=args.rerender,
                         threads=threads)
                 except previews.PreviewError as e:
                     previews.warn(f"{item['id']}: the preview was not rendered ({e}); drawn instead")
             if image is None:
                 image = preview(item)
+            # A render that shows the same picture keeps the library's
+            # (mitcad#4270; also with --rerender).
+            image, same = library_keep.keep_picture(old_preview, image)
+            if same and how != "kept":
+                how = f"kept, the same picture as {how}"
             with open(os.path.join(out, preview_path), "wb") as f:
                 f.write(image)
             print(f"preview {item['id']}: {how} ({look})")
-            if how.startswith("rendered without"):
+            if "rendered without" in how:
                 previews.PROBLEMS.append(f"{item['id']}: {how}")
             component = {
                 "id": item["id"], "path": item["path"], "category": item["category"], "name": item["name"],

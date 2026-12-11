@@ -1,0 +1,184 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+2D curve intersection: a zone of tangency the polygons left unresolved is
+a segment only where the curves come together (mitcad#4180, after
+mitcad#4043).
+
+The case: a hollow's rim 0.2 wide whose inner edges alone are rounded 0.1
+(the hollowed notched spline plate of mitcad#4043, the notch 1e-4, 3 or
+20 mm from the outline's closing point). The rounding was right, but the
+solid was not valid: BRepCheck_IntersectingWires on the rim's top. The
+top keeps a strip 0.1 wide along the outline; its inner wire's long edge
+(the rounding's contact along half the outline, a B-spline of degree 13
+with 194 poles) and the outline lie 0.0999958 apart all along, in 3D and
+in the plane's parameters alike, and BRepCheck_Face::IntersectWires'
+Geom2dInt_GInter (tolerance 1e-10) returned them as one segment.
+
+IntCurve_IntPolyPolyGen::findIntersect refines a zone of tangency of the
+two polygons by intersecting again on the zone with more samples, at most
+NBITER_MAX_POLYGON (10) times; once there it returned the zone as a
+segment (or a point) without looking at the curves. The outline's polygon
+(a cubic B-spline of 11 poles, its samples growing with the iterations
+from 17 to 173 segments over about 1000 mm) was still 0.128 off its curve
+after the tenth refinement, more than the 0.1 between the curves.
+
+- findIntersect: a zone the refinements left unresolved (a polygon's
+  deflection still above TolConf) is first looked at on the curves
+  (zoneCurvesApart): each curve sampled along the zone and a tenth of it
+  beyond each end, within the domains the intersection was asked for (as
+  many samples as the finer polygon has segments, 32 to 4096), and
+  projected onto the other within its zone and a quarter beyond; every
+  pair farther apart than TolConf and the first curve on one side of the
+  second throughout (a pair whose foot is at the end of its range tells
+  no side), the curves neither touch nor cross there and the zone is
+  dropped. Where any pair comes within TolConf, or the side changes, the
+  zone is a segment or point as before; zones the refinements resolved
+  are unchanged. (Looked at only within the zone, a zone whose curves
+  cross just past its ends was dropped too: the outline against its
+  offset by -0.1 moved 0.2 across.)
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4180.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
+index dd8aa8cf..0e4f06f9 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
+@@ -79,6 +79,107 @@ bool HeadOrEndPoint(const IntRes2d_Domain&      D1,
+                     bool&                       EndOn2,
+                     int                         PosSegment);
+ 
++//=======================================================================
++// function : widenedRange
++// purpose  : [Q1, Q2] widened by Part of its length at both ends, within
++//           the domain D (mitcad#4180).
++//=======================================================================
++static void widenedRange(const double           Q1,
++                         const double           Q2,
++                         const double           Part,
++                         const IntRes2d_Domain& D,
++                         double&                P1,
++                         double&                P2)
++{
++  P1 = Q1 - Part * (Q2 - Q1);
++  P2 = Q2 + Part * (Q2 - Q1);
++  if (D.HasFirstPoint())
++  {
++    P1 = std::max(P1, std::min(Q1, D.FirstParameter()));
++  }
++  if (D.HasLastPoint())
++  {
++    P2 = std::min(P2, std::max(Q2, D.LastParameter()));
++  }
++}
++
++//=======================================================================
++// function : zoneCurvesApart
++// purpose  : Whether the curves of a tangency zone the polygons left
++//           unresolved (the last refinement's deflection still above
++//           TolConf), C1 on [U1, U2] and C2 on [V1, V2], lie apart along
++//           it and a tenth of it beyond each end (within the domains D1
++//           and D2): each curve sampled there and projected onto the other
++//           (within its zone and a quarter of it beyond), every pair
++//           farther apart than TolConf and C1 on one side of C2
++//           throughout; a pair whose foot is at the end of its range (past
++//           the other's end) tells no side (mitcad#4180).
++//           A long, nearly parallel pair of curves 0.1 apart (a fillet's
++//           contact along a plate's outline, the outline's polygon 0.13
++//           off its curve after the last refinement) was reported as a
++//           segment.
++//=======================================================================
++static bool zoneCurvesApart(const TheCurve&        C1,
++                            const double           U1,
++                            const double           U2,
++                            const IntRes2d_Domain& D1,
++                            const TheCurve&        C2,
++                            const double           V1,
++                            const double           V2,
++                            const IntRes2d_Domain& D2,
++                            const double           TolConf,
++                            const int              NbSamples)
++{
++  if (!(U2 > U1) || !(V2 > V1) || NbSamples < 2)
++  {
++    return false;
++  }
++  int aSide = 0;
++  for (int aDir = 0; aDir < 2; ++aDir)
++  {
++    const TheCurve& aCs = aDir == 0 ? C1 : C2; // sampled
++    const TheCurve& aCp = aDir == 0 ? C2 : C1; // projected onto
++    double          aS1 = 0., aS2 = 0., aP1 = 0., aP2 = 0.;
++    widenedRange(aDir == 0 ? U1 : V1, aDir == 0 ? U2 : V2, 0.1, aDir == 0 ? D1 : D2, aS1, aS2);
++    widenedRange(aDir == 0 ? V1 : U1, aDir == 0 ? V2 : U2, 0.25, aDir == 0 ? D2 : D1, aP1, aP2);
++    const double aEnd = 1.e-9 * (aP2 - aP1);
++    for (int i = 0; i <= NbSamples; ++i)
++    {
++      const double aS = aS1 + (aS2 - aS1) * i / NbSamples;
++      gp_Pnt2d     aPs, aPp;
++      gp_Vec2d     aTs, aTp;
++      TheCurveTool::D1(aCs, aS, aPs, aTs);
++      const double aP = TheProjPCur::FindParameter(aCp, aPs, aP1, aP2, TheCurveTool::EpsX(aCp));
++      TheCurveTool::D1(aCp, aP, aPp, aTp);
++      if (aPs.Distance(aPp) <= TolConf)
++      {
++        return false;
++      }
++      if (aP <= aP1 + aEnd || aP >= aP2 - aEnd)
++      {
++        continue;
++      }
++      // The side of C1 from C2, by C2's tangent.
++      const gp_Vec2d aT2   = aDir == 0 ? aTp : aTs;
++      const gp_Vec2d aFrom = aDir == 0 ? gp_Vec2d(aPp, aPs) : gp_Vec2d(aPs, aPp);
++      if (aT2.SquareMagnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      const int aS12 = aT2.Crossed(aFrom) > 0.0 ? 1 : -1;
++      if (aSide == 0)
++      {
++        aSide = aS12;
++      }
++      else if (aS12 != aSide)
++      {
++        return false;
++      }
++    }
++  }
++  return aSide != 0;
++}
++
+ //=================================================================================================
+ 
+ IntCurve_IntPolyPolyGen::IntCurve_IntPolyPolyGen()
+@@ -1391,6 +1492,26 @@ bool IntCurve_IntPolyPolyGen::findIntersect(const TheCurve&              C1,
+     }
+     else
+     {
++      // A zone the refinements left unresolved (a polygon still deflects
++      // more than TolConf) is a segment only where the curves come
++      // together: curves apart all along it and beside it, on one side of
++      // each other, neither touch nor cross there (mitcad#4180).
++      if ((thePoly1.DeflectionOverEstimation() > TolConf)
++          || (thePoly2.DeflectionOverEstimation() > TolConf))
++      {
++        const double aU1 = std::min(ParamInfOnCurve1, ParamSupOnCurve1);
++        const double aU2 = std::max(ParamInfOnCurve1, ParamSupOnCurve1);
++        const double aV1 = std::min(ParamInfOnCurve2, ParamSupOnCurve2);
++        const double aV2 = std::max(ParamInfOnCurve2, ParamSupOnCurve2);
++        const int    aNb =
++          std::min(4096, std::max(32, std::max(thePoly1.NbSegments(), thePoly2.NbSegments())));
++        // (Looked at within the domains the intersection was asked for.)
++        if (zoneCurvesApart(
++              C1, aU1, aU2, DomainOnCurve1, C2, aV1, aV2, DomainOnCurve2, TolConf, aNb))
++        {
++          continue;
++        }
++      }
+       //-----------------------------------------------------------------
+       //-- Calculate Positions of Points on the curve and
+       //-- Transitions on each limit of the segment

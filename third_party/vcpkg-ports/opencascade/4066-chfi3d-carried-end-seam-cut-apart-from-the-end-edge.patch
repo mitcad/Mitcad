@@ -1,0 +1,300 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the join over a narrow face (port patch 2970) walked
+across a closed side's seam onto an end that port patch 3739 carried over
+the seam to the face's edge at the end vertex: the seam cut at the joined
+contact's own crossing, apart from the end on that edge (mitcad#4066,
+follow-up of mitcad#4044).
+
+The case: patch 3739's spline plate (its side the extrusion of a clamped
+closed B-spline, closed but not periodic, the seam at the closing point), a
+round notch in the top's rim 1e-4 along the rim from the closing point; the
+top's outline rounded 0.28, or the whole top loop rounded 0.28 or chamfered
+0.4 across, 0.2 down. The join over the notch walks across the seam on the
+side's periodic copy; its piece before the notch's wall crosses the seam
+1e-4 before its end on the wall's edge. Patch 3739 carried that crossing at
+the piece's end: the seam was cut at the end's point, whose tolerance took
+the seam (one vertex for the seam and the wall's edge, tolerance 1.8e-4).
+The solid was valid, but the strip of the side between the seam and the
+wall's edge (1e-4 wide, from the notch's floor up to the dressup) was
+pinched to that vertex, and booleans cutting across it gave nothing: the
+common with a box 6 mm across about the notch from z = 0.55 or 0.6 up was
+empty (the boolean warned of edges too small to split and of faces it
+could not classify), from 0.75 up (above the vertex) exact.
+
+- JoinOverNarrowFaceFrom (ChFi3d_Builder_Trim.cxx): the crossing is carried
+  where the piece's contact on the side reaches its period's bound (its own
+  point on the seam), not at the piece's end, wherever the contact's edge
+  between the two points reaches past both their tolerances by at least
+  half the walk's 3d tolerance (an edge a boolean can split). That point takes its own distance from the seam,
+  the contact and the blend as its tolerance (about 2e-7); the end on the
+  wall's edge, in the piece and in the cut piece beyond it, its own distance
+  from the edge and from both pieces' contacts and blends (5e-6, the edge's
+  tolerance); the two pieces' contacts through them (the walk's line and
+  the cut on the wall) their measured deviation from their faces and blends
+  (ChFi3d_ContactDeviation, at 401 samples, doubled: 2.4e-6 and 2.5e-5)
+  where it is below their whole estimates (the walk's approximation 9.8e-5,
+  the intersection's 1.8e-4), which the points on them would otherwise take
+  when the data structure is completed. ChFi3d_SplitContactAtSeam then cuts
+  the seam there and the contact runs on to the wall's edge as a 1e-4 edge
+  closing the strip, as the top's edge closed it in the notched plate (as
+  port patch 4044 does for its run-on ends).
+- Closer than that (the notch 2e-5 from the closing point: the two points
+  2e-5 apart) the crossing is carried at the end as before. Cut apart
+  there, the 2e-5 edge, its vertices at 9.3e-6 once the faces were made
+  same-parameter, was too small for the boolean to split, and the commons
+  that patch 3739's single vertex gives there came out empty.
+
+Each of the three dressups is one valid solid, bopcheck finding only the
+notched plate's own V/E (the notch floor's vertex 1e-4 from the seam), the
+seam and the wall's edge ending at two vertices (tolerances 9.3e-6 and
+2.5e-5, 1e-4 apart), and its commons with the 6 mm box from z = 0.55, 0.6
+and 0.75 are the plate's dressup less the notch (the outline's and the
+loop's rounding 7.702894 from 0.55, the chamfer 7.568013).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index f8c0ddae..31520357 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -64,6 +64,7 @@
+ #include <NCollection_List.hxx>
+ #include <NCollection_Map.hxx>
+ #include <NCollection_Sequence.hxx>
++#include <OSD_Environment.hxx>
+ #include <Precision.hxx>
+ #include <ShapeAnalysis_Surface.hxx>
+ #include <Standard_ErrorHandler.hxx>
+@@ -84,6 +85,8 @@
+ #include <gp.hxx>
+ #include <math_Vector.hxx>
+ 
++#include <algorithm>
++#include <cstdio>
+ 
+ namespace
+ {
+@@ -2045,6 +2048,73 @@ static occ::handle<Geom_Surface> ChFi3d_CarriedSeamSurface(const bool
+   return SNw;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_LowerTolerance
++// purpose  : Point P on an arc (not a vertex) with tolerance Tol where Tol
++//            is below its own (SetArc and SetTolerance only raise a point's
++//            tolerance), mitcad#4066.
++//=======================================================================
++
++static void ChFi3d_LowerTolerance(ChFiDS_CommonPoint& P, const double Tol)
++{
++  if (P.IsVertex() || !P.IsOnArc() || Tol >= P.Tolerance())
++  {
++    return;
++  }
++  const ChFiDS_CommonPoint Q = P;
++  P.Reset();
++  P.SetPoint(Q.Point());
++  if (Q.HasVector())
++  {
++    P.SetVector(Q.Vector());
++  }
++  P.SetParameter(Q.Parameter());
++  P.SetArc(Tol, Q.Arc(), Q.ParameterOnArc(), Q.TransitionOnArc());
++  if (Q.IsOnSeamArc())
++  {
++    P.SetSeamArc(Q.SeamArc(), Q.ParameterOnSeamArc(), Q.TransitionOnSeamArc());
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_ContactDeviation
++// purpose  : The largest distance, at samples, between Fd's contact on side
++//            S (its line in the data structure), its p-curve on the face's
++//            surface SF and its p-curve on the blend's surface (mitcad#4066);
++//            RealLast() where one is missing.
++//=======================================================================
++
++static double ChFi3d_ContactDeviation(const TopOpeBRepDS_DataStructure&   DStr,
++                                      const occ::handle<ChFiDS_SurfData>& Fd,
++                                      const int                           S,
++                                      const occ::handle<Geom_Surface>&    SF)
++{
++  const ChFiDS_FaceInterference&   FI = Fd->Interference(S);
++  const occ::handle<Geom2d_Curve>& PF = FI.PCurveOnFace();
++  const occ::handle<Geom2d_Curve>& PS = FI.PCurveOnSurf();
++  if (FI.LineIndex() <= 0 || Fd->Surf() <= 0 || PF.IsNull() || PS.IsNull() || SF.IsNull())
++  {
++    return RealLast();
++  }
++  const occ::handle<Geom_Curve>&   L  = DStr.Curve(FI.LineIndex()).Curve();
++  const occ::handle<Geom_Surface>& SB = DStr.Surface(Fd->Surf()).Surface();
++  if (L.IsNull() || SB.IsNull())
++  {
++    return RealLast();
++  }
++  const double a = FI.FirstParameter(), b = FI.LastParameter();
++  double       d = 0.;
++  for (int i = 0; i <= 400; i++)
++  {
++    const double   t  = a + (b - a) * i / 400.;
++    const gp_Pnt   P  = L->Value(t);
++    const gp_Pnt2d uf = PF->Value(t);
++    const gp_Pnt2d us = PS->Value(t);
++    d = std::max({d, P.Distance(SF->Value(uf.X(), uf.Y())), P.Distance(SB->Value(us.X(), us.Y()))});
++  }
++  return d;
++}
++
+ //=======================================================================
+ // function : JoinOverNarrowFaceFrom
+ // purpose  : JoinOverNarrowFace, the walk started at FdA's section through
+@@ -3041,6 +3111,149 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+         return false;
+       }
+       const double wSeam = aOnSeam.LowerDistanceParameter();
++      // (Where the contact crosses the seam inside Q far enough from its end
++      // at C that the two points' tolerances keep apart, mitcad#4066: the
++      // seam cut at the walk's own point on it, that point's own distance
++      // from the seam, the contact and the blend its tolerance, and the
++      // contact runs on from there to C's edge, a short edge closing the
++      // strip of N between the seam and C's edge as N's edge from the seam
++      // to C closed it before the dressup. With one vertex for both, its
++      // tolerance taking the seam, that strip was pinched to the vertex,
++      // and booleans cutting across it could not split it.)
++      {
++        const double c1 = coord(PQ->Value(t1)), c2 = coord(PQ->Value(t2));
++        const double aB =
++          aWrapN0 + aWrapT * std::max(std::floor((c1 - aWrapN0) / aWrapT), std::floor((c2 - aWrapN0) / aWrapT));
++        const occ::handle<Geom_Curve>   LQ = FQ.LineIndex() > 0 ? DStr.Curve(FQ.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++        const occ::handle<Geom_Surface> SQ = Q->Surf() > 0 ? DStr.Surface(Q->Surf()).Surface() : occ::handle<Geom_Surface>();
++        const occ::handle<Geom2d_Curve>& BQ = FQ.PCurveOnSurf();
++        if ((c1 - aB) * (c2 - aB) < 0. && !LQ.IsNull() && !SQ.IsNull() && !BQ.IsNull())
++        {
++          // (The crossing's parameter: the contact's coordinate across the
++          // seam reaches the period's bound there.)
++          double     lo = std::min(t1, t2), hi = std::max(t1, t2);
++          const bool aUpAtLo = coord(PQ->Value(lo)) < aB;
++          for (int it = 0; it < 200 && hi - lo > Precision::PConfusion() * 1.e-3; it++)
++          {
++            const double m = 0.5 * (lo + hi);
++            if ((coord(PQ->Value(m)) < aB) == aUpAtLo)
++            {
++              lo = m;
++            }
++            else
++            {
++              hi = m;
++            }
++          }
++          const double                wX = 0.5 * (lo + hi);
++          gp_Pnt                      PL;
++          gp_Vec                      VL;
++          LQ->D1(wX, PL, VL);
++          GeomAPI_ProjectPointOnCurve aX(PL, aSC, fs, ls);
++          if (aX.NbPoints() > 0)
++          {
++            const double   wSX = aX.LowerDistanceParameter();
++            const gp_Pnt   PX  = aSC->Value(wSX);
++            const gp_Pnt2d uvX = PQ->Value(wX);
++            const gp_Pnt2d bX  = BQ->Value(wX);
++            const double   dX  = std::max({PX.Distance(PL), PX.Distance(SNw->Value(uvX.X(), uvX.Y())),
++                                           PX.Distance(SQ->Value(bX.X(), bX.Y()))});
++            const double   aTolX =
++              std::max({1.01 * dX, BRep_Tool::Tolerance(aSeamN), Precision::Confusion()});
++            // The end at C, in Q and in the cut piece: its own distance from
++            // C's edge and from both pieces' contacts and blends.
++            const occ::handle<ChFiDS_SurfData>& QK   = aNew.Value(iCut);
++            ChFiDS_CommonPoint&                 CPkc = QK->ChangeVertex(atLast, ons);
++            double                              dC   = CPc.Point().Distance(CPkc.Point());
++            {
++              double                        fa = 0., la = 0.;
++              const occ::handle<Geom_Curve> CA = BRep_Tool::Curve(CPc.Arc(), fa, la);
++              dC = CA.IsNull() ? RealLast() : std::max(dC, CPc.Point().Distance(CA->Value(CPc.ParameterOnArc())));
++              for (const occ::handle<ChFiDS_SurfData>& QQ : {Q, QK})
++              {
++                const ChFiDS_FaceInterference&   FI = QQ->Interference(ons);
++                const double                     wI = QQ == Q ? wC : FI.Parameter(atLast);
++                const occ::handle<Geom2d_Curve>& BI = FI.PCurveOnSurf();
++                if (FI.LineIndex() <= 0 || QQ->Surf() <= 0 || BI.IsNull()
++                    || DStr.Curve(FI.LineIndex()).Curve().IsNull())
++                {
++                  dC = RealLast();
++                  break;
++                }
++                const gp_Pnt2d b = BI->Value(wI);
++                for (const ChFiDS_CommonPoint* P : {&CPc, &CPkc})
++                {
++                  dC = std::max({dC, P->Point().Distance(DStr.Curve(FI.LineIndex()).Curve()->Value(wI)),
++                                 P->Point().Distance(DStr.Surface(QQ->Surf()).Surface()->Value(b.X(), b.Y()))});
++                }
++              }
++            }
++            // The two contacts' lines through the points: their tolerances
++            // are the walk's and the cut's whole estimates (the walk's
++            // approximation, the intersection's), which the points on them
++            // take later (ChFi3d_Builder::Compute); measured, they keep to
++            // their faces and blends ten to a hundred times closer.
++            double aTolL[2] = {RealLast(), RealLast()};
++            for (int j = 0; j < 2; j++)
++            {
++              const occ::handle<ChFiDS_SurfData>& QQ = j == 0 ? Q : QK;
++              const ChFiDS_FaceInterference&      FI = QQ->Interference(ons);
++              if (FI.LineIndex() <= 0 || QQ->Index(ons) <= 0)
++              {
++                continue;
++              }
++              const occ::handle<Geom_Surface> SF =
++                j == 0 ? SNw : BRep_Tool::Surface(TopoDS::Face(DStr.Shape(QQ->Index(ons))));
++              const double m = ChFi3d_ContactDeviation(DStr, QQ, ons, SF);
++              aTolL[j]       = std::min(DStr.Curve(FI.LineIndex()).Tolerance(),
++                                  std::max(2. * m, Precision::Confusion()));
++            }
++            const double aTolE =
++              std::max({1.01 * dC, BRep_Tool::Tolerance(CPc.Arc()), Precision::Confusion()});
++            // (Apart: the contact's edge between them past both tolerances
++            // at least half the walk's 3d tolerance, an edge a boolean can
++            // split. With the notch 2e-5 from the closing point that edge,
++            // 2e-5 long, its vertices at 9.3e-6 once the faces were made
++            // same-parameter, was too small to split and the commons across
++            // it came out empty; there the seam is cut at the end as before.)
++            const double aApart = PX.Distance(CPc.Point()) - std::max(aTolX, aTolL[0])
++                                  - std::max({aTolE, aTolL[0], aTolL[1]}) - 0.5 * tolapp3d;
++            if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++            {
++              std::fprintf(stderr,
++                           "fillet join: the contact crosses the seam at w %.9g (the piece %.9g to %.9g), "
++                           "%.3g from the seam, the contact and the blend; %.3g from the end at the cut, "
++                           "%.3g from its edge, contacts and blends (its tolerances %.3g %.3g); the lines' "
++                           "tolerances measured %.3g %.3g: %s\n",
++                           wX, t1, t2, dX, PX.Distance(CPc.Point()), dC, CPc.Tolerance(), CPkc.Tolerance(),
++                           aTolL[0], aTolL[1], aApart > 0. ? "the seam cut there" : "the seam cut at the end");
++            }
++            if (aApart > 0. && std::abs(wX - wC) > Precision::PConfusion() && !CPc.IsVertex()
++                && !CPkc.IsVertex() && CPkc.IsOnArc())
++            {
++              ChFi3d_LowerTolerance(CPc, aTolE);
++              ChFi3d_LowerTolerance(CPkc, aTolE);
++              DStr.ChangeCurve(FQ.LineIndex()).Tolerance(aTolL[0]);
++              DStr.ChangeCurve(QK->Interference(ons).LineIndex()).Tolerance(aTolL[1]);
++              ChFiDS_CommonPoint aBefore = FdC->SeamCrossingPoint(true);
++              ChFiDS_CommonPoint aAfter  = FdC->SeamCrossingPoint(false);
++              for (ChFiDS_CommonPoint* P : {&aBefore, &aAfter})
++              {
++                // (SetArc only raises a point's tolerance.)
++                const TopoDS_Edge        anArc = TopoDS::Edge(P->Arc());
++                const TopAbs_Orientation aTr   = P->TransitionOnArc();
++                P->Reset();
++                P->SetPoint(PX);
++                P->SetVector(VL);
++                P->SetParameter(wX);
++                P->SetArc(aTolX, anArc, wSX, aTr);
++              }
++              Q->SetSeamCrossing(ons, wX, aBefore, aAfter, vec(sh1), vec(sh2));
++              continue;
++            }
++          }
++        }
++      }
+       // The end's point at C takes the seam within its tolerance, in both
+       // pieces it ends.
+       const double aTolC = std::max(CPc.Tolerance(), 1.01 * aOnSeam.LowerDistance());

@@ -188,6 +188,172 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
   return parts.join(QStringLiteral(": "));
 }
 
+namespace {
+
+// The names of the occurrences of `path` ("O1/O4") from the root; a level
+// not in the snapshot ends them (never its uid, mitcad#1741).
+QStringList occurrenceNames(const QString& path, const DocumentSnapshot& snapshot) {
+  QStringList names;
+  const QVector<DocumentSnapshot::Occurrence>* level = &snapshot.occurrences;
+  for (const QString& uid : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+    const auto found = std::find_if(level->cbegin(), level->cend(),
+                                    [&](const auto& occurrence) { return occurrence.uid == uid; });
+    if (found == level->cend() || found->name.isEmpty()) {
+      break;
+    }
+    names << found->name;
+    level = &found->children;
+  }
+  return names;
+}
+
+// A component's name as the snapshot has it, empty when it has none (never
+// its uid).
+QString knownComponentName(const QString& uid, const DocumentSnapshot& snapshot) {
+  const DocumentSnapshot::Component* component = snapshot.component(uid);
+  return component == nullptr ? QString() : shownComponentName(component->uid, component->name);
+}
+
+// Whether a placement value's text is a zero ("0", "0 mm", "-0 deg").
+bool zeroText(const QString& text) {
+  bool number = false;
+  const double value = text.section(QLatin1Char(' '), 0, 0).toDouble(&number);
+  return number && value == 0.0;
+}
+
+} // namespace
+
+SketchPlaneText sketchPlaneText(const QJsonObject& definition, const QString& sketchUid,
+                                const DocumentSnapshot& snapshot,
+                                const std::function<QString(const QJsonValue&)>& valueText) {
+  const DocumentSnapshot::Feature* sketch = snapshot.feature(sketchUid);
+  const QString type = definition.value(QStringLiteral("type")).toString(sketch == nullptr ? QString() : sketch->type);
+  // A 3D sketch has no plane (mitcad#1524).
+  if (type != QLatin1String("sketch")) {
+    return {};
+  }
+  const QString ownComponent = sketch == nullptr ? QString() : sketch->component;
+  // Another component's plane or face (mitcad#100): where it was picked.
+  const QJsonObject link = definition.value(QStringLiteral("plane_link")).toObject();
+  const bool linked = link.contains(QStringLiteral("source"));
+  const QString source = link.value(QStringLiteral("source")).toString();
+  const QString sourceComponent = linked ? snapshot.occurrenceComponent(source) : ownComponent;
+  // " in Group:1 › Bracket:1" for geometry of another component than the
+  // sketch's (its occurrences' names, else its component's name).
+  const auto elsewhere = [&](const QString& component) -> QString {
+    if (component.isEmpty() || component == ownComponent) {
+      return {};
+    }
+    QString where = linked ? occurrenceNames(source, snapshot).join(QStringLiteral(" › ")) : QString();
+    if (where.isEmpty()) {
+      where = knownComponentName(component, snapshot);
+    }
+    return where.isEmpty() ? QString() : QCoreApplication::translate("Selection", " in %1").arg(where);
+  };
+
+  SketchPlaneText result;
+  QString on;
+  bool developed = false;
+  const QJsonValue plane = definition.value(QStringLiteral("plane"));
+  const QString planeId = plane.isUndefined() || plane.isNull() ? QStringLiteral("xy") : plane.toString();
+  static const QStringList originPlanes = {QStringLiteral("xy"), QStringLiteral("xz"), QStringLiteral("yz")};
+  if (plane.isObject()) {
+    const QJsonObject face = plane.toObject();
+    developed = face.contains(QStringLiteral("developed"));
+    const QString bodyUid = face.value(QStringLiteral("body")).toString();
+    // The body by its name; else the feature that made it (a body a later
+    // feature consumed is not in the snapshot at the marker); a body whose
+    // feature is gone too is a face that is gone.
+    const auto body = snapshot.bodies.constFind(bodyUid);
+    const QString maker = bodyUid.isEmpty()
+                              ? face.value(QStringLiteral("face")).toString().section(QLatin1Char(':'), 0, 0)
+                              : bodyUid.section(QLatin1Char('.'), 0, 0);
+    const DocumentSnapshot::Feature* made = maker.isEmpty() ? nullptr : snapshot.feature(maker);
+    QString owner;
+    QString ownerComponent = sourceComponent;
+    if (body != snapshot.bodies.cend() && !body->name.isEmpty()) {
+      owner = body->name;
+      ownerComponent = body->component.isEmpty() ? sourceComponent : body->component;
+    } else if (made != nullptr && !made->name.isEmpty()) {
+      owner = made->name;
+      ownerComponent = made->component.isEmpty() ? sourceComponent : made->component;
+    }
+    if (owner.isEmpty()) {
+      result.lost = true;
+      on = developed ? QCoreApplication::translate("Selection", "a curved face that is gone")
+                     : QCoreApplication::translate("Selection", "a face that is gone");
+    } else {
+      on = (developed ? QCoreApplication::translate("Selection", "a curved face of %1")
+                      : QCoreApplication::translate("Selection", "a face of %1"))
+               .arg(owner) +
+           elsewhere(ownerComponent);
+    }
+  } else if (originPlanes.contains(planeId)) {
+    // The plane by the name Preferences gives it (mitcad#3284), of the
+    // origin of the component it is in: the root's "Origin".
+    const QString name = originPlaneLabel(planeId, planeId.toUpper());
+    QString component;
+    const QString originComponent = linked ? sourceComponent : ownComponent;
+    // The root component ("C0", the snapshot's first) has the Origin.
+    const bool root = originComponent.isEmpty() || originComponent == QLatin1String("C0") ||
+                      (!snapshot.components.isEmpty() && snapshot.components.first().uid == originComponent);
+    if (!root) {
+      const QStringList names =
+          occurrenceNames(linked ? source : snapshot.firstOccurrence(originComponent), snapshot);
+      component = names.isEmpty() ? knownComponentName(originComponent, snapshot) : names.last();
+    }
+    on = component.isEmpty()
+             ? QCoreApplication::translate("Selection", "%1 plane of Origin").arg(name)
+             : QCoreApplication::translate("Selection", "%1 plane of %2's Origin").arg(name, component);
+  } else {
+    // A construction plane by its name.
+    const DocumentSnapshot::Feature* datum = snapshot.feature(planeId);
+    if (datum == nullptr || datum->name.isEmpty()) {
+      result.lost = true;
+      on = QCoreApplication::translate("Selection", "a plane that is gone");
+    } else {
+      on = datum->name + elsewhere(datum->component.isEmpty() ? sourceComponent : datum->component);
+    }
+  }
+  // Redefine Sketch Plane's placement (mitcad#787), the values that are
+  // not zero; a developed sketch takes none (mitcad#1768).
+  QStringList placed;
+  if (!developed && !result.lost) {
+    const QJsonObject placement = definition.value(QStringLiteral("placement")).toObject();
+    const auto text = [&](const QJsonValue& value) {
+      if (valueText) {
+        return valueText(value);
+      }
+      return value.isDouble() ? QString::number(value.toDouble()) : value.toString();
+    };
+    const struct {
+      const char* key;
+      const char* label;
+    } values[] = {{"offset", QT_TRANSLATE_NOOP("Selection", "offset %1")},
+                  {"x", QT_TRANSLATE_NOOP("Selection", "x %1")},
+                  {"y", QT_TRANSLATE_NOOP("Selection", "y %1")},
+                  {"angle", QT_TRANSLATE_NOOP("Selection", "angle %1")}};
+    for (const auto& value : values) {
+      const QJsonValue stored = placement.value(QLatin1String(value.key));
+      if (stored.isUndefined() || stored.isNull()) {
+        continue;
+      }
+      const QString shown = text(stored).trimmed();
+      if (!shown.isEmpty() && !zeroText(shown)) {
+        placed << QCoreApplication::translate("Selection", value.label).arg(shown);
+      }
+    }
+    if (placement.value(QStringLiteral("flip")).toBool()) {
+      placed << QCoreApplication::translate("Selection", "flipped");
+    }
+  }
+  result.text = QCoreApplication::translate("Selection", "On: %1").arg(on);
+  if (!placed.isEmpty()) {
+    result.text += QStringLiteral(", ") + placed.join(QStringLiteral(", "));
+  }
+  return result;
+}
+
 QString selectionMeasurementText(const QJsonObject& measured, const QString& unit, LengthDisplay display) {
   QStringList lines;
   // `power`: 1 a length, 2 an area, 3 a volume, in the design's unit

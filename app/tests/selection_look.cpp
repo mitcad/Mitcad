@@ -4,7 +4,8 @@
 // the settings (view/selectionColor, view/selectedLineWidth) and read back,
 // unknown values the defaults; the widths in logical pixels, every one
 // wider than a plain edge, Thin under Normal under Thick. Hover color
-// (mitcad#3270) under view/hoverColor, apart from them.
+// (mitcad#3270) under view/hoverColor, apart from them. Selected face color
+// (mitcad#4295) under view/selectedFaceColor: no key follows Selection color.
 #include "UnitTests.hpp"
 #include "view/SelectionLook.hpp"
 
@@ -103,6 +104,55 @@ int selectionLookTests() {
   CHECK(mitcad::loadHoverColor(hoverSettings) == QColor(QStringLiteral("#20c040")));
   hoverSettings.setValue(QStringLiteral("view/hoverColor"), QStringLiteral("not a color"));
   CHECK(mitcad::loadHoverColor(hoverSettings) == mitcad::defaultHoverColor());
+
+  // Selected face color (mitcad#4295): no key follows Selection color;
+  // kept under its own key and read back opaque; a value that is not a
+  // colour is no colour of its own; Selection color, Hover color and the
+  // face colour independent; without one the key is removed.
+  QSettings faceSettings(directory.filePath(QStringLiteral("faces.ini")), QSettings::IniFormat);
+  CHECK(!defaults.faceColor.has_value());
+  CHECK(defaults.faceFill() == defaults.color);
+  CHECK(defaults.describeFaces() == QStringLiteral("faces = selection"));
+  SelectionLook following;
+  following.color = QColor(QStringLiteral("#ffff00"));
+  following.save(faceSettings);
+  faceSettings.sync();
+  CHECK(!faceSettings.contains(QStringLiteral("view/selectedFaceColor")));
+  CHECK(!SelectionLook::load(faceSettings).faceColor.has_value());
+  CHECK(SelectionLook::load(faceSettings).faceFill() == QColor(QStringLiteral("#ffff00")));
+  SelectionLook ownFaces = following;
+  ownFaces.faceColor = QColor(0x80, 0x60, 0x00, 0x40);
+  CHECK(ownFaces != following);
+  mitcad::storeHoverColor(faceSettings, QColor(QStringLiteral("#20c040")));
+  ownFaces.save(faceSettings);
+  faceSettings.sync();
+  CHECK(faceSettings.value(QStringLiteral("view/selectedFaceColor")).toString() == QStringLiteral("#806000"));
+  const SelectionLook readFaces = SelectionLook::load(faceSettings);
+  CHECK(readFaces.faceColor.has_value());
+  CHECK(readFaces.faceFill() == QColor(QStringLiteral("#806000")));
+  CHECK(readFaces.faceFill().alpha() == 255);
+  CHECK(readFaces.color == QColor(QStringLiteral("#ffff00")));
+  CHECK(readFaces == ownFaces);
+  CHECK(readFaces.describe() == QStringLiteral("color #ffff00, line width normal"));
+  CHECK(readFaces.describeFaces() == QStringLiteral("faces #806000"));
+  CHECK(mitcad::loadHoverColor(faceSettings) == QColor(QStringLiteral("#20c040")));
+  // Another Selection color keeps the face colour, and the face colour the
+  // selection's and the hover's.
+  SelectionLook otherSelection = readFaces;
+  otherSelection.color = QColor(QStringLiteral("#3050a0"));
+  otherSelection.save(faceSettings);
+  CHECK(SelectionLook::load(faceSettings).faceFill() == QColor(QStringLiteral("#806000")));
+  mitcad::storeHoverColor(faceSettings, QColor(QStringLiteral("#e04000")));
+  CHECK(SelectionLook::load(faceSettings) == otherSelection);
+  // A value that is not a colour: none of its own, Selection color's.
+  faceSettings.setValue(QStringLiteral("view/selectedFaceColor"), QStringLiteral("not a color"));
+  CHECK(!SelectionLook::load(faceSettings).faceColor.has_value());
+  CHECK(SelectionLook::load(faceSettings).faceFill() == QColor(QStringLiteral("#3050a0")));
+  // Restore Defaults (the default look saved) removes the key.
+  otherSelection.save(faceSettings);
+  CHECK(faceSettings.contains(QStringLiteral("view/selectedFaceColor")));
+  SelectionLook().save(faceSettings);
+  CHECK(!faceSettings.contains(QStringLiteral("view/selectedFaceColor")));
   return failures;
 }
 MITCAD_UNIT_TEST(selectionLookTests);

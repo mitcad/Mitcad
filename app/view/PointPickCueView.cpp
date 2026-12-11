@@ -77,7 +77,7 @@ std::optional<gp_Pnt> OcctViewer::pointPickAt(const occ::handle<SelectMgr_Entity
   const occ::handle<StdSelect_ViewerSelector3d>& selector = m_context->MainSelector();
   for (int rank = 1; rank <= selector->NbPicked(); ++rank) {
     if (selector->Picked(rank) == owner) {
-      picked = selector->PickedPoint(rank);
+      picked = pickedPointOf(rank); // a face's exact one for Points on Faces (mitcad#4114)
       break;
     }
   }

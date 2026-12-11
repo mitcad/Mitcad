@@ -10,12 +10,14 @@
 //! there to a frame and moved by the occurrences' placements into the
 //! joint's component. The joint holds when
 //!
-//! `frame_a = frame_b · motion(values) · Rz(angle) · Tz(offset) · flip`
+//! `frame_a = frame_b · motion(values) · Rz(angle) · T(x_offset, y_offset, offset) · flip`
 //!
 //! where `motion` is the kind's free motions at some values, along and
 //! about frame `b`'s axes (see [`JointKind::motions`],
-//! [`motion_transform`]), and `flip` turns frame `a` over (half a turn
-//! about its x axis): without it the frames' z axes point the same way.
+//! [`motion_transform`]), the offsets are along the axes as the angle
+//! turned them (X Offset and Y Offset, mitcad#4298; 0 unless given), and
+//! `flip` turns frame `a` over (half a turn about its x axis): without it
+//! the frames' z axes point the same way.
 //!
 //! Each free motion is driven to a value (held there) when the joint has a
 //! position for it, else its rest value; without either it is free. Free
@@ -303,8 +305,18 @@ pub fn motion_transform(
 /// offset along z and the flip (half a turn about x).
 #[doc(hidden)]
 pub fn alignment(angle: f64, offset: f64, flip: bool) -> Transform {
+    shifted_alignment(angle, [0.0, 0.0, offset], flip)
+}
+
+/// [`alignment`] with offsets along all three axes (mitcad#4298): the
+/// angle about z, then `shift` [x, y, z] along the joint's axes as the
+/// angle turned them, then the flip:
+/// `Rz(angle) · T(x_offset, y_offset, offset) · flip`. A joint's X Offset
+/// and Y Offset slide its origin across its z axis, Offset along it.
+#[doc(hidden)]
+pub fn shifted_alignment(angle: f64, shift: [f64; 3], flip: bool) -> Transform {
     let turn = Motion::Rz.transform(angle);
-    let lift = Motion::Tz.transform(offset);
+    let lift = Transform::translation(shift);
     let over = if flip {
         Motion::Rx.transform(std::f64::consts::PI)
     } else {
@@ -1122,8 +1134,9 @@ pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<Occur
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
         // A Blend Curve from another component's edge (mitcad#3118).
         FeatureDef::BlendCurve(b) => b.links.values().collect(),
-        // A Curve on Face on another component's face (mitcad#3532).
-        FeatureDef::CurveOnFace(c) => c.links.values().collect(),
+        // A Curve on Face on another component's face, and its ends at what
+        // other components hold (mitcad#3532, mitcad#4183).
+        FeatureDef::CurveOnFace(c) => c.links.values().chain(c.datum_links.values()).collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
         // A wood joint's or a mortise and tenon's parts placed in other
@@ -2508,9 +2521,14 @@ pub(crate) fn apply<K: Kernel>(
         FeatureDef::Joint(j) => (
             local(&j.a).map_err(|e| format!("a: {e}"))?,
             local(&j.b).map_err(|e| format!("b: {e}"))?,
-            self::alignment(
+            // X Offset and Y Offset beside Offset (mitcad#4298).
+            self::shifted_alignment(
                 value_or_zero(params, j.angle.as_ref())?,
-                value_or_zero(params, j.offset.as_ref())?,
+                [
+                    value_or_zero(params, j.x_offset.as_ref())?,
+                    value_or_zero(params, j.y_offset.as_ref())?,
+                    value_or_zero(params, j.offset.as_ref())?,
+                ],
                 j.flip,
             ),
         ),

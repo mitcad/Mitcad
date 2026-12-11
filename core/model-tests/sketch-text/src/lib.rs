@@ -26,3 +26,6 @@ mod sketch_explode_text_2163_tests;
 // The face's own edges and vertices in a sketch on a cylindrical or conical
 // face, as its plane geometry (mitcad#3324).
 mod sketch_curved_face_edges_3324_tests;
+// Sketches on general cones and cylinders: faces of straight lines through
+// one point or side by side, developed (mitcad#4290).
+mod sketch_general_face_4290_tests;

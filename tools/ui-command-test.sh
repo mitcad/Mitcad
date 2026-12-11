@@ -247,7 +247,7 @@ ui_step "right-click the top face"         ui_view_click 50 50 3
 ui_step "choose Edit Extrude1"             ui_menu_choose "Edit Extrude1"
 ui_expect_log "Editing F2 with Extrude" "editing Extrude1"
 ui_expect_log "Extrude Distance: 20" "the distance came from the feature"
-ui_step "type 30"                          xdotool type --delay 40 "30"
+ui_step "type 30"                          ui_type_in "Panel Extrude input distance" "30"
 ui_expect_log "Preview Extrude: ok" "preview of the edited extrusion"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited F2" "extrude edited"

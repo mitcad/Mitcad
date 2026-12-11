@@ -240,7 +240,11 @@ model.
   viewport entity headers); layer `0` and the drawing's layers (a layer
   that is off has its colour negated and the 2 bit of its flags set, which
   the specification calls "on" but drawings leave clear on layers that
-  are on); the text style `Standard` (font `txt`); the line types
+  are on); the text style `Standard` (font `txt`) and, for texts with Hangul, kana
+  or other full-width characters, a style with a TrueType font of their
+  script (`Korean`: `malgun.ttf`, `Japanese`: `msgothic.ttc`, `Chinese`:
+  `simsun.ttc`; `mitcad_dxf::TextStyle`, mitcad#4020), the DXF export's
+  choice; the line types
   `ByBlock`, `ByLayer`, `Continuous`; the application `ACAD`; the
   dimension style `Standard`; the viewport `*Active` showing the whole
   drawing; the named objects dictionary with `ACAD_GROUP`, `ACAD_LAYOUT`

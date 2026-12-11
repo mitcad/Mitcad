@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# A part drawn on a body derived from an early version of another
+# design (26 items, mitcad#4035, the tenth link of the other chain),
+# kept beside that design's later file, whose body has changed since:
+# the derive (#0) of the later body is not the file's state, and the
+# version it derived is not at hand, so the bodies the file stores for
+# it are its translation (a base feature of them, parametric and
+# read). The first extrusion's (#2) profile names a piece of a
+# projected line that another projection's end cuts 0.1 µm from the
+# line's end, beside a sliver profile the extrusion takes too.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25

@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The top assembly of tools/ui-edit-in-place-versions-test.sh (mitcad#4278), run in the folder of holder.mitcad (tools/ui-scripts/edit-in-place-holder.json, which links part.mitcad): a block of its own (5 x 5 x 5 at -20, -20, 125 mm3) and the holder linked with its components (its plate 8000 mm3 and the part's cube 1000 mm3)."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [-20, -20],
+    "length": 5, "width": 5, "height": 5, "operation": "new_body"}},
+  {"cmd": "insert_component", "path": "holder.mitcad"},
+  {"expect": {"instances": 3, "world_volume": 9125}}
+]

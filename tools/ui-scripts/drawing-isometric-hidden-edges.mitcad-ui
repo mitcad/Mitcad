@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Hidden Edges in an isometric view (mitcad#4116) on
+# drawing-isometric-hidden-edges.json: a block, its isometric view (view
+# 1), its front view (view 2) and a section of it (view 3), none with
+# Hidden Edges on.
+#   1. The isometric view selected: its panel's Hidden Edges is enabled
+#      and off; the sheet draws no line with the hidden pen.
+#   2. A click on it: edit_drawing_view with Hidden Edges on, the switch
+#      checked, and the sheet draws the block's hidden edges with the
+#      hidden pen.
+#   3. The section view selected: its Hidden Edges is off and disabled,
+#      its tooltip saying why.
+# Run by tools/ui-drawing-isometric-hidden-edges-test.sh in the Docked and
+# the Floating layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 3 at '
+wait-log '^Drawing view pens: (?!(.*, )?hidden(,|$))'
+wait-idle
+
+# 1. The isometric view: its Hidden Edges usable, off.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewStyle_hidden_lines at '
+wait-idle
+expect-widget-property drawingViewStyle_hidden_lines enabled true
+expect-widget-property drawingViewStyle_hidden_lines checked false
+
+# 2. Turned on: the hidden edges drawn with the hidden pen.
+mark
+click-logged '^Drawing panel drawingViewStyle_hidden_lines at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"hidden_lines":true)'
+wait-log '^Drawing view pens: (.*, )?hidden(,|$)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-widget-property drawingViewStyle_hidden_lines enabled true
+expect-widget-property drawingViewStyle_hidden_lines checked true
+
+# 3. The section view: its Hidden Edges off and unavailable, saying why.
+mark
+click-logged '^Drawing view 3 at '
+wait-log '^Drawing view 3 selected'
+wait-log '^Drawing panel drawingViewStyle_hidden_lines at '
+wait-idle
+expect-widget-property drawingViewStyle_hidden_lines enabled false
+expect-widget-property drawingViewStyle_hidden_lines checked false
+expect-widget-property drawingViewStyle_hidden_lines toolTip 'A section view shows no hidden edges'
+expect-never 'TestDriver: FAIL'

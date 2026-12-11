@@ -1,0 +1,304 @@
+# mitcad-xt: the XT reader
+
+`core/xt` reads XT data in its neutral binary form, the boundary
+representation `.sldprt` and `.sldasm` files embed (mitcad#2929), and
+converts its bodies to the neutral B-rep model of `mitcad_asm::brep`
+(millimetres), which the imports build with OCCT
+(`build_brep_body`, as the `.f3d`, `.ipt` and `.dwg` bodies are built).
+
+| Module | Contents |
+|---|---|
+| `schema` | Field types; the base schema (`SCH_13006`) of the node types. |
+| `read` | The header, the embedded schema differences, the nodes; fields by name (`NodeRef`). |
+| `geom` | NURBS data (clamped to OCCT's form), and the evaluation of curves and surfaces in the file's parameters. |
+| `convert` | Bodies to the neutral model, with their and their faces' colours and the box of their own geometry. |
+| `write`, `testdata` | A writer, and small bodies (a cube, a cylinder) for tests here and in `core/sldprt`. |
+
+The format knowledge comes from the published XT format reference: the
+layout of neutral binary data (big-endian; pointers and counts as one
+short below 32767, else two), the node types and their fields, the
+embedded schemas, the model's topology and geometry.
+
+## Schemas
+
+Files since version 14 name their schema `SCH_<modeller>_<schema>_13006`
+and give, at the first node of each type, how that type's fields differ
+from the base schema's: the byte 255 (the same), or the number of fields
+and an edit sequence (`C` copy the next base field, `D` drop it, `I` and
+`A` insert and append a field described in full, `Z` the end). A node type
+the base schema lacks is described in full. The base schema's field lists
+are this crate's table (`schema.rs`): they follow the reference's April
+2008 edition and were checked on a corpus of 1536 partitions (modeller
+versions 24 to 35): each reads to its terminator, which a wrong field
+type or count would not.
+
+Files of version 13 and before name their schema `SCH_<modeller>_13006`
+and embed none: their nodes follow the base schema, except a BODY, which
+they write without the fields later versions appended to it
+(`index_map_offset`, `index_map`, `node_id_index_map`,
+`schema_embedding_map`). Read so (`schema::base_of_version`), a version-13
+transmit of the test set reads its 668 nodes to its terminator; with the
+base schema's BODY its second node is taken for one of type 877
+(mitcad#2929).
+
+Two fields of the same size in the wrong order read to the end all the
+same: the ellipse's sense comes before its centre in the files (the
+reference lists the centre first; read so, the centres were 1e100 m off
+and one part's import never ended). Every edge's vertices lie on its line,
+circle or ellipse and every face's on its analytic surface, over the whole
+corpus (`curvecheck.py` of the private notes). A NURBS curve's or
+surface's knot arrays may be longer than its knot count: only that many
+are read.
+
+## Topology and geometry
+
+- A body's regions are solid or void; a solid body's faces are its solid
+  regions' shells' faces, whose normals point out of the solid.
+- A face's normal is its surface's natural normal (`du x dv`) when the
+  face's and the surface's senses agree.
+- A loop's fins run with the face on their left; a fin runs along its
+  edge when its sense is `+`; an edge runs from its second fin's vertex
+  to its first fin's, along its curve when the curve's sense is `+`. A
+  trimmed curve's sense is along its basis, whose own sense counts too:
+  an intersection's chart runs the other way when that is `-` (every
+  such edge of three parts). A ring edge (no vertices) on a trimmed
+  curve runs as those senses say, like a ring edge on its curve itself
+  (a ring trimmed once round a circle of sense `-` runs against the
+  circle; taken along it, a mirrored body's pipe bend was built the wrong
+  way round, mitcad#2929). A tolerant edge's curve is a fin's, which
+  runs along that fin: against the edge when the fin is the second. It is
+  the first fin's with a curve, unless another fin's curve ends where its
+  B-surface collapses to a point (a side of its parameter domain that is
+  one point): then that one. The builder projects the edge's curve on the
+  other faces, and near such a point a curve a fraction of a micrometre
+  off the surface projects to any parameter along the collapsed side: a
+  face 12 mm long and 26 µm wide running between the two points of such a
+  surface (four parts of one design) got edges from its neighbours'
+  curves, 0.1 to 0.8 µm off it by its tip, whose projections crossed
+  there, and healing cut the face in two.
+  Edges store no parameters: the vertices are projected on the curve (on
+  a closed one, a vertex just behind its start lies near its end: an edge
+  once round a closed intersection but for a slit 0.1 mm wide, its end
+  found at the curve's start, came out a point; a trimmed curve gives its own; a trim parameter a rounding past its open
+  basis's end, up to 2e-5 in the corpus, is that end where the trimmed
+  curve's stored end point lies on it within 0.01 mm). A ring edge (a
+  closed curve without vertices) gets a vertex where its curve starts.
+- Surfaces map to the neutral kinds with the same parameters, except:
+  the cone, whose `v` is the height along its axis (OCCT's the slant; it
+  widens along its axis: `P + v A + (X cos u + Y sin u)(r + v tan a)`,
+  which the reference writes with `- v A` but every SP-curve of the corpus
+  on a cone fits), and the spun surface, whose angle is OCCT's first
+  parameter. B-splines are clamped
+  by knot insertion; a periodic one keeps its flag.
+- Intersection curves are interpolated through their chart's points
+  (with a terminator's exact end) and, between them, through the curve's
+  exact points (`exact.rs`): the format defines the point between two
+  chart points as where the two surfaces meet the plane normal to their
+  chord, and the chart itself is coarse (its stored chordal error reaches
+  millimetres), so a curve through the chart's points alone strayed from
+  both surfaces between them, a blend's spine by tenths of a millimetre
+  off its supports. Each span gets as many exact points (Newton's method
+  on the surfaces' tangent planes at the feet of the iterate) as its bend
+  needs to keep a sagitta of 0.02 mm, and a curve at least eight parts over its spans (a plane cutting a torus along 3.7 mm, refined at its middle only, came out 10 µm off between its three points). A chart may run past a B-surface's
+  knot domain or a swept surface's section's range (by up to twice the
+  range). The file continues such a surface there linearly from its
+  nearest point within the range, along its first derivatives:
+  `S(c) + (u - cu) Su(c) + (v - cv) Sv(c)` for a B-surface (a plane past
+  a corner), the section's end tangent for a swept surface. The chart's
+  points there lie on the surfaces so continued: on a swept support every
+  one within a nanometre; of 68 past two parts' B-surfaces, 49 within 0.1
+  µm and the rest within 0.6 µm, against up to 4 mm off the end spans'
+  polynomials. The reader evaluates the surfaces so (`geom.rs`) and finds
+  the exact points there too. In a span whose chart points lie within the
+  ranges, a point found past one is searched again within them (from its
+  feet put back in, then afresh) and the point found there taken when it
+  lies about as near the chord: by the end of a B-surface wall the span's
+  planes met the wall's straight continuation too, some points came out
+  there, out of order, and the curve through them wiggled 0.1 mm off the
+  wall (one body; the corpus otherwise unchanged). A point found farther
+  from the chord's point than the chord is long is not the curve's (the
+  chart's chords follow the curve within its chordal error): it is
+  searched again the same way and from the span's end's feet, and left
+  out where none is near. A cylinder cutting across a ball's tube at a
+  blend's end met the tube's far side in the span's planes too, two radii
+  off; the edge's curve looped half a millimetre out of its face, whose
+  wire then crossed itself (one part, now valid). An intersection of a blend's boundary
+  surface (which the reader cannot evaluate) with one of the blend's
+  supports is the blend's contact line with it: its exact points are the
+  feet on the support of the spine's points nearest the chord's, where its
+  chart's points lie on it (on the support, at the radius from the spine;
+  in the corpus always the support opposite the boundary's index). Its
+  chart's points alone strayed 0.1 mm from its faces, and healing split
+  them. On other surfaces the reader cannot evaluate the curve keeps the
+  chart's points.
+  A closed one is one cubic B-spline through them whose parameter wraps
+  (global interpolation), so that a blend round it and its ring edges
+  close; points within 0.1 µm of the one before are dropped first (exact
+  points on top of each other made the interpolation's system singular in
+  three parts); its system is solved within its band (the collocation
+  matrix of a cubic is not zero only within three columns of its
+  diagonal, six with the rows pivoting swaps), the same poles in O(n)
+  rather than O(n³).
+  A sphere whose face's boundary comes within a twentieth of its radius
+  of a pole of its stored frame (where its parameters are singular) gets
+  a frame of its own, the same sphere: its axis square to the face's mean
+  direction from the centre, the face about the frame's equator half a
+  turn from its seam (where the face is the sphere's only one, every edge
+  of it on a line, circle or ellipse of its own, and its boundary within
+  80° of that direction; mitcad#2929: a corner patch whose edge passed
+  1 µm from the pole and ended 25 µm past it was split in two by healing).
+  Reading time (mitcad#2929: parts of thousands of blend and torus faces
+  took 36 minutes to an hour to read, the builder seconds): a surface's
+  foot (its point nearest a given one) is searched by Newton's method on
+  differences; on a plane, cylinder, cone, sphere or torus from its closed
+  form, the angles the period nearest the start's (the search then only
+  confirms it); a search whose step below 0.1 nm no longer halves (the
+  noise of the differences: an offset surface's normal is itself by
+  differences, and a quarter of such searches ran to their cap) stops.
+  An offset surface's foot is its basis's at the same parameters (p lies
+  on the basis's normal there), found without the offset's differenced
+  normal, in whose noise the search on the offset stalled, some feet up to
+  9 µm off; it is taken where it lies no farther from p than the search's
+  start (within a nanometre), else the search on the offset decides (the
+  basis's search can end on its far side: an inward offset of a closed
+  section, the point the other way round, 7 mm off). A foot on an
+  intersection curve (a blend's spine,
+  for the ball's tube about it) starts from the last one found on that
+  curve where it is nearer than the chart's points, and a blend's spine
+  is converted once for all its faces. Each of its steps takes the
+  curve's point in the plane through p normal to the curve at the
+  iterate, met from the iterate moved into that plane; from a point
+  nearly as far from the curve as its radius of curvature those steps
+  swing about the foot or run off, and the next step is taken by the
+  secant of the steps' lengths along the first tangent (mitcad#2929: no
+  foot 10 mm from a spine of a ball's tube, so a blend's contact lines
+  on a side face kept their charts' chords, which crossed the face's
+  other edges by 17 µm, and healing cut the face in five).
+  SP-curves (curves in a surface's parameters, on the fins of
+  tolerant edges) exactly as a B-spline on a plane, else through points
+  of the surface along them, an interval halved while its middle lies
+  more than 1 µm off its chord's (a straight parameter line along a
+  surface of hundreds of spans, sampled by its own knots alone, strayed
+  millimetres and healing gave up on its edges: nine parts); on a blend
+  those points are the ball's
+  (its centre on the spine at the format's parameter of the spine, an
+  intersection's from its chart's base parameter and scale, on the arc
+  between its contacts with the supports);
+  blends become rolling-ball surfaces the builder walks between their two
+  supports along the spine, the arcs turning from the first contact to
+  the second the way they do where the contacts lie apart (at a face's
+  end where the supports touch, the contacts meet and do not tell it:
+  the turn is taken at the face's middle, else its quarters or eighths;
+  taken from the rounding there, a blend between crossing cylinders came
+  out on the major arcs past a quarter turn, mitcad#2929); round a closed
+  spine the whole way (round a
+  circle or an ellipse over the arc the face covers: its vertices'
+  parameters, and where points along its edges, all on lines, circles or
+  ellipses, leave their largest gap elsewhere than across the spine's
+  seam, the arc across the seam, which the vertices' extent alone gave
+  the other way round: a fillet over half an elliptic boss's rim was
+  built over the other half, mitcad#2929). The
+  walked surface's normal is the file's when the spine runs forwards
+  (shown by the import lab: bodies with blends of both senses valid so,
+  none the other way). An open spine is walked a little past the face's
+  extent, from where the ball touches both supports: a support whose
+  surface ends where the face does (B-surfaces and swept surfaces stored
+  to the face's extent) starts the walk in the middle of the face, from
+  where it goes to the end and back (OCCT's walk does not start on a
+  support's boundary), and a walk
+  stopped by it within the import's tolerance of the face's end covers
+  the face. A cliff-edge blend (type `E`) rolls against its edge: that
+  support is a blend of no extent whose spine is the edge's curve, and
+  the builder walks the ball between the surface and that curve (an
+  intersection edge continued exactly a few radii past its chart, where
+  its surfaces still meet; a closed one starting just behind the ball's
+  contact at the spine's start and running the way the contact goes, so
+  that the walk does not meet the curve's ends). Where the edge runs into
+  the surface tangentially, the two contacts merge and OCCT's walk stops
+  short (its equations lose rank; so does its approximation's own search
+  of the sections): from the last walked point whose contacts are the
+  ball centred on the spine's within the import's tolerance, the
+  sections are solved from the spine (the ball's foot on the surface and
+  its nearest point on the edge), made by OCCT's own section function,
+  approximated without derivatives and joined to the walked surface;
+  only where the ball so centred touches both supports within the spine's
+  bound all the way (mitcad#2929). Such a face narrows to micrometres
+  where the edge meets the surface, and the projection of its edges onto
+  it is ill-conditioned (their curves crossed, healing cut the face): a
+  body not valid otherwise is built again with the edges of its blend
+  faces that run along a contact line (the blend surface's first or last
+  u) on that iso line, their places along it found on the line, and a
+  degenerated edge where the two contact lines meet at the face's
+  section of no length. A support that is a
+  B-surface or a swept surface of a B-curve (or an offset of one, its
+  basis so continued: walks between two such offsets stopped where a
+  contact reached a basis's edge) goes to the builder continued
+  by half its ranges as the file continues it, as an exact NURBS (one
+  more span at each end, joined at a knot of multiplicity the degree;
+  the corners the tangent planes): the cross-sections through a blend
+  face's end vertices, where another face cuts the blend obliquely, touch
+  the supports past their ranges (by up to 0.1 mm along the spine in the
+  lab), and the walk stops where a support ends. A
+  support that is itself a blend is walked first, over the extent of its
+  spine the face touches. For the exact points, a blend is the tube its
+  ball sweeps about its spine (a cliff-edge blend's spine meets such a
+  tube about the edge).
+- A lemon torus (a self-intersecting one, its major radius negative) is
+  its meridian circle spun about the axis: the same parametric form, as a
+  surface of revolution.
+- Colours: the `SDL/TYSA_COLOUR` attribute of faces, `SDL/TYSA_COLOUR_2`
+  of bodies.
+
+Not read (an issue in words; the face or edge is left out by the
+builder): foreign geometry, mesh and polyline geometry, blends of varying
+radius, tori without a tube radius, and curves in
+the parameters of a surface the reader cannot evaluate (the message names
+the kind).
+
+A face's loop may run out along one edge and straight back along the next,
+the two lying on each other from their shared vertex for a stretch: an
+intersection running along a cylinder's end rim, which bounds the same face
+whole, for 17 mm before it dips below it (the face of no width there; the
+file's modeller allows it, OCCT's checks find the wire crossing itself).
+The builder cuts both edges where they part (the curves within 0.1 µm up
+to there, over at least 1 mm, the second edge leaving their vertex
+back the way the first came in) and makes the stretch one edge, the
+first's piece, for every face: the faces on its other sides meet along it,
+and in this loop, where it is run there and back, the wire leaves it out
+(mitcad#2929, two faces of one part). Shorter stretches are left as they
+are: a part's imported body has six joints where a 1 mm spline runs back
+along a circle for 0.02 to 0.08 mm, whose faces build valid unslit;
+slit, the body came out 0.004 mm³ off and its replay no longer matched
+(mitcad#2930).
+
+Open (the import lab, mitcad#2929, round 4; 17 of the corpus's 25 parts
+with blends valid with their stored face counts, 4 before): cliff-edge blends that
+end where their edge runs into the surface the ball rolls on (the spine's
+terminator: the ball's two contacts meet there, its section shrinks to a
+point), whose walk stops about 0.8 mm before that end; a ball round a
+closed cliff edge whose walk stops where the edge's tangent comes nearest
+the direction the builder extrudes the edge along to carry it (a quarter
+of the way round); a few blends of 0.5 mm and 3 mm between B-surfaces, a
+torus or a swept surface whose walk OCCT does not finish (not traced);
+one shell whose check finds a face oriented against its neighbours, and
+one B-spline face whose wire the check finds self-intersecting.
+
+## Tests
+
+`core.xt`: pointers and counts, the base schema (the curves' sense field
+where the files have it), a file with schema differences and a new node
+type, damaged data, the cube and the cylinder converted (closed, colours,
+ring edges, boxes), the cone's parameter map against the file's own
+evaluation, spun lines and circles as their analytic surfaces, a closed
+intersection as one wrapping B-spline on its circle, a cliff-edge blend
+as a ball between a plane and its edge's line; feet of points on a
+cylinder and a plane, their intersection's chart refined onto both and
+evaluated at its parameter, a blend's points on the arc between its
+contacts, a foot on a swept surface past its section's range, a foot
+on an intersection from near its centre of curvature (`exact.rs`); a B-surface's point from its span's rows, an open curve
+and a surface continued past their ranges, and the same continuations
+as NURBS of their own; a lemon torus as its meridian spun; a trim a
+rounding past its curve's end taken as the end (and one far past kept);
+a closed curve through crowded points; an SP-curve ending where its
+B-surface collapses found as such (and one ending elsewhere not). The builder's walk from a
+support ending where the face does is `geometry.blend_surfaces`.

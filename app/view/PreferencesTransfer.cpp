@@ -412,7 +412,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     through<SketchButtonClick>(before, {QStringLiteral("browser/sketchButtonClick")},
                                [] { return browserSketchButtonClick(); },
                                [](const SketchButtonClick& click) { setBrowserSketchButtonClick(click); });
-    through<SelectionLook>(before, {QStringLiteral("view/selectionColor"), QStringLiteral("view/selectedLineWidth")},
+    through<SelectionLook>(before,
+                           {QStringLiteral("view/selectionColor"), QStringLiteral("view/selectedLineWidth"),
+                            QStringLiteral("view/selectedFaceColor")}, // mitcad#4295
                            [] { return SelectionLook::load(QSettings()); },
                            [](const SelectionLook& look) { saveSelectionLook(look); });
     through<QColor>(before, {QStringLiteral("view/hoverColor")}, [] { return loadHoverColor(QSettings()); },
@@ -492,6 +494,10 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The Browser rows' spacing (mitcad#2513).
     through<BrowserRowSpacing>(before, {QStringLiteral("browser/rowSpacing")}, [] { return browserRowSpacing(); },
                                [](const BrowserRowSpacing& spacing) { setBrowserRowSpacing(spacing); });
+    // The History list rows' spacing (mitcad#4121).
+    through<BrowserRowSpacing>(before, {QStringLiteral("timeline/historyRowSpacing")},
+                               [] { return historyRowSpacing(); },
+                               [](const BrowserRowSpacing& spacing) { setHistoryRowSpacing(spacing); });
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });

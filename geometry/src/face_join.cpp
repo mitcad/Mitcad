@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <optional>
@@ -42,13 +44,16 @@
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <IntRes2d_IntersectionPoint.hxx>
 #include <IntTools_Context.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -91,6 +96,24 @@ namespace mitcad::geometry::detail {
 occ::handle<Geom_Surface> one_surface(const std::vector<occ::handle<Geom_Surface>>& pieces);
 
 namespace {
+
+// Whether MITCAD_IMPORT_TRACE is set (the import's trace).
+bool import_trace_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
 
 using AncestorMap =
     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
@@ -1508,6 +1531,252 @@ std::optional<gp_Dir> normal_at(const TopoDS_Face& face, const BRepAdaptor_Surfa
   return gp_Dir(normal);
 }
 
+// A face on the linear extrusion of a B-spline curve (a sketch spline's
+// piece drawn out by an extrusion): that curve and its direction in place
+// (the face's location applied), the curve's parameters its own
+// (mitcad#2930). None on other surfaces, and on a periodic curve.
+struct SplineExtrusion {
+  occ::handle<Geom_BSplineCurve> curve;
+  gp_Dir direction;
+};
+
+std::optional<SplineExtrusion> spline_extrusion(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+  const occ::handle<Geom_SurfaceOfLinearExtrusion> extrusion = occ::down_cast<Geom_SurfaceOfLinearExtrusion>(surface);
+  if (extrusion.IsNull()) {
+    return std::nullopt;
+  }
+  occ::handle<Geom_Curve> basis = extrusion->BasisCurve();
+  if (const occ::handle<Geom_TrimmedCurve> trimmed = occ::down_cast<Geom_TrimmedCurve>(basis); !trimmed.IsNull()) {
+    basis = trimmed->BasisCurve();
+  }
+  const occ::handle<Geom_BSplineCurve> spline = occ::down_cast<Geom_BSplineCurve>(basis);
+  if (spline.IsNull() || spline->IsPeriodic()) {
+    return std::nullopt;
+  }
+  SplineExtrusion out{occ::down_cast<Geom_BSplineCurve>(spline->Copy()), extrusion->Direction()};
+  if (!location.IsIdentity()) {
+    out.curve->Transform(location.Transformation());
+    out.direction.Transform(location.Transformation());
+  }
+  return out;
+}
+
+// Whether `b`'s curve goes on from `a`'s end as one B-spline does across a
+// knot (exactly: one spline's pieces, mitcad#2930): drawn out the same way,
+// of one degree and not rational, `b` starting at the parameter and the
+// point `a` ends at, their derivatives up to one less than the degree the
+// same there. Sides of one sketch curve (`one_curve`: the pieces of one
+// curve the profile's regions split) need their tangents the same way
+// there only, within kSplineJointAngle: the curve may have a knot of lower
+// continuity there, where its curvature jumps (a spline the reader joins
+// from the file's pieces), and is still one face of the file (mitcad#2930:
+// a bar's spline outline, split where an arc crossing it ended, stayed in
+// two faces). Two curves of a sketch that meet stay two faces however
+// smoothly they meet (a glyph's outline curves). The joined curve keeps
+// the joint's knot `degree` times, so it is both pieces exactly whatever
+// their continuity.
+constexpr double kSplineJointAngle = 1.0e-3;
+
+bool continues(const SplineExtrusion& a, const SplineExtrusion& b, bool one_curve) {
+  const Geom_BSplineCurve& ca = *a.curve;
+  const Geom_BSplineCurve& cb = *b.curve;
+  if (!a.direction.IsEqual(b.direction, kOneSurfaceAngle) || ca.Degree() != cb.Degree() || ca.IsRational() ||
+      cb.IsRational()) {
+    return false;
+  }
+  const double t = ca.LastParameter();
+  if (std::abs(t - cb.FirstParameter()) > 1.0e-12 * std::max(1.0, std::abs(t)) ||
+      ca.EndPoint().Distance(cb.StartPoint()) > kOneSurface) {
+    return false;
+  }
+  if (one_curve) {
+    const gp_Vec da = ca.DN(t, 1);
+    const gp_Vec db = cb.DN(t, 1);
+    return da.Magnitude() > 1.0e-12 && db.Magnitude() > 1.0e-12 &&
+           gp_Dir(da).IsEqual(gp_Dir(db), kSplineJointAngle);
+  }
+  for (int n = 1; n < ca.Degree(); ++n) {
+    const gp_Vec da = ca.DN(t, n);
+    const gp_Vec db = cb.DN(t, n);
+    if (da.Subtracted(db).Magnitude() > 1.0e-9 * std::max(1.0, da.Magnitude())) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The sketch curves whose sides a face's names make it (`F2:side(c108[c105,
+// c101])` is curve c108 of feature F2), for `continues`'s `one_curve`.
+std::vector<std::string> side_curves(const NameList& names) {
+  std::vector<std::string> out;
+  for (const std::string& name : names) {
+    const std::size_t side = name.find(":side(");
+    if (side == std::string::npos) {
+      continue;
+    }
+    const std::size_t from = side + 6;
+    const std::size_t to = name.find_first_of("[)#", from);
+    if (to == std::string::npos || to == from) {
+      continue;
+    }
+    out.push_back(name.substr(0, side) + ":" + name.substr(from, to - from));
+  }
+  return out;
+}
+
+bool one_sketch_curve(const NameList& a, const NameList& b) {
+  const std::vector<std::string> ca = side_curves(a);
+  const std::vector<std::string> cb = side_curves(b);
+  return std::any_of(ca.begin(), ca.end(),
+                     [&cb](const std::string& c) { return std::find(cb.begin(), cb.end(), c) != cb.end(); });
+}
+
+// The face's normal (out of its material) at the middle of an edge of it,
+// by the edge's curve on the face's surface (any surface).
+std::optional<gp_Dir> normal_on_edge(const TopoDS_Face& face, const TopoDS_Edge& edge) {
+  double f = 0.0;
+  double l = 0.0;
+  const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(edge, face, f, l);
+  if (c.IsNull()) {
+    return std::nullopt;
+  }
+  const gp_Pnt2d uv = c->Value(0.5 * (f + l));
+  const BRepAdaptor_Surface surface(face, false);
+  gp_Pnt at;
+  gp_Vec du;
+  gp_Vec dv;
+  surface.D1(uv.X(), uv.Y(), at, du, dv);
+  gp_Vec normal = du.Crossed(dv);
+  if (normal.Magnitude() < 1.0e-12) {
+    return std::nullopt;
+  }
+  if (face.Orientation() == TopAbs_REVERSED) {
+    normal.Reverse();
+  }
+  return gp_Dir(normal);
+}
+
+// The pieces of one extruded spline's side (continues, in any order) on
+// one surface: their curves joined into one B-spline with their own
+// parameters (the poles end to end, each join's knot `degree` times, which
+// is the same curve), drawn out along their direction, and each piece on it
+// with its edges' curves on its surface as they were (the parameters are
+// the same). Empty where the pieces do not chain end to end or the curve is
+// not built (mitcad#2930).
+std::vector<TopoDS_Face> on_joined_extrusion(const std::vector<TopoDS_Face>& pieces) {
+  std::vector<std::pair<SplineExtrusion, std::size_t>> parts;
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    const std::optional<SplineExtrusion> s = spline_extrusion(pieces[i]);
+    if (!s) {
+      return {};
+    }
+    parts.emplace_back(*s, i);
+  }
+  std::sort(parts.begin(), parts.end(), [](const auto& x, const auto& y) {
+    return x.first.curve->FirstParameter() < y.first.curve->FirstParameter();
+  });
+  // (The group's joints were each checked as they were found, the pieces
+  // of one sketch curve by their tangents only: in order here, end to end.)
+  for (std::size_t k = 1; k < parts.size(); ++k) {
+    if (!continues(parts[k - 1].first, parts[k].first, true)) {
+      return {};
+    }
+  }
+  const int degree = parts.front().first.curve->Degree();
+  std::vector<gp_Pnt> poles;
+  std::vector<double> knots;
+  std::vector<int> multiplicities;
+  for (std::size_t k = 0; k < parts.size(); ++k) {
+    const Geom_BSplineCurve& c = *parts[k].first.curve;
+    for (int i = k == 0 ? 1 : 2; i <= c.NbPoles(); ++i) {
+      poles.push_back(c.Pole(i));
+    }
+    for (int i = 1; i <= c.NbKnots(); ++i) {
+      if (k > 0 && i == 1) {
+        // (The join's knot: the end knot before it, `degree` times.)
+        multiplicities.back() = degree;
+        continue;
+      }
+      knots.push_back(c.Knot(i));
+      multiplicities.push_back(c.Multiplicity(i));
+    }
+  }
+  occ::handle<Geom_SurfaceOfLinearExtrusion> surface;
+  try {
+    OCC_CATCH_SIGNALS
+    NCollection_Array1<gp_Pnt> p(1, static_cast<int>(poles.size()));
+    for (std::size_t i = 0; i < poles.size(); ++i) {
+      p.SetValue(static_cast<int>(i) + 1, poles[i]);
+    }
+    NCollection_Array1<double> t(1, static_cast<int>(knots.size()));
+    NCollection_Array1<int> m(1, static_cast<int>(knots.size()));
+    for (std::size_t i = 0; i < knots.size(); ++i) {
+      t.SetValue(static_cast<int>(i) + 1, knots[i]);
+      m.SetValue(static_cast<int>(i) + 1, multiplicities[i]);
+    }
+    const occ::handle<Geom_BSplineCurve> joined = new Geom_BSplineCurve(p, t, m, degree);
+    surface = new Geom_SurfaceOfLinearExtrusion(joined, parts.front().first.direction);
+  } catch (const Standard_Failure&) {
+    return {};
+  }
+  // (Each piece's curve is the joined one over its parameters: checked at
+  // its middle.)
+  for (const auto& entry : parts) {
+    const SplineExtrusion& part = entry.first;
+    const double mid = 0.5 * (part.curve->FirstParameter() + part.curve->LastParameter());
+    if (surface->BasisCurve()->Value(mid).Distance(part.curve->Value(mid)) > kOneSurface) {
+      return {};
+    }
+  }
+  std::vector<TopoDS_Face> out(pieces.size());
+  BRep_Builder builder;
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    const TopoDS_Face forward = TopoDS::Face(pieces[i].Oriented(TopAbs_FORWARD));
+    TopoDS_Face moved;
+    builder.MakeFace(moved, surface, TopLoc_Location(), BRep_Tool::Tolerance(forward));
+    ShapeMap done;
+    for (TopExp_Explorer x(forward, TopAbs_EDGE); x.More(); x.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(x.Current().Oriented(TopAbs_FORWARD));
+      const int known = done.Extent();
+      if (done.Add(edge) <= known) {
+        continue;
+      }
+      double f = 0.0;
+      double l = 0.0;
+      const double tolerance = BRep_Tool::Tolerance(edge);
+      if (BRep_Tool::IsClosed(edge, forward)) {
+        const occ::handle<Geom2d_Curve> c1 = BRep_Tool::CurveOnSurface(edge, forward, f, l);
+        const occ::handle<Geom2d_Curve> c2 =
+            BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), forward, f, l);
+        if (c1.IsNull() || c2.IsNull()) {
+          return {};
+        }
+        builder.UpdateEdge(edge, c1, c2, moved, tolerance);
+      } else {
+        const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(edge, forward, f, l);
+        if (c.IsNull()) {
+          return {};
+        }
+        builder.UpdateEdge(edge, c, moved, tolerance);
+      }
+      builder.Range(edge, moved, f, l);
+      if (!BRep_Tool::Degenerated(edge)) {
+        builder.SameParameter(edge, false);
+        BRepLib::SameParameter(edge, tolerance);
+      }
+    }
+    for (TopoDS_Iterator w(forward); w.More(); w.Next()) {
+      builder.Add(moved, w.Value());
+    }
+    BRepLib::UpdateTolerances(moved, false);
+    moved.Orientation(pieces[i].Orientation());
+    out[i] = moved;
+  }
+  return out;
+}
+
 // The faces of a body on one elementary surface that meet along edges:
 // each group's faces and the edges between them (indices).
 struct SurfaceGroup {
@@ -1583,15 +1852,47 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
     const int a = body.face_index(fa);
     const int b = body.face_index(fb);
     const int e = body.edge_index(edge);
-    if (a < 0 || b < 0 || a == b || e < 0 || !elementary(surface_of(a).GetType()) ||
-        !one_elementary_surface(surface_of(a), surface_of(b))) {
+    if (a < 0 || b < 0 || a == b || e < 0) {
+      continue;
+    }
+    const bool elementary_pair =
+        elementary(surface_of(a).GetType()) && one_elementary_surface(surface_of(a), surface_of(b));
+    // Or pieces of one extruded spline's side, split where adjacent profile
+    // regions meet (mitcad#2930: a bar's outline extruded from two regions
+    // left its spline side in three faces).
+    bool spline_pair = false;
+    if (!elementary_pair) {
+      const std::optional<SplineExtrusion> sa = spline_extrusion(fa);
+      const std::optional<SplineExtrusion> sb = sa ? spline_extrusion(fb) : std::nullopt;
+      const bool one_curve = sa && sb && one_sketch_curve(body.face_names(a), body.face_names(b));
+      spline_pair = sa && sb && (continues(*sa, *sb, one_curve) || continues(*sb, *sa, one_curve));
+      // (Why two spline sides that meet are left apart, under the import's
+      // trace.)
+      if (sa && sb && !spline_pair && import_trace_on()) {
+        const Geom_BSplineCurve& ca = *sa->curve;
+        const Geom_BSplineCurve& cb = *sb->curve;
+        const auto turn = [](const gp_Vec& u, const gp_Vec& v) {
+          return u.Magnitude() < 1.0e-12 || v.Magnitude() < 1.0e-12 ? -1.0 : u.Angle(v);
+        };
+        std::fprintf(stderr,
+                     "geometry: spline sides apart: params %.15g..%.15g and %.15g..%.15g, ends %.3g/%.3g mm, "
+                     "degrees %d/%d, rational %d/%d, poles %d/%d, directions %d, turn %.3g/%.3g\n",
+                     ca.FirstParameter(), ca.LastParameter(), cb.FirstParameter(), cb.LastParameter(),
+                     ca.EndPoint().Distance(cb.StartPoint()), cb.EndPoint().Distance(ca.StartPoint()), ca.Degree(),
+                     cb.Degree(), ca.IsRational() ? 1 : 0, cb.IsRational() ? 1 : 0, ca.NbPoles(), cb.NbPoles(),
+                     sa->direction.IsEqual(sb->direction, kOneSurfaceAngle) ? 1 : 0,
+                     turn(ca.DN(ca.LastParameter(), 1), cb.DN(cb.FirstParameter(), 1)),
+                     turn(cb.DN(cb.LastParameter(), 1), ca.DN(ca.FirstParameter(), 1)));
+      }
+    }
+    if (!elementary_pair && !spline_pair) {
       continue;
     }
     // (Facing the same way where they meet: not a fin folded back.)
     const BRepAdaptor_Curve curve(edge);
     const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    const std::optional<gp_Dir> na = normal_at(fa, surface_of(a), middle);
-    const std::optional<gp_Dir> nb = normal_at(fb, surface_of(b), middle);
+    const std::optional<gp_Dir> na = elementary_pair ? normal_at(fa, surface_of(a), middle) : normal_on_edge(fa, edge);
+    const std::optional<gp_Dir> nb = elementary_pair ? normal_at(fb, surface_of(b), middle) : normal_on_edge(fb, edge);
     if (!na || !nb || na->Dot(*nb) < 0.5) {
       continue;
     }
@@ -1834,6 +2135,151 @@ TopoDS_Face on_reference_surface(const TopoDS_Face& piece, const TopoDS_Face& re
 // first piece's surface (on_reference_surface), each moved after a piece
 // it shares an edge with; planes as they are (OCCT's merge puts coplanar
 // faces on one plane itself), and a piece that cannot be moved.
+// The piece (on its surface as placed) with the curves of its edges on that
+// surface moved `delta` along u, one period: the same face. An edge it
+// meets another piece along on the surface's seam (its two curves there, one
+// a period from the other) keeps one curve where the moved one lands on the
+// other's; an edge `done` already moved (shared with a piece moved before)
+// is not moved twice. Null where an edge has no curve on the surface.
+TopoDS_Face moved_along_period(const TopoDS_Face& piece, double delta, ShapeMap& done) {
+  const TopoDS_Face forward = TopoDS::Face(piece.Oriented(TopAbs_FORWARD));
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(forward, location);
+  gp_Trsf2d shift;
+  shift.SetTranslation(gp_Vec2d(delta, 0.0));
+  BRep_Builder builder;
+  TopoDS_Face moved;
+  builder.MakeFace(moved, surface, location, BRep_Tool::Tolerance(forward));
+  for (TopExp_Explorer x(forward, TopAbs_EDGE); x.More(); x.Next()) {
+    const TopoDS_Edge used = TopoDS::Edge(x.Current());
+    const TopoDS_Edge edge = TopoDS::Edge(used.Oriented(TopAbs_FORWARD));
+    const double tolerance = BRep_Tool::Tolerance(edge);
+    double f = 0.0;
+    double l = 0.0;
+    const occ::handle<Geom2d_Curve> mine = BRep_Tool::CurveOnSurface(used, forward, f, l);
+    if (mine.IsNull()) {
+      return TopoDS_Face();
+    }
+    if (BRep_Tool::IsClosed(edge, forward)) {
+      // (Its other curve: the other piece's, or this piece's own where the
+      // edge runs along a seam inside it.)
+      double g = 0.0;
+      double h = 0.0;
+      const occ::handle<Geom2d_Curve> theirs =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(used.Reversed()), forward, g, h);
+      if (theirs.IsNull()) {
+        return TopoDS_Face();
+      }
+      const occ::handle<Geom2d_Curve> m = occ::down_cast<Geom2d_Curve>(mine->Transformed(shift));
+      const double mid = 0.5 * (f + l);
+      if (m->Value(mid).Distance(theirs->Value(mid)) < 1.0e-9) {
+        builder.UpdateEdge(edge, m, surface, location, tolerance);
+      } else {
+        // Both curves its own: both moved.
+        const occ::handle<Geom2d_Curve> t = occ::down_cast<Geom2d_Curve>(theirs->Transformed(shift));
+        if (used.Orientation() == TopAbs_FORWARD) {
+          builder.UpdateEdge(edge, m, t, surface, location, tolerance);
+        } else {
+          builder.UpdateEdge(edge, t, m, surface, location, tolerance);
+        }
+      }
+      done.Add(edge);
+    } else if (!done.Contains(edge)) {
+      builder.UpdateEdge(edge, occ::down_cast<Geom2d_Curve>(mine->Transformed(shift)), surface, location,
+                         tolerance);
+      done.Add(edge);
+    }
+    builder.Range(edge, surface, location, f, l);
+  }
+  for (TopoDS_Iterator w(forward); w.More(); w.Next()) {
+    builder.Add(moved, w.Value());
+  }
+  moved.Orientation(piece.Orientation());
+  return moved;
+}
+
+// The pieces of a group on a surface closed round in u (a cylinder's, a
+// cone's, a torus's), placed on one surface, that do not go all the way
+// round together but cross the surface's seam: those before the widest
+// span of u no piece covers moved a period on, so that the pieces lie in
+// one span of u. Two pieces that meet on the seam (one ends at the period,
+// the next starts at 0) then meet at one u, along an edge the merge removes
+// as any other; on the seam, their edge has a curve for each of them, which
+// the merge keeps as a seam and leaves the pieces apart (mitcad#2930: a
+// hole's wall cut open on one side, and a revolution's torus, each in two
+// faces where the file has one).
+void across_the_seam(const Shape& body, const SurfaceGroup& group, const occ::handle<BRepTools_ReShape>& reshape) {
+  if (group.faces.size() < 2) {
+    return;
+  }
+  std::vector<TopoDS_Face> now;
+  for (const int f : group.faces) {
+    const TopoDS_Shape value = reshape->Value(body.face(f));
+    now.push_back(TopoDS::Face(value.IsNull() ? body.face(f) : value));
+  }
+  TopLoc_Location l0;
+  const occ::handle<Geom_Surface> s0 = BRep_Tool::Surface(now.front(), l0);
+  const BRepAdaptor_Surface adaptor(now.front(), false);
+  if (!adaptor.IsUPeriodic()) {
+    return;
+  }
+  const double period = adaptor.UPeriod();
+  // Each piece's span of u, its start in [0, period).
+  std::vector<std::pair<double, double>> spans;
+  for (const TopoDS_Face& face : now) {
+    TopLoc_Location l;
+    if (BRep_Tool::Surface(face, l) != s0 || !l.IsEqual(l0)) {
+      return;
+    }
+    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    if (u1 - u0 > period - kOneSurfaceAngle) {
+      return;
+    }
+    const double start = u0 - period * std::floor(u0 / period + kOneSurfaceAngle);
+    spans.emplace_back(start, start + (u1 - u0));
+  }
+  std::vector<std::size_t> order(spans.size());
+  for (std::size_t i = 0; i < order.size(); ++i) {
+    order[i] = i;
+  }
+  std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return spans[a].first < spans[b].first; });
+  // The widest span no piece covers, after the k-th piece in order (the
+  // last: round past the period to the first).
+  std::size_t after = order.size() - 1;
+  double reach = spans[order.front()].first;
+  double widest = -1.0;
+  for (std::size_t k = 0; k < order.size(); ++k) {
+    reach = std::max(reach, spans[order[k]].second);
+    const double next = k + 1 < order.size() ? spans[order[k + 1]].first : spans[order.front()].first + period;
+    if (next - reach > widest) {
+      widest = next - reach;
+      after = k;
+    }
+  }
+  if (widest <= kOneSurfaceAngle) {
+    // (Covered all the way round: closed pieces are another case.)
+    return;
+  }
+  // Each piece from its start in the span that begins after the gap.
+  ShapeMap done;
+  for (std::size_t k = 0; k < order.size(); ++k) {
+    const std::size_t i = order[k];
+    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+    BRepTools::UVBounds(now[i], u0, u1, v0, v1);
+    const double target = spans[i].first + (k <= after && after + 1 < order.size() ? period : 0.0);
+    const double delta = target - u0;
+    if (std::abs(delta) < kOneSurfaceAngle) {
+      continue;
+    }
+    const TopoDS_Face moved = moved_along_period(now[i], delta, done);
+    if (moved.IsNull()) {
+      return;
+    }
+    reshape->Replace(body.face(group.faces[i]), moved);
+  }
+}
+
 TopoDS_Shape on_reference_surfaces(const Shape& body, const std::vector<SurfaceGroup>& groups,
                                    const std::vector<std::size_t>& chosen,
                                    const occ::handle<BRepTools_ReShape>& reshape) {
@@ -1841,6 +2287,20 @@ TopoDS_Shape on_reference_surfaces(const Shape& body, const std::vector<SurfaceG
     const SurfaceGroup& group = groups[g];
     const TopoDS_Face& reference = body.face(group.faces.front());
     if (BRepAdaptor_Surface(reference, false).GetType() == GeomAbs_Plane) {
+      continue;
+    }
+    // An extruded spline's pieces: all on their joined curve's extrusion
+    // (on_joined_extrusion; the first piece's surface covers its own part
+    // of the curve only).
+    if (spline_extrusion(reference)) {
+      std::vector<TopoDS_Face> pieces;
+      for (const int f : group.faces) {
+        pieces.push_back(body.face(f));
+      }
+      const std::vector<TopoDS_Face> moved = on_joined_extrusion(pieces);
+      for (std::size_t i = 0; i < moved.size(); ++i) {
+        reshape->Replace(pieces[i], moved[i]);
+      }
       continue;
     }
     TopLoc_Location lr;
@@ -1886,6 +2346,7 @@ TopoDS_Shape on_reference_surfaces(const Shape& body, const std::vector<SurfaceG
         break;
       }
     }
+    across_the_seam(body, group, reshape);
   }
   return reshape->Apply(body.occt());
 }
@@ -2282,6 +2743,275 @@ ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, Joi
 
 namespace {
 
+// The outward normal of a planar face as the body uses it (its plane's
+// normal, reversed where the face is).
+gp_Dir outward_normal(const TopoDS_Face& face) {
+  gp_Dir normal = BRepAdaptor_Surface(face, false).Plane().Axis().Direction();
+  if (face.Orientation() == TopAbs_REVERSED) {
+    normal.Reverse();
+  }
+  return normal;
+}
+
+// Whether the edge's ends and middle lie on the plane within the edge's
+// tolerance.
+bool lies_on_plane(const TopoDS_Edge& edge, const gp_Pln& plane) {
+  const BRepAdaptor_Curve curve(edge);
+  const double tolerance = BRep_Tool::Tolerance(edge) + Precision::Confusion();
+  for (const double t : {0.0, 0.5, 1.0}) {
+    const gp_Pnt p = curve.Value(curve.FirstParameter() + t * (curve.LastParameter() - curve.FirstParameter()));
+    if (plane.Distance(p) > tolerance) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// (mitcad#4111) The one face of a group of planar faces of `own` that
+// touching lines keep apart (touching_lines_inside): the group's outline,
+// the edges between its faces gone and the touching lines inside it as
+// internal edges, on the plane of its first face facing the way the faces
+// do. None where the group is not such a group or its outline does not
+// chain into closed wires one way only.
+std::optional<TopoDS_Face> face_with_touching_lines(const Shape& own, const SurfaceGroup& group,
+                                                    const AncestorMap& edge_faces) {
+  const TopoDS_Face& first = own.face(group.faces.front());
+  if (BRepAdaptor_Surface(first, false).GetType() != GeomAbs_Plane) {
+    return std::nullopt;
+  }
+  const gp_Dir normal = outward_normal(first);
+  const gp_Pln reference = BRepAdaptor_Surface(first, false).Plane();
+  // Each edge's uses by the group's faces, oriented as the body uses them
+  // (round the outward normal).
+  struct Use {
+    TopoDS_Edge edge;
+    int count = 0;
+    bool forward = false;
+    bool reversed = false;
+    bool internal = false;
+  };
+  std::vector<Use> uses;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> index;
+  double tolerance = Precision::Confusion();
+  for (const int f : group.faces) {
+    const TopoDS_Face& face = own.face(f);
+    if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Plane || outward_normal(face).Dot(normal) < 1.0 - 1e-9) {
+      return std::nullopt;
+    }
+    tolerance = std::max(tolerance, BRep_Tool::Tolerance(face));
+    for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        return std::nullopt;
+      }
+      const int at = index.Add(edge);
+      if (at > static_cast<int>(uses.size())) {
+        uses.push_back(Use{edge, 0, false, false, false});
+      }
+      Use& use = uses[static_cast<std::size_t>(at - 1)];
+      ++use.count;
+      switch (edge.Orientation()) {
+      case TopAbs_FORWARD:
+        use.forward = true;
+        use.edge = edge;
+        break;
+      case TopAbs_REVERSED:
+        use.reversed = true;
+        use.edge = edge;
+        break;
+      case TopAbs_INTERNAL:
+        use.internal = true;
+        break;
+      default:
+        return std::nullopt;
+      }
+    }
+  }
+  std::vector<TopoDS_Edge> outline;
+  std::vector<TopoDS_Edge> lines;
+  bool touching = false;
+  for (const Use& use : uses) {
+    if (!lies_on_plane(use.edge, reference)) {
+      return std::nullopt;
+    }
+    if (use.internal) {
+      if (use.count != 1) {
+        return std::nullopt;
+      }
+      lines.push_back(use.edge);
+    } else if (use.count == 1) {
+      outline.push_back(use.edge);
+    } else if (use.count == 2 && use.forward && use.reversed) {
+      // Between two of the group's faces: gone, or a touching line where
+      // it bounds faces beyond the group too.
+      if (edge_faces.FindFromKey(use.edge).Extent() > 2) {
+        lines.push_back(use.edge);
+        touching = true;
+      }
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!touching || outline.empty()) {
+    return std::nullopt;
+  }
+  // The outline's edges chained into closed wires, each edge's end on to
+  // the one edge that starts there.
+  const auto start_of = [](const TopoDS_Edge& e) { return TopExp::FirstVertex(e, true); };
+  const auto end_of = [](const TopoDS_Edge& e) { return TopExp::LastVertex(e, true); };
+  std::vector<char> used(outline.size(), 0);
+  std::vector<TopoDS_Wire> wires;
+  BRep_Builder builder;
+  for (std::size_t s = 0; s < outline.size(); ++s) {
+    if (used[s] != 0) {
+      continue;
+    }
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    std::size_t current = s;
+    for (;;) {
+      used[current] = 1;
+      builder.Add(wire, outline[current]);
+      const TopoDS_Vertex end = end_of(outline[current]);
+      if (end.IsNull()) {
+        return std::nullopt;
+      }
+      std::optional<std::size_t> next;
+      int candidates = 0;
+      for (std::size_t k = 0; k < outline.size(); ++k) {
+        if (used[k] == 0 && start_of(outline[k]).IsSame(end)) {
+          ++candidates;
+          next = k;
+        }
+      }
+      const bool closes = end.IsSame(start_of(outline[s]));
+      if (candidates > 1 || (closes && candidates > 0)) {
+        return std::nullopt; // the outline touches itself at the vertex
+      }
+      if (closes) {
+        break;
+      }
+      if (!next) {
+        return std::nullopt; // open
+      }
+      current = *next;
+    }
+    wire.Closed(true);
+    wires.push_back(wire);
+  }
+  const occ::handle<Geom_Plane> plane =
+      new Geom_Plane(gp_Ax3(reference.Location(), normal, reference.XAxis().Direction()));
+  TopoDS_Face merged;
+  builder.MakeFace(merged, plane, tolerance);
+  for (const TopoDS_Wire& wire : wires) {
+    builder.Add(merged, wire);
+  }
+  for (const TopoDS_Edge& line : lines) {
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    builder.Add(wire, line.Oriented(TopAbs_INTERNAL));
+    builder.Add(merged, wire);
+  }
+  for (TopExp_Explorer x(merged, TopAbs_EDGE); x.More(); x.Next()) {
+    BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(x.Current()), merged);
+  }
+  return merged;
+}
+
+// (mitcad#4111) `body` with each group of faces on one plane that OCCT's
+// merge leaves apart because a line where the body touches itself runs
+// between them (an edge of more than two faces: two triangular prisms
+// joined onto a block, their shared corner on the block's end face, their
+// walls touching that face along the corner's line) joined into one face,
+// that line kept inside it as an internal edge bounding the walls, as the
+// operation itself leaves a line where two bodies touch (boolean.cpp,
+// remove_internal_edges). OCCT's merge refuses every face beside such an
+// edge (ShapeUpgrade_UnifySameDomain without internal edges allowed, which
+// would allow them across every kept edge), so the block's end face and
+// the prisms' ends on it stayed three faces with an edge along the block's
+// top between them. The joined face holds all their names; the body as it
+// was where no group is such or the joined faces would not be valid.
+// With `kept` (join_same_surfaces_near) only the groups that hold a face
+// not among it.
+ShapePtr touching_lines_inside(const ShapePtr& body, const ShapeMap* kept) {
+  if (!body || body->face_count() < 2) {
+    return body;
+  }
+  AncestorMap edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(body->occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  bool touching = false;
+  for (int i = 1; i <= edge_faces.Extent() && !touching; ++i) {
+    touching = edge_faces.FindFromIndex(i).Extent() > 2;
+  }
+  if (!touching) {
+    return body;
+  }
+  const std::vector<SurfaceGroup> groups = same_surface_groups(*body, kept);
+  if (groups.empty()) {
+    return body;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    const ShapePtr own = working_copy(*body);
+    own_pcurves(own->occt());
+    AncestorMap own_edge_faces;
+    TopExp::MapShapesAndUniqueAncestors(own->occt(), TopAbs_EDGE, TopAbs_FACE, own_edge_faces);
+    const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
+    const occ::handle<BRepTools_History> history = new BRepTools_History();
+    std::vector<std::pair<TopoDS_Face, gp_Dir>> made;
+    for (const SurfaceGroup& group : groups) {
+      const std::optional<TopoDS_Face> merged = face_with_touching_lines(*own, group, own_edge_faces);
+      if (!merged) {
+        continue;
+      }
+      bool first = true;
+      for (const int f : group.faces) {
+        const TopoDS_Face& face = own->face(f);
+        if (first) {
+          reshape->Replace(face, *merged);
+        } else {
+          reshape->Remove(face);
+        }
+        first = false;
+        history->AddModified(face, *merged);
+      }
+      made.emplace_back(*merged, outward_normal(own->face(group.faces.front())));
+    }
+    if (made.empty()) {
+      return body;
+    }
+    const TopoDS_Shape result = reshape->Apply(own->occt());
+    // (Each joined face in the result once, facing the way its pieces did.)
+    for (const auto& [face, normal] : made) {
+      int found = 0;
+      for (TopExp_Explorer x(result, TopAbs_FACE); x.More(); x.Next()) {
+        if (x.Current().IsSame(face)) {
+          ++found;
+          if (outward_normal(TopoDS::Face(x.Current())).Dot(normal) < 0.0) {
+            return body;
+          }
+        }
+      }
+      if (found != 1) {
+        return body;
+      }
+    }
+    ShapeMap unchanged;
+    TopExp::MapShapes(own->occt(), TopAbs_FACE, unchanged);
+    if (!is_valid_where_changed(result, unchanged)) {
+      return body;
+    }
+    FaceNamer namer(result);
+    namer.carry(*history, *own);
+    namer.set_unified(body->unified());
+    const ShapePtr joined = namer.shape();
+    joined->copy_notes(*body);
+    return joined;
+  } catch (const Standard_Failure&) {
+    return body;
+  }
+}
+
 ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNearCounts* counts) {
   if (!body || body->face_count() < 2) {
     return body;
@@ -2369,7 +3099,8 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
     }
   }
   if (refused.empty()) {
-    return joined ? joined : body;
+    // (Groups a line where the body touches itself keeps apart, mitcad#4111.)
+    return touching_lines_inside(joined ? joined : body, kept);
   }
   if (!joined) {
     joined = std::make_shared<Shape>(*body);

@@ -759,6 +759,11 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("import_drawing_template", FileIo),
     // Clone Body (mitcad#3834).
     ("clone_body", Model),
+    // A texture set fetched for a library appearance, embedded in the
+    // design (mitcad#4092): its images come as data, no file is read.
+    ("embed_library_texture", Model),
+    // Copied bodies pasted (mitcad#4094).
+    ("paste_bodies", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1222,6 +1227,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("link_part_rows", FileIo),
     // A body's own timeline (mitcad#3834).
     ("body_timeline", Model),
+    // Bodies copied for a paste into any design (mitcad#4094).
+    ("copy_bodies", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1237,7 +1244,13 @@ pub fn command_class(name: &str) -> Option<ApiClass> {
 }
 
 /// The maps of an appearance texture besides its base colour image.
-const TEXTURE_MAPS: [&str; 4] = ["normal", "roughness", "metalness", "occlusion"];
+const TEXTURE_MAPS: [&str; 5] = [
+    "normal",
+    "roughness",
+    "metalness",
+    "occlusion",
+    "displacement",
+];
 
 /// The first file path a texture of a command would be read from: an
 /// image (the base colour's or a map's) that is neither embedded (`data`)
@@ -1255,7 +1268,9 @@ fn texture_path(texture: Option<&serde_json::Value>) -> Option<String> {
             .unwrap_or_default()
             .to_owned()
     };
-    if reads(texture) {
+    // A set without a base colour image (mitcad#4093) has no path of its
+    // own: its maps' are read.
+    if reads(texture) && !path_of(texture).is_empty() {
         return Some(path_of(texture));
     }
     TEXTURE_MAPS

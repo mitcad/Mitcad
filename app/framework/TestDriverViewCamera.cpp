@@ -160,6 +160,10 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
     auto* view = qobject_cast<OcctViewer*>(viewer());
     if (!view) { fail(line, QStringLiteral("camera orientation requires an initialized OCCT view")); return; }
     if (name == QLatin1String("capture-view-orientation")) {
+      // The view's orientation at rest: a glide still on its way (a sketch's
+      // view, mitcad#4293) ends where it was going first, so that the
+      // capture is not a frame in the middle of it.
+      view->settleCamera();
       QStringList values;
       for (double value : orientation(view->camera())) values.append(QString::number(value, 'g', 17));
       m_vars[a.at(0)] = values.join(QLatin1Char(','));

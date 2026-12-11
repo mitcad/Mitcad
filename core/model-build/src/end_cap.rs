@@ -553,6 +553,8 @@ fn make_cap(
                     direction: None,
                     frame_override: None,
                 },
+                x_offset: None,
+                y_offset: None,
                 offset: None,
                 angle: None,
                 flip: true,

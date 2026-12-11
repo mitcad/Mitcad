@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# The three cases of GitHub mitcad/Mitcad#1346 (mitcad#3909) on the
+# reported design, as it was saved: the timeline rolled back before
+# BlendCurve1, so Body1 (F2.b0, standing, its flat end at x = -30) and
+# Body2 (F3.b0, its mirror image lying flat, its top face at z = 6, its
+# flat end at x = 30, its hole about (54, 0)) are apart and BlendCurve3
+# (F11) and BlendCurve4 (F12) span them.
+#   1. Curve on Face on Body2's top: two clicks well inside it, clear of
+#      the hole, at (36, -12, 6) and (44, 14, 6): two points, the preview a
+#      curve through them; Cancel.
+#   2. Offset Curve: the top's edge at the flat end as the Source Curve,
+#      the top as the Face, Distance 2 mm; each side with Flip, with Chain
+#      Selection on and off. Each preview either builds or says that the
+#      offset runs off the face; the runner reads which side does which.
+#      Cancel.
+#   3. Boundary Surface, Type Network: the edge of Body1 at its flat end
+#      under its top (between side(c18) and side(c1)) and the matching edge
+#      of Body2 into Curves One Way, BlendCurve3 and BlendCurve4 clicked in
+#      the view into Crossing Curves: the preview builds, OK adds
+#      BoundarySurface1 (F13) through the four curves; reopened, the blends
+#      in their order and the preview again; Cancel.
+# The bodies and blends are in the occurrence O1, so the view logs them as
+# 'Curve F11 in O1 at x,y' and the picks' names end in ' in O1 at x,y'.
+# Run by tools/ui-boundary-network-blend-curves-test.sh when the private
+# test files have the design.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Curve F11 in O1 at ' 30
+expect-ever '^Curve F12 in O1 at ' 30
+
+# 1. Curve on Face: two points on Body2's top.
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 36,-12,6
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 44,14,6
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^Cancel$'
+wait-idle 30
+
+# 2. Offset Curve: the top's edge at the flat end, 2 mm along the top.
+mark
+command surface.offset_curve
+wait-log '^Command Offset Curve started' 30
+wait-idle 30
+click-logged '^Panel Offset Curve input source at '
+wait-idle 30
+mark
+click-view-point 30,0,6
+wait-log '^Offset Curve Source Curve: [0-9]+ edge' 20
+wait-idle 30
+mark
+click-logged '^Panel Offset Curve input face at '
+wait-idle 30
+mark
+click-view-point 40,-10,6
+wait-log '^Offset Curve Face: 1 face' 20
+wait-idle 30
+mark
+type-in '^Panel Offset Curve input distance at ' '2'
+wait-log '^Offset Curve Distance: 2( mm)? = ' 20
+wait-log '^Preview Offset Curve: (ok|failed: .*runs off the face)' 60
+wait-idle 30
+mark
+click-logged '^Panel Offset Curve input flip at '
+wait-log '^Offset Curve: Flip = on$' 20
+wait-log '^Preview Offset Curve: (ok|failed: .*runs off the face)' 60
+wait-idle 30
+mark
+click-logged '^Panel Offset Curve input chain at '
+wait-log '^Offset Curve: Chain Selection = off$' 20
+wait-idle 30
+mark
+click-logged '^Panel Offset Curve input flip at '
+wait-log '^Offset Curve: Flip = off$' 20
+wait-log '^Preview Offset Curve: (ok|failed: .*runs off the face)' 60
+wait-idle 30
+mark
+click-logged '^Panel Offset Curve input flip at '
+wait-log '^Offset Curve: Flip = on$' 20
+wait-log '^Preview Offset Curve: (ok|failed: .*runs off the face)' 60
+wait-idle 30
+focus-main
+mark
+button '^Cancel$'
+wait-idle 30
+
+# 3. Boundary Surface's Network: the bodies' edges one way, the blends across.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input mode at '
+key Home Down Return
+wait-log 'Boundary Surface: Type = Network' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input u at '
+wait-idle 30
+mark
+click-pick 'edge F2[.]b0/E[{]F2:side[(]c18[[]c1,c3[]][)][|]F2:side[(]c1[[]c18,c4[]][)][}]'
+wait-log '^Boundary Surface Curves One Way: 1 ' 20
+wait-idle 30
+mark
+click-pick 'edge F3[.]b0/E[{]F3:inst1[(]F2:side[(]c18[[]c1,c3[]][)][)][|]F3:inst1[(]F2:side[(]c1[[]c18,c4[]][)][)][}]'
+wait-log '^Boundary Surface Curves One Way: 2 ' 20
+wait-idle 30
+click-logged '^Panel Boundary Surface input v at '
+wait-idle 30
+mark
+click-logged '^Curve F11 in O1 at '
+wait-log '^Boundary Surface Crossing Curves: 1 feature' 20
+wait-idle 30
+mark
+click-logged '^Curve F12 in O1 at '
+wait-log '^Boundary Surface Crossing Curves: 2 features' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface through 2 by 2 curves$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.v.0.feature' '^F11$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.v.1.feature' '^F12$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'status' '^ok$'
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+wait-log '^Editing F13 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL'

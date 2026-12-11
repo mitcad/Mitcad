@@ -41,6 +41,7 @@
 #include "CommandSupport.hpp"
 #include "PatternOptions.hpp"
 #include "SketchConstraintKeys.hpp"
+#include "SketchNormal.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -72,6 +73,9 @@
     QT_TRANSLATE_NOOP("Choice", "Bottom"),
     // Rectangular Pattern's Distance Type (mitcad#3957).
     QT_TRANSLATE_NOOP("Choice", "Fit to Extent"),
+    // Convert to Curve's Ends (mitcad#4133; Tangent above).
+    QT_TRANSLATE_NOOP("Choice", "Auto"),
+    QT_TRANSLATE_NOOP("Choice", "Position"),
 };
 
 namespace mitcad {
@@ -964,10 +968,13 @@ cmd::Choices projectPositionChoices(const CommandContext& context) {
 
 // Whether a pick can be seen in a saved Position (mitcad#3395): an edge,
 // a face, a vertex or (Intersect) a body picked where an occurrence shows
-// it; the model refuses one of the sketch's own component in words.
+// it; the model refuses one of the sketch's own component in words. Not an
+// open edge of a surface (mitcad#4138), which is kept by its opening and a
+// point rather than a name: it is projected as the view shows it.
 bool seenInPosition(const SelectionItem& item) {
-  return !item.occurrence.isEmpty() && (item.kind == SelectKind::Edge || item.kind == SelectKind::Face ||
-                                        item.kind == SelectKind::Vertex || item.kind == SelectKind::Body);
+  return !item.occurrence.isEmpty() && !isOpeningEdge(item) &&
+         (item.kind == SelectKind::Edge || item.kind == SelectKind::Face || item.kind == SelectKind::Vertex ||
+          item.kind == SelectKind::Body);
 }
 
 // The Position chooser of Project and Intersect (mitcad#3395), shown while
@@ -1024,9 +1031,11 @@ QString sketchProjectionPosition(SketchController& c) {
 // (mitcad#3928, sketchProjectionPosition): another component's edge, face
 // or vertex picked where its occurrence shows it is seen there too, linked,
 // as Project with Options… makes it with that Position chosen. The
-// sketch's own component's geometry stays As Shown.
-void inSketchPosition(QJsonObject& cmd, SketchController& c, const QString& position, const SelectionItem& item) {
-  if (position.isEmpty() || !seenInPosition(item) || item.kind == SelectKind::Body ||
+// sketch's own component's geometry stays As Shown. `bodies`: a whole
+// body too (Intersect's section of it, mitcad#4128).
+void inSketchPosition(QJsonObject& cmd, SketchController& c, const QString& position, const SelectionItem& item,
+                      bool bodies = false) {
+  if (position.isEmpty() || !seenInPosition(item) || (!bodies && item.kind == SelectKind::Body) ||
       cmd.contains(QStringLiteral("assembly_link")) || item.occurrence == c.host().sketchOccurrence(c.uid())) {
     return;
   }
@@ -1042,14 +1051,30 @@ QString projectedName(const SelectionItem& item) {
 
 // Project's source picks (mitcad#3238: construction axes and points too,
 // an axis giving a guide line, a point its place on the plane): what
-// Project and Project with Options… take alike.
+// Project and Project with Options… take alike. An open edge of a surface
+// body too (mitcad#4138), picked as that single edge, never its whole
+// opening.
 InputDef projectSourcesInput(SketchController& c) {
   return selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
                         SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
                             SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
                             SelectKind::Point,
                         1, 0)
-      .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); });
+      .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); })
+      .withFreeEdges();
+}
+
+// An open edge of a surface body (an edge of one face only, which has no
+// name) as the model keeps it (mitcad#4138): its body, its opening and its
+// point, `{"body", "free_edges": {"opening", "at": [[x, y, z]]}}`, the form
+// of a Blend Curve's free edge end. A whole opening has no point: the model
+// refuses it in words.
+QJsonObject freeEdgeReference(const SelectionItem& item) {
+  QJsonObject entry{{QStringLiteral("opening"), openingOf(item)}};
+  if (const auto at = freeEdgePoint(item)) {
+    entry.insert(QStringLiteral("at"), QJsonArray{QJsonArray{(*at)[0], (*at)[1], (*at)[2]}});
+  }
+  return {{QStringLiteral("body"), item.owner}, {QStringLiteral("free_edges"), entry}};
 }
 
 // One pick's `sketch.project`, linked as `linked` says; unlinked, its source
@@ -1058,11 +1083,16 @@ InputDef projectSourcesInput(SketchController& c) {
 QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, bool linked, bool assemblyLink) {
   QJsonObject cmd = base(c, "sketch.project");
   // Linked to the assembly's file (mitcad#3496): only a body's edge,
-  // face or vertex of the assembly around the design edited in place.
-  if (assemblyLink && fromAssembly(c, item)) {
+  // face or vertex of the assembly around the design edited in place; an
+  // open edge, which has no name, is not kept in the assembly's file.
+  if (assemblyLink && fromAssembly(c, item) && !isOpeningEdge(item)) {
     cmd.insert(QStringLiteral("assembly_link"), true);
   }
-  if (isFeatureCurve(item)) {
+  if (isOpeningEdge(item)) {
+    // An open edge of a surface body (mitcad#4138): by its opening and its
+    // point, the body with it.
+    cmd.insert(QStringLiteral("source"), freeEdgeReference(item));
+  } else if (isFeatureCurve(item)) {
     // An Intersection Curve's curve (mitcad#1417), its ends with it.
     cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
   } else if (isDatumSource(item)) {
@@ -1251,33 +1281,132 @@ void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-// Intersect (mitcad#736): where the sketch's plane cuts the picked faces and
+// Intersect's source picks (mitcad#736): bodies, faces and edges, curves
+// and points of earlier sketches or a whole sketch picked in the browser
+// (mitcad#1031), Intersection Curves (mitcad#1417), construction planes and
+// axes (mitcad#3238); the edited sketch's own never. What Intersect and
+// Intersect with Options… take alike (mitcad#4128).
+InputDef intersectSourcesInput(SketchController& c) {
+  return selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
+                        SelectKind::Body | SelectKind::Face | SelectKind::Edge | SelectKind::SketchCurve |
+                            SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Plane |
+                            SelectKind::Axis,
+                        1, 0)
+      .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); });
+}
+
+// One pick's `sketch.project` with `section`: where the sketch's plane cuts
+// a face or a whole body (a body without a `source`), crosses an edge, an
+// Intersection Curve or another sketch's curves, or meets a construction
+// plane or axis. Linked as `linked` says; unlinked with `keep_source`, as
+// Project's pick (mitcad#4128), which the model keeps for no section
+// today: its curves are then fixed references. Another component's
+// geometry through its occurrence.
+QJsonObject intersectPickCommand(SketchController& c, const SelectionItem& item, bool linked) {
+  QJsonObject cmd = base(c, "sketch.project");
+  if (isFeatureCurve(item)) {
+    // Where the plane crosses an Intersection Curve (mitcad#1417).
+    cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
+  } else if (isDatumSource(item)) {
+    // A construction plane or axis (mitcad#3238): the line or point
+    // where it crosses the sketch's plane.
+    cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
+  } else if (projectsSketchGeometry(item)) {
+    // Another sketch's curve or point, or all its curves: where the
+    // plane crosses them, no body.
+    cmd.insert(QStringLiteral("source"), item.reference());
+  } else {
+    // A whole body: every face the plane cuts.
+    if (item.kind != SelectKind::Body) {
+      cmd.insert(QStringLiteral("source"), item.name);
+    }
+    cmd.insert(QStringLiteral("body"), item.owner);
+  }
+  cmd.insert(QStringLiteral("linked"), linked);
+  if (!linked) {
+    cmd.insert(QStringLiteral("keep_source"), true);
+  }
+  cmd.insert(QStringLiteral("section"), true);
+  cmd.insert(QStringLiteral("occurrence"), item.occurrence);
+  return cmd;
+}
+
+// Intersect's and Intersect with Options…'s log line: other sketches'
+// geometry and Intersection Curves by name, as Project's log (mitcad#1031,
+// mitcad#1417).
+QString intersectedDescription(const Selection& items) {
+  QStringList sketched;
+  for (const SelectionItem& item : items) {
+    if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
+      sketched << projectedName(item);
+    }
+  }
+  return QStringLiteral("Intersected %1 item(s)").arg(items.size()) +
+         (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
+}
+
+// Intersect (mitcad#736; each pick at once since mitcad#4128, GitHub
+// mitcad/Mitcad#1416): where the sketch's plane cuts the picked faces and
 // whole bodies (section curves), and the points where it crosses the picked
-// edges: `sketch.project` with `section`, a body without a `source`. Linked
-// by default, as Project; another component's geometry through its
-// occurrence. A pick the plane does not reach fails the preview with the
-// model's reason in the panel. Curves and points of earlier sketches, or a
-// whole sketch picked in the browser (mitcad#1031), give the points where
-// the plane crosses them (the model's section of a sketch's curves,
-// mitcad#998), linked as well; they are pickable through the same
-// selection filter row as Project's, and the edited sketch's own never.
-// A construction plane gives a guide line where it crosses the sketch's
-// plane, a construction axis the point where it crosses it (mitcad#3238);
-// a plane parallel to the sketch's, or the sketch's own, fails the preview
-// with the model's reason.
+// edges, curves of earlier sketches (the model's section of a sketch's
+// curves, mitcad#998) and Intersection Curves; a construction plane gives a
+// guide line where it crosses the sketch's plane, a construction axis the
+// point where it crosses it (mitcad#3238). As Project (mitcad#3836): each
+// valid pick goes into the sketch at once, its `sketch.project` with
+// `section` one undo step, and Intersect stays on for the next; picked
+// again in the same run, what that pick added goes again (projectTakeBack,
+// with the model's `reused`). A pick the plane does not reach, or a plane
+// parallel to the sketch's, is not taken, the model's words shown.
+// Projection Link as Preferences › Sketch's "Link projected geometry by
+// default" says; another component's pick in the saved Position the
+// sketch's projections are seen in (inSketchPosition, a whole body too).
+// Its card lists the picks, with Close; Esc, a plain right-click and
+// another sketch command end it, keeping what was added. The same picks,
+// filters and model command as Intersect with Options…
+// (addIntersectWithOptions), which previews them as a batch.
 void addIntersect(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.intersect", QObject::tr("Intersect"), "sketch-intersect", CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Where the sketch plane cuts bodies, faces, edges, curves, planes and axes");
+  def.appliesEachPick = true;
+  def.closeOnly = true;
+  def.tooltip = QObject::tr("Each picked body, face, edge, curve, plane or axis is intersected at once");
   def.keywords = {QStringLiteral("section"), QStringLiteral("cut"), QStringLiteral("reference"),
                   QStringLiteral("project"), QStringLiteral("construction"), QStringLiteral("plane")};
+  def.inputs = {intersectSourcesInput(c)};
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+    QJsonArray commands;
+    const QString position = sketchProjectionPosition(c);
+    for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
+      QJsonObject cmd = intersectPickCommand(c, item, sketch::linkProjectionsByDefault());
+      inSketchPosition(cmd, c, position, item, true);
+      commands.append(cmd);
+    }
+    return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
+  };
+  def.takeBackPick = [&c](const QJsonArray& answers, const QVector<QJsonArray>& kept, const CommandContext&) {
+    return projectTakeBack(c, answers, kept);
+  };
+  def.describe = [](const CommandState& s, const CommandContext&) {
+    return intersectedDescription(s.items(QStringLiteral("geometry")));
+  };
+  registry.add(def);
+}
+
+// Intersect with Options… (mitcad#4128; Intersect's panel before it): the
+// picks previewed as one batch, OK adding them as one undo step, with
+// Projection Link (checked) and the saved Position (mitcad#3395). A pick
+// the plane does not reach, or a plane parallel to the sketch's, fails the
+// preview with the model's reason in the panel.
+void addIntersectWithOptions(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.intersect_with_options", QObject::tr("Intersect with Options…"),
+                                 "sketch-intersect", CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("Intersects the picks together, previewed, with Projection Link and Position");
+  def.keywords = {QStringLiteral("section"), QStringLiteral("cut"), QStringLiteral("reference"),
+                  QStringLiteral("project"), QStringLiteral("construction"), QStringLiteral("plane"),
+                  QStringLiteral("link"), QStringLiteral("options")};
   def.inputs = {
-      selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
-                     SelectKind::Body | SelectKind::Face | SelectKind::Edge | SelectKind::SketchCurve |
-                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Plane |
-                         SelectKind::Axis,
-                     1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); }),
+      intersectSourcesInput(c),
       checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
           .withTooltip(QObject::tr("The curves follow the design when it changes")),
       // Another component's geometry cut where a saved Position has it
@@ -1287,28 +1416,9 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
-      QJsonObject cmd = base(c, "sketch.project");
-      if (isFeatureCurve(item)) {
-        // Where the plane crosses an Intersection Curve (mitcad#1417).
-        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
-      } else if (isDatumSource(item)) {
-        // A construction plane or axis (mitcad#3238): the line or point
-        // where it crosses the sketch's plane.
-        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
-      } else if (projectsSketchGeometry(item)) {
-        // Another sketch's curve or point, or all its curves: where the
-        // plane crosses them, no body.
-        cmd.insert(QStringLiteral("source"), item.reference());
-      } else {
-        // A whole body: every face the plane cuts.
-        if (item.kind != SelectKind::Body) {
-          cmd.insert(QStringLiteral("source"), item.name);
-        }
-        cmd.insert(QStringLiteral("body"), item.owner);
-      }
-      cmd.insert(QStringLiteral("linked"), s.checked(QStringLiteral("linked")));
-      cmd.insert(QStringLiteral("section"), true);
-      cmd.insert(QStringLiteral("occurrence"), item.occurrence);
+      // As the panel always made it: no source kept for an unlinked one.
+      QJsonObject cmd = intersectPickCommand(c, item, s.checked(QStringLiteral("linked")));
+      cmd.remove(QStringLiteral("keep_source"));
       // In the saved Position chosen (mitcad#3395).
       inPosition(cmd, s, item);
       commands.append(cmd);
@@ -1316,17 +1426,7 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
     return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
-    const Selection& items = s.items(QStringLiteral("geometry"));
-    // Other sketches' geometry and Intersection Curves by name, as
-    // Project's log (mitcad#1031, mitcad#1417).
-    QStringList sketched;
-    for (const SelectionItem& item : items) {
-      if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
-        sketched << projectedName(item);
-      }
-    }
-    return QStringLiteral("Intersected %1 item(s)").arg(items.size()) +
-           (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
+    return intersectedDescription(s.items(QStringLiteral("geometry")));
   };
   registry.add(def);
 }
@@ -1957,11 +2057,73 @@ sketch::V2 blendEndNear(const sketch::CurveData& curve, const sketch::V2& pick) 
   return sketch::dist(pick, end) < sketch::dist(pick, start) ? end : start;
 }
 
+// A model edge as a Blend Curve end of the sketch (mitcad#4138): a named
+// edge of a body, or an open edge of a surface body, which the model
+// projects into the sketch before it blends.
+bool blendEdge(const SelectionItem& item) { return item.kind == SelectKind::Edge; }
+
+// The model's reference of a picked model edge: `{"body", "edge"}`, or an
+// open edge's `{"body", "free_edges"}` (freeEdgeReference).
+QJsonObject blendEdgeReference(const SelectionItem& item) {
+  if (isOpeningEdge(item)) {
+    return freeEdgeReference(item);
+  }
+  return {{QStringLiteral("body"), item.owner}, {QStringLiteral("edge"), item.name}};
+}
+
+// The end of a picked model edge nearer its pick (mitcad#4138), on the
+// sketch's plane where its projection ends, in sketch coordinates: the
+// edge's ends from the model's `sketch_curve_ends` query, in its
+// component's coordinates, moved into the design by the occurrence it was
+// picked in. None without a pick or when the model gives no ends.
+std::optional<sketch::V2> blendEdgeEnd(SketchController& c, const SelectionItem& item,
+                                       const CommandContext& context) {
+  if (!item.at) {
+    return std::nullopt;
+  }
+  try {
+    const QJsonObject ends = context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch_curve_ends")},
+                                                  {QStringLiteral("curve"), blendEdgeReference(item)}});
+    const QJsonArray start = ends.value(QStringLiteral("start")).toArray();
+    const QJsonArray finish = ends.value(QStringLiteral("end")).toArray();
+    if (start.size() != 3 || finish.size() != 3) {
+      return std::nullopt;
+    }
+    const auto squared = [&item](const QJsonArray& p) {
+      double sum = 0.0;
+      for (int i = 0; i < 3; ++i) {
+        const double d = p.at(i).toDouble() - (*item.at)[static_cast<size_t>(i)];
+        sum += d * d;
+      }
+      return sum;
+    };
+    const QJsonArray end = squared(start) <= squared(finish) ? start : finish;
+    const std::array<double, 3> point{end.at(0).toDouble(), end.at(1).toDouble(), end.at(2).toDouble()};
+    std::optional<gp_Pnt> seen = gp_Pnt(point[0], point[1], point[2]);
+    if (!item.occurrence.isEmpty()) {
+      seen = cmd::clickInDesign(point, cmd::componentsOf(context).value(QStringLiteral("occurrences")).toArray(),
+                           item.occurrence);
+    }
+    if (!seen) {
+      return std::nullopt;
+    }
+    return sketch::toSketch(c.model().frame, *seen);
+  } catch (const std::exception&) {
+    // An edge the model gives no ends of (a closed one): no marker; the
+    // preview says why.
+    return std::nullopt;
+  }
+}
+
 // The end of a Blend Curve input's curve nearest its pick, for the panel's
-// marker; none without a pick.
-std::optional<sketch::V2> blendEnd(SketchController& c, const Selection& items) {
+// marker; none without a pick. Of a model edge, where its projection ends
+// (mitcad#4138).
+std::optional<sketch::V2> blendEnd(SketchController& c, const Selection& items, const CommandContext& context) {
   if (items.size() != 1) {
     return std::nullopt;
+  }
+  if (blendEdge(items.first())) {
+    return blendEdgeEnd(c, items.first(), context);
   }
   const sketch::CurveData* curve = c.model().curve(items.first().name);
   const auto pick = blendPick(c, items.first());
@@ -1971,27 +2133,61 @@ std::optional<sketch::V2> blendEnd(SketchController& c, const Selection& items) 
   return blendEndNear(*curve, *pick);
 }
 
+// A Blend Curve end of the sketch in its command (mitcad#4138): a curve of
+// the sketch with the place of its pick in sketch coordinates, or a model
+// edge with where it was picked, in its component's coordinates, and the
+// occurrence that shows it. False when the pick has no place.
+bool insertBlendEnd(QJsonObject& cmd, SketchController& c, const SelectionItem& item, const QString& n) {
+  if (blendEdge(item)) {
+    if (!item.at) {
+      return false;
+    }
+    cmd.insert(QStringLiteral("curve") + n, blendEdgeReference(item));
+    cmd.insert(QStringLiteral("at") + n, QJsonArray{(*item.at)[0], (*item.at)[1], (*item.at)[2]});
+    if (!item.occurrence.isEmpty()) {
+      cmd.insert(QStringLiteral("occurrence") + n, item.occurrence);
+    }
+    return true;
+  }
+  const auto at = blendPick(c, item);
+  if (!at) {
+    return false;
+  }
+  cmd.insert(QStringLiteral("curve") + n, item.name);
+  cmd.insert(QStringLiteral("at") + n, QJsonArray{at->x, at->y});
+  return true;
+}
+
 // Blend Curve: a spline that joins the ends of two curves with Tangent (G1)
 // or Curvature (G2) continuity and stays attached to them. Each curve is
 // picked near the end to join, the end marked in the view; one curve
-// picked twice joins its two ends across the gap.
+// picked twice joins its two ends across the gap. A model edge is taken
+// too (mitcad#4138), a named edge of a body or an open edge of a surface
+// body: the model projects it into the sketch as Project makes it (linked
+// as Preferences › Sketch says) and blends from its projection's end
+// nearer the pick, in one undo step.
 void addBlendCurve(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.blend_curve", QObject::tr("Blend Curve"), "blend-curve",
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Joins the ends of two curves with a smooth spline that stays attached to them");
   def.keywords = {QStringLiteral("blend"), QStringLiteral("connect"), QStringLiteral("smooth"),
-                  QStringLiteral("curvature continuous")};
+                  QStringLiteral("curvature continuous"), QStringLiteral("edge")};
   const auto curveInput = [&c](const char* id, const QString& label) {
-    return selectionInput(QString::fromLatin1(id), label, SelectKind::SketchCurve, 1, 1)
+    return selectionInput(QString::fromLatin1(id), label, SelectKind::SketchCurve | SelectKind::Edge, 1, 1)
         .withAccepts([&c](const SelectionItem& item) {
+          if (blendEdge(item)) {
+            return true; // a closed edge is refused by the model in words
+          }
           const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr;
           return curve != nullptr && blendable(*curve);
         })
         .withRefusedHint([](const SelectionItem&, const CommandState&) {
           return QObject::tr("A closed curve has no end to join: pick a line, an arc or an open spline.");
         })
-        .withTooltip(QObject::tr("Pick the curve near the end to join"));
+        .withTooltip(QObject::tr("Pick a curve or a model edge near the end to join"))
+        // An open edge of a surface body, picked as that single edge.
+        .withFreeEdges();
   };
   const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
                                                        {QStringLiteral("curvature"), QStringLiteral("Curvature")}};
@@ -2011,33 +2207,32 @@ void addBlendCurve(CommandRegistry& registry, SketchController& c) {
     if (second.size() != 1) {
       return Built::failure(QObject::tr("Pick the second curve near the end to join."), QStringLiteral("curve2"));
     }
-    const auto at1 = blendPick(c, first.first());
-    const auto at2 = blendPick(c, second.first());
-    if (!at1) {
+    QJsonObject cmd = base(c, "sketch.blend_curve");
+    if (!insertBlendEnd(cmd, c, first.first(), QStringLiteral("1"))) {
       return Built::failure(QObject::tr("Pick the first curve again, near the end to join."), QStringLiteral("curve1"));
     }
-    if (!at2) {
+    if (!insertBlendEnd(cmd, c, second.first(), QStringLiteral("2"))) {
       return Built::failure(QObject::tr("Pick the second curve again, near the end to join."), QStringLiteral("curve2"));
     }
-    QJsonObject cmd = base(c, "sketch.blend_curve");
-    cmd.insert(QStringLiteral("curve1"), first.first().name);
-    cmd.insert(QStringLiteral("at1"), QJsonArray{at1->x, at1->y});
-    cmd.insert(QStringLiteral("curve2"), second.first().name);
-    cmd.insert(QStringLiteral("at2"), QJsonArray{at2->x, at2->y});
     cmd.insert(QStringLiteral("continuity"), s.choice(QStringLiteral("continuity")));
+    // A model edge's projection (mitcad#4138): linked as Project's.
+    if (blendEdge(first.first()) || blendEdge(second.first())) {
+      cmd.insert(QStringLiteral("linked"), sketch::linkProjectionsByDefault());
+    }
     return Built::of(cmd);
   };
   // The ends joined, marked while the panel is open (mitcad#3467): each
   // from its pick on, in its input's colour, whether the other curve is
   // picked yet and whatever the preview does, by the same choice of the
-  // nearer end the build's `at1` / `at2` make.
-  def.pickMarkers = [&c](const CommandState& s, const CommandContext&) {
+  // nearer end the build's `at1` / `at2` make; a model edge's where its
+  // projection ends (mitcad#4138).
+  def.pickMarkers = [&c](const CommandState& s, const CommandContext& context) {
     std::vector<PreviewMarker> markers;
     const std::array<std::pair<const char*, QString>, 2> inputs = {
         std::pair<const char*, QString>{"curve1", QObject::tr("End 1")},
         std::pair<const char*, QString>{"curve2", QObject::tr("End 2")}};
     for (const auto& [id, label] : inputs) {
-      if (const auto end = blendEnd(c, s.items(QString::fromLatin1(id)))) {
+      if (const auto end = blendEnd(c, s.items(QString::fromLatin1(id)), context)) {
         PreviewMarker marker{label, c.model().place(*end)};
         marker.input = QString::fromLatin1(id);
         markers.push_back(marker);
@@ -2049,28 +2244,41 @@ void addBlendCurve(CommandRegistry& registry, SketchController& c) {
   // gives the view's pick place on the curve as a click in the panel does,
   // and blendPick reads it as it reads the click's.
   def.hoverMarker = [&c](const QString& input, const SelectionItem& item, const CommandState&,
-                         const CommandContext&) -> std::optional<PreviewMarker> {
-    const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr;
-    std::optional<sketch::V2> pick;
-    if (curve != nullptr) {
-      pick = blendPick(c, item);
+                         const CommandContext& context) -> std::optional<PreviewMarker> {
+    if (input != QStringLiteral("curve1") && input != QStringLiteral("curve2")) {
+      return std::nullopt;
     }
-    if (!pick || (input != QStringLiteral("curve1") && input != QStringLiteral("curve2"))) {
+    std::optional<sketch::V2> end;
+    if (blendEdge(item)) {
+      // A model edge under the pointer (mitcad#4138): where its projection
+      // would end.
+      end = blendEdgeEnd(c, item, context);
+    } else if (const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr) {
+      if (const auto pick = blendPick(c, item)) {
+        end = blendEndNear(*curve, *pick);
+      }
+    }
+    if (!end) {
       return std::nullopt;
     }
     PreviewMarker marker{input == QStringLiteral("curve1") ? QObject::tr("End 1") : QObject::tr("End 2"),
-                         c.model().place(blendEndNear(*curve, *pick))};
+                         c.model().place(*end)};
     marker.input = input;
     return marker;
   };
   // What to pick next under the title (mitcad#3467).
   def.pickPromptAbove = true;
-  def.describe = [&c](const CommandState& s, const CommandContext&) {
+  def.describe = [&c](const CommandState& s, const CommandContext& context) {
     QStringList ends;
     for (const char* id : {"curve1", "curve2"}) {
       const Selection& items = s.items(QString::fromLatin1(id));
+      // A model edge by its description (mitcad#4138).
+      if (items.size() == 1 && blendEdge(items.first())) {
+        ends << items.first().logDescription();
+        continue;
+      }
       const sketch::CurveData* curve = items.size() == 1 ? c.model().curve(items.first().name) : nullptr;
-      const auto end = blendEnd(c, items);
+      const auto end = blendEnd(c, items, context);
       if (curve == nullptr || !end) {
         ends << QStringLiteral("?");
         continue;
@@ -3496,8 +3704,8 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
 }
 
 // Convert to Curve (mitcad#3633): the pieces it takes are lines and open
-// arcs, elliptical arcs, splines and conics; the model checks how they
-// join (joined lines, or a line and one curve) and says what it refuses.
+// arcs, elliptical arcs, splines and conics, in any mix (mitcad#4133); the
+// model checks how they join and says what it refuses.
 bool convertibleToCurve(const sketch::CurveData& curve) {
   if (curve.isLine()) {
     return !curve.centerline && curve.axis.isEmpty();
@@ -3546,23 +3754,103 @@ std::optional<double> convertTolerance(SketchController& c, const Selection& pic
 
 // Whether a value field with an Auto placeholder is left empty: the
 // model's default then.
-bool convertToleranceEmpty(const CommandState& state) {
-  const QString key = QStringLiteral("tolerance");
+bool convertValueEmpty(const CommandState& state, const QString& key) {
   return state.text(key).trimmed().isEmpty() || !std::isfinite(state.value(key));
+}
+
+bool convertToleranceEmpty(const CommandState& state) {
+  return convertValueEmpty(state, QStringLiteral("tolerance"));
+}
+
+// The end points of the picked pieces that only one of them uses: the
+// path's two ends when its pieces share their joints (mitcad#4133: what
+// Ends sets); none for a closed loop.
+QStringList convertFreeEnds(SketchController& c, const Selection& picked) {
+  QHash<QString, int> uses;
+  QStringList order;
+  for (const SelectionItem& item : picked) {
+    const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr;
+    if (curve == nullptr) {
+      continue;
+    }
+    for (const QString& point : {curve->start, curve->end}) {
+      if (point.isEmpty()) {
+        continue;
+      }
+      if (!uses.contains(point)) {
+        order << point;
+      }
+      uses[point] += 1;
+    }
+  }
+  QStringList ends;
+  for (const QString& point : order) {
+    if (uses.value(point) == 1) {
+      ends << point;
+    }
+  }
+  return ends;
+}
+
+// The panel's readout of a preview's answer (mitcad#4133): the measured
+// deviation beside the tolerance in use (Auto's value too) and the control
+// points, per spline when Keep Sharp Corners made more than one. Lengths
+// with the document's unit ("1.9175 mm", "2 mm").
+QString convertReadout(const CommandContext& context, const QJsonObject& answer, bool autoTolerance) {
+  if (answer.isEmpty() || !answer.contains(QStringLiteral("tolerance"))) {
+    return QString();
+  }
+  const QString length = cmd::lengthText(answer.value(QStringLiteral("tolerance")).toDouble(), context);
+  const QString tolerance = autoTolerance ? QObject::tr("%1 (Auto)").arg(length) : length;
+  QJsonArray splines;
+  for (const QJsonValue& stretch : answer.value(QStringLiteral("stretches")).toArray()) {
+    if (stretch.toObject().contains(QStringLiteral("spline"))) {
+      splines.append(stretch);
+    }
+  }
+  if (splines.size() <= 1) {
+    return QObject::tr("Deviation %1 of tolerance %2; control points: %3")
+        .arg(cmd::lengthText(answer.value(QStringLiteral("deviation")).toDouble(), context), tolerance)
+        .arg(answer.value(QStringLiteral("control_points")).toInt());
+  }
+  QStringList lines{QObject::tr("Tolerance %1").arg(tolerance)};
+  for (int i = 0; i < splines.size(); ++i) {
+    const QJsonObject spline = splines.at(i).toObject();
+    lines << QObject::tr("Curve %1: deviation %2; control points: %3")
+                 .arg(i + 1)
+                 .arg(cmd::lengthText(spline.value(QStringLiteral("deviation")).toDouble(), context))
+                 .arg(spline.value(QStringLiteral("control_points")).toInt());
+  }
+  return lines.join(QLatin1Char('\n'));
+}
+
+// The splines a preview's answer made.
+QStringList convertMade(const QJsonObject& answer) {
+  QStringList made;
+  for (const QJsonValue& id : answer.value(QStringLiteral("made")).toArray()) {
+    made << id.toString();
+  }
+  return made;
 }
 
 // Convert to Curve (mitcad#3633): one path of joined pieces, as the
 // selection gives it (a double-click picks a whole path), replaced by one
 // smooth editable spline within Tolerance, its ends the path's; a closed
-// loop of lines a closed spline. The preview is the converted sketch;
-// Cancel leaves the pieces, OK is one undo step.
+// loop a closed spline. mitcad#4133: lines, arcs and splines in any mix;
+// Keep Originals, Maximum Control Points, Keep Sharp Corners with Corner
+// Angle and Ends; the readout of each preview and Show Curvature, the
+// Curvature Comb of the previewed splines. The preview is the converted
+// sketch; Cancel leaves the pieces, OK is one undo step.
 void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.convert_to_curve", QObject::tr("Convert to Curve…"),
                                  "convert-to-curve", CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Replaces joined lines, or a line and an arc or spline, with one smooth curve");
+  def.tooltip = QObject::tr("Replaces joined lines, arcs and splines with one smooth curve");
   def.keywords = {QStringLiteral("smooth"), QStringLiteral("spline"), QStringLiteral("polyline"),
                   QStringLiteral("fit"), QStringLiteral("segments"), QStringLiteral("approximate")};
+  const QVector<QPair<QString, QString>> ends = {{QStringLiteral("auto"), QStringLiteral("Auto")},
+                                                 {QStringLiteral("position"), QStringLiteral("Position")},
+                                                 {QStringLiteral("tangent"), QStringLiteral("Tangent")}};
   def.inputs = {
       selectionInput(QStringLiteral("curves"), QObject::tr("Path"), SelectKind::SketchCurve, 2, 0)
           .withAccepts([&c](const SelectionItem& item) {
@@ -3583,6 +3871,28 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
           .withAutoSource([](const CommandState&, const CommandContext&) {
             return QObject::tr("5% of the median piece length");
           }),
+      valueInput(QStringLiteral("max_control_points"), QObject::tr("Maximum Control Points"), ValueKind::Unitless,
+                 QString())
+          .withStepMinimum(4.0)
+          .withTooltip(QObject::tr("The most control points the curve may have, 4 to 60"))
+          .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
+          .withAutoSource([](const CommandState&, const CommandContext&) {
+            return QObject::tr("What the pieces need, plus three");
+          }),
+      checkInput(QStringLiteral("keep_originals"), QObject::tr("Keep Originals"))
+          .withTooltip(QObject::tr("Keep the pieces as construction geometry, with their constraints and dimensions")),
+      checkInput(QStringLiteral("keep_corners"), QObject::tr("Keep Sharp Corners"))
+          .withTooltip(QObject::tr("Where the path turns by more than Corner Angle, end one curve and start another")),
+      valueInput(QStringLiteral("corner_angle"), QObject::tr("Corner Angle"), ValueKind::Angle,
+                 QStringLiteral("30 deg"))
+          .withStepMinimum(0.0)
+          .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("keep_corners")); })
+          .withTooltip(QObject::tr("A join that turns by more than this stays a corner")),
+      choiceInput(QStringLiteral("ends"), QObject::tr("Ends"), ends, QStringLiteral("auto"))
+          .withTooltip(
+              QObject::tr("Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry")),
+      checkInput(QStringLiteral("show_curvature"), QObject::tr("Show Curvature"))
+          .withTooltip(QObject::tr("Draw the Curvature Comb of the previewed curve")),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     const Selection& picked = s.items(QStringLiteral("curves"));
@@ -3602,12 +3912,73 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
       }
       cmd.insert(QStringLiteral("tolerance"), tolerance);
     }
+    const QString maxKey = QStringLiteral("max_control_points");
+    if (!convertValueEmpty(s, maxKey)) {
+      const double most = s.value(maxKey);
+      if (!(most >= 4.0 && most <= 60.0 && std::floor(most) == most)) {
+        return Built::failure(QObject::tr("Maximum Control Points must be a whole number from 4 to 60."), maxKey);
+      }
+      cmd.insert(maxKey, static_cast<int>(most));
+    }
+    if (s.checked(QStringLiteral("keep_originals"))) {
+      cmd.insert(QStringLiteral("keep_originals"), true);
+    }
+    if (s.checked(QStringLiteral("keep_corners"))) {
+      // The panel's angle is in radians; the command takes degrees.
+      const double degrees = s.value(QStringLiteral("corner_angle")) * 180.0 / 3.14159265358979323846;
+      if (!(degrees >= 0.0 && degrees <= 180.0)) {
+        return Built::failure(QObject::tr("The corner angle must be from 0 to 180 degrees."),
+                              QStringLiteral("corner_angle"));
+      }
+      cmd.insert(QStringLiteral("keep_corners"), true);
+      cmd.insert(QStringLiteral("corner_angle"), degrees);
+    }
+    const QString endChoice = s.choice(QStringLiteral("ends"));
+    if (!endChoice.isEmpty() && endChoice != QStringLiteral("auto")) {
+      const QStringList freeEnds = convertFreeEnds(c, picked);
+      if (freeEnds.size() != 2) {
+        return Built::failure(QObject::tr("Ends applies to an open path whose pieces share their end points."),
+                              QStringLiteral("ends"));
+      }
+      QJsonArray conditions;
+      for (const QString& point : freeEnds) {
+        conditions.append(QJsonObject{{QStringLiteral("point"), point}, {QStringLiteral("condition"), endChoice}});
+      }
+      cmd.insert(QStringLiteral("endpoint_conditions"), conditions);
+    }
     return Built::of(cmd);
   };
   // Named as the model names the edit (without the menu's ellipsis), also
   // when a step is ever merged.
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
     return QObject::tr("Convert to Curve in %1").arg(context.featureName(c.uid()));
+  };
+  // The last answer of a preview that applied (mitcad#4133): the readout
+  // under the inputs, and the splines Show Curvature combs.
+  struct Shown {
+    QJsonObject answer;
+    bool comb = false;
+  };
+  const auto shown = std::make_shared<Shown>();
+  const auto combNow = [&c, shown] { c.setPreviewCurvatureComb(shown->comb ? convertMade(shown->answer) : QStringList()); };
+  def.sketchPreviewShown = [shown, combNow](const QJsonObject& answer) {
+    shown->answer = answer;
+    combNow();
+  };
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("show_curvature")) {
+      input.withOnChange([shown, combNow](CommandState& s, const CommandContext&) {
+        shown->comb = s.checked(QStringLiteral("show_curvature"));
+        combNow();
+      });
+    }
+  }
+  def.note = [shown](const CommandState& s, const CommandContext& context) {
+    return convertReadout(context, shown->answer, convertToleranceEmpty(s));
+  };
+  def.ended = [&c, shown](bool) {
+    *shown = Shown();
+    c.setPreviewCurvatureComb(QStringList());
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     QStringList ids;
@@ -3616,7 +3987,24 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
     }
     const QString tolerance = convertToleranceEmpty(s) ? QStringLiteral("auto")
                                                        : s.expression(QStringLiteral("tolerance"));
-    return QStringLiteral("Convert to curve of %1, tolerance %2").arg(ids.join(QStringLiteral(", ")), tolerance);
+    // The options of mitcad#4133 only when they are set, so that a plain
+    // conversion logs as before.
+    QString options;
+    if (!convertValueEmpty(s, QStringLiteral("max_control_points"))) {
+      options += QStringLiteral(", at most %1 control points").arg(s.expression(QStringLiteral("max_control_points")));
+    }
+    if (s.checked(QStringLiteral("keep_originals"))) {
+      options += QStringLiteral(", keeping the originals");
+    }
+    if (s.checked(QStringLiteral("keep_corners"))) {
+      options += QStringLiteral(", corners over %1").arg(s.expression(QStringLiteral("corner_angle")));
+    }
+    const QString endChoice = s.choice(QStringLiteral("ends"));
+    if (!endChoice.isEmpty() && endChoice != QStringLiteral("auto")) {
+      options += QStringLiteral(", ends %1").arg(endChoice);
+    }
+    return QStringLiteral("Convert to curve of %1, tolerance %2%3")
+        .arg(ids.join(QStringLiteral(", ")), tolerance, options);
   };
   registry.add(def);
 }
@@ -3967,6 +4355,8 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // geometry (mitcad#3836).
   addProjectWithOptions(registry, c);
   addProjectionLink(registry, c);
+  // Intersect with Options… beside Intersect (mitcad#4128).
+  addIntersectWithOptions(registry, c);
 }
 
 } // namespace mitcad

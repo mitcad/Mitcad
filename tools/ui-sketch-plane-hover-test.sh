@@ -12,9 +12,10 @@
 # screen in the Corner style (as reported) XY, YZ and XZ are each marked
 # under the pointer and a click there starts the sketch on the marked
 # plane; at 60 mm the mark is drawn in the hover's colour in the view's
-# frame; a face of the box over a plane takes the hover with no plane
-# marked; a ball the XZ plane runs through marks nothing and its click is
-# refused; Esc ends the pick and the mark.
+# frame; a face of the box beside the planes' squares, which are drawn over
+# the bodies while the pick lasts (mitcad#4299), takes the hover with no
+# plane marked; a ball the XZ plane runs through beside its square marks
+# nothing and its click is refused; Esc ends the pick and the mark.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-plane-hover-test.sh

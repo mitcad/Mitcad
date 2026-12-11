@@ -1,0 +1,27 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1496 (mitcad#4048; opened with --open, never committed; tools/cli/shell-reported-test.cmake): the reporter's design. Sweep1 (F3): a profile in z = 0 (x 0..17.45, its top an arc of 32) swept along three tangent arcs of Sketch1 (32, 85.69, and 20, tighter than the profile is deep, so that the top along it is a spindle torus built as a surface of revolution); Extrude1 (F5) cuts away the part below z = 0; Plane2, SplitBody1 and RemoveBody1 take off a wedge 15 degrees in from the side; Revolve1 and Mirror1 follow. The reporter's Shell (the flat bottom open, Sharp, 4 mm Inside) failed at every thickness and side. With the timeline stopped after RemoveBody1, the body on which the spindle face alone stopped the kernel's sharp offset, the Shell builds (the spindle face offset as its torus). The whole design (with Revolve1's dome joined and Mirror1) still fails: a cause of its own, not settled in mitcad#4048."},
+  {"cmd": "set_marker", "position": 8},
+  {"expect": {"feature": "Sweep1", "status": "ok"}},
+  {"expect": {"feature": "RemoveBody1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "Body1", "volume": 29702.0125, "tolerance": 1e-5}},
+
+  {"comment": "Sharp, 4 mm Inside, the bottom open (the reporter's settings): one body, its volume the wall's as the kernel gives it for the same body on the torus (OCCT lab, mitcad#4048: 19213.8)."},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "inside": 4, "rounded": false}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "Body1", "volume": 19213.8, "tolerance": 1e-3}},
+
+  {"comment": "Sharp, 1 mm Inside (5489.86), and 4 mm Outside (26851.5), the reporter's other tries."},
+  {"cmd": "edit_feature", "uid": "F25", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "inside": 1, "rounded": false}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "Body1", "volume": 5489.86, "tolerance": 1e-3}},
+  {"cmd": "edit_feature", "uid": "F25", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "outside": 4, "rounded": false}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "Body1", "volume": 26851.5, "tolerance": 1e-3}}
+]

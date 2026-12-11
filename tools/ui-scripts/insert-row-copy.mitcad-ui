@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Copy into the Project and Link in a configuration row (mitcad#4254), the
+# input script of tools/ui-insert-row-copy-test.sh, run twice on an empty
+# design (linked-subassembly-row-holder.json) in a project (a folder with
+# .mitcad/project.json, no versions), each time with a design outside that
+# project: frame.mitcad (linked-subassembly-row-source.json, the rail in a
+# component Rail) and bar.mitcad (insert-row-plain-source.json, the bar in
+# the root, no components); both with the presets Short (300 mm, the
+# default) and Long (450 mm). The runner puts the absolute path of the
+# design in place of @SOURCE@ and its name (frame or bar) in place of
+# @NAME@ in a copy of this script. ASCII only.
+#   1. Insert Component of the design: the outside-link question, Copy into
+#      the Project and Link; then the same Insert Component dialog asks only
+#      the preset (Short first), Long chosen: the copy in the project's parts
+#      folder is linked in Long (the `components` query's link names the
+#      copy, link_options.config and row Long, 90000 mm3).
+#   2. The linked design opened in its tab is the copy; its preset Long
+#      changed to 600 mm and saved; Update Link reads the copy in Long again:
+#      120000 mm3, link_options.row still Long. (The runner checks that the
+#      file outside is as it was.)
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+capture-document-window holder
+expect-model-bodies 0 0
+
+# --- 1. Copy into the Project and Link, in the preset Long.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @SOURCE@
+key return
+wait-log '^Insert Component outside the project: @NAME@[.]mitcad [(]project[)]; choices ' 30
+focus-dialog '^Insert Component$' 20
+button '^Copy into the Project and Link$'
+wait-log '^Insert Component outside the project: copy into the project and link$' 20
+wait-log '^Insert Component row asked: @NAME@[.]mitcad$' 60
+wait-log '^Insert Component rows: Short, Long [(]Short first[)]$' 10
+focus-dialog '^Insert Component$' 20
+qt-choice insertLinkRow 'Long'
+wait-log '^Insert Component row chosen: Long$' 10
+button '^OK$'
+wait-log '^Insert Component row: Long$' 20
+wait-log '^Insert Component: copied @NAME@[.]mitcad into the project as parts/@NAME@[.]mitcad$' 60
+wait-log '^Inserted component @NAME@ [(]linked[)] from @NAME@[.]mitcad$' 20
+wait-idle
+expect-model-bodies 1 90000
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link' '^[.][.]/parts/@NAME@[.]mitcad$'
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.config' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.row' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.error' '^null$'
+wait-log '^Browser linked row Root/@NAME@:1: Long$' 30
+expect-ever '^Browser Root/@NAME@:1 at ' 30
+wait-idle
+
+# --- 2. The copy changes: its preset Long 600 mm; Update Link reads it.
+mark
+context-menu-logged '^Browser Root/@NAME@:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/parts/@NAME@[.]mitcad$' 20
+wait-idle
+expect-document-windows 2
+capture-document-window source
+model-command '{"cmd":"set_configurations","configurations":{"options":["Length"],"closed":false,"default":"Short","rows":[{"name":"Short","values":{"Length":"300 mm"}},{"name":"Long","values":{"Length":"600 mm"}}]}}'
+mark
+command file.save
+wait-log '^Saved .*/parts/@NAME@[.]mitcad$' 30
+command file.close
+expect-document-window-gone source
+expect-document-windows 1
+focus-document-window holder
+wait-idle
+# Nothing is taken on its own.
+expect-model-bodies 1 90000
+capture-undo-depth baseline
+mark
+context-menu-logged '^Browser Root/@NAME@:1 at ' 'Update Link'
+wait-log '^Update Link C[0-9]+: [1-9][0-9]* updated' 60
+wait-idle
+expect-model-bodies 1 120000
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link' '^[.][.]/parts/@NAME@[.]mitcad$'
+expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.row' '^Long$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

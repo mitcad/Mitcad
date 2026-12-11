@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Point at Body Center of Mass UI test (mitcad#4148; tools/ui-construct-body-center-test.sh): a 60 x 40 x 20 box on XY at the origin (Box1 F1, its body F1.b0, Body1), its center of mass at (30, 20, 10); a 10 x 10 square at x = -100 extruded 10 as a surface (Sketch1 F2, Extrude1 F3, its body F3.b0, Body2). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-100, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body", "surface": true}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F1.b0", "volume": 48000}}
+]

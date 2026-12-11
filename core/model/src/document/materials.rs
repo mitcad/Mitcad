@@ -102,9 +102,14 @@ impl DocState {
             .or_else(|| material::built_in_material(id))
     }
 
-    /// An appearance of the library or of the design by id.
+    /// An appearance of the library or of the design by id; a library one
+    /// with the texture set the design embeds for it (mitcad#4092).
     pub(crate) fn look(&self, id: &str) -> Option<&Appearance> {
-        library_appearance(id).or_else(|| self.appearances.iter().find(|a| a.id == id))
+        self.library_looks
+            .iter()
+            .find(|a| a.id == id)
+            .or_else(|| library_appearance(id))
+            .or_else(|| self.appearances.iter().find(|a| a.id == id))
     }
 
     /// A material's own filament colour (a design or library file from

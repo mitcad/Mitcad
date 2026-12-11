@@ -116,11 +116,13 @@ pub struct ExportPlacement {
     /// 3MF and STL: the bodies on the print bed by their print bed faces
     /// (mitcad#731, `bed.rs`).
     pub on_bed: bool,
-    /// 3MF (mitcad#856): per body, the occurrences (paths from the root)
-    /// whose placements are written, all of them for an empty list; a body
-    /// not listed writes its placements as the design shows them. On the
-    /// print bed, two or more placements picked of bodies with usable
-    /// print bed faces are each an object of its own (`bed.rs`).
+    /// Per body, the occurrences (paths from the root) whose placements
+    /// are written, all of them for an empty list; a body not listed writes
+    /// its placements as the design shows them. Every format in the
+    /// design's coordinates (3MF since mitcad#856, the others since
+    /// mitcad#4107: Export… of the occurrences picked). On the print bed
+    /// in 3MF, two or more placements picked of bodies with usable print
+    /// bed faces are each an object of its own (`bed.rs`).
     pub occurrences: BTreeMap<BodyUid, Vec<Vec<OccurrenceUid>>>,
     /// 3MF on the print bed (mitcad#856): occurrences sent whole, the
     /// placements in each one object, as they are assembled.
@@ -445,6 +447,18 @@ impl<K: Kernel> Document<K> {
         features: Vec<BaseInput<K::Shape>>,
     ) -> Result<Vec<Imported>, ModelError> {
         self.add_base_features_with(label, features, false)
+    }
+
+    /// [`Document::add_base_features`] with each new body's colour and its
+    /// faces' colours (`face_colors`) as their appearances, as the STEP
+    /// import gives them (mitcad#2423): for importers outside the model
+    /// that read colours (the `.sldprt` import, mitcad#2929).
+    pub fn add_colored_base_features(
+        &mut self,
+        label: &str,
+        features: Vec<BaseInput<K::Shape>>,
+    ) -> Result<Vec<Imported>, ModelError> {
+        self.add_base_features_with(label, features, true)
     }
 
     /// [`Document::add_base_features`]; with `color_looks` (a STEP, IGES,
@@ -822,18 +836,15 @@ impl<K: Kernel> Document<K> {
                 "a print bed face chosen, and the plan, are for the bodies put on the print bed (on_bed)",
             ));
         }
-        // The occurrences picked, the occurrences sent whole (mitcad#856).
-        if !placement.occurrences.is_empty() || !placement.whole.is_empty() {
-            if format != ExportFormat::ThreeMf {
-                return Err(invalid(
-                    "only 3MF files take the occurrences to write and those sent whole",
-                ));
-            }
-            if !design {
-                return Err(invalid(
-                    "the occurrences to write are in the design's coordinates",
-                ));
-            }
+        // The occurrences picked (mitcad#856; every format since
+        // mitcad#4107), the occurrences sent whole (3MF, mitcad#856).
+        if !placement.whole.is_empty() && format != ExportFormat::ThreeMf {
+            return Err(invalid("only 3MF files take the occurrences sent whole"));
+        }
+        if (!placement.occurrences.is_empty() || !placement.whole.is_empty()) && !design {
+            return Err(invalid(
+                "the occurrences to write are in the design's coordinates",
+            ));
         }
         if placement.whole.iter().any(Vec::is_empty) {
             return Err(invalid(
@@ -1155,9 +1166,20 @@ impl<K: Kernel> Document<K> {
             return Ok(exported);
         }
         if format == ExportFormat::Usdz {
-            // The placements with their occurrence paths (mitcad#123).
-            let inside: Vec<InstanceView> =
-                instances.iter().filter(|i| inside(i)).cloned().collect();
+            // The placements with their occurrence paths (mitcad#123): of a
+            // body with occurrences picked, those alone (mitcad#4107).
+            let inside: Vec<InstanceView> = instances
+                .iter()
+                .filter(|i| {
+                    inside(i)
+                        && placement
+                            .occurrences
+                            .get(&i.body)
+                            .filter(|p| !p.is_empty())
+                            .is_none_or(|paths| paths.contains(&i.path))
+                })
+                .cloned()
+                .collect();
             return self.export_usdz(
                 path,
                 &chosen,

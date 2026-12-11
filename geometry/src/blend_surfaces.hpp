@@ -3,7 +3,11 @@
 // (mitcad#621), made with OCCT's own blend machinery.
 #pragma once
 
+#include <functional>
+#include <vector>
+
 #include <Geom2d_Curve.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 
@@ -38,6 +42,26 @@ Handle(Geom_Surface) rolling_ball_surface(const BlendSupport& first, const Blend
 // meet tangentially (mitcad#2929). The surface over [0, 1] is unchanged.
 // Other surfaces are returned as they are.
 Handle(Geom_Surface) continued_past_contacts(const Handle(Geom_Surface)& surface);
+
+// How far (mm) a surface approximating sections lies from them: the largest
+// distance between section(v) and the surface's iso line at v, compared at
+// the same parameter u, over the surface's v spans within [first, last]
+// (each at its knots and a few points between them, so a span's middle is
+// not missed). `section(v)` gives the section at v, null where there is
+// none; infinite then. OCCT's own figure for a rational sweep
+// (Approx_SweepApproximation::MaxErrorOnSurf) is only a bound, from the
+// errors of the weighted poles and the weights over the smallest weight,
+// which may be far above what the surface does (mitcad#2929: 0.012 mm for
+// a blend whose surface lies within 1e-7 mm of its sections).
+double distance_from_sections(const std::function<Handle(Geom_Curve)(double)>& section,
+                              const Handle(Geom_BSplineSurface)& surface, double first, double last);
+
+// B-spline surfaces joined end to end along v (each one's last row of
+// poles the next one's first, each one's v range starting where the one
+// before ends), C0 at the joints, their v degrees raised to the highest;
+// their u structure must be the same (approximations of the sections of
+// one blend). Throws std::runtime_error where it is not (mitcad#2929).
+Handle(Geom_BSplineSurface) joined_along_v(const std::vector<Handle(Geom_BSplineSurface)>& parts);
 
 // The surface along a curve in its parameter space, at the curve's
 // parameter: the surface's iso curve where the parameter curve is one along

@@ -9,9 +9,10 @@ cmake_minimum_required(VERSION 3.24)
 # lines the report marks across the yellow body's flat faces (Mirror1's join
 # with its image at y = 0 and Combine3's join with the extension at
 # x = 40) are not on its bottom, one face holding the names of all three,
-# the bodies' material and the hinge clearance as designed. (Its top keeps
-# them until mitcad#3880: the offset before the joins leaves a vertex of
-# 0.225 mm tolerance on it.) Skipped when the folder or the design is not
+# nor on the top of either body (mitcad#3880: the offset before the joins
+# makes the edge where the top and a moved knuckle end face come apart, in
+# place of a vertex of 0.225 mm tolerance), the bodies' material and the
+# hinge clearance as designed. Skipped when the folder or the design is not
 # there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P combine-join-flat-seams-reported-test.cmake
@@ -81,4 +82,4 @@ execute_process(COMMAND "${CLI}" run "${SCRIPTS}/combine_join_flat_seams_reporte
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "combine_join_flat_seams_reported failed (${status}):\n${out}${err}")
 endif()
-message(STATUS "ok   the reported stand's bottom is one face, without the lines across it")
+message(STATUS "ok   the reported stand's bottom and tops are one face each, without the lines across them")

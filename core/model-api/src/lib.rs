@@ -379,6 +379,15 @@ mod drawing_local_depth;
 // Clone Body: the clone_body command and the body_timeline query
 // (mitcad#3834).
 mod body_clone;
+// The texture sets fetched for library appearances: embed_library_texture
+// (mitcad#4092).
+mod library_textures;
+// Copy and Paste of bodies between designs: the copy_bodies query and the
+// paste_bodies command (mitcad#4094).
+mod body_paste;
+// The Sketch tab's Blend Curve from a model edge, named or open, projected
+// into the sketch first (mitcad#4138).
+mod sketch_blend_edges;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -2142,6 +2151,9 @@ named_enum! {
         // The steps of one body's history, for the timeline's filter
         // (mitcad#3834, `body_clone.rs`).
         "body_timeline" => BodyTimeline(body_clone::BodyTimelineQuery),
+        // Bodies and occurrences copied for a paste into any design
+        // (mitcad#4094, `body_paste.rs`).
+        "copy_bodies" => CopyBodies(body_paste::CopyBodiesQuery),
     }
 }
 
@@ -3251,6 +3263,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             }
             // A body's own timeline (mitcad#3834).
             Query::BodyTimeline(query) => body_clone::timeline(self, &query)?,
+            // Bodies copied for a paste (mitcad#4094).
+            Query::CopyBodies(query) => body_paste::copy(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3392,6 +3406,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         // What the explode views move, to say what a deletion takes out of
         // them (mitcad#2113).
         let exploded = explode::ExplodeBefore::of(self, cmd);
+        // The lines of designs linked with their options read again are
+        // this command's only (mitcad#4253): none left by an earlier call.
+        self.take_link_messages();
         let mut result = action(self, value)?;
         exploded.warn(self, &mut result);
         if let Some(content) = &content {
@@ -3434,6 +3451,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         let failed = self.failed_features(&before, target);
         if !failed.is_empty() {
             result["failed_features"] = json!(failed);
+        }
+        // What Edit Options or the refresh after a parameter edit lost in
+        // a design linked with its components and options, in the words
+        // Update Link gives for the same change (mitcad#4253).
+        let link_messages = self.take_link_messages();
+        if !link_messages.is_empty() {
+            result["link_messages"] = json!(link_messages);
         }
         // Its notices (mitcad#1040): a result's `warnings` are warnings;
         // the key stays beside them for one release (`commands.md`).
@@ -4696,6 +4720,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         // direction there (mitcad#3866): its panel's readout and marker.
         if let Some(run) = self.preview_composite_run() {
             value["composite_curve"] = json!(run);
+        }
+        // A Curve Through Points' length, start, direction and end
+        // (mitcad#4130): its panel's readout and markers.
+        if let Some(run) = self.preview_through_points_run() {
+            value["curve_through_points"] = json!(run);
         }
         // A Split Body's pieces before it kept some, each with a point for
         // its dot and what keeps it (mitcad#2504): the panel's Pieces.

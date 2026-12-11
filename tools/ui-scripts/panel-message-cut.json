@@ -1,0 +1,13 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A panel's failed preview (mitcad#1430, mitcad#1884), tools/ui-panel-message-top-test.sh and tools/ui-panel-message-reveal-test.sh: a 20 mm cube 30 mm off the xz plane (a rectangle on the xy plane from y 30 to 50, F1, extruded 20 mm, F2, Extrude1) and a slot cut into it from a rectangle on the xz plane (F3), symmetric 40 mm (F4, Extrude2). The tests edit Extrude2: a distance of 30 mm or less reaches no body, so the model refuses the cut (a symmetric distance below zero is no refusal: it goes both ways by its size, mitcad#4090)."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,30],"width":20,"height":20},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"expect":{"feature":"F2","status":"ok"}},
+  {"comment":"From -15 to 15 along the plane's second axis, so that it crosses the cube's height whichever way that axis runs."},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_rectangle","sketch":"F3","corner":[5,-15],"width":10,"height":30},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F3","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"symmetric","distance":40},"operation":"cut"}},
+  {"expect":{"feature":"F4","status":"ok"}}
+]

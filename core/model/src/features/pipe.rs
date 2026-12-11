@@ -775,6 +775,8 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
                 ProfileAt::Start
             },
             corners: corner_count(&path, closed),
+            start_tip: false,
+            end_tip: false,
         });
         // The section starts the path, so only a closed path has a part
         // before it.

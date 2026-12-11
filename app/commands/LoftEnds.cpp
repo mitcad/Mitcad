@@ -71,15 +71,19 @@ void settleLoftEnds(CommandState& state) {
   for (const bool last : {false, true}) {
     const QString key = last ? QStringLiteral("end_condition") : QStringLiteral("start_condition");
     const QString chosen = state.choice(key);
+    const auto& choices = loftEndChoices(state, last);
     bool takesFree = false;
     bool takesChosen = false;
-    for (const auto& choice : loftEndChoices(state, last)) {
+    for (const auto& choice : choices) {
       takesFree = takesFree || choice.first == free;
       takesChosen = takesChosen || choice.first == chosen;
     }
-    if (takesFree && !takesChosen) {
-      state.setChoice(key, free);
+    if (takesChosen || choices.isEmpty()) {
+      continue;
     }
+    // A point has no Free: its first condition, Point Sharp, which the
+    // definition leaves out as it does Free (mitcad#4290).
+    state.setChoice(key, takesFree ? free : choices.first().first);
   }
 }
 

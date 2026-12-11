@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# The Missing Files dialog of a .sldasm import (mitcad#2929), run 2 of
+# tools/ui-sldprt-import-test.sh: File > Import of the reader's test
+# assembly Top.SLDASM into the empty design; the Missing Files dialog lists
+# Gone.sldprt; Search Folder... of moved/ finds moved/library/Gone.sldprt
+# by name; Import brings every part in, none missing.
+# With MITCAD_TEST_WORK the folder of files/ and moved/ (forward slashes).
+# ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/files/Top.SLDASM"
+sleep 300
+key Return
+wait-log '^Missing Files dialog opened: Top\.SLDASM, 1 missing: Gone\.sldprt$' 120
+focus-dialog '^Missing Files$' 20
+
+# Search Folder... finds it by its name.
+mark
+button '^Search Folder' missingFilesSearch
+focus-dialog '^Search Folder$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved"
+sleep 300
+key Return
+wait-log '^Missing Files: searched .*/moved: 1 found \(Gone\.sldprt\)$' 30
+
+# Import: the part found in the searched folder comes in with the others.
+focus-dialog '^Missing Files$' 20
+mark
+button '^Import$'
+wait-log '^Missing Files: import of Top\.SLDASM: 0 chosen, 1 found by search, 0 skipped, 0 missing \(Gone\.sldprt found Gone\.sldprt\)$' 20
+wait-log '^Import report verdict: Top\.SLDASM: ' 300
+expect-log '^Import report: Top\.SLDASM: 4 part files: 4 imported, 0 missing, 0 failed$'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

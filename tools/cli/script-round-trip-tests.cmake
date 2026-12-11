@@ -25,5 +25,21 @@ foreach(path IN LISTS round_trip_scripts)
   get_filename_component(script "${path}" NAME_WE)
   add_test(NAME cli.script_round_trip.${script} COMMAND mitcad-cli export-script "${path}" --check)
   set_tests_properties(cli.script_round_trip.${script} PROPERTIES
-    SKIP_RETURN_CODE 5 TIMEOUT 900 LABELS script_round_trip)
+    SKIP_RETURN_CODE 5 TIMEOUT 900 LABELS script_round_trip RESOURCE_LOCK cli_script_${script})
 endforeach()
+
+# A round trip runs its script's commands, file exports too, in the same
+# folder as the script's own test cli.<script> (this build folder): run
+# beside each other, one read back the file the other was writing under
+# the same name (cli.sheet_flange_corner's DXF read with no entities,
+# mitcad#2930). The script's lock keeps the two apart; it is added at the
+# end of the folder, when every cli.<script> test exists.
+function(mitcad_script_round_trip_locks)
+  foreach(path IN LISTS round_trip_scripts)
+    get_filename_component(script "${path}" NAME_WE)
+    if(TEST cli.${script})
+      set_property(TEST cli.${script} APPEND PROPERTY RESOURCE_LOCK cli_script_${script})
+    endif()
+  endforeach()
+endfunction()
+cmake_language(DEFER CALL mitcad_script_round_trip_locks)

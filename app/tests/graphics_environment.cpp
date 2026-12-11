@@ -4,7 +4,9 @@
 // folder laid out as /sys/class/drm (a laptop's Intel and NVIDIA cards,
 // connectors and render nodes skipped, a card without PCI told by its
 // driver), and the line with the session, the cards, the render offload
-// and the scaling variables, or what it says when none are set.
+// and the scaling variables, or what it says when none are set; and the
+// `Graphics driver:` words for NVIDIA's kernel module and libraries of
+// different versions (mitcad#3155).
 #include "UnitTests.hpp"
 #include "framework/GraphicsEnvironment.hpp"
 
@@ -114,11 +116,55 @@ void descriptionTests() {
         QStringLiteral("session not named; cards: none listed; render offload: none; scaling: Qt's from the screen"));
 }
 
+// NVIDIA's kernel module and libraries of different versions (mitcad#3155):
+// a driver updated without a restart, as on the computer where the 3D
+// view's own EGL context found no NVIDIA device and drew on llvmpipe.
+void nvidiaDriverTests() {
+  // The module's version from /sys/module/nvidia/version and from
+  // /proc/driver/nvidia/version, the proprietary and the open module.
+  CHECK(mitcad::nvidiaKernelModuleVersion(QStringLiteral("580.178.04\n")) == QStringLiteral("580.178.04"));
+  CHECK(mitcad::nvidiaKernelModuleVersion(
+            QStringLiteral("NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.178.04  Tue Jul  7 12:38:21 UTC 2026\n"
+                           "GCC version:  \n")) == QStringLiteral("580.178.04"));
+  CHECK(mitcad::nvidiaKernelModuleVersion(
+            QStringLiteral("NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  575.64.05  Release Build  "
+                           "(dvs-builder@U16-I3-B03-4-3)  Tue Jun 10 2026\n")) == QStringLiteral("575.64.05"));
+  CHECK(mitcad::nvidiaKernelModuleVersion(QString()).isEmpty());
+  CHECK(mitcad::nvidiaKernelModuleVersion(QStringLiteral("no such module")).isEmpty());
+
+  // The libraries' versions from their file names; not a soname link, not
+  // the platform libraries shipped with the driver, not Mesa's.
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.580.196.07")) ==
+        QStringLiteral("580.196.07"));
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/libnvidia-glcore.so.580.196.07")) ==
+        QStringLiteral("580.196.07"));
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.575.64")) ==
+        QStringLiteral("575.64"));
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("libGLX_nvidia.so.580.196.07")) == QStringLiteral("580.196.07"));
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0")).isEmpty());
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.3")).isEmpty());
+  CHECK(mitcad::nvidiaLibraryVersion(QStringLiteral("/usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0.0.0")).isEmpty());
+  CHECK(mitcad::nvidiaLibraryVersion(QString()).isEmpty());
+
+  // Updated without a restart: said in words, each other version once.
+  const QString mismatch = mitcad::nvidiaDriverMismatch(
+      QStringLiteral("580.178.04"), {QStringLiteral("580.196.07"), QStringLiteral("580.196.07")});
+  CHECK(mismatch == QStringLiteral("NVIDIA's kernel module is 580.178.04, but its graphics libraries are 580.196.07: "
+                                   "the driver was updated and the computer not restarted since, so the graphics "
+                                   "card cannot draw (OpenGL uses the software renderer) until the computer "
+                                   "restarts"));
+  // The same versions, no NVIDIA library loaded, no NVIDIA module: nothing.
+  CHECK(mitcad::nvidiaDriverMismatch(QStringLiteral("580.196.07"), {QStringLiteral("580.196.07")}).isEmpty());
+  CHECK(mitcad::nvidiaDriverMismatch(QStringLiteral("580.196.07"), {}).isEmpty());
+  CHECK(mitcad::nvidiaDriverMismatch(QString(), {QStringLiteral("580.196.07")}).isEmpty());
+}
+
 } // namespace
 
 int graphicsEnvironmentTests() {
   cardsTests();
   descriptionTests();
+  nvidiaDriverTests();
   return failures;
 }
 MITCAD_UNIT_TEST(graphicsEnvironmentTests);

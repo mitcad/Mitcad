@@ -42,7 +42,7 @@ expect-log 'Editing F2 with Extrude'
 # Cancelled as the edit opened (or at the latest as its first job started),
 # before any job of the edit's.
 wait-log '^Background evaluation cancelled by (a command|job [^ ]+) after [0-9]+ ms: [0-9]+ features, adopted [0-9]+$' 30
-type 20
+type-in '^Panel Extrude input distance at ' '20'
 wait-log '^Preview Extrude: ok' 30
 expect-no-log '^Background evaluation: '
 key Escape

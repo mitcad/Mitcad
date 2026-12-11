@@ -11,12 +11,14 @@
 #      list and starts nothing.
 #   5. Extrude's Distance field has the keyboard: R types the letter and
 #      opens nothing.
-#   6. In Sketch1 R starts 2-Point Rectangle; Recent Commands is off there.
+#   6. In Sketch1 R starts 2-Point Rectangle; Recent Commands can open there
+#      by Ctrl+R (mitcad#4127, tools/ui-recent-commands-sketch-test.sh).
 #   7. After the sketch R lists Extrude first: the sketch's own starts
 #      (2-Point Rectangle, Finish Sketch) are not recorded.
 # The Pinned and Recent grids (mitcad#3803):
-#   8. With the field empty the list is not shown, the Recent grid is
-#      Extrude, then Fillet. "cham" lists Chamfer, never started; its row's
+#   8. With the field empty the list shows the recent rows (mitcad#4104),
+#      the empty Pinned grid keeps its room, the Recent grid is Extrude,
+#      then Fillet. "cham" lists Chamfer, never started; its row's
 #      menu pins it without running it: the Pinned grid is Chamfer.
 #   9. Fillet's icon in the Recent grid pinned: Pinned is Chamfer, Fillet;
 #      Recent only Extrude (a pinned command is not repeated).
@@ -27,7 +29,7 @@
 #  12. Fillet unpinned from its icon: back in the Recent grid in its place
 #      (Chamfer pinned, Recent Fillet, Extrude).
 #  13. Chamfer unpinned from its typed row: Recent is Chamfer, Fillet,
-#      Extrude and Pinned is left out. Most used: Fillet and Extrude
+#      Extrude and Pinned is empty, its room kept. Most used: Fillet and Extrude
 #      started three times each (Fillet the newer), Chamfer once: Fillet,
 #      Extrude, Chamfer; Newest first again: Chamfer, Fillet, Extrude.
 # Run by tools/ui-recent-commands-test.sh (Linux); the steps are shared so
@@ -44,6 +46,7 @@ focus-widget commandSearchInput
 expect-widget-property commandSearchInput text ''
 expect-widget-property commandSearchNote visible true
 expect-widget-property commandSearchResults topLevelItemCount 0
+expect-widget-property commandSearch sizeCheck ok
 key Escape
 wait-log '^Command search closed$'
 focus-main
@@ -127,7 +130,7 @@ mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
 wait-idle
-expect-command-enabled tools.recent false
+expect-command-enabled tools.recent true
 focus-widget modelView
 mark
 key r
@@ -162,9 +165,11 @@ mark
 key r
 wait-log '^Recent commands opened$'
 focus-widget commandSearchInput
-expect-widget-property commandSearchResults visible false
-expect-widget-property recentCommandsPinned visible false
+expect-widget-property commandSearchResults visible true
+expect-widget-property recentCommandsPinned visible true
+expect-widget-property commandSearch pinnedCommands ''
 expect-widget-property recentCommandsRecent visible true
+expect-widget-property commandSearch sizeCheck ok
 expect-widget-property commandSearch recentGridCommands 'solid.extrude,solid.fillet'
 type cham
 expect-widget-property commandSearchResults visible true
@@ -235,7 +240,8 @@ invoke-widget commandSearch openResultMenu solid.chamfer
 popup 'Unpin from Recent Commands'
 wait-log '^Recent commands unpinned solid[.]chamfer$'
 expect-widget-property commandSearch pinnedCommands ''
-expect-widget-property recentCommandsPinned visible false
+expect-widget-property recentCommandsPinned visible true
+expect-widget-property commandSearch sizeCheck ok
 expect-widget-property commandSearch recentGridCommands 'solid.chamfer,solid.fillet,solid.extrude'
 invoke-widget recentCommandsOrder setCurrentText 'Most used'
 wait-log '^Recent commands order: Most used$'

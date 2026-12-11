@@ -4,8 +4,8 @@
 # (F1.b0) overlapping the origin planes and Plane1 (F2) inside it, seen
 # from the top, so that Plane1 and XY lie behind the body's top face. Every
 # press is made where the view draws XY ("Datum xy at"), over the top face.
-#   1. Create Sketch, a click there: the face in front takes the sketch, as
-#      before.
+#   1. Create Sketch, a click there: XY, drawn over the body while the pick
+#      lasts (mitcad#4299), takes the sketch, not the face in front of it.
 #   2. Create Sketch, a press held there: the list names the top face,
 #      Plane1 and XY behind it; the XY row starts one sketch on XY, not
 #      refused for the face in front.
@@ -24,15 +24,17 @@ command view.fit
 expect-model-bodies 1 32000
 wait-idle
 
-# 1. A click over XY picks the face in front of it, as before.
+# 1. A click over XY picks XY, drawn over the face in front of it
+#    (mitcad#4299).
 mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
 wait-idle
 mark
 click-logged '^Datum xy at '
-wait-log '^Create Sketch picked 1 face$'
-wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+wait-log '^Create Sketch picked 1 plane$'
+wait-log '^Sketch started on xy, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
 wait-idle
 mark
 command sketch.finish

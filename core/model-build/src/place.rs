@@ -3908,6 +3908,8 @@ pub(crate) fn attach_part(
                 frame_override: plan_joint.own_override,
             },
             b: plan_joint.b.clone(),
+            x_offset: None,
+            y_offset: None,
             offset: None,
             angle: (plan.rotate.abs() > 1e-12).then_some(ValueInput::Number(plan.rotate)),
             flip: plan_joint.flip,

@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: MIT
 # A new error in a panel higher than its page is scrolled into view by the
-# panel itself (mitcad#1884), on panel-message-top.json (a 20 mm cube:
-# Sketch1 F1, Extrude1 F2), in a window of 1280 x 660 and the layout the
-# runner chose (Docked, Floating):
-#   Extrude1 edited, made Symmetric, its Distance typed -5: the preview
-#   fails (a distance of 0 is only a hint, mitcad#2481), and the page
-#   scrolls so that the panel's error box under the Operation row (below
-#   the page's view in the Docked layout) is in view, the Distance field
-#   that still has the keyboard staying in view too ("Panel Extrude
+# panel itself (mitcad#1884), on panel-message-cut.json (a 20 mm cube 30 mm
+# off the xz plane: Sketch1 F1, Extrude1 F2; a slot cut into it from the
+# xz plane, symmetric 40 mm: Sketch2 F3, Extrude2 F4), in a window of
+# 1280 x 940 and the layout the runner chose (Docked, Floating):
+#   Extrude2 edited, its Distance typed 10: the cut reaches no body and the
+#   model refuses the preview (a distance of 0 is only a hint, mitcad#2481;
+#   a negative symmetric one goes both ways by its size, mitcad#4090), and
+#   the page scrolls so that the panel's error box under the Operation and
+#   Local Bodies rows (below the page's view in the Docked layout) is in
+#   view, the Distance
+#   field that still has the keyboard staying in view too ("Panel Extrude
 #   message revealed: in view, scrolled N of M"). The places logged after
 #   it ("Panel Extrude message at", "Panel Extrude input distance at") lie
 #   within the page's view ("Panel Extrude view y A to B"): the runner
@@ -21,33 +24,37 @@
 # starts below the cube's corner rather than below the toolbar panel, about
 # 100 px lower; at 600 px its page (162 px) was lower than the field and the
 # box together (191 px) and the reveal rightly kept the field typed in
-# ("partly in view"). At 660 px the Floating page has about 220 px and the
-# Docked one about 330 px of a panel near 375 px high.
+# ("partly in view"). The cut's panel (mitcad#4090) has a Local Bodies row
+# between Operation and the box, about 54 px more: at 660 px the Docked
+# page (327 px) was lower than the field and the box together (about
+# 350 px), and the reveal kept the field ("partly in view, scrolled 317 of
+# 348"). At 860 px the Docked page (527 px of a panel of 675 px with its
+# error) scrolled to the box, but the Floating card, whose top stays below
+# the cube while the preview's message band shortens it, had a page of
+# 337 px, again lower than the field and the box together ("partly in
+# view, scrolled 340 of 363"). Each 80 px of window add 80 px to both
+# pages: at 940 px the Docked page (about 607 px) still scrolls to the box
+# and the Floating page (about 417 px) shows the box and the field.
 # Run by tools/ui-panel-message-reveal-test.sh (Linux) and
 # tools/ui-windows-panel-message-reveal-test.ps1 (Windows).
 expect-ever 'View area'
 wait-idle
-window-resize 1280 660
+window-resize 1280 940
 command view.fit
 wait-idle
 
-# Extrude1 edited: its panel and its preview.
+# Extrude2 edited: its panel and its preview.
 mark
-dblclick-logged '^Timeline Extrude1 at '
-wait-log '^Editing F2 with Extrude' 20
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude' 20
 wait-log '^Panel Extrude input distance at ' 20
 wait-idle 30
 
-# Symmetric, then Distance -5: the model refuses the preview (a symmetric
-# distance must be greater than zero), its error in the panel's box, in
-# view. (A distance of 0 only waits for a distance, as a hint, mitcad#2481.)
+# Distance 10: the symmetric cut reaches no body (the cube starts 30 mm
+# off the sketch plane), the model refuses the preview, its error in the
+# panel's box, in view.
 mark
-qt-choice input_direction 'Symmetric'
-wait-log '^Extrude: Direction = Symmetric' 20
-wait-log '^Preview Extrude: ok' 30
-wait-idle 30
-mark
-type-in '^Panel Extrude input distance at ' -5
+type-in '^Panel Extrude input distance at ' 10
 wait-log '^Preview Extrude: failed' 30
 wait-log '^Panel Extrude message box: error: ' 10
 wait-log '^Panel Extrude message revealed: in view, scrolled [0-9]+ of [0-9]+$' 10

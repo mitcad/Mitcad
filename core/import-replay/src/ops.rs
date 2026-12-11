@@ -39,6 +39,19 @@ fn references(v: Option<&Value>) -> Vec<Reference> {
 
 /// The dump's compute option as MitCad's.
 /// References the stream decoder named (`_f3d`), every one of them.
+/// A body reference's stored copy (`_f3d.stored_copy`, mitcad#4069).
+fn stored_copy_of(r: &Reference) -> Option<String> {
+    match r {
+        Reference::Body(fp) => fp.f3d.as_ref()?.stored_copy.clone(),
+        _ => None,
+    }
+}
+
+/// The note of a combine whose tools are the stored copies of bodies
+/// the design no longer has ([`Importer::combine_stored_copies`]).
+const COMBINE_STORED_COPIES: &str = "its tools as the file keeps them: the items that made them \
+     are no longer in the design";
+
 fn named(refs: &[Reference]) -> bool {
     !refs.is_empty()
         && refs.iter().all(|r| match r {
@@ -250,6 +263,18 @@ fn lattices(
     // MitCad's patterns have at most 10,000 elements.
     out.retain(|l| l.copies() < 10_000);
     out
+}
+
+/// A circular pattern whose copies of a feature that made a new body join
+/// the body of the features where they touch it (its `combine`, which a
+/// rectangular pattern has for bodies only), where the item asks
+/// (`_combine_copies`: the `.sldprt` import's pattern of the feature
+/// that made the part's first body, whose copies the file merges into it;
+/// mitcad#2929, three parts whose copies stayed bodies of their own).
+fn combine_copies(def: &mut Value, asked: Option<&Value>) {
+    if asked == Some(&json!(true)) {
+        def["combine"] = json!(true);
+    }
 }
 
 /// Copies of features act only on the bodies each feature changed (in a
@@ -897,6 +922,55 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
+    /// A combine of `target` whose tools are all lost in the file's design
+    /// but kept as stored copies (`copies`, `_f3d.stored_copy`, mitcad#4069):
+    /// the items that made the tools are gone from the design (their
+    /// recipes point at objects the file deleted), yet the file's history
+    /// shows the combine cutting with them, and the file keeps each tool it
+    /// cut with in its component's `.smb` blob under the recipe's names. A
+    /// base feature brings those copies in and the combine works with them
+    /// as its tools; it consumes them, as no later state of the file holds
+    /// such a body (the file's "keep tools" has nothing to keep).
+    fn combine_stored_copies(
+        &mut self,
+        target: BodyUid,
+        copies: &[String],
+        operation: &str,
+    ) -> Result<Candidate, String> {
+        let mut bodies = Vec::with_capacity(copies.len());
+        for source in copies {
+            let body = self
+                .oracle
+                .stored_copy(source)
+                .ok_or("a stored copy of a tool does not build")?;
+            let data = self
+                .doc
+                .kernel()
+                .brep_data(&body.shape)
+                .map_err(|e| e.to_string())?;
+            bodies.push(json!({"brep": mitcad_model::features::Brep::new(data)}));
+        }
+        let base = json!({"type": "base", "bodies": bodies,
+            "source": format!("{} ({})", self.report.label, copies.join(", "))});
+        let tools: Vec<String> = (0..copies.len()).map(|i| format!("$0.b{i}")).collect();
+        let operation = if operation.is_empty() {
+            "join"
+        } else {
+            operation
+        };
+        let mut combine = json!({"type": "combine", "target": target.to_string(),
+            "tools": tools, "operation": operation, "keep_tools": false});
+        if operation == "join" {
+            combine["one_body"] = json!(true);
+        }
+        Ok(Candidate {
+            core: CandidateCore::of(vec![base, combine]),
+            ..Candidate::new(Value::Null)
+        }
+        .with_provenance(InputProvenance::Read)
+        .with_note(COMBINE_STORED_COPIES))
+    }
+
     /// Whether a later Adjust pattern explicitly uses the item being translated.
     pub(crate) fn used_by_adjust_pattern(&self) -> bool {
         let Some(index) = self.translating.filter(|_| self.oracle.enabled) else {
@@ -934,7 +1008,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// copies takes long, and most such items' states are the copies
     /// without them (the fillets' edges are not on the copies); without a
     /// history, with them first.
-    fn object_variants(
+    pub(crate) fn object_variants(
         &self,
         inputs: &[Reference],
     ) -> Result<Vec<(Value, bool, InputProvenance)>, String> {
@@ -1592,6 +1666,55 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
+    /// Whether a circular pattern copies the item at timeline index
+    /// `index` (among its features).
+    pub(crate) fn pattern_copies(&self, item: &TimelineItem, index: i64) -> bool {
+        let Some(Detail::CircularPattern(d)) = &item.detail else {
+            return false;
+        };
+        d.input_entities.iter().flatten().any(
+            |r| matches!(r, Reference::Feature(f) if f.timeline_index.flatten() == Some(index)),
+        )
+    }
+
+    /// A circular pattern's copies (mitcad#2930: a cut's regions its
+    /// copies empty): its axis (a point, mm, and a unit direction) and
+    /// the angles of its copies (radians; both ways round, which a whole
+    /// turn's copies are anyway). None where the axis or a count is not
+    /// read.
+    pub(crate) fn pattern_rotations(
+        &self,
+        item: &TimelineItem,
+    ) -> Option<([f64; 3], [f64; 3], Vec<f64>)> {
+        let Some(Detail::CircularPattern(d)) = &item.detail else {
+            return None;
+        };
+        let other = detail_map(item);
+        let axis = self
+            .circular_axis(other.get("axis"), other.get("_f3d_axis"))
+            .or_else(|| decoded_line(other.get("_f3d_axis")))?;
+        let (origin, direction) = serde_json::from_value::<mitcad_model::GeomRef>(axis.clone())
+            .ok()
+            .and_then(|r| self.doc.resolve_axis(&r).ok())
+            .map(|a| (a.origin, a.direction))
+            .or_else(|| {
+                let o: Vec3 = serde_json::from_value(axis.get("origin")?.clone()).ok()?;
+                let d: Vec3 = serde_json::from_value(axis.get("direction")?.clone()).ok()?;
+                Some((o, d))
+            })?;
+        let n = features::param(&d.quantity)?.value?.round();
+        let total = features::param(&d.total_angle)?.value?;
+        if !(2.0..=1000.0).contains(&n) || !total.is_finite() {
+            return None;
+        }
+        let whole = (total.abs() - std::f64::consts::TAU).abs() < 1e-6;
+        let step = if whole { total / n } else { total / (n - 1.0) };
+        let angles = (1..n as usize)
+            .flat_map(|k| [k as f64 * step, -(k as f64) * step])
+            .collect();
+        Some((origin, geom::unit(direction)?, angles))
+    }
+
     /// A pattern axis: an axis reference, or a line of an imported sketch.
     pub(crate) fn pattern_axis(&self, r: &Reference) -> Option<Value> {
         if let Reference::SketchEntity(e) = r {
@@ -1989,11 +2112,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 // no longer has. Only the decoder's precise missing-body
                 // evidence permits omitting them, never a failed replay.
                 let all_tools = tools.len();
+                // The lost tools' stored copies (mitcad#4069).
+                let copies: Vec<String> = tools
+                    .iter()
+                    .filter(|r| self.lost_combine_tool(r, local_document))
+                    .filter_map(stored_copy_of)
+                    .collect();
                 let tools: Vec<&Reference> = tools
                     .iter()
                     .filter(|r| !self.lost_combine_tool(r, local_document))
                     .collect();
                 let lost = all_tools - tools.len();
+                // Every tool lost, each kept as a stored copy: the combine
+                // with those copies as its tools.
+                if tools.is_empty() && lost > 0 && copies.len() == lost {
+                    return self
+                        .combine_stored_copies(target, &copies, operation)
+                        .map(|c| vec![c]);
+                }
                 if tools.is_empty() {
                     return Err(if lost > 0 {
                         "all its tool body references are lost in the file".to_owned()
@@ -2264,6 +2400,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         "axis": axis, "quantity": quantity, "angle": angle,
                         "symmetric": flag(item, "isSymmetric").unwrap_or(false),
                         "compute": compute(item)});
+                        combine_copies(&mut def, get("_combine_copies"));
                         suppressed(&mut def, get("suppressedElementsIds"));
                         read_pattern(dressed_note(def, *dressed, *provenance), settings)
                     };
@@ -2626,6 +2763,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     c.input_provenance = InputProvenance::Read;
                     out.push(c);
                 }
+                // A move that copies (the `.sldprt` import's Body-Move/Copy,
+                // `_copy`, mitcad#2930): MitCad's move with `copy`.
+                let copy = get("_copy") == Some(&json!(true));
+                let free = free.map(|mut f| {
+                    if copy {
+                        f["copy"] = json!(true);
+                    }
+                    f
+                });
                 let Some(free) = free else {
                     return if out.is_empty() {
                         Err("the move's transform was not decoded".to_owned())
@@ -3300,6 +3446,117 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .all(|r| before.contains(r) && !after.contains(r))
     }
 
+    /// A cut and paste whose bodies were cut from another design and pasted
+    /// into this one (mitcad#4045): none of the bodies it names to cut is
+    /// a body of the replay (or the file kept no reference to them), and
+    /// the file's history adds two equal bodies for each of them in the
+    /// item's state: the body cut as the history keeps it, which the file's
+    /// design does not hold (no body record of the design names it), and
+    /// the body pasted, which the design keeps. The file's own records of
+    /// such an item say the body to cut is missing and that the item is
+    /// solved from the geometry the file stores. The
+    /// history's bodies cut leave the states from the item's on (as
+    /// [`Importer::retire_cut_source`] has it for a cut in place), and the
+    /// item is noted so that the base feature of the bodies pasted, the
+    /// file's own result, is its translation (`FILE_PASTED_BODIES` in
+    /// lib.rs). Nothing where any of it does not hold: a body cut found in
+    /// the replay, a state that does not stand right after the replay's,
+    /// or other bodies than one cut and an equal one pasted for each body
+    /// named (for each pair the history adds, where no body is named).
+    pub(crate) fn retire_cut_from_elsewhere(&mut self, index: i64, item: &TimelineItem) {
+        if !self.oracle.enabled
+            || !item
+                .f3d
+                .as_ref()
+                .and_then(|f| f.base_name.as_deref())
+                .is_some_and(|n| n.starts_with("Cut"))
+        {
+            return;
+        }
+        let sources = references(detail_map(item).get("sourceBody"));
+        if sources.iter().any(|r| self.body_of(r).is_some()) {
+            return;
+        }
+        let (Some(state), Some(cursor)) = (self.oracle.item_state(index), self.oracle.cursor)
+        else {
+            return;
+        };
+        if cursor >= state {
+            return;
+        }
+        let kernel = self.doc.kernel();
+        let Ok(before) = self.oracle.state(kernel, cursor).map(|bodies| {
+            bodies
+                .iter()
+                .map(|(b, _)| crate::stored_record(&b.source).to_owned())
+                .collect::<Vec<_>>()
+        }) else {
+            return;
+        };
+        // The replay stands for the state before the item.
+        if before.len() != self.current_bodies().len() {
+            return;
+        }
+        let Ok(after) = self.oracle.state(kernel, state).map(|bodies| {
+            bodies
+                .iter()
+                .map(|(b, sig)| (crate::stored_record(&b.source).to_owned(), b.id, *sig))
+                .collect::<Vec<_>>()
+        }) else {
+            return;
+        };
+        // Every body of the state before is in the item's (the item adds
+        // bodies and changes none).
+        if before
+            .iter()
+            .any(|r| !after.iter().any(|(record, _, _)| record == r))
+        {
+            return;
+        }
+        let Ok(finals) = self.oracle.final_bodies() else {
+            return;
+        };
+        let kept = |record: &str| {
+            self.kept_in_design(record)
+                && finals
+                    .iter()
+                    .any(|b| crate::stored_record(&b.source) == record)
+        };
+        let added: Vec<&(String, Option<u64>, Sig)> = after
+            .iter()
+            .filter(|(record, _, _)| !before.contains(record))
+            .collect();
+        let (pasted, cut): (Vec<_>, Vec<_>) = added.into_iter().partition(|(r, _, _)| kept(r));
+        // One body cut and one pasted for each body named (for as many as
+        // the history adds where the file kept no reference to them), each
+        // body cut the same solid as a body pasted.
+        if cut.is_empty()
+            || pasted.len() != cut.len()
+            || (!sources.is_empty() && cut.len() != sources.len())
+            || !cut
+                .iter()
+                .all(|(_, _, c)| pasted.iter().any(|(_, _, p)| c.same(p)))
+        {
+            return;
+        }
+        let Some(ids) = cut
+            .iter()
+            .map(|(_, id, _)| *id)
+            .collect::<Option<Vec<u64>>>()
+        else {
+            return;
+        };
+        if crate::tracing() {
+            eprintln!(
+                "import: {}: the bodies were cut from another design; the history's bodies cut \
+                 left out from state {state}",
+                crate::item_name(item)
+            );
+        }
+        self.oracle.retire(state, &ids);
+        self.pasted_from_elsewhere.insert(index);
+    }
+
     /// The Move to Component commands of a cut and paste: the bodies cut
     /// (all of one component) go into the component the item is in, an
     /// existing one placed once like the source. Where the features cannot
@@ -3531,6 +3788,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .ok_or("its hole type was not decoded")?;
         let mut def = self.hole_def(d, &body, &face, &points, kind)?;
         let on_face = !inferred_face && on_plane.is_none();
+        let plane_placed = on_plane.is_some();
         if let Some(plane) = on_plane {
             def["placement"] = json!({"type": "plane", "plane": plane, "points": points});
         }
@@ -3564,8 +3822,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             all["extent"] = json!({"type": "through_all"});
             defs.push((all, true));
         }
+        // A hole on a plane whose direction is not decoded: also the other
+        // way, after (mitcad#2930: the `.sldprt` import's holes drilled
+        // into a cylinder from a tangent plane, whose first direction cut
+        // nothing). Tried without a history too: only where the first fails.
+        let flipped = (plane_placed && get("isDefaultDirection").is_none()).then(|| {
+            let mut other = def.clone();
+            other["flip"] = json!(true);
+            other
+        });
         defs.push((def, false));
         defs.extend(offsets_after.map(|offsets| (offsets, false)));
+        defs.extend(flipped.map(|other| (other, false)));
         // A `.ipt` hole with a drill point up to a face that is not square
         // to it (mitcad#3108: up to another hole's flat bottom tilted 2
         // degrees) ending on the face first, as the file's state has it,
@@ -3710,6 +3978,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
         if d.contains_key("countersinkDiameter") && d.contains_key("countersinkAngle") {
             kinds.push("Countersink");
+        }
+        if d.get("holeType")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.starts_with("Counterdrill"))
+        {
+            kinds.push("Counterdrill");
         }
         let mut candidates = Vec::new();
         // The extent type is not decoded: the depth (when decoded), else
@@ -3920,6 +4194,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 def["kind"] = json!({"type": "counterbore",
                     "diameter": self.value_of(get("counterboreDiameter")).ok_or("no counterbore diameter")?,
                     "depth": self.value_of(get("counterboreDepth")).ok_or("no counterbore depth")?});
+            }
+            // A countersink below a bore of its diameter (the `.sldprt`
+            // import's countersink with a head clearance, mitcad#2930):
+            // MitCad's counterdrill, the bore as deep as the clearance.
+            Some(t) if t.starts_with("Counterdrill") => {
+                def["kind"] = json!({"type": "counterdrill",
+                    "diameter": self.value_of(get("counterboreDiameter")).ok_or("no counterdrill diameter")?,
+                    "depth": self.value_of(get("counterboreDepth")).ok_or("no counterdrill depth")?,
+                    "angle": self.value_of(get("countersinkAngle")).ok_or("no counterdrill angle")?});
             }
             Some(t) if t.starts_with("Countersink") => {
                 def["kind"] = json!({"type": "countersink",
@@ -4234,6 +4517,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let mut modelled: Option<(Option<Value>, Vec<Option<f64>>)> = None;
         // Per face: its angle was read from the file, not measured.
         let mut phase_read: Vec<bool> = Vec::new();
+        // A modelled straight Whitworth thread: its crests and roots
+        // rounded, as the file's bodies have them (mitcad#4160).
+        let mut rounded_profile = false;
         if modeled {
             let standard: mitcad_model::features::thread_table::ThreadStandard =
                 serde_json::from_value(
@@ -4243,6 +4529,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // (A taper pipe thread tapers, below, where the file gives its
             // taper.)
             standard.check_modeled(taper_diameters(info).is_some())?;
+            let whitworth = standard.rounding().is_some() && taper_diameters(info).is_none();
+            rounded_profile = whitworth;
             let data = mitcad_model::features::thread_table::lookup(
                 standard,
                 spec["designation"].as_str().unwrap_or_default(),
@@ -4265,8 +4553,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             for (k, (_, _, low_end, c, _)) in threaded.iter().enumerate() {
                 // Where the file's helix starts (a right-handed thread on a
                 // whole cylinder), else the groove found in later states.
+                // (A Whitworth thread's from a crest's top, mitcad#4160.)
                 let read = right
-                    .then(|| thread_phase(starts[k].0, starts[k].1))
+                    .then(|| profile_phase(starts[k].0, starts[k].1, whitworth, c.internal))
                     .flatten();
                 phase_read.push(read.is_some());
                 if read.is_some() {
@@ -4316,6 +4605,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     def["ends"] = json!("flat");
                     if let Some(d) = diameters {
                         def["diameters"] = d.clone();
+                    }
+                    // A Whitworth thread's crests and roots are rounded
+                    // (mitcad#4160).
+                    if rounded_profile {
+                        def["rounded"] = json!(true);
                     }
                     // In ten-thousandths of a degree: the groove found
                     // where the faces cross (mitcad#161) places the flanks
@@ -4418,48 +4712,68 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // face as the file has it (mitcad#3924: the fillet under a
             // screw's head): it is deleted, the face moved, and the edge it
             // rounded rounded again with its radius.
-            let mut offsets: Vec<Value> = Vec::new();
-            let mut rounded: Vec<Value> = Vec::new();
-            for (((body, face, _, c, target), cones), rounds) in
-                threaded.iter().zip(&chamfers).zip(&roundings)
-            {
-                let Some(m) = *target else {
-                    continue;
-                };
-                let distance = if c.internal {
-                    c.radius - m
-                } else {
-                    m - c.radius
-                };
-                if !rounds.is_empty() {
-                    let faces: Vec<String> = rounds.iter().map(|r| r.face.to_string()).collect();
-                    offsets.push(json!({"type": "delete_face", "body": body.to_string(),
-                        "faces": faces}));
-                }
-                offsets.push(json!({"type": "offset_face", "body": body.to_string(),
-                    "faces": [face], "distance": distance}));
-                for (cone, cos) in cones {
+            // Or the cones at the faces' ends stay where they are and the
+            // faces run on until they meet them (`move_cones` false,
+            // mitcad#4160: a face sized down to a modelled thread's major
+            // diameter, its end chamfer as it was).
+            let sized = |move_cones: bool| {
+                let mut offsets: Vec<Value> = Vec::new();
+                let mut rounded: Vec<Value> = Vec::new();
+                for (((body, face, _, c, target), cones), rounds) in
+                    threaded.iter().zip(&chamfers).zip(&roundings)
+                {
+                    let Some(m) = *target else {
+                        continue;
+                    };
+                    let distance = if c.internal {
+                        c.radius - m
+                    } else {
+                        m - c.radius
+                    };
+                    if !rounds.is_empty() {
+                        let faces: Vec<String> =
+                            rounds.iter().map(|r| r.face.to_string()).collect();
+                        offsets.push(json!({"type": "delete_face", "body": body.to_string(),
+                            "faces": faces}));
+                    }
                     offsets.push(json!({"type": "offset_face", "body": body.to_string(),
-                        "faces": [cone.to_string()], "distance": distance * cos}));
+                        "faces": [face], "distance": distance}));
+                    for (cone, cos) in cones.iter().filter(|_| move_cones) {
+                        offsets.push(json!({"type": "offset_face", "body": body.to_string(),
+                            "faces": [cone.to_string()], "distance": distance * cos}));
+                    }
+                    for r in rounds {
+                        rounded.push(json!({"type": "fillet", "body": body.to_string(),
+                            "rolling_ball_corners": true,
+                            "sets": [{"edges": [r.edge.to_string()],
+                                "size": {"type": "constant", "radius": r.radius},
+                                "tangent_chain": false}]}));
+                    }
                 }
-                for r in rounds {
-                    rounded.push(json!({"type": "fillet", "body": body.to_string(),
-                        "rolling_ball_corners": true,
-                        "sets": [{"edges": [r.edge.to_string()],
-                            "size": {"type": "constant", "radius": r.radius},
-                            "tangent_chain": false}]}));
-                }
-            }
-            offsets.extend(rounded);
-            offsets.extend(plain.iter().cloned());
+                offsets.extend(rounded);
+                offsets.extend(plain.iter().cloned());
+                offsets
+            };
             candidates.push(Candidate {
-                core: CandidateCore::of(offsets),
+                core: CandidateCore::of(sized(true)),
                 note: Some(with("its faces sized to the thread's diameter")),
                 guess: false,
                 predicted: sized_change,
                 input_provenance,
                 first: false,
             });
+            if chamfers.iter().any(|cones| !cones.is_empty()) {
+                candidates.push(Candidate {
+                    core: CandidateCore::of(sized(false)),
+                    note: Some(with(
+                        "its faces sized to the thread's diameter up to the cones at their ends",
+                    )),
+                    guess: false,
+                    predicted: sized_change,
+                    input_provenance,
+                    first: false,
+                });
+            }
             // Or the tube of material between the radii (a little wider on
             // the face's side) along the face, cut from or joined to the
             // body, where an offset does not build; the thread then goes on
@@ -5562,7 +5876,7 @@ fn brings_bodies(object_type: Option<&str>) -> bool {
 /// the major, minor and pitch diameters in millimetres, when all are given
 /// and in order.
 /// The note of a pattern or mirror that repeats its fillets and chamfers.
-const DRESSED: &str = "its fillets and chamfers repeated on the copies";
+pub(crate) const DRESSED: &str = "its fillets and chamfers repeated on the copies";
 
 /// The note of a pattern that repeats the features of a pattern among its
 /// objects once at each copy (mitcad#2529, [`Importer::seed_variants`]).
@@ -6147,6 +6461,40 @@ fn thread_phase(axis: Option<Vec3>, seam: Option<Vec3>) -> Option<f64> {
     Some(geom::dot(seam, across).atan2(geom::dot(seam, reference)))
 }
 
+/// How far a Whitworth thread's helix in the file turns from where
+/// [`thread_phase`] reads it (mitcad#4160): a quarter turn back. The file
+/// draws the 55-degree profile from a crest's top, so the groove's middle
+/// lies half a pitch along from the helix's start (a quarter of a pitch for
+/// the 60-degree profile). Both external threads of a corpus design
+/// agree (each 180 degrees, where the seam read -90, on the faces the file
+/// threads, sized to the major diameter); the internal ones' start is not
+/// known and is measured instead.
+const WHITWORTH_PHASE: f64 = -std::f64::consts::FRAC_PI_2;
+
+/// [`thread_phase`] for a thread of the profile: a Whitworth thread's
+/// (`whitworth`) turned by [`WHITWORTH_PHASE`], in (-pi, pi]; None for an
+/// internal Whitworth thread, whose start in the file is not known
+/// (mitcad#4160).
+fn profile_phase(
+    axis: Option<Vec3>,
+    seam: Option<Vec3>,
+    whitworth: bool,
+    internal: bool,
+) -> Option<f64> {
+    use std::f64::consts::{PI, TAU};
+    let read = thread_phase(axis, seam)?;
+    if !whitworth {
+        return Some(read);
+    }
+    if internal {
+        return None;
+    }
+    let turned = read + WHITWORTH_PHASE;
+    let turned = turned - TAU * (turned / TAU).round();
+    // (-pi itself as pi.)
+    Some(if turned <= -PI { turned + TAU } else { turned })
+}
+
 /// A parameter's value in millimetres.
 fn parameter_mm(v: Option<&Value>) -> Option<f64> {
     reference(v?)?.parameter()?.value.map(mm)
@@ -6510,6 +6858,25 @@ mod thread_phase_tests {
             thread_phase(Some([0.0, 0.0, 2.0]), Some([0.0, 5.0, 0.0])),
             thread_phase(Some([0.0, 0.0, 1.0]), Some([0.0, 1.0, 0.0]))
         );
+    }
+
+    #[test]
+    fn a_whitworth_thread_starts_a_quarter_turn_back() {
+        // The reported design's external G 1 threads (mitcad#4160): axis
+        // +Y, seam +Z, read -90; the file's groove lies at 180.
+        let (axis, seam) = (Some([0.0, 1.0, 0.0]), Some([0.0, 0.0, 1.0]));
+        let got = degrees(profile_phase(axis, seam, true, false));
+        assert!((got - 180.0).abs() < 1e-9, "{got}");
+        // Other profiles as read; seams elsewhere a quarter turn back.
+        let got = degrees(profile_phase(axis, seam, false, false));
+        assert!((got + 90.0).abs() < 1e-9, "{got}");
+        let got = degrees(profile_phase(axis, Some([1.0, 0.0, 0.0]), true, false));
+        assert!((got + 90.0).abs() < 1e-9, "{got}");
+        let got = degrees(profile_phase(axis, Some([0.0, 0.0, -1.0]), true, false));
+        assert!(got.abs() < 1e-9, "{got}");
+        // An internal one's start is not read; nor without a seam.
+        assert_eq!(profile_phase(axis, seam, true, true), None);
+        assert_eq!(profile_phase(axis, None, true, false), None);
     }
 }
 

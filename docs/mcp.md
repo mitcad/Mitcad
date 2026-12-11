@@ -483,6 +483,8 @@ The live catalogue has these tools:
   publish form, mitcad#2609; [Publish suggestions](#publish-suggestions))
 - `feedback_refine` (Refine with AI's fill of Send Feedback's open form
   with a wish, mitcad#2626; [Refined wishes](#refined-wishes))
+- `ui_close_message` (the message band's close button, mitcad#4286;
+  [The message band](#the-message-band))
 - In an application started with `--mcp-folder` only: `ui_click`,
   `ui_type` and `ui_dialog` (mitcad#1735,
   [Clicks, keys and dialogs](#clicks-keys-and-dialogs))
@@ -894,7 +896,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). | `document`, `path`, `saved`, `status`, `state`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
 | `document_open` | `path`. Optional `discard` (default false). | `document` (the new handle), `path`, `name`, `state`, `busy`, `editable`, `opened`, `replaced` (the old handle). Refer to the text below the table. |
 | `document_new` | Optional `name`, `folder`. | `document` (the new design's handle), `path` (null for an untitled design), `name`, `state`, `busy`, `editable`, `created`, `previous` (the calling design's handle, still valid), `recorded` (true when a project recorded it), `note` when the current project's folder could not be used. Refer to the text below the table. |
-| `ui_state` | `{}` | `document`, `name`, `path`, `modified`, `read_only`, `read_only_reason`, `mode`, `busy`, `editable`, `active_component`, `undo`, `redo`, `undo_depth`, `selection`, `hint`, `hint_is_error`, `status_line`, `status_line_is_error`, `agents`, `sketch`, `command`, `comments` (`open`: the number of open comments), `app`, `dialog` (the open dialog's `title` and `recovery_at_start`, or null), `blocked_reason` (when not `editable`), `view_locked` (`rotation` or null). In a 2D sketch, `sketch.plane` (`origin`, `normal`, `x_axis`, `y_axis`) and `sketch.rotation_locked`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
+| `ui_state` | `{}` | `document`, `name`, `path`, `modified`, `read_only`, `read_only_reason`, `mode`, `busy`, `editable`, `active_component`, `undo`, `redo`, `undo_depth`, `selection`, `hint`, `hint_is_error`, `hint_level`, `message_band` (what the message band shows, or null), `status_line`, `status_line_is_error`, `agents`, `sketch`, `command`, `comments` (`open`: the number of open comments), `app`, `dialog` (the open dialog's `title` and `recovery_at_start`, or null), `blocked_reason` (when not `editable`), `view_locked` (`rotation` or null). In a 2D sketch, `sketch.plane` (`origin`, `normal`, `x_axis`, `y_axis`) and `sketch.rotation_locked`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
 | `ui_log` | `since` (a sequence number). `limit` (default 200, at most 2000). | `lines`, `next`, `dropped`. Refer to the text below the table. |
 | `ui_screenshot` | `window` (default false). `max_size` (default 1280, 64 to 4096). `max_bytes` (the encoded image's bytes, 4096 to 5 MiB; default 5 MiB inline, none for a file). `format` (`png` default, `jpeg`), `quality` (JPEG, default 90). `width` and `height`, or `aspect`. `path`, `overwrite`. | An MCP image block, after the text: `format`, `mime_type`, `of`, `width`, `height`, `full_width`, `full_height`, `bytes`, `downscaled_for_bytes`, `max_bytes`; of the window, `windows`. With `path`, also `path` and no image. Refer to the text below the table. |
 | `ui_select` | `document`. `items` (entities) or `comment` (a comment's id). `reveal` (`none`, `pan` default, `fit`). | `document`, `selected`, `selection`, `view` (`none`, `pan`, `zoom`), `camera`. With a command panel open, also `picked`, `into_command` and `command`. With `comment`, also `comment`. Refer to the text below the table. |
@@ -905,6 +907,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `ui_camera` | `eye`, `target`, `up`, `height`, `fov`, `projection`. `box`, `frame` (`none` default, `shown`, `selection`) or `comment` (a comment's id), optional `aspect` with them. Or `motion` (`move`, `end`) with only `eye`, `target`, `up`, `height`. | `camera`, `framed` (`none`, `box`, `shown`, `selection`, `comment`), `changed`, `revision`, `viewport` (`aspect`, `view_size`, `cursor`, `focused`), `aspect` when given, `comment` with it. A `move`: `motion`, `pose`, `applied_pose`, `coalesced`, `revision`, a compact `camera`; an `end`: also `streamed`, `submitted`, `drawn`, `frames`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
 | `ui_pick` | Optional `at` (a list of `"cursor"`, `"center"` or `[x, y]` from -1 to 1; default `["cursor"]`, at most 64), `first` (default true), `selection` (default false). | `document`, `at` (the points used, null for a pointer outside the view), `picks` (per point null, a hit, or with `first: false` the hits near to far: `point`, `normal`, `uid`, `occurrence`, `bbox`, `distance`), `first`, `selection`. Refer to [Scene-aware navigation](#scene-aware-navigation). |
 | `ui_bounds` | Optional `of` (`shown` default, `selection`). | `document`, `of`, `bounds` (`min`, `max`, `size`, `center`, or null), `count`. Refer to [Scene-aware navigation](#scene-aware-navigation). |
+| `ui_close_message` | Optional `document`. | `closed` (false when the band showed no message in full), `message_band` after it. Refer to [The message band](#the-message-band). |
 | `ui_navigate` | `axes`: six numbers from -1 to 1 (translation x, y, z and rotation x, y, z in the view's frame); all zero stops the motion. | `navigating`, `moving`, `rotation_locked`, `timeout_ms` (100), `revision`, a compact `camera` (`eye`, `target`, `up`, `height`, `projection`). The motion stops at zero axes or when no call comes for 100 ms. Refer to [Navigating with six axes](#navigating-with-six-axes). |
 
 **`document_save`** without `path` saves to the document's own path, as
@@ -995,7 +998,10 @@ the recovery question MitCad asks at start-up (and a question over it).
 While one is open, `editable` is false and `blocked_reason` names it
 (mitcad#1725; [A dialog the user must answer](#live-tools)).
 
-`hint` and `hint_is_error` give the status line. While Create Sketch
+`hint`, `hint_is_error` and `hint_level` give the status line, which a
+later message replaces while an error stays in the message band:
+`message_band` gives what the band shows ([The message
+band](#the-message-band), mitcad#4286). While Create Sketch
 waits for a plane, `hint` gives the text of its banner. Then
 `status_line` and `status_line_is_error` give the status line when it
 says something else.
@@ -1244,6 +1250,48 @@ commands and sketches. It frames the isolated bodies when the design
 isolates some. Otherwise it frames everything shown. Home (`view.home`)
 takes the eye, target, up and height of a named view with the name
 `Home`.
+
+### The message band
+
+The message band above the timeline (and the Docked status line, which
+shows the same messages) can show an error that the status line no
+longer shows (mitcad#4286). A refused command's error stays in the band
+until the same command succeeds on the same target (mitcad#3715), the
+user closes it or the next command starts in the window. A later
+message, such as another command's `Recomputed 0 features in 0.3 ms`,
+replaces the status line, which is what `ui_state`'s `hint`,
+`hint_is_error` and `hint_level` give. So read `message_band` to know
+whether the user is looking at an error:
+
+- `null`: the band shows nothing (no message yet, an error put right, or
+  the latest message is a routine notice whose time ran out).
+- Otherwise an object: `shown` (`full`: a message in full with its
+  close button; `stub`: the dimmed one-line stub of the latest message,
+  after the message in full was closed, its time ran out or the next
+  command started; only a warning, an error or a message with a button
+  leaves a stub),
+  `text` (the message), `level` (`error`, `warning`, `info`, `success`,
+  `progress` or `hint`, as `hint_level`), `time` (when it came, in
+  milliseconds since 1970, as `ui_log`'s lines' `time`) and, for an
+  error that a later success can put right, `subject`
+  (`command/<cmd>/<target>` for a refused model command,
+  `parameter/<name>` or `feature/<uid>`).
+
+For example, after a refused `sketch.add_dimension` and then a
+successful `add_parameter`, `hint_level` is `info` while `message_band`
+is still `{"shown": "full", "level": "error", "text": "…", "subject":
+"command/sketch.add_dimension/sketch%3DF1", …}`. A successful
+`sketch.add_dimension` on the same sketch puts the error right: it goes
+from the band, and View › Message History keeps it, marked put right.
+
+`ui_close_message` closes the message shown in full as the band's close
+button does: the band then shows the stub of the latest message, or
+nothing when that is a routine notice, and the history keeps it. The log
+says `Message band closed by an agent: <level> <text>`. The result's
+`closed` is false when no message was shown in full; `message_band` is
+the band after it. Close an error once you have told the user about it
+or it no longer applies; an error that is left open tells the user what
+failed.
 
 ### Clicks, keys and dialogs
 
@@ -2134,7 +2182,7 @@ The result's `overlay` gives `type`, `color` and per type:
   pull and only against it, Draft Analysis' other two classes, mitcad#2166), and
   `bodies`: per body `area`, `under_area`, `share`, `triangles` (the count
   drawn), `positive_area` and `negative_area`. The `draft_analysis` query
-  ([Draft analysis](../core/model-api/src/commands.md#draft-analysis))
+  ([Draft analysis](../core/model-api/src/commands-2.md#draft-analysis))
   gives all three classes with their triangles.
 - `failed`: `features` (each failed feature's `feature`, `name`, `error`
   and `bodies`), `bodies` (those marked in the picture), `not_drawn`

@@ -2,16 +2,18 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework tools/cli
 # A command panel's errors in its narrow page (mitcad#198), through the
-# real UI, in the Docked and the Floating layout, editing a 20 mm cube's
-# Extrude:
+# real UI, in the Docked and the Floating layout, editing a symmetric cut
+# (Extrude2) from the xz plane into a 20 mm cube that starts 30 mm off that
+# plane:
 #   - a long unknown name typed as its distance: the note under the field
 #     has a word far wider than the panel, and the panel stays as wide as
 #     its page (wider, its right side with the fields and OK and Cancel
 #     would be cut off);
-#   - made Symmetric, a distance of -5: the preview's error in the
-#     message, within the page's width; 10: the message hidden, its room
-#     given back; -5 again: the error shown again. (A distance of 0 only
-#     waits for a distance, as a hint, mitcad#2481.)
+#   - a distance of 10, which reaches no body: the preview's error in the
+#     message, within the page's width; 40: the message hidden, its room
+#     given back; 10 again: the error shown again. (A distance of 0 only
+#     waits for a distance, as a hint, mitcad#2481; a negative symmetric
+#     one goes both ways by its size, mitcad#4090.)
 # Long words in the message itself and many lines of errors, bounded and
 # scrolling, are in the unit tests (app/tests/command_message.cpp).
 #
@@ -31,9 +33,14 @@ LONG=anUnknownParameterWhoseNameIsFarWiderThanTheCommandPanelAndHasNoSpaceInItAn
 cat > "$WORK/cube.json" << EOF
 [
   {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 30], "width": 20, "height": 20},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "$R"}],
-    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [5, -15], "width": 10, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "$R"}],
+    "extent": {"type": "symmetric", "distance": 40}, "operation": "cut"}},
+  {"expect": {"feature": "F4", "status": "ok"}}
 ]
 EOF
 "$CLI" run "$WORK/cube.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
@@ -79,20 +86,17 @@ message_is() {
 edit_extrude() {
   echo "--- $1"
   ui_step "fit (F6)"                         ui_key F6
-  ui_expect_log "Timeline Extrude1 at" "the timeline is logged"
-  ui_double_click_expect "Timeline Extrude1" "Editing F2 with Extrude" "editing Extrude1"
+  ui_expect_log "Timeline Extrude2 at" "the timeline is logged"
+  ui_double_click_expect "Timeline Extrude2" "Editing F4 with Extrude" "editing Extrude2"
   ui_expect_new "Panel Extrude input distance at" "its panel"
-  fit_after "Editing F2 with Extrude"
+  fit_after "Editing F4 with Extrude"
   panel_fits "$1: the panel as it opens"
   ui_wait_idle
 
-  # Symmetric, so that a negative distance is the model's refusal (a
-  # distance of 0 only waits for a distance, as a hint, mitcad#2481).
-  ui_mark
-  ui_step "Symmetric"                        ui_choose_text "Panel Extrude input direction" "Symmetric"
-  ui_expect_new "Extrude: Direction = Symmetric" "Symmetric chosen"
-  ui_expect_new "Preview Extrude: ok" "the symmetric 20 mm previewed"
-  ui_wait_idle
+  # The cube starts 30 mm off the cut's sketch plane: a symmetric distance
+  # of 30 or less reaches no body, which is the model's refusal (a
+  # distance of 0 only waits for a distance, as a hint, mitcad#2481; a
+  # negative symmetric one goes both ways by its size, mitcad#4090).
 
   ui_mark
   ui_step "a long unknown name"              ui_type_in "Panel Extrude input distance" "$LONG"
@@ -101,23 +105,23 @@ edit_extrude() {
   panel_fits "$1: a long name in the note"
 
   ui_mark
-  ui_step "distance -5"                      ui_type_in "Panel Extrude input distance" "-5"
-  ui_expect_new "Preview Extrude: failed" "a symmetric distance of -5 fails"
+  ui_step "distance 10"                      ui_type_in "Panel Extrude input distance" "10"
+  ui_expect_new "Preview Extrude: failed" "a cut of 10 reaching no body fails"
   fit_after "Preview Extrude: failed" "$MESSAGE_LINE"
   message_is shown "the preview's error in the message"
   panel_fits "$1: the preview's error"
 
   ui_mark
-  ui_step "distance 10"                      ui_type_in "Panel Extrude input distance" "10"
-  ui_expect_new "Preview Extrude: ok" "10 mm previewed"
+  ui_step "distance 40"                      ui_type_in "Panel Extrude input distance" "40"
+  ui_expect_new "Preview Extrude: ok" "the cut of 40 mm previewed"
   ui_expect_new "Panel Extrude message hidden" "the error gone, its room given back"
   FIT=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -- "$MESSAGE_LINE" | tail -1)
   message_is hidden "no message after the error"
   panel_fits "$1: no message"
 
   ui_mark
-  ui_step "distance -5 again"                ui_type_in "Panel Extrude input distance" "-5"
-  ui_expect_new "Preview Extrude: failed" "-5 fails again"
+  ui_step "distance 10 again"                ui_type_in "Panel Extrude input distance" "10"
+  ui_expect_new "Preview Extrude: failed" "10 fails again"
   fit_after "Preview Extrude: failed" "$MESSAGE_LINE"
   message_is shown "the error shown again"
   panel_fits "$1: the error again"

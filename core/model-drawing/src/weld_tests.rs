@@ -16,7 +16,15 @@ const KNEE: P2 = [100.0, 100.0];
 
 fn drawn(weld: &WeldSymbol, standard: Standard) -> Group {
     let mut g = Group::new("weld-symbol");
-    weld_symbol(&mut g, TIP, KNEE, weld, standard, H);
+    weld_symbol(
+        &mut g,
+        TIP,
+        KNEE,
+        weld,
+        standard,
+        DecimalSeparator::Point,
+        H,
+    );
     g
 }
 
@@ -387,7 +395,15 @@ fn a_line_running_left_keeps_its_texts_reading_from_below() {
         ..WeldSymbol::arrow(sized(WeldKind::Fillet, 5.0))
     };
     let (tip, knee) = ([120.0, 90.0], [100.0, 100.0]);
-    weld_symbol(&mut g, tip, knee, &weld, Standard::Iso, H);
+    weld_symbol(
+        &mut g,
+        tip,
+        knee,
+        &weld,
+        Standard::Iso,
+        DecimalSeparator::Point,
+        H,
+    );
     let line = g
         .items
         .iter()
@@ -590,7 +606,15 @@ fn iso_staggered_welds_draw_the_staggered_mark() {
     assert!(end[0] > right, "the line runs under the mark and the gaps");
     // A line running left keeps the mark (texts read from below).
     let mut left_run = Group::new("weld-symbol");
-    weld_symbol(&mut left_run, [110.0, 90.0], KNEE, &weld, Standard::Iso, H);
+    weld_symbol(
+        &mut left_run,
+        [110.0, 90.0],
+        KNEE,
+        &weld,
+        Standard::Iso,
+        DecimalSeparator::Point,
+        H,
+    );
     assert_eq!(texts(&left_run).iter().filter(|t| *t == "(100)").count(), 2);
     // Two kinds of weld (a dashed identification line): the mark reaches
     // to the bottom of the other side's texts under the dashed line.
@@ -670,6 +694,7 @@ fn a_weld_annotation_is_laid_out_on_its_pick() {
         view_box: crate::compose::Bounds::empty(),
         text: H,
         standard: Standard::Iso,
+        separator: crate::DecimalSeparator::Point,
     };
     let mut annotation = ViewAnnotation::new(7, AnnotationType::Weld, Vec::new());
     annotation.weld = Some(WeldSymbol::arrow(sized(WeldKind::Fillet, 5.0)));
@@ -684,4 +709,89 @@ fn a_weld_annotation_is_laid_out_on_its_pick() {
         Item::Line { a, b, .. } if *a == [20.0, 0.0]
             && *b == [20.0 + crate::annotate::WELD_SHIFT[0], crate::annotate::WELD_SHIFT[1]])));
     assert!(texts(&laid.group).contains(&"a5".to_owned()));
+}
+
+/// A drawing's Decimal Separator (mitcad#4149): with Comma a weld's sizes,
+/// lengths and gaps are written with a comma (`s8,5`, `2×12,5 (37,5)`, by
+/// AWS A2.4 `10 (8,5)`), ISO 2553's staggered gaps too, through the
+/// layout's frame as well; the tail's text stays as typed; with Point as
+/// before.
+#[test]
+fn sizes_and_lengths_take_the_drawings_decimal_separator() {
+    use crate::DecimalSeparator::{Comma, Point};
+    use crate::annotate::{Frame, Seen, lay_out};
+    use crate::clip::ViewMap;
+    let groove = WeldSide {
+        size: Some(10.0),
+        penetration: Some(8.5),
+        count: Some(2),
+        length: Some(12.5),
+        pitch: Some(50.0),
+        ..WeldSide::new(WeldKind::V)
+    };
+    let weld = WeldSymbol {
+        tail: Some("ISO 4063-1.5".to_owned()),
+        ..WeldSymbol::arrow(groove.clone())
+    };
+    let written = |weld: &WeldSymbol, standard, separator| {
+        let mut g = Group::new("weld-symbol");
+        weld_symbol(&mut g, TIP, KNEE, weld, standard, separator, H);
+        texts(&g)
+    };
+    let iso = written(&weld, Standard::Iso, Comma);
+    for text in ["s8,5", "2×12,5 (37,5)", "ISO 4063-1.5"] {
+        assert!(iso.iter().any(|t| t == text), "{text} in {iso:?}");
+    }
+    assert!(!iso.iter().any(|t| t == "s8.5"), "{iso:?}");
+    let asme = written(&weld, Standard::Asme, Comma);
+    assert!(asme.iter().any(|t| t == "10 (8,5)"), "{asme:?}");
+    assert!(asme.iter().any(|t| t == "12,5-50 (2)"), "{asme:?}");
+    let point = written(&weld, Standard::Iso, Point);
+    for text in ["s8.5", "2×12.5 (37.5)", "ISO 4063-1.5"] {
+        assert!(point.iter().any(|t| t == text), "{text} in {point:?}");
+    }
+    // ISO 2553's staggered mark: its `n×l` and its gap each with a comma.
+    let fillet = WeldSide {
+        symbol: WeldKind::Fillet,
+        size: Some(4.5),
+        penetration: None,
+        ..groove.clone()
+    };
+    let staggered = WeldSymbol {
+        arrow_side: Some(fillet.clone()),
+        other_side: Some(fillet),
+        staggered: true,
+        ..WeldSymbol::default()
+    };
+    let marked = written(&staggered, Standard::Iso, Comma);
+    assert_eq!(
+        marked.iter().filter(|t| *t == "a4,5").count(),
+        2,
+        "{marked:?}"
+    );
+    assert_eq!(
+        marked.iter().filter(|t| *t == "2×12,5").count(),
+        2,
+        "{marked:?}"
+    );
+    assert_eq!(
+        marked.iter().filter(|t| *t == "(37,5)").count(),
+        2,
+        "{marked:?}"
+    );
+    // Laid out as an annotation: the frame's separator.
+    let map = ViewMap::new(1.0, [0.0, 0.0], [0.0, 0.0]);
+    let frame = Frame {
+        map: &map,
+        view_box: crate::compose::Bounds::empty(),
+        text: H,
+        standard: Standard::Iso,
+        separator: Comma,
+    };
+    let mut annotation = ViewAnnotation::new(8, AnnotationType::Weld, Vec::new());
+    annotation.weld = Some(weld);
+    annotation.at = Some([20.0, 0.0]);
+    let seen = [Seen::Line([0.0, 0.0], [40.0, 0.0])];
+    let laid = lay_out(&annotation, &seen, &frame, None, &[]).unwrap();
+    assert!(texts(&laid.group).contains(&"s8,5".to_owned()));
 }

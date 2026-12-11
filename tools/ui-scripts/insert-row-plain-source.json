@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/insert-row-plain.mitcad-ui and insert-row-copy.mitcad-ui link in a configuration row (mitcad#4254): a design without components, its bar in the root, as long as the option Length (100 mm ... 1000 mm, step 10 mm), 20 mm wide and 10 mm high, with the presets Short (300 mm, the default) and Long (450 mm): 60000 mm3 in Short, 90000 mm3 in Long."},
+  {"cmd": "add_parameter", "name": "Length", "expression": "300 mm", "min": "100 mm", "max": "1000 mm", "step": "10 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": "Length",
+    "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "set_configurations", "configurations": {"options": ["Length"], "closed": false,
+    "default": "Short",
+    "rows": [{"name": "Short", "values": {"Length": "300 mm"}},
+             {"name": "Long", "values": {"Length": "450 mm"}}]}},
+  {"expect": {"bodies": 1}}
+]

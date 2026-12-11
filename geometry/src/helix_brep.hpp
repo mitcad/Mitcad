@@ -43,10 +43,12 @@ struct MeetingSide {
 // split every `piece_turns` turns (0: not split) into pieces that share
 // their surface. Throws when the solid cannot be built: a profile edge
 // without a B-spline form, edges that do not join, or a result that is not
-// one valid solid.
+// one valid solid. The helices are cubic, or of `helix_degree` (7: far
+// fewer spans, for a tool that booleans cut with, mitcad#4160), within the
+// same distance of the screw motion.
 ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, double revolutions,
                       bool left_handed, const NameList& first, const NameList& last,
-                      const std::optional<MeetingSide>& meeting, double piece_turns);
+                      const std::optional<MeetingSide>& meeting, double piece_turns, int helix_degree = 3);
 
 // The surfaces screwed_brep sweeps (a loop without a side whose turns
 // meet), each edge's over all the turns, without building the solid: a

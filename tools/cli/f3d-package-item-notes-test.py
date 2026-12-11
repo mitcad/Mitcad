@@ -53,7 +53,10 @@ OUTCOMES = ("parametric", "partial", "fallback", "skipped")
 REPORTED_PACKAGE = "07f2d948"
 REPORTED_DESIGN = "5ea40a68"
 # The document's own items by outcome, and its partial items (index, kind).
-REPORTED_OWN = ({"parametric": 7, "partial": 1, "skipped": 5}, [(3, "Snapshot")])
+# (Since mitcad#4025 the first captured position's position of a grounded
+# occurrence is read where the file has the occurrences above it there,
+# which puts it where the grounded occurrence is: nothing left out.)
+REPORTED_OWN = ({"parametric": 8, "skipped": 5}, [])
 # Each linked document's items by outcome and its partial items (index,
 # kind), every document it refers to at any depth, in no particular order.
 REPORTED_LINKED = sorted([

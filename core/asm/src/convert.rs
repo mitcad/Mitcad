@@ -267,17 +267,38 @@ pub fn project_on_curve(curve: &Curve, p: P3) -> (f64, f64) {
             let best = (0..=n)
                 .min_by(|&i, &j| d2(at(i)).total_cmp(&d2(at(j))))
                 .unwrap_or(0);
-            let (mut lo, mut hi) = (at(best.saturating_sub(1)), at((best + 1).min(n)));
-            for _ in 0..80 {
-                let m1 = lo + (hi - lo) / 3.0;
-                let m2 = hi - (hi - lo) / 3.0;
-                if d2(m1) < d2(m2) {
-                    hi = m2;
-                } else {
-                    lo = m1;
+            let around = |best: usize| {
+                let (mut lo, mut hi) = (at(best.saturating_sub(1)), at((best + 1).min(n)));
+                for _ in 0..80 {
+                    let m1 = lo + (hi - lo) / 3.0;
+                    let m2 = hi - (hi - lo) / 3.0;
+                    if d2(m1) < d2(m2) {
+                        hi = m2;
+                    } else {
+                        lo = m1;
+                    }
                 }
-            }
-            ((lo + hi) / 2.0, period)
+                (lo + hi) / 2.0
+            };
+            let t = around(best);
+            // A closed curve's first and last samples are one point: a point
+            // just behind its start lies nearest its end (mitcad#2929: an
+            // edge round a closed curve but for a slit 0.1 mm wide, its end
+            // found at the curve's start, came out a point). Only where it
+            // is nearer by more than a rounding: a point at the start stays
+            // at the start (at the end, an edge's range ran past its curve).
+            let t = if period > 0.0 && (best == 0 || best == n) {
+                let other = around(if best == 0 { n } else { 0 });
+                let rounding = 1e-9 * (1.0 + brep::norm(p));
+                if d2(other).sqrt() < d2(t).sqrt() - rounding {
+                    other
+                } else {
+                    t
+                }
+            } else {
+                t
+            };
+            (t, period)
         }
     }
 }
@@ -1395,6 +1416,9 @@ impl<'a> Ctx<'a> {
                         }
                     })
                 }
+                // Made by the builder from the face's edges (mitcad#3992);
+                // its normal is turned there to the faces beside it.
+                SplineGeom::VertexBlend => Ok((Surface::VertexBlend, false)),
                 SplineGeom::Unsupported(why) => Err(GeomError(format!("{subtype}: {why}"))),
             },
         }
@@ -2395,6 +2419,12 @@ pub fn face_surface(
             "the face's surface is not supported: {why}"
         )));
     }
+    // (Made by the builder from the body's faces, mitcad#3992.)
+    if matches!(ctx.body.surfaces[f.surface], Surface::VertexBlend) {
+        return Err(GeomError(
+            "the face's surface is not supported: a vertex blend stored without its surface".into(),
+        ));
+    }
     let n = samples.max(2);
     let boundary = f
         .loops
@@ -2615,6 +2645,28 @@ mod tests {
             edge,
             forward: true,
         }
+    }
+
+    #[test]
+    fn a_point_just_behind_a_closed_curves_start_projects_near_its_end() {
+        // A circle of 10 mm through 65 points over [0, 1], its last point
+        // its first; a point on it 0.1 mm before its start.
+        let n = 64;
+        let at = |a: f64| [10.0 * a.cos(), 10.0 * a.sin(), 0.0];
+        let params: Vec<f64> = (0..=n).map(|k| k as f64 / n as f64).collect();
+        let points: Vec<P3> = params
+            .iter()
+            .map(|t| at(std::f64::consts::TAU * t))
+            .collect();
+        let curve = Curve::Interpolated { params, points };
+        let p = at(-0.01);
+        let (t, period) = project_on_curve(&curve, p);
+        assert!((period - 1.0).abs() < 1e-12, "{period}");
+        assert!(t > 0.99, "{t}");
+        assert!(brep::dist(curve.eval(t), p) < 1e-3, "{t}");
+        // Just past its start: near the start.
+        let (t, _) = project_on_curve(&curve, at(0.01));
+        assert!(t < 0.01, "{t}");
     }
 
     #[test]

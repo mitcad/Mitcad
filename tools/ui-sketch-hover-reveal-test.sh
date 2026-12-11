@@ -12,7 +12,7 @@
 # mitcad-cli makes (tools/ui-scripts/sketch-hover-reveal.json): a quick pass
 # over the lines reveals nothing; a rest on a line or a point highlights
 # only its own constraints and dimensions, a relation shared with another
-# line or point included, and draws those the Sketch Palette hides; the
+# line or point included (a line's also those of its end points), and draws those the Sketch Palette hides; the
 # pointer reaches a revealed value, which a click selects and a
 # double-click edits; leaving them, a tool, a drag and Finish Sketch end
 # the reveal, and the palette's boxes stay as they were; A shows both from
@@ -43,7 +43,7 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch hover reveal driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Sketch hover reveals c5: constraints k11 k12; dimensions k13; hidden kinds shown: none' 'a rest on a line highlights its own'
+ui_expect_log 'Sketch hover reveals c5: constraints k11 k12; dimensions k13 k15; hidden kinds shown: none' 'a rest on a line highlights its own'
 ui_expect_log 'Sketch hover reveals p9: constraints none; dimensions k15' 'a rest on a point shows the distance it shares'
 ui_expect_log 'Sketch hover reveals c8: constraints k12; dimensions k14; hidden kinds shown: constraints dimensions' 'hidden kinds are drawn for the rest'
 ui_expect_log 'Dimension k14 = 45 ' 'a revealed value is edited'

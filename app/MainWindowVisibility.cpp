@@ -142,6 +142,10 @@ void MainWindow::updateModeBanner() {
   // lasts, and not taken through a face the pick refuses (mitcad#3231);
   // the mark goes with the pick: the sketch started, Esc, a command.
   m_viewer->setPlanePickCue(m_mode == Mode::PickPlane);
+  // The origin planes over the bodies while the pick lasts (mitcad#4299,
+  // GitHub mitcad/Mitcad#1376): a plane inside the model shows and is
+  // clicked where it is drawn; drawn as before once the pick ends.
+  m_viewer->setOriginPlanesOver(m_mode == Mode::PickPlane);
   // The planes startSketch put behind the model for the pick (mitcad#844)
   // go back with it: the sketch started, Esc, another document. A command's
   // session sets them for its own inputs (CommandSession::activate).

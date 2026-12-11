@@ -145,3 +145,36 @@ fn the_angle_turns_the_flat_panel_onto_the_wall() {
         [0.0, 0.0, -1.0]
     ));
 }
+
+/// A Tear (mitcad#4052) cuts beside the flange's end but has no width or
+/// depth to draw: the offsets stay, the relief's sizes are not there.
+#[test]
+fn a_tear_has_no_relief_sizes() {
+    let d = reported();
+    let rules = rules();
+    let f = frame();
+    let steps = flange_steps(&d, &rules).expect("steps");
+    let metrics = BendMetrics::past_half_turn(steps[0].angle, Some(steps[0].radius), &rules)
+        .expect("metrics");
+    let tangent = metrics.offset(SheetPosition::Inside).expect("tangent");
+    let tear: crate::features::sheet::Relief<f64> =
+        serde_json::from_value(serde_json::json!({"type": "slit", "width": 0, "depth": 0}))
+            .expect("tear");
+    let sizes = flange_sizes(
+        &d,
+        &FlangePlace {
+            frame: &f,
+            metrics: &metrics,
+            tangent,
+            span: (0.0, 40.0),
+            wall: Some(steps[0].wall),
+            relief: Some(ReliefPlace {
+                relief: &tear,
+                start: (0.0, false),
+                end: (40.0, true),
+            }),
+        },
+    );
+    assert!(sizes.relief_width.is_none() && sizes.relief_depth.is_none());
+    assert!(sizes.start.is_some() && sizes.end.is_some());
+}

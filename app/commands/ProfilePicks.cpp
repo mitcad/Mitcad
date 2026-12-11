@@ -562,14 +562,18 @@ bool unfilledProfile(const QJsonObject& row) {
 }
 
 void keepCurvesOrProfiles(CommandState& state, const SelectionItem& picked, const QString& command) {
-  if (picked.kind == SelectKind::Face) {
+  // Points (Sweep's, mitcad#4115) go beside profiles and curves alike.
+  const auto point = [](const SelectionItem& item) {
+    return item.kind == SelectKind::Point || item.kind == SelectKind::Vertex || item.kind == SelectKind::SketchPoint;
+  };
+  if (picked.kind == SelectKind::Face || point(picked)) {
     return;
   }
   const bool curve = picked.kind == SelectKind::SketchCurve;
   // The other kind: profiles and whole sketches beside a curve, curves
   // beside a profile.
-  const auto other = [curve](const SelectionItem& item) {
-    return item.kind != SelectKind::Face && (item.kind == SelectKind::SketchCurve) != curve;
+  const auto other = [curve, point](const SelectionItem& item) {
+    return item.kind != SelectKind::Face && !point(item) && (item.kind == SelectKind::SketchCurve) != curve;
   };
   Selection& profiles = state.items(QStringLiteral("profiles"));
   const auto others = std::count_if(profiles.begin(), profiles.end(), other);

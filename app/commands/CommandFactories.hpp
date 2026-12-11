@@ -278,4 +278,9 @@ CommandDef printRegionsCommand(const CommandContext& context);
 // component of its own (the model's clone_body).
 CommandDef cloneBodyCommand(const CommandContext& context);
 
+// CurveThroughPointsCommand.cpp (mitcad#4130): Curve Through Points in the
+// Solid tab's Create group, Curves submenu, a spline or a straight path
+// with corner radii through points picked in order, without a sketch.
+CommandDef curveThroughPointsCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# Save targets with a shared source in a project with versions (mitcad#4278),
+# driven beside tools/ui-edit-in-place-versions-test.sh: top.mitcad (A, a
+# block of its own) links holder.mitcad (B, a plate) with its components,
+# and B links part.mitcad (C, a cube), to which there is read access only.
+# B is edited in place from A with pending edits; the test checks the
+# files and the versions of A, B and C at each ${MITCAD_TEST_WORK}/<step>
+# this script waits for:
+#   1. Finish, then Continue Editing: nothing written (continued).
+#   2. Save As, Save with Description canceled, and Close, then Continue
+#      Editing: nothing written, the edits still pending (canceled).
+#   3. Save with Description: a version of B only, then Finish; A's Save:
+#      a version of A only (described, holder-saved).
+#   4. Finish, then Save Source: a version of B only; A's Save (sourced).
+#   5. A newer version of B saved elsewhere while B has pending edits:
+#      the source's save is refused, the edits kept (newer-saved, refused).
+#   6. Close, then Discard: the edits dropped, B as saved elsewhere.
+# All geometry is synthetic.
+wait-idle
+expect-model-bodies 3 9125
+
+# 1. Edit in Place of B, an edit, Finish: Continue Editing keeps the mode.
+mark
+context-menu-logged '^Browser Root/holder:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: holder[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[60,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+expect-model-bodies 4 10125
+expect-document-modified yes
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$'
+button '^Continue Editing$'
+focus-main
+wait-idle
+expect-document-modified yes
+expect-model-bodies 4 10125
+expect-no-log '^Finish Edit in Place C[0-9]+: '
+expect-file '${MITCAD_TEST_WORK}/continued' 180
+
+# 2. Save As offers no place while the source is edited in place.
+mark
+command file.save_as
+wait-log '^Save As: refused during Edit in Place of holder[.]mitcad$' 30
+expect-no-log '^Saved '
+# Save with Description, canceled: nothing written.
+command file.save_version
+focus-dialog '^Save with Description$'
+button '^Cancel$'
+focus-main
+wait-log '^Save with Description cancelled$' 30
+expect-no-log '^Edit in Place: saved '
+# Close, then Continue Editing: the design stays open in the mode.
+command file.close
+focus-dialog '^Finish Edit in Place$'
+button '^Continue Editing$'
+focus-main
+wait-idle
+expect-document-windows 1
+expect-document-modified yes
+expect-model-bodies 4 10125
+expect-no-log '^Finish Edit in Place C[0-9]+: '
+expect-no-log '^Last design closed'
+expect-file '${MITCAD_TEST_WORK}/canceled' 180
+
+# 3. Save with Description: a version of B; Finish asks nothing then.
+mark
+command file.save_version
+focus-dialog '^Save with Description$'
+type "Fourth box saved in place"
+button '^Save$'
+focus-main
+wait-log '^Version recorded: holder[.]mitcad [0-9a-f]+ v2: Fourth box saved in place$' 60
+wait-log '^Edit in Place: saved .*/holder[.]mitcad$' 60
+expect-document-modified no
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place holder$' 60
+wait-idle
+expect-model-bodies 4 10125
+expect-file '${MITCAD_TEST_WORK}/described' 180
+# A's Save: a version of A.
+mark
+command file.save
+wait-log '^Saved .*/top[.]mitcad$' 60
+wait-log '^Version recorded: top[.]mitcad [0-9a-f]+ v2: ' 60
+expect-document-modified no
+expect-file '${MITCAD_TEST_WORK}/holder-saved' 180
+
+# 4. Edit in Place again, an edit, Finish: Save Source records a version
+# of B.
+mark
+context-menu-logged '^Browser Root/holder:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: holder[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+expect-model-bodies 4 10125
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[80,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+expect-model-bodies 5 11125
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$'
+button '^Save Source holder[.]mitcad$'
+focus-main
+wait-log '^Version recorded: holder[.]mitcad [0-9a-f]+ v3: ' 60
+wait-log '^Edit in Place: saved .*/holder[.]mitcad$' 60
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place holder$' 60
+wait-idle
+expect-model-bodies 5 11125
+mark
+command file.save
+wait-log '^Saved .*/top[.]mitcad$' 60
+wait-log '^Version recorded: top[.]mitcad [0-9a-f]+ v3: ' 60
+expect-document-modified no
+expect-file '${MITCAD_TEST_WORK}/sourced' 180
+
+# 5. Edit in Place again, an edit; the test saves a newer version of B
+# elsewhere: the source's save is refused, the edits kept.
+mark
+context-menu-logged '^Browser Root/holder:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: holder[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[100,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+expect-model-bodies 6 12125
+expect-file '${MITCAD_TEST_WORK}/newer-saved' 180
+mark
+command file.save
+wait-log '^Status error: holder[.]mitcad changed since editing started[.] The pending edits are still open[.]$' 60
+expect-no-log '^Edit in Place: saved '
+expect-no-log '^Version recorded: '
+expect-document-modified yes
+expect-model-bodies 6 12125
+expect-file '${MITCAD_TEST_WORK}/refused' 180
+
+# 6. Close, then Discard: the mode ends without the edits, and the design
+# closes to the Start page.
+mark
+command file.close
+focus-dialog '^Finish Edit in Place$'
+button '^Discard$'
+wait-log '^Finish Edit in Place C[0-9]+: unchanged, (saved|unsaved); no undo step$' 60
+wait-log '^Last design closed' 60
+expect-no-log '^Edit in Place: saved '
+quit

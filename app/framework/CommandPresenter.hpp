@@ -81,6 +81,13 @@ public:
     // The button beside the message was clicked (setMessageAction,
     // mitcad#1634).
     std::function<void()> messageAction;
+    // The first key typed into a value field that the panel or the session
+    // gave the keyboard (focusFirstValue, focusValueGiven) and nobody has
+    // typed into or chosen since (mitcad#4142): the input's key and the
+    // typed text. True when the session opened the value editor at the
+    // input's arrow or ring in the 3D View with the text in it, and the
+    // key is then not the field's; false: the field types it as before.
+    std::function<bool(const QString&, const QString&)> givenValueTyped;
   };
 
   virtual ~CommandPresenter() {
@@ -166,6 +173,10 @@ public:
   virtual QColor colorOf(const QString& key) const = 0;
   virtual bool focusFirstValue() = 0;
   virtual bool focusValue(const QString& key) = 0;
+  // As focusValue, the keyboard given by the session rather than chosen by
+  // the user (a drag's handoff, mitcad#3828): the field's first typed key
+  // may open the value editor in the view (givenValueTyped, mitcad#4142).
+  virtual bool focusValueGiven(const QString& key) { return focusValue(key); }
   // Inserts text (a parameter's name) at a value field's cursor, gives the
   // field the keyboard again and reports the edit as typed text
   // (textEdited); false when the field is not shown (mitcad#250).

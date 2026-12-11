@@ -427,6 +427,15 @@ pub struct ThreadDef<P = ParamId> {
     /// geometry; none without (threads saved before).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub undercut: Option<ThreadUndercut<P>>,
+    /// A modelled Whitworth thread's crests and roots rounded as the
+    /// standard's profile has them (mitcad#4160, r = 0.137329 P): each crest
+    /// one arc tangent to both flanks that touches the crest diameter, each
+    /// root two arcs that touch the root diameter, with a flat between them
+    /// where the diameters leave room. Flat crests and roots (P/6 wide at
+    /// the basic diameters, mitcad#3606) without. A straight thread of one
+    /// start without extra clearance only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rounded: bool,
 }
 
 /// A modelled straight thread's fade (mitcad#3136): past the asked ends of
@@ -616,6 +625,7 @@ impl<P> ThreadDef<P> {
                 .as_ref()
                 .map(|undercut| undercut.map_params("undercut.", &mut *f))
                 .transpose()?,
+            rounded: self.rounded,
         })
     }
 
@@ -1000,6 +1010,23 @@ impl FeatureInfo for ThreadDef {
                 return Err("an end of a thread has a fade or an undercut, not both".to_owned());
             }
         }
+        // Rounded crests and roots (mitcad#4160): a modelled straight
+        // Whitworth thread's, without extra clearance.
+        if self.rounded {
+            if !self.modeled {
+                return Err("only a modeled thread has rounded crests and roots".to_owned());
+            }
+            if self.thread.standard.rounding().is_none() || self.custom.is_some() {
+                return Err(
+                    "only a Whitworth thread (BSW, BSF, G) has rounded crests and roots".to_owned(),
+                );
+            }
+            if self.radial_clearance.is_some() || self.flank_clearance.is_some() {
+                return Err(
+                    "a thread with rounded crests and roots takes no extra clearance".to_owned(),
+                );
+            }
+        }
         check_custom(&self.thread, self.custom.is_some())?;
         if self.custom.is_some() {
             return Ok(());
@@ -1269,6 +1296,11 @@ impl ThreadDef {
         // number of starts.
         let size = size_of(ctx, &self.thread, self.custom.as_ref(), None)?;
         let starts = thread_starts(ctx, self.starts, &size)?;
+        if self.rounded && starts != 1 {
+            return Err(
+                "a thread of several starts is not made with rounded crests and roots".to_owned(),
+            );
+        }
         let lead = size.pitch * f64::from(starts);
         // The profile's diameters: given, or the size's (`ThreadData::profile`).
         let diameters = match &self.diameters {
@@ -1664,6 +1696,11 @@ impl ThreadDef {
                     angle: size.angle,
                     ends: vec![ends; faces.len()],
                 }),
+                // Rounded crests and roots (mitcad#4160).
+                rounding: match self.thread.standard.rounding() {
+                    Some(ratio) if self.rounded && self.modeled => ratio * data.pitch,
+                    _ => 0.0,
+                },
             };
             if !self.modeled
                 && spec.taper.is_none()

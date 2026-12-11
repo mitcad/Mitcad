@@ -1332,7 +1332,11 @@ pub trait Kernel: Send {
     /// The shapes' faces sewn together where their edges lie within
     /// `tolerance` (mm; 0 for the kernel's own precision): one shape, a
     /// solid where the faces close up, else a surface body. The faces keep
-    /// their names.
+    /// their names. Several shapes none of which is sewn to another (no
+    /// open edge of one meets one of another), one of them closed (a solid,
+    /// which has no open edges), are refused with
+    /// [`KernelError::STITCH_NOTHING_SEWN`] (mitcad#4246); surface bodies
+    /// alone that meet nowhere become one shape of their pieces.
     fn stitch(
         &self,
         _shapes: &[&Self::Shape],
@@ -3099,6 +3103,118 @@ pub trait Kernel: Send {
             "setback distances of chamfer corners",
         ))
     }
+
+    // Curves on faces with held ends (mitcad#4145; `features::curve_on_face`).
+
+    /// As [`Kernel::curve_on_face`], each end held as `ends` (the start's,
+    /// then the end's) says ([`FaceCurveEnd`]): a held end's point (the
+    /// first or the last of `points`) must lie on the face within 0.01 mm
+    /// and the curve runs through it exactly; a Tangent end leaves (the
+    /// start) or arrives (the end) in the given direction carried into the
+    /// face's tangent plane there, and a Curvature end also bends there as
+    /// the given curvature vector does in that plane (the bend across the
+    /// face is the face's own). The fit in the face's surface parameters
+    /// takes the ends' first and second derivatives, mapped from space
+    /// through the surface's first and second derivatives. An error in
+    /// words, with the place, when a held point is off the face or a
+    /// direction stands square to the face, and as the curve without held
+    /// ends otherwise. The shape is left as it is.
+    fn curve_on_face_with_ends(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+        _points: &[Vec3],
+        _ends: &[FaceCurveEnd; 2],
+    ) -> Result<Curve3, KernelError> {
+        Err(KernelError::Unsupported("held ends of curves on faces"))
+    }
+
+    // Faces laid flat at their own size: Export Face as DXF of cylindrical
+    // and conical faces (mitcad#4131; `model-api/src/cut_sheets.rs`).
+
+    /// The face (every piece of the name) of `shape` on a cylinder or cone
+    /// laid flat at its own surface, in the chart
+    /// [`Kernel::sheet_face_development`] gives with the neutral surface on
+    /// the face: a cylinder's `(angle * radius, along the axis)`, a cone's
+    /// development about its own apex (`origin`), lines and arcs where the
+    /// edges develop to them. A cone's face may reach its apex, which lies
+    /// at the chart's origin. A face of another surface (one that bends two
+    /// ways), one that meets the apex more than once and a name of no face
+    /// are errors.
+    fn face_development(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+    ) -> Result<crate::sheet_charts::SheetFaceDevelopment, KernelError> {
+        Err(KernelError::Unsupported("faces laid flat"))
+    }
+
+    // Sketches on general cones and cylinders (mitcad#4290;
+    // `crate::developed`): a face's straight lines, profiles raised on such
+    // a face and bands along curves on it.
+
+    /// How the face `face` of `shape` (its first piece) is made of straight
+    /// lines ([`FaceRulings`]): through one point (a general cone), all
+    /// parallel (a general cylinder), otherwise developable or not, or none
+    /// (a face that bends two ways). The shape is left as it is; a name of
+    /// no face is an error.
+    fn face_rulings(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+    ) -> Result<FaceRulings, KernelError> {
+        Err(KernelError::Unsupported("the straight lines of faces"))
+    }
+
+    /// The tool of regions drawn on a face of a body raised out of the
+    /// material or sunk into it along the face's normals
+    /// ([`FaceEmbossSpec`]): its foot on the face's own surface, its top on
+    /// that surface moved `offset` along its normals, the walls ruled
+    /// between them; faces named as an extrusion's, `<feature>:side(<curve
+    /// name>)`, `start(<region>)` (the foot) and `end(<region>)` (the top).
+    /// The body is not changed.
+    fn face_emboss(
+        &self,
+        _spec: &FaceEmbossSpec<'_, Self::Shape>,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("profiles raised on a face"))
+    }
+
+    /// A surface body of one ruled band per [`RuledBand`], each between its
+    /// two curves (points of the same parameter joined by straight lines),
+    /// faces `<feature>:band(<name>)`.
+    fn ruled_bands(
+        &self,
+        _feature: FeatureUid,
+        _bands: &[RuledBand],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("ruled bands"))
+    }
+}
+
+/// What holds one end of a curve on a face (mitcad#4145,
+/// [`Kernel::curve_on_face_with_ends`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FaceCurveEnd {
+    pub hold: FaceCurveHold,
+    /// Tangent and Curvature: the way the curve runs at that end (its own
+    /// direction there, any length).
+    pub tangent: Vec3,
+    /// Curvature: the curvature vector the curve takes there (towards the
+    /// centre of curvature, as long as the curvature, 1/mm).
+    pub curvature: Vec3,
+}
+
+/// How an end of a curve on a face is held (mitcad#4145): free (the fit
+/// alone), at its point (G0), in its direction too (G1), and its
+/// curvature too (G2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FaceCurveHold {
+    #[default]
+    Free,
+    Point,
+    Tangent,
+    Curvature,
 }
 
 /// A corner's setback (mitcad#3952): the vertex and how far from it the
@@ -3801,6 +3917,63 @@ impl KernelError {
             "the taper failed: leaning by {degrees} degrees changes the profile's shape {at} mm from the sketch plane, before the extrusion's end {length} mm from it, and the geometry kernel could not build that"
         )
     }
+
+    /// The geometry kernel's refusals of an inward profile offset that
+    /// grows a hole until it reaches the outline (mitcad#4079;
+    /// geometry/src/profile_offset.cpp, `detail::offset_area`): of a sketch
+    /// profile and of a body face, without the size where it starts when
+    /// that cannot be told. Listed here so that the application translates
+    /// them; the texts must stay as the geometry writes them.
+    pub const PROFILE_OFFSET_HOLE_REACHES_PROFILE: &'static str = "the inward profile offset makes a hole reach the profile's outline, which would open up or split the profile: use a smaller offset";
+    pub const PROFILE_OFFSET_HOLE_REACHES_FACE: &'static str = "the inward profile offset makes a hole reach the face's outline, which would open up or split the face: use a smaller offset";
+
+    /// The geometry kernel's refusal of an inward profile offset of a
+    /// sketch profile whose grown hole reaches the outline from `size` mm
+    /// on (mitcad#4079), the size as the geometry writes it.
+    pub fn profile_offset_hole_reaches_profile_from(size: &str) -> String {
+        format!(
+            "the inward profile offset makes a hole reach the profile's outline from {size} mm on, which would open up or split the profile: use a smaller offset"
+        )
+    }
+
+    /// The same refusal of a body face's profile offset (mitcad#4079).
+    pub fn profile_offset_hole_reaches_face_from(size: &str) -> String {
+        format!(
+            "the inward profile offset makes a hole reach the face's outline from {size} mm on, which would open up or split the face: use a smaller offset"
+        )
+    }
+
+    /// The words in the detail of a union that lost material before the
+    /// inputs it lost (mitcad#4219; geometry/src/union_groups.hpp
+    /// `kLostInputs`, the same words): their indices among the shapes
+    /// given to [`Kernel::unite`], counted from 0, separated by ", ".
+    pub const UNION_LOST_INPUTS: &'static str = "inputs it lost: ";
+
+    /// The inputs a union lost, by their indices among the shapes it was
+    /// given, as its error lists them ([`Self::UNION_LOST_INPUTS`]); empty
+    /// where it names none. `text` is the error's detail or its whole text
+    /// (the message with its `[placed: …]` line).
+    pub fn union_lost_inputs(text: &str) -> Vec<usize> {
+        let Some(at) = text.rfind(Self::UNION_LOST_INPUTS) else {
+            return Vec::new();
+        };
+        let rest = &text[at + Self::UNION_LOST_INPUTS.len()..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_digit() || c == ',' || c == ' '))
+            .unwrap_or(rest.len());
+        rest[..end]
+            .split(',')
+            .filter_map(|item| item.trim().parse().ok())
+            .collect()
+    }
+
+    /// The geometry kernel's refusal of a stitch of several bodies none of
+    /// which it sewed to another (mitcad#4246; geometry/src/surfaces.cpp
+    /// `kNothingSewn`, the same text) while a solid, which has no open
+    /// edges, is among them. Listed here so
+    /// that the application translates it; [`Kernel::stitch`] gives it.
+    pub const STITCH_NOTHING_SEWN: &'static str =
+        "the bodies share no open edges to sew; to join solids use Combine";
 }
 
 impl fmt::Display for KernelError {
@@ -4264,6 +4437,14 @@ pub struct ThreadSpec<'a> {
     /// A thread undercut (mitcad#3137, [`UndercutSpec`]), on a modelled
     /// or a cosmetic straight thread; none without.
     pub undercut: Option<UndercutSpec>,
+    /// Rounded crests and roots (mitcad#4160; the Whitworth profile's, r =
+    /// 0.137329 P), mm: above 0 the radius of the arcs. Each crest is one
+    /// arc tangent to both flanks touching the crest diameter, each root two
+    /// arcs tangent to the flanks touching the root diameter with a flat
+    /// between them where there is room; the flanks follow from the arcs
+    /// (`pitch_diameter` is not used). A modelled straight thread of one
+    /// start without extra clearance only; 0: flat crests and roots.
+    pub rounding: f64,
 }
 
 /// A thread undercut (mitcad#3137: ISO 4755 on an external thread, a
@@ -5244,4 +5425,77 @@ pub enum VertexChamferDistances<'a> {
     Equal(f64),
     /// Each of the vertex's three edges with its own distance.
     Edges(&'a [(EdgeName, f64)]),
+}
+
+// Sketches on general cones and cylinders (mitcad#4290).
+/// How a face is made of straight lines ([`Kernel::face_rulings`],
+/// mitcad#4290).
+#[derive(Debug, Clone, PartialEq)]
+pub enum FaceRulingKind {
+    /// It lies in a plane.
+    Plane,
+    /// Its straight lines meet in one point, `apex`: a general cone (it
+    /// unrolls flat about the apex).
+    Cone { apex: Vec3 },
+    /// Its straight lines all run along `direction` (a unit vector): a
+    /// general cylinder (it unrolls flat across them).
+    Cylinder { direction: Vec3 },
+    /// Its tangent plane stays the same along each straight line (it
+    /// unrolls flat), but the lines neither meet in one point nor run
+    /// side by side.
+    Tangent,
+    /// It is made of straight lines along which it turns: it does not
+    /// unroll flat.
+    Twisted,
+    /// It bends two ways (a sphere, a torus, most free-form faces): it does
+    /// not unroll flat.
+    Bent,
+}
+
+/// A face's straight lines ([`Kernel::face_rulings`], mitcad#4290).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceRulings {
+    pub kind: FaceRulingKind,
+    /// For a general cone or cylinder: a curve on the face (or on its
+    /// surface where the face is trimmed) that crosses each of its straight
+    /// lines once over the face's whole range, through `point`; else the
+    /// point itself.
+    pub across: Curve3,
+    /// The face's point at the middle of its parameters.
+    pub point: Vec3,
+    /// The face's unit normal there, out of the material (a surface body's
+    /// as its face is oriented).
+    pub normal: Vec3,
+}
+
+/// Regions drawn on a face raised or sunk along its normals
+/// ([`Kernel::face_emboss`], mitcad#4290).
+#[derive(Debug, Clone, Copy)]
+pub struct FaceEmbossSpec<'a, S> {
+    pub feature: FeatureUid,
+    pub body: &'a S,
+    pub face: &'a FaceName,
+    pub regions: &'a [FaceRegion],
+    /// Millimetres along the face's normals: out of the material when
+    /// positive, into it when negative; not 0.
+    pub offset: f64,
+}
+
+/// A region on a face ([`FaceEmbossSpec`]): its loops, the outer one first,
+/// each its curves on the face end to end round it, named after their
+/// profile segments; `key` names the region's caps.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceRegion {
+    pub key: String,
+    pub loops: Vec<Vec<crate::sweeps::PathCurve>>,
+}
+
+/// A band between two curves ([`Kernel::ruled_bands`], mitcad#4290): the
+/// points of `from` and `to` at the same parameter joined by straight
+/// lines; both curves run over the same parameter range.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuledBand {
+    pub name: String,
+    pub from: Curve3,
+    pub to: Curve3,
 }

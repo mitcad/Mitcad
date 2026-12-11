@@ -1,0 +1,288 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rim's full round (patch 4043) where one stripe's SurfData on the
+rim's top meet at a point inside another SurfData of the other stripe
+(mitcad#4171, after mitcad#4043 and mitcad#4044).
+
+The case: the notched spline plate of patches 3739 and 4044 hollowed to 0.2
+walls with the top removed, the notch 1e-4 along the rim from the side's
+closing point; the rim's outer chain and inner edges rounded 0.1 each (a full
+round). Patch 3739 splits the outer stripe's end piece back eight widths
+from the seam's crossing, so its SurfData on the top meet 0.6 mm short of
+the notch, inside the inner stripe's last SurfData. Neither stripe's
+contacts then lay each along one SurfData of the other's: no ride was
+recorded (rimRideOf) and the check for crossing blends threw (the outer
+contour faulty). With the notch away the two stripes' SurfData meet at the
+same points.
+
+- splitAtJunctionsOf: where the two stripes' contacts on the top are one
+  line (every point of one's sampled on the other's) and their chains end at
+  the same points, the one's SurfData are split at the other's junctions
+  lying inside them (splitSurfDataAt); that one rides, as where the
+  junctions agree.
+- partOfContact: an end of the part whose foot on the line ridden on falls
+  on the line's bound, which the bounded projection may miss (the split
+  point lies 2e-6 from the other's junction, the two contacts being 6e-6
+  apart), takes that end of the line within the tolerance.
+- ApplyRides: where, once the corners have cut the ends, neither stripe's
+  contacts lie along the other's, the same split before the rider is
+  settled (the offset hollow's inner stripe, one SurfData, cut back by its
+  corners past the outer one's ends, spans the outer one's junction).
+
+The hollow's rim rounded 0.1 on both chains with the notch 1e-4 from the
+closing point, hollowed by hand and by the offset, is one valid solid: by
+the notch the hollow less what each rounding alone takes, along the rim the
+un-notched hollow's full round; with the notch 3 mm away nothing changes
+(the junctions agree).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index c5e15d7c..92c32fda 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -389,11 +389,20 @@ static bool partOfContact(const TopOpeBRepDS_DataStructure&   DStr,
+                       : i == aNb ? P->Vertex(false, onP).Point()
+                                  : CP->Value(p1 + (p2 - p1) * i / aNb);
+     GeomAPI_ProjectPointOnCurve aProj(aP, CL, l1, l2);
+-    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol)
++    {
++      u[i] = aProj.LowerDistanceParameter();
++      continue;
++    }
++    // (An end of P's contact at an end of L's line, its foot on the line's
++    // bound: the bounded projection may miss it. P split where L's
++    // SurfData meet, splitAtJunctionsOf, mitcad#4171.)
++    const double aDl1 = aP.Distance(CL->Value(l1)), aDl2 = aP.Distance(CL->Value(l2));
++    if ((i != 0 && i != aNb) || std::min(aDl1, aDl2) > Tol)
+     {
+       return false;
+     }
+-    u[i] = aProj.LowerDistanceParameter();
++    u[i] = aDl1 <= aDl2 ? l1 : l2;
+   }
+   // (An end at the start of a closed line may project on either end of
+   // its range: the one beside the samples.)
+@@ -1868,14 +1877,24 @@ static bool contactsAlong(const TopOpeBRepDS_DataStructure& DStr,
+   return true;
+ }
+ 
++// (Stripe P's SurfData on face F split at the junctions of L's there,
++// below; mitcad#4171.)
++static int splitAtJunctionsOf(TopOpeBRepDS_DataStructure&       DStr,
++                              const occ::handle<ChFiDS_Stripe>& L,
++                              const occ::handle<ChFiDS_Stripe>& P,
++                              const TopoDS_Shape&               F,
++                              const double                      Tol);
++
+ // Whether stripes A and B, both open or both closed, at least one of them
+ // of several SurfData on face F, have one contact line on F (the contacts
+ // of one there each along one of the other's; open chains of contacts
+ // ending at the same points), F being no strip between their edges: a rim
+ // as wide as the two roundings, consumed along its length, all round or
+ // up to where the line's ends part round a notch (mitcad#4043). Rider is
+-// the stripe whose contacts lie along the other's (B where both do).
+-static bool rimRideOf(const TopOpeBRepDS_DataStructure& DStr,
++// the stripe whose contacts lie along the other's (B where both do); where
++// the two contact lines are one but a SurfData of one passes a junction of
++// the other's, that one's SurfData are split there first (mitcad#4171).
++static bool rimRideOf(TopOpeBRepDS_DataStructure&       DStr,
+                       const occ::handle<ChFiDS_Stripe>& A,
+                       const occ::handle<ChFiDS_Stripe>& B,
+                       const TopoDS_Face&                F,
+@@ -1930,6 +1949,20 @@ static bool rimRideOf(const TopOpeBRepDS_DataStructure& DStr,
+     Rider = A;
+     return true;
+   }
++  // (One line whose SurfData part at other points: a SurfData of one
++  // stripe passing a junction of two of the other's, as where an end piece
++  // split back from a seam's crossing (patch 3739) ends inside the other's
++  // last SurfData, mitcad#4171. The one split there rides, B first.)
++  if (splitAtJunctionsOf(DStr, A, B, F, Tol) > 0 && contactsAlong(DStr, A, B, F, Tol))
++  {
++    Rider = B;
++    return true;
++  }
++  if (splitAtJunctionsOf(DStr, B, A, F, Tol) > 0 && contactsAlong(DStr, B, A, F, Tol))
++  {
++    Rider = A;
++    return true;
++  }
+   return false;
+ }
+ 
+@@ -3312,6 +3345,138 @@ static occ::handle<ChFiDS_SurfData> splitForPart(TopOpeBRepDS_DataStructure&
+   return aPieces[aPart];
+ }
+ 
++// Stripes L's and P's contacts on face F being one line (rimRideOf), P's
++// SurfData there split at the junctions of L's that lie inside their
++// contacts, so that each of P's contacts lies along one of L's: the end
++// piece patch 3739 splits back from a seam's crossing (eight widths) ends
++// inside the other stripe's last SurfData where the notch is a sliver from
++// the closing point (a hollow's rim rounded on both edges, mitcad#4171).
++// Only where every SurfData of P on F has its contact, sampled, on one of
++// L's (within Tol); the number of splits.
++static int splitAtJunctionsOf(TopOpeBRepDS_DataStructure&       DStr,
++                              const occ::handle<ChFiDS_Stripe>& L,
++                              const occ::handle<ChFiDS_Stripe>& P,
++                              const TopoDS_Shape&               F,
++                              const double                      Tol)
++{
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aLs, aPs;
++  NCollection_Sequence<int>                          aOnLs, aOnPs;
++  if (surfDatasOn(DStr, L, F, aLs, aOnLs) < 2 || surfDatasOn(DStr, P, F, aPs, aOnPs) == 0)
++  {
++    return 0;
++  }
++  // (Whether point X lies on the contact of one of L's SurfData on F.)
++  const auto anOnL = [&](const gp_Pnt& X) {
++    for (int il = 1; il <= aLs.Length(); il++)
++    {
++      const ChFiDS_FaceInterference& IL = aLs(il)->Interference(aOnLs(il));
++      if (aLs(il)->IsOnCurve(aOnLs(il)) || IL.LineIndex() <= 0)
++      {
++        continue;
++      }
++      const occ::handle<Geom_Curve>& CL = DStr.Curve(IL.LineIndex()).Curve();
++      if (CL.IsNull())
++      {
++        continue;
++      }
++      const double l1 = std::min(IL.FirstParameter(), IL.LastParameter());
++      const double l2 = std::max(IL.FirstParameter(), IL.LastParameter());
++      if (X.Distance(CL->Value(l1)) <= Tol || X.Distance(CL->Value(l2)) <= Tol)
++      {
++        return true;
++      }
++      GeomAPI_ProjectPointOnCurve aProj(X, CL, l1, l2);
++      if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // (P's contact on F between its ends: the parameters of its end points
++  // on its line, an analytic blend cut at its ends keeping its line's
++  // whole range, as in partOfContact.)
++  const auto aRange = [&](const occ::handle<ChFiDS_SurfData>& Fd, const int onP, double& p1, double& p2) {
++    const ChFiDS_FaceInterference& IP = Fd->Interference(onP);
++    if (Fd->IsOnCurve(onP) || IP.LineIndex() <= 0 || DStr.Curve(IP.LineIndex()).Curve().IsNull())
++    {
++      return false;
++    }
++    const occ::handle<Geom_Curve>& CP = DStr.Curve(IP.LineIndex()).Curve();
++    const double                   i1 = std::min(IP.FirstParameter(), IP.LastParameter());
++    const double                   i2 = std::max(IP.FirstParameter(), IP.LastParameter());
++    GeomAPI_ProjectPointOnCurve    aEnd1(Fd->Vertex(true, onP).Point(), CP, i1, i2);
++    GeomAPI_ProjectPointOnCurve    aEnd2(Fd->Vertex(false, onP).Point(), CP, i1, i2);
++    if (aEnd1.NbPoints() == 0 || aEnd2.NbPoints() == 0 || aEnd1.LowerDistance() > Tol
++        || aEnd2.LowerDistance() > Tol)
++    {
++      return false;
++    }
++    p1 = aEnd1.LowerDistanceParameter();
++    p2 = aEnd2.LowerDistanceParameter();
++    return std::abs(p2 - p1) > Precision::PConfusion();
++  };
++  for (int ip = 1; ip <= aPs.Length(); ip++)
++  {
++    double p1 = 0., p2 = 0.;
++    if (!aRange(aPs(ip), aOnPs(ip), p1, p2))
++    {
++      return 0;
++    }
++    const occ::handle<Geom_Curve>& CP = DStr.Curve(aPs(ip)->Interference(aOnPs(ip)).LineIndex()).Curve();
++    const int                      aNb = 16;
++    for (int i = 0; i <= aNb; i++)
++    {
++      if (!anOnL(CP->Value(p1 + (p2 - p1) * i / aNb)))
++      {
++        return 0;
++      }
++    }
++  }
++  int aNbSplits = 0;
++  for (int il = 1; il < aLs.Length(); il++)
++  {
++    // (A junction of two of L's SurfData following each other.)
++    const gp_Pnt J = aLs(il)->Vertex(false, aOnLs(il)).Point();
++    if (J.Distance(aLs(il + 1)->Vertex(true, aOnLs(il + 1)).Point()) > Tol)
++    {
++      continue;
++    }
++    for (int j = 1; j <= P->SetOfSurfData()->Length(); j++)
++    {
++      const occ::handle<ChFiDS_SurfData> Fd  = P->SetOfSurfData()->Value(j);
++      int                                onP = 0;
++      for (int k = 1; k <= 2 && onP == 0; k++)
++      {
++        onP = Fd->Index(k) > 0 && DStr.Shape(Fd->Index(k)).IsSame(F) ? k : 0;
++      }
++      double p1 = 0., p2 = 0.;
++      if (onP == 0 || !aRange(Fd, onP, p1, p2)
++          || J.Distance(Fd->Vertex(true, onP).Point()) <= Tol
++          || J.Distance(Fd->Vertex(false, onP).Point()) <= Tol)
++      {
++        continue;
++      }
++      const occ::handle<Geom_Curve>& CP = DStr.Curve(Fd->Interference(onP).LineIndex()).Curve();
++      GeomAPI_ProjectPointOnCurve    aProj(J, CP, std::min(p1, p2), std::max(p1, p2));
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++      {
++        continue;
++      }
++      const occ::handle<ChFiDS_SurfData> aNext =
++        splitSurfDataAt(DStr, Fd, onP, aProj.LowerDistanceParameter());
++      if (aNext.IsNull())
++      {
++        continue;
++      }
++      P->ChangeSetOfSurfData()->ChangeSequence().InsertAfter(j, aNext);
++      aNbSplits++;
++      break;
++    }
++  }
++  return aNbSplits;
++}
++
+ // A's blend surface as a face over the parameters of its contact lines on
+ // SurfData SA (its side OnA on face F), run on a quarter past them both along
+ // the contact and across it, within the surface's bounds, oriented as F
+@@ -7681,14 +7846,29 @@ void ChFi3d_Builder::ApplyRides()
+     // (A ride over a rim whose two contacts part round a notch, rimRideOf:
+     // the rider is the stripe whose contacts on F, cut by the corners at its
+     // ends, lie along the other's, mitcad#4043.)
++    // (Where neither lies along the other, a SurfData of one passing a
++    // junction of the other's (the corners having cut a stripe of one
++    // SurfData back past where the other's end), the one is split there, B
++    // first, as in rimRideOf, mitcad#4171.)
++    const double aTolRim = 10. * tolapp3d;
+     if (ChFi3d_RimRides().Contains(itB.Value())
+-        && !contactsAlong(DStr, itA.Value(), itB.Value(), itF.Value(), 10. * tolapp3d)
+-        && contactsAlong(DStr, itB.Value(), itA.Value(), itF.Value(), 10. * tolapp3d))
++        && !contactsAlong(DStr, itA.Value(), itB.Value(), itF.Value(), aTolRim))
+     {
+-      const occ::handle<ChFiDS_Stripe> aRider = itA.Value();
+-      itA.ChangeValue()                        = itB.Value();
+-      itB.ChangeValue()                        = aRider;
+-      ChFi3d_RimRides().Append(aRider);
++      bool aSwap = contactsAlong(DStr, itB.Value(), itA.Value(), itF.Value(), aTolRim);
++      if (!aSwap
++          && !(splitAtJunctionsOf(DStr, itA.Value(), itB.Value(), itF.Value(), aTolRim) > 0
++               && contactsAlong(DStr, itA.Value(), itB.Value(), itF.Value(), aTolRim)))
++      {
++        aSwap = splitAtJunctionsOf(DStr, itB.Value(), itA.Value(), itF.Value(), aTolRim) > 0
++                && contactsAlong(DStr, itB.Value(), itA.Value(), itF.Value(), aTolRim);
++      }
++      if (aSwap)
++      {
++        const occ::handle<ChFiDS_Stripe> aRider = itA.Value();
++        itA.ChangeValue()                        = itB.Value();
++        itB.ChangeValue()                        = aRider;
++        ChFi3d_RimRides().Append(aRider);
++      }
+     }
+     const occ::handle<ChFiDS_Stripe>& A = itA.Value();
+     const occ::handle<ChFiDS_Stripe>& B = itB.Value();

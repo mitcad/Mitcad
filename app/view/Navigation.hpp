@@ -346,6 +346,12 @@ struct NavigationSettings {
   // Mouse gestures (mitcad#3225, MouseGestures.hpp, `mouseGestures/…`):
   // off, no direction assigned, by default.
   MouseGestureSettings gestures;
+  // Middle click accepts (mitcad#4136, GitHub mitcad/Mitcad#1374;
+  // `view/middleClickAccepts`), off by default: a still middle click in
+  // the 3D view is a command panel's OK and Enter in a 2D or 3D sketch
+  // tool (OcctViewer::setMiddleClickAccepts); outside them the mapping's
+  // own middle click (navigationMiddleClick) as before.
+  bool middleClickAccepts = false;
 };
 
 // The preset in effect: the settings' one while its scheme is chosen, and
@@ -661,6 +667,8 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.reverseScrollOrbit = store.value(prefix + QStringLiteral("reverseScrollOrbit"), false).toBool();
   // Face turns keep the zoom (mitcad#2684), off unless saved on.
   settings.keepZoomOnFaces = store.value(prefix + QStringLiteral("keepZoomOnFaces"), false).toBool();
+  // Middle click accepts (mitcad#4136), off unless saved on.
+  settings.middleClickAccepts = store.value(prefix + QStringLiteral("middleClickAccepts"), false).toBool();
   // View › Turntable's speed (mitcad#3249), 30 degrees a second unless saved.
   bool turntableOk = false;
   const double turntable =
@@ -719,6 +727,7 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
   store.setValue(prefix + QStringLiteral("reversePanVertical"), settings.reversePanVertical);
   store.setValue(prefix + QStringLiteral("reverseScrollOrbit"), settings.reverseScrollOrbit);
   store.setValue(prefix + QStringLiteral("keepZoomOnFaces"), settings.keepZoomOnFaces);
+  store.setValue(prefix + QStringLiteral("middleClickAccepts"), settings.middleClickAccepts); // mitcad#4136
   store.setValue(prefix + QStringLiteral("turntableSpeed"), sanitizeTurntableSpeed(settings.turntableSpeed));
   if (const NavigationPresetSpec* preset = navigationPresetSpec(navigationPresetInEffect(settings))) {
     store.setValue(prefix + QStringLiteral("navigationPreset"), QLatin1String(preset->id)); // mitcad#3138

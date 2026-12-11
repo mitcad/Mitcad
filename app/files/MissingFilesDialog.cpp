@@ -142,7 +142,14 @@ std::optional<MissingFilesChoice> askMissingFiles(QWidget* parent, const QString
     list->setItemWidget((*rows)[i].item, ActionsColumn, actions);
     QObject::connect(browse, &QPushButton::clicked, &dialog, [&dialog, rows, i, &lastFolder] {
       Row& row = (*rows)[i];
-      const QString filter = row.file.assembly ? Text::tr("Assemblies (*.iam)") : Text::tr("Parts (*.ipt)");
+      // Files of the missing one's own extension (.ipt and .iam, or
+      // .sldprt and .sldasm, mitcad#2929), in both spellings.
+      const QString suffix = QFileInfo(row.file.name).suffix().toLower();
+      const QString patterns =
+          suffix.isEmpty() ? QStringLiteral("*")
+                           : QStringLiteral("*.%1 *.%2").arg(suffix, suffix.toUpper());
+      const QString filter = row.file.assembly ? Text::tr("Assemblies (%1)").arg(patterns)
+                                               : Text::tr("Parts (%1)").arg(patterns);
       const QString chosen = dialogChooseFile(&dialog, Text::tr("Find %1").arg(row.file.name), lastFolder, filter,
                                               Text::tr("&Use"), Text::tr("Cancel"));
       if (chosen.isEmpty()) {

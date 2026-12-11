@@ -635,6 +635,9 @@ void DocumentFrame::install(WindowManager& manager) {
       if (!shownBefore) capNewWindowToScreen(frame);
       frame->raise();
       frame->activateWindow();
+      // The paint check and the screen check of the first show
+      // (mitcad#3502, mitcad#2874), as MainWindow::present() makes them.
+      if (!shownBefore) document->noteWindowShown();
     } else document->present();
   });
 }

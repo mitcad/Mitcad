@@ -454,15 +454,15 @@ Rectangular relief is a finite-width slot with a straight end; round relief is
 a slot with a semicircular end, with its entered depth measured to the furthest
 tip. Both enter the bend region far enough to separate the moving material
 from adjacent stationary material. Validate width, depth, available material
-and tangency. A tear would slit the bend zone through the thickness and leave
+and tangency. A tear slits the bend zone through the thickness and leaves
 the material on both sides intact. The chart kernel trims positive-area
-regions and the unfolded slit would create coincident opposing walls in a
-single solid. The flat pattern also needs a single cut line for the slit.
-New bend reliefs therefore offer Rectangular and Round. The exact tear
-construction must pass the early geometry proof before its UI is enabled.
-Any finite clearance required by a valid solid would be an explicit size
-in the flat pattern. Saved Tear bend reliefs keep their original rectangular
-slots and contour references with a compatibility warning.
+regions and a slit of no width would leave coincident opposing walls in a
+single solid, so the Tear bend relief (`slit`, mitcad#4052) is a slot of
+the explicit smallest clearance a sound body holds, 0.00001 mm, and the
+flat pattern draws it as a single cut line ([Tear bend relief
+(mitcad#4052)](#tear-bend-relief-mitcad4052)). Saved Tear bend reliefs
+(`tear`) keep their original rectangular slots and contour references
+with a compatibility warning, shown as Legacy Tear Slot.
 
 Corner Relief acts on the selected junction of labelled bends. It follows
 the bound Sheet Rules unless the feature specifies its own relief. Flanges
@@ -1790,8 +1790,12 @@ several edges"). `sheet/folded/flange_edges.rs`:
 
 - **Corners.** Two edges meet where an end of each coincides, or where
   the two ends lie on the two tangent lines of one bend at the same axial
-  place (the sides of two faces that a bend joins). The edges make one
-  chain or loop; anything else is refused in words. The flange's own
+  place (the sides of two faces that a bend joins). Connected edges make
+  a chain or loop; edges that meet none of the others (mitcad#4051) make
+  groups of their own, each with its walls and its free ends as a single
+  flange's (`apart` picks the refusal's advice for walls of two groups
+  that run into each other); more than two edges at one corner are
+  refused in words, the edges' walls and the corner as places. The flange's own
   geometry for each edge (its port frame and the wall's plane from the
   construction at the edge's start) is worked out on the input sheet, so
   the corners do not depend on the order the edges are built in.
@@ -2643,7 +2647,7 @@ there, and edges meeting inside one face:
 
 A transition made directly as sheet between two sketch profiles, for
 ducts, hoods and hoppers (`sheet_lofted_flange`,
-[its API](../core/model-api/src/commands.md#lofted-flange-mitcad2512);
+[its API](../core/model-api/src/commands-2.md#lofted-flange-mitcad2512);
 `features/sheet_lofted.rs`, `sheet/folded/lofted.rs` and
 `lofted_geometry.rs`).
 
@@ -3700,6 +3704,78 @@ square to its own faces with its Flat Pattern; a solid gets the ordinary
 cut. Tests: `core/model-tests/assembly/src/combine_target_bodies_tests.rs`
 (mock kernel), `tools/cli/tests/combine_target_bodies_cut.json` (OCCT: two
 folded sheets at right angles and a box in three occurrences).
+
+### Tear bend relief (mitcad#4052)
+
+A bend relief of the type `slit` (the panels' **Tear**) separates a bend's
+end inside material from the material beside it and removes no material
+(commands.md, "Tear bend relief, and Contour Flange's sizes in the view").
+
+- **Construction.** The early proof's concern was the zero-width slit: in
+  the folded body the bend's end face and the side of the material beside
+  it would lie in one plane over an area (from the bend's start line to
+  the material's edge), which is no sound solid (mitcad#1409), and the
+  chart kernel trims positive-area regions only. The Tear is therefore a
+  slot of an explicit clearance, `TEAR_CLEARANCE` = 0.00001 mm, the
+  smallest gap a sound body holds: the half open corner's seam
+  (`HALF_OPEN_SEAM`, measured in mitcad#1410: gaps of 0.000001 mm to
+  0.01 mm gave valid bodies, cuts and holes through them). It is
+  `relief_tool`'s rectangle of that width and depth: from the clearance
+  behind the stationary tangent line out past the panel, beside the
+  bend's end, so the slot's back wall does not run on in line with the
+  bend's seam. Kernel operations only (the planar chart trim the other
+  reliefs use); the inputs are not modified.
+- **Where it is cut.** Every bend relief: a Flange's offset ends and the
+  material beside a whole edge's end (`beside_ends`), a concave corner's
+  ends (`relieve_ends`, the span set in by the clearance), a Fold line's
+  inside ends (the slit runs on through the moving side to its free
+  boundary, as a Rectangular relief does), Face's Bend Edges beside a
+  bend that ends inside the edge (and its cut back beside the bend by the
+  clearance), a Contour Flange's first bend (built as a Flange). At
+  position Edge it is the clearance's square behind the edge: no material
+  lies beside the bend's end past its start line, and the square ends the
+  edge's port where the bend ends. A Bend (`sheet_bend`) has no end
+  inside material.
+- **Volume.** The material taken at each end is `c (c + a) t` with `c`
+  the clearance, `a` the distance from the bend's start line to the
+  material's edge (the setback for a Flange, the panel's extent past the
+  line for a Fold) and `t` the thickness: for a Flange at Inside on a
+  2 mm sheet with an outer setback of 5 mm, 0.0001000002 mm3 per end.
+- **Flat Pattern.** The developed outline holds the slit as a notch
+  whose bottom is the clearance long between two sides square to it
+  (the bend's side and the side of the material beside it, in one line
+  when flat). `flat_tears` finds such notches and the pattern lists each
+  as `tears` (one line from the middle of the mouth to the middle of the
+  bottom, `c + a` long). The DXF closes the contour across the mouth and
+  draws that line on the contour's cut layer. The outline (`regions`) and
+  the area keep the notch. The cut sheet and a drawing view of the Flat
+  Pattern draw the slit as the DXF does (mitcad#4188): the cut sheet's
+  outline (`flat_dxf::outline_loops`) is closed across the mouth and the
+  tear is an open cut line of the part (on the inner cut layer of its
+  DXF; a plasma torch's cutting check refuses it in words, as a kerf
+  bend's slits); a Flat Pattern view leaves out the projected edges of
+  the notch (its bottom, its shorter side and the longer side's part
+  between the mouth and the bottom, `drawing_flat::with_tears`) and draws
+  the tear's line in their place. Rectangular, Round, corner and Legacy
+  Tear Slot reliefs are drawn as they are.
+- **Provenance.** The slot's curves are the feature's generated relief
+  curves (20 to 23, 30 to 33), carried through Unfold, Refold and cuts
+  as the other reliefs'.
+- **Tests.** `cli.sheet_tear_relief_fold`, `cli.sheet_tear_relief_flange`,
+  `cli.sheet_tear_relief_bend_edges` (rules t = 2, r = 3, K = 0.3:
+  volumes and Flat Pattern areas with the clearance's material, two
+  tears each of the expected length, Unfold and Refold, Rectangular and
+  Round of size 0 refused in words), `cli.sheet_tear_relief_reported`
+  (the reported design: its Contour Flange of two lines with a Tear at
+  both ends, the volume against its Round relief's with the analytic
+  difference, two tears, Unfold and Refold, a save and reopen),
+  `cli.sheet_tear_relief_outputs` (mitcad#4188: the Flange's cut sheet
+  part of one outer loop of 8 pieces and two cut lines, the plasma
+  check's Tear problem, a Flat Pattern view with two tear lines;
+  Rectangular reliefs none), `flat_tears_tests.rs` (also the cut sheet's
+  outline of lines and of a loop with a curve), `drawing_flat_tests.rs`
+  (a view's notch edges left out, other shapes' edges and wider notches
+  kept), `flange_sizes_tests.rs`.
 
 ## Kernel seam
 

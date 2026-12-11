@@ -23,22 +23,26 @@
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_OffsetCurve.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
+#include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_OffsetCurve.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_SweptSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
@@ -500,6 +504,67 @@ double boundary_length(const TopoDS_Shape& shape) {
     total += props.Mass();
   }
   return total;
+}
+
+namespace {
+
+// Whether a face lies in a plane: a plane, or a spline (an imported face,
+// a sheet body's wall) that is flat; analytic curved surfaces never.
+bool planar_face(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+  if (surface.IsNull()) {
+    return false; // a mesh body's triangles
+  }
+  switch (BRepAdaptor_Surface(face, false).GetType()) {
+  case GeomAbs_Plane:
+    return true;
+  case GeomAbs_Cylinder:
+  case GeomAbs_Cone:
+  case GeomAbs_Sphere:
+  case GeomAbs_Torus:
+    return false;
+  default:
+    return GeomLib_IsPlanarSurface(surface, Precision::Confusion()).IsPlanar();
+  }
+}
+
+} // namespace
+
+std::optional<BoundarySplit> boundary_split(const TopoDS_Shape& shape) {
+  require(shape);
+  if (shape.ShapeType() != TopAbs_FACE) {
+    throw Error("a boundary length needs a face");
+  }
+  const TopoDS_Face& face = TopoDS::Face(shape);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> wires;
+  TopExp::MapShapes(face, TopAbs_WIRE, wires);
+  if (wires.Extent() < 2 || !planar_face(face)) {
+    return std::nullopt;
+  }
+  const TopoDS_Wire outer_wire = BRepTools::OuterWire(face);
+  if (outer_wire.IsNull()) {
+    return std::nullopt;
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> outer_edges;
+  TopExp::MapShapes(outer_wire, TopAbs_EDGE, outer_edges);
+  // The same edges and rules as boundary_length, each edge once.
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(face, TopAbs_EDGE, edges);
+  BoundarySplit split;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+      continue;
+    }
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props, true);
+    (outer_edges.Contains(edge) ? split.outer : split.inner) += props.Mass();
+  }
+  if (split.inner <= 0.0) {
+    return std::nullopt;
+  }
+  return split;
 }
 
 std::optional<Circle> circle(const TopoDS_Shape& shape) {

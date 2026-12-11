@@ -1,0 +1,266 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a full round of a rim whose two roundings' contacts are one line
+along it and part round a notch (mitcad#4043, after mitcad#4037).
+
+The case: a hollow whose rim is 0.2 wide (a stadium plate or a spline
+plate, its top removed down to 0.2 walls), the rim's outer chain and its
+inner chain rounded 0.1 each, the rim wrapping round a notch whose arcs are
+not rounded. Each chain is an open stripe of several SurfData on the rim's
+top; their contacts there are one line along the rim, and the top is to
+survive only round the notch, where the inner stripe's corners end its
+contact (at the cavity's arc) and the outer one's runs on to the notch's
+arc. Each rounding alone built; both together failed: no ride was found
+(each kind of ride before takes a stripe of one SurfData on the face: both
+stripes, or the one ridden on), and the check for crossing blends (ChFi3d_StripeEdgeInter) threw
+on the two contacts lying on each other. The un-notched hollow's rim
+(both chains closed, the top consumed all round) failed the same way.
+
+- ChFi3d_Builder::Compute, where rides are found: two stripes, both open
+  or both closed, at least one of several SurfData on the face, the face
+  no strip between their edges, each SurfData of one along one of the
+  other's, and open chains of contacts ending at the same points
+  (rimRideOf, contactsAlong): the one along the other rides on it, the
+  face standing for the support (ChFi3d_RimRides). Which of two open
+  stripes rides is settled in ApplyRides, once the corners have cut their
+  ends: the one whose contacts then lie along the other's (where both did
+  before the corners, as on a stadium whose junctions coincide).
+  ApplyRides then splits the other's SurfData at the rider's ends and
+  junctions, as for the rides of a rider of several SurfData before; past
+  the rider's ends the other's contact bounds what is left of the face.
+- ApplyRides: the line ridden on, projected onto the rider's surface, is
+  put in the period of the rider's own contact curve there. On an analytic
+  blend's cylinder or torus the projection landed a period away, and the
+  sections at the rider's junctions, made from the curves' points, ran the
+  long way round (three quarters of a circle, tolerance 0.4).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4043.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 50c47d47..c5e15d7c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -1832,6 +1832,107 @@ static int surfDatasOn(const TopOpeBRepDS_DataStructure&                   DStr,
+   return SDs.Length();
+ }
+ 
++// Whether every SurfData of stripe P with a side on face F has its contact
++// there along a part (or the whole) of the contact of one of stripe L's
++// SurfData on F, within Tol (mitcad#4043).
++static bool contactsAlong(const TopOpeBRepDS_DataStructure& DStr,
++                          const occ::handle<ChFiDS_Stripe>& L,
++                          const occ::handle<ChFiDS_Stripe>& P,
++                          const TopoDS_Shape&               F,
++                          const double                      Tol)
++{
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aLs, aPs;
++  NCollection_Sequence<int>                          aOnLs, aOnPs;
++  if (surfDatasOn(DStr, L, F, aLs, aOnLs) == 0 || surfDatasOn(DStr, P, F, aPs, aOnPs) == 0)
++  {
++    return false;
++  }
++  for (int ip = 1; ip <= aPs.Length(); ip++)
++  {
++    if (aPs(ip)->IsOnCurve(aOnPs(ip)))
++    {
++      return false;
++    }
++    bool aOn = false;
++    for (int il = 1; il <= aLs.Length() && !aOn; il++)
++    {
++      double U1 = 0., U2 = 0.;
++      aOn = !aLs(il)->IsOnCurve(aOnLs(il))
++            && partOfContact(DStr, aLs(il), aOnLs(il), aPs(ip), aOnPs(ip), Tol, U1, U2, true, true);
++    }
++    if (!aOn)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++// Whether stripes A and B, both open or both closed, at least one of them
++// of several SurfData on face F, have one contact line on F (the contacts
++// of one there each along one of the other's; open chains of contacts
++// ending at the same points), F being no strip between their edges: a rim
++// as wide as the two roundings, consumed along its length, all round or
++// up to where the line's ends part round a notch (mitcad#4043). Rider is
++// the stripe whose contacts lie along the other's (B where both do).
++static bool rimRideOf(const TopOpeBRepDS_DataStructure& DStr,
++                      const occ::handle<ChFiDS_Stripe>& A,
++                      const occ::handle<ChFiDS_Stripe>& B,
++                      const TopoDS_Face&                F,
++                      const double                      Tol,
++                      occ::handle<ChFiDS_Stripe>&       Rider)
++{
++  int aNbClosed = 0;
++  for (const occ::handle<ChFiDS_Stripe>& S : {A, B})
++  {
++    if (S->Spine().IsNull() || S->SetOfSurfData().IsNull())
++    {
++      return false;
++    }
++    aNbClosed += (S->Spine()->IsClosed() || S->Spine()->IsPeriodic()) ? 1 : 0;
++  }
++  if (aNbClosed == 1)
++  {
++    return false;
++  }
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSDA, aSDB;
++  NCollection_Sequence<int>                          aOnA, aOnB;
++  const int aNbA = surfDatasOn(DStr, A, F, aSDA, aOnA);
++  const int aNbB = surfDatasOn(DStr, B, F, aSDB, aOnB);
++  if (aNbA == 0 || aNbB == 0 || std::max(aNbA, aNbB) < 2)
++  {
++    return false;
++  }
++  const TopoDS_Edge EA = spineEdgeOf(A->Spine(), F);
++  const TopoDS_Edge EB = spineEdgeOf(B->Spine(), F);
++  if (EA.IsNull() || EB.IsNull() || EA.IsSame(EB) || isStripBetween(F, EA, EB))
++  {
++    return false;
++  }
++  // (The ends of the two chains of contacts on F: the same points, either
++  // way round.)
++  const gp_Pnt aA1 = aSDA(1)->Vertex(true, aOnA(1)).Point();
++  const gp_Pnt aA2 = aSDA(aNbA)->Vertex(false, aOnA(aNbA)).Point();
++  const gp_Pnt aB1 = aSDB(1)->Vertex(true, aOnB(1)).Point();
++  const gp_Pnt aB2 = aSDB(aNbB)->Vertex(false, aOnB(aNbB)).Point();
++  if (aNbClosed == 0 && (aA1.Distance(aB1) > Tol || aA2.Distance(aB2) > Tol)
++      && (aA1.Distance(aB2) > Tol || aA2.Distance(aB1) > Tol))
++  {
++    return false;
++  }
++  if (contactsAlong(DStr, A, B, F, Tol))
++  {
++    Rider = B;
++    return true;
++  }
++  if (contactsAlong(DStr, B, A, F, Tol))
++  {
++    Rider = A;
++    return true;
++  }
++  return false;
++}
++
+ bool ChFi3d_Builder::RideOf(const occ::handle<ChFiDS_Stripe>& S,
+                             TopoDS_Face&                      F,
+                             TopoDS_Edge&                      E,
+@@ -4524,6 +4625,7 @@ static gp_Pnt2d insideNear(const TopoDS_Face&   F,
+ static NCollection_Sequence<gp_Pnt>&       ChFi3d_PartRideEnds();
+ static NCollection_Sequence<TopoDS_Shape>& ChFi3d_PartRideEndFaces();
+ static NCollection_Sequence<gp_Pnt>&       ChFi3d_RideJunctions();
++static NCollection_List<occ::handle<ChFiDS_Stripe>>& ChFi3d_RimRides();
+ // (ChFi3d_Builder_2.cxx.)
+ bool ChFi3d_CutBySections(const occ::handle<Geom_Surface>& S,
+                           const TopoDS_Face&               B,
+@@ -7174,6 +7276,15 @@ static NCollection_Sequence<gp_Pnt>& ChFi3d_RideJunctions()
+   return theJunctions;
+ }
+ 
++// The riders of rides over a rim whose two contacts part round a notch
++// (rimRideOf, mitcad#4043): which of the two stripes rides is settled in
++// ApplyRides, once the corners have cut their ends.
++static NCollection_List<occ::handle<ChFiDS_Stripe>>& ChFi3d_RimRides()
++{
++  static thread_local NCollection_List<occ::handle<ChFiDS_Stripe>> theRiders;
++  return theRiders;
++}
++
+ // The lines of the data structure that a part ride's blends share, with the
+ // range of the piece of the line ridden on (from its first parameter to its
+ // last): each stripe put its own ends on them (ChFi3d_FilDS), the rider's
+@@ -7567,6 +7678,18 @@ void ChFi3d_Builder::ApplyRides()
+   NCollection_List<TopoDS_Shape>::Iterator               itF(myRideFaces), itS(myRideSupports);
+   for (; itB.More(); itB.Next(), itA.Next(), itF.Next(), itS.Next())
+   {
++    // (A ride over a rim whose two contacts part round a notch, rimRideOf:
++    // the rider is the stripe whose contacts on F, cut by the corners at its
++    // ends, lie along the other's, mitcad#4043.)
++    if (ChFi3d_RimRides().Contains(itB.Value())
++        && !contactsAlong(DStr, itA.Value(), itB.Value(), itF.Value(), 10. * tolapp3d)
++        && contactsAlong(DStr, itB.Value(), itA.Value(), itF.Value(), 10. * tolapp3d))
++    {
++      const occ::handle<ChFiDS_Stripe> aRider = itA.Value();
++      itA.ChangeValue()                        = itB.Value();
++      itB.ChangeValue()                        = aRider;
++      ChFi3d_RimRides().Append(aRider);
++    }
+     const occ::handle<ChFiDS_Stripe>& A = itA.Value();
+     const occ::handle<ChFiDS_Stripe>& B = itB.Value();
+     // (B's SurfData on the support: one, or several where B's contact runs
+@@ -7738,6 +7861,33 @@ void ChFi3d_Builder::ApplyRides()
+         continue;
+       }
+       ChFiDS_FaceInterference& aFIB = SB->ChangeInterference(onB);
++      // (The line's curve on B's surface in the period of B's own contact
++      // there: on a periodic surface (an analytic blend's cylinder or torus)
++      // the projection may land a period away, and the sections at B's ends,
++      // made from the curves' points, ran the long way round, mitcad#4043.)
++      {
++        const occ::handle<Geom_Surface>& aSB = DStr.Surface(SB->Surf()).Surface();
++        if (!aFIB.PCurveOnSurf().IsNull())
++        {
++          const gp_Pnt2d aOwn = aFIB.PCurveOnSurf()->Value(aFIB.FirstParameter());
++          const gp_Pnt2d aNew = PCB->Value(against ? t2 : t1);
++          gp_Vec2d       aShift(0., 0.);
++          if (aSB->IsUPeriodic())
++          {
++            const double aPer = aSB->UPeriod();
++            aShift.SetX(aPer * std::round((aOwn.X() - aNew.X()) / aPer));
++          }
++          if (aSB->IsVPeriodic())
++          {
++            const double aPer = aSB->VPeriod();
++            aShift.SetY(aPer * std::round((aOwn.Y() - aNew.Y()) / aPer));
++          }
++          if (aShift.Magnitude() > 0.)
++          {
++            PCB->Translate(aShift);
++          }
++        }
++      }
+       aFIB.SetInterference(FI.LineIndex(), aFIB.Transition(), PCB, PCB);
+       // (Run from t2 to t1 where B runs against A: the line's transition on
+       // B's surface is turned once B is in the data structure,
+@@ -8448,6 +8598,7 @@ void ChFi3d_Builder::Compute()
+   ChFi3d_PartRideEnds().Clear();
+   ChFi3d_PartRideEndFaces().Clear();
+   ChFi3d_RideJunctions().Clear();
++  ChFi3d_RimRides().Clear();
+   ChFi3d_PartRideLines().Clear();
+   ChFi3d_PartRideRanges().Clear();
+   myStripeFailed.Clear();
+@@ -9415,6 +9566,26 @@ void ChFi3d_Builder::Compute()
+                 myRideSupports.Append(F);
+                 aPartRide = true;
+               }
++              // Two stripes, both open or both closed, at least one of
++              // several SurfData on F, whose contacts on F are one line (a
++              // rim as wide as the two roundings, its top consumed along its
++              // length, mitcad#4043): F vanishes, or survives only past the
++              // line's ends, where the two contacts part (round a notch).
++              // The one along the other rides on it; for open stripes which
++              // of the two rides is settled once the corners have cut their
++              // ends (ApplyRides: the one whose contact is then a part of
++              // the other's).
++              occ::handle<ChFiDS_Stripe> aRimRider;
++              if (!aPartRide && rimRideOf(DStr, A, B, F, tolc, aRimRider))
++              {
++                myRideStripes.Append(aRimRider);
++                myRideOn.Append(aRimRider == B ? A : B);
++                myRideFaces.Append(F);
++                myRideEdges.Append(TopoDS_Edge());
++                myRideSupports.Append(F);
++                ChFi3d_RimRides().Append(aRimRider);
++                aPartRide = true;
++              }
+               continue;
+             }
+             const TopoDS_Edge EA = spineEdgeOf(A->Spine(), F);

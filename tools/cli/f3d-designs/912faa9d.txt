@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A rail with a row of slots (4 items, mitcad#3327): the slots' sketch
+# lies on the rail's face, its row held centred on a projected edge by
+# a midpoint the file's own sketch does not meet (the row stays centred
+# on a longer rail than the extrusion now makes). The midpoint comes in
+# inactive, the sketch whole and parametric; the cut through the slots
+# matches the stored body. The cut's profile records (#3) are those of
+# the longer rail too (its end edge splits the last slot's sides), so
+# they match the sketch's regions only in part: its inputs are not all
+# read.
+parametric: #0,#1,#2,#3
+inferred: #3
+volume tolerance: 1e-6

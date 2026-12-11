@@ -985,6 +985,10 @@ public:
 
   // What Rename's fx calls with the row's index (BrowserTree).
   void setNameFormula(std::function<void(const QModelIndex&)> call) { m_nameFormula = std::move(call); }
+  // A row's tooltip as shown, from its own (`own`): what the panel adds
+  // when it is asked (a sketch's plane, mitcad#4296; BrowserTree).
+  void setRowTip(std::function<QString(const QModelIndex&, const QString&)> tip) { m_rowTip = std::move(tip); }
+  QString rowTip(const QModelIndex& index, const QString& own) const { return m_rowTip ? m_rowTip(index, own) : own; }
 
   QRect nameTextRect(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     QStyleOptionViewItem opt = option;
@@ -1197,11 +1201,20 @@ public:
           tip = BrowserPanel::tr("Sketches: %1").arg(names.join(QStringLiteral(", ")));
         } else {
           const QModelIndex sketch = index.model()->index(button, kName, index);
-          tip = elidedTip(sketch.data(Qt::DisplayRole).toString(), sketch.data(Qt::ToolTipRole).toString());
+          tip = rowTip(sketch, elidedTip(sketch.data(Qt::DisplayRole).toString(),
+                                         sketch.data(Qt::ToolTipRole).toString()));
         }
       } else if (at.elided) {
         // The name in full (mitcad#1932).
-        tip = elidedTip(index.data(Qt::DisplayRole).toString(), index.data(Qt::ToolTipRole).toString());
+        tip = rowTip(index, elidedTip(index.data(Qt::DisplayRole).toString(), index.data(Qt::ToolTipRole).toString()));
+      }
+      if (tip.isEmpty()) {
+        // The row's own tooltip, with what is read only when it shows (a
+        // sketch's plane, mitcad#4296).
+        const QString own = index.data(Qt::ToolTipRole).toString();
+        if (const QString full = rowTip(index, own); full != own) {
+          tip = full;
+        }
       }
       if (!tip.isEmpty()) {
         // Kept on the row (the viewport's pixels, where the moves go), and
@@ -1516,6 +1529,7 @@ private:
   QPersistentModelIndex m_sketchHover;
   int m_sketchHoverAt = -1;
   std::function<void(const QModelIndex&)> m_nameFormula; // mitcad#3861
+  std::function<QString(const QModelIndex&, const QString&)> m_rowTip; // mitcad#4296
 };
 
 // The rows of the tree in a floating card: like a macOS sidebar, a selected
@@ -1879,6 +1893,10 @@ public:
     }
     // Rename's fx (mitcad#3861): the editor ends and the panel asks for the
     // row's name formula.
+    // A sketch row's plane, read as its tooltip shows (mitcad#4296).
+    m_delegate->setRowTip([this](const QModelIndex& index, const QString& own) {
+      return m_panel.rowTip(itemFromIndex(index.siblingAtColumn(kName)), own);
+    });
     m_delegate->setNameFormula([this](const QModelIndex& index) {
       QTreeWidgetItem* item = itemFromIndex(index);
       if (item != nullptr) {
@@ -2309,6 +2327,7 @@ protected:
     cancelSlowClick();
     const QPoint at = event->position().toPoint();
     m_partPress = false;
+    m_pressedBinding = QPersistentModelIndex();
     // A right click on a selection set's row keeps the selection
     // (mitcad#2192): its menu's Add Selection and Replace with Selection
     // take it; selecting the row would select the set's members instead.
@@ -2407,6 +2426,16 @@ protected:
     if (m_partPress) {
       if (event->button() == Qt::LeftButton) {
         m_partPress = false;
+        const QPersistentModelIndex pressed = std::exchange(m_pressedBinding, QPersistentModelIndex());
+        const QPoint at = event->position().toPoint();
+        if (QTreeWidgetItem* item = itemFromIndex(pressed); item != nullptr && item == itemAt(at)) {
+          const QRect badge = partsOf(item).fx;
+          if (badge.contains(at)) {
+            const BrowserNode node = m_panel.nodeOf(item);
+            qDebug().noquote() << QStringLiteral("Browser fx click %1").arg(node.path);
+            emit m_panel.bindingsRequested(node, globalRect(badge), true);
+          }
+        }
       }
       event->accept();
       return;
@@ -2866,10 +2895,10 @@ private:
       }
       return true;
     }
-    // The fx badge pins the row's bindings card (mitcad#862).
+    // Pin on release so the new popup does not receive the tail of the
+    // badge click, which is outside the popup.
     if (!parts.fx.isEmpty() && parts.fx.contains(at)) {
-      qDebug().noquote() << QStringLiteral("Browser fx click %1").arg(node.path);
-      emit m_panel.bindingsRequested(node, globalRect(parts.fx), true);
+      m_pressedBinding = indexFromItem(item, kName);
       return true;
     }
     // A configurable component's gear opens its options' card (mitcad#2778);
@@ -2914,6 +2943,7 @@ private:
   // A press (or double-click) consumed by a light bulb or radio button: its
   // moves and release are consumed too (mitcad#344).
   bool m_partPress = false;
+  QPersistentModelIndex m_pressedBinding;
   // A slow second click (mitcad#177): the press that may be one, where it
   // was, and the row it renames when the timer fires.
   bool m_renamePress = false;
@@ -4903,6 +4933,37 @@ QTreeWidgetItem* BrowserPanel::addSketchRow(QTreeWidgetItem* parent, const Docum
   return row;
 }
 
+QString BrowserPanel::rowTip(const QTreeWidgetItem* item, const QString& own) {
+  if (item == nullptr || !m_sketchPlaneText) {
+    return own;
+  }
+  const BrowserNode node = nodeOf(item);
+  if (node.type != BrowserNode::Type::Sketch || node.uid.isEmpty()) {
+    return own;
+  }
+  // Read now, as the tooltip shows (mitcad#4296): not for every sketch row
+  // as the tree is made.
+  const SketchPlaneText plane = m_sketchPlaneText(node.uid);
+  if (plane.text.isEmpty()) {
+    return own;
+  }
+  const QString line = QStringLiteral("%1: %2").arg(node.path, plane.text);
+  if (line != m_loggedSketchPlane) {
+    m_loggedSketchPlane = line;
+    qDebug().noquote() << QStringLiteral("Browser sketch plane %1").arg(line);
+  }
+  if (!plane.lost) {
+    return own.isEmpty() ? plane.text : own + QLatin1Char('\n') + plane.text;
+  }
+  // A plane or face that is gone: in the warning colour, the rest as it
+  // reads in plain text.
+  QString rich = own.toHtmlEscaped();
+  rich.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+  return (rich.isEmpty() ? QString() : rich + QStringLiteral("<br>")) +
+         QStringLiteral("<span style='color:%1'>%2</span>")
+             .arg(warningColor(m_tree != nullptr ? m_tree->palette() : palette()).name(), plane.text.toHtmlEscaped());
+}
+
 void BrowserPanel::markFeatureRow(QTreeWidgetItem* row, const DocumentSnapshot::Feature& feature,
                                   const QStringList& linked, bool off, bool shown) {
   if (!linked.isEmpty()) {
@@ -6457,7 +6518,17 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
   const QIcon icon = themeIcon(analysisIcon(type));
   // A plane that cannot be found stays the error it is (mitcad#1230).
   const AnalysisNote note = error.isEmpty() ? m_analysisNotes.value(name) : AnalysisNote{};
-  QString tooltip = QStringLiteral("%1: %2").arg(name, error.isEmpty() ? kind : error);
+  // The model's reason names what is missing by its id (a body, a face, a
+  // plane): the row says it in words, the reason goes to the log
+  // (mitcad#4158; docs/ui-conventions.md, "What a text says").
+  QString tooltip =
+      error.isEmpty() ? QStringLiteral("%1: %2").arg(name, kind)
+                      : tr("%1: something it uses is not there at the timeline marker").arg(name);
+  if (!error.isEmpty() && m_loggedAnalysisErrors.value(name) != error) {
+    m_loggedAnalysisErrors.insert(name, error);
+    qDebug().noquote() << QStringLiteral("Browser analysis %1 not shown: %2")
+                              .arg(name, analysis.value(QStringLiteral("error")).toString());
+  }
   if (!note.text.isEmpty()) {
     tooltip += QLatin1Char('\n') + note.text;
   }
@@ -8252,6 +8323,12 @@ QStyledItemDelegate* browserRows::installDelegate(QAbstractItemView* view) {
 void browserRows::setEyeRight(QStyledItemDelegate* delegate, bool right) {
   if (auto* rows = dynamic_cast<BrowserDelegate*>(delegate)) {
     rows->setPlaces(false, right);
+  }
+}
+
+void browserRows::setSpacing(QStyledItemDelegate* delegate, BrowserRowSpacing spacing) {
+  if (auto* rows = dynamic_cast<BrowserDelegate*>(delegate)) {
+    rows->setSpacing(spacing); // mitcad#4121
   }
 }
 

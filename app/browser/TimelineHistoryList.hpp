@@ -9,6 +9,8 @@
 #include <QStringList>
 #include <QTreeWidget>
 
+#include "BrowserPreferences.hpp"
+
 class QStyledItemDelegate;
 
 namespace mitcad {
@@ -41,7 +43,12 @@ class TimelineWidget;
 // tooltip is the cell's. TimelineWidget owns all of it; this class only
 // shows its state and passes the gestures on.
 //
-// For UI tests TimelineWidget::logLayout logs, in the window's
+// The rows' height follows Preferences › Display › History list row
+// spacing (mitcad#4121): Compact, Standard (the default) or Comfortable,
+// the Browser's three heights for the rows of this list alone.
+//
+// For UI tests TimelineWidget::logLayout logs "History list row spacing
+// <spacing>: rows <n> px high" and, in the window's
 // coordinates, "History row <name> at x,y" for each row in sight,
 // "History group <name> at x,y" (and "History group <name> arrow at x,y")
 // for a group's row, "History eye <name> at x,y" for a light bulb and
@@ -77,6 +84,16 @@ public:
   QStringList layoutLines() const;
   // The marker is pressed and dragged (mitcad#3799).
   bool markerDragging() const { return m_dragMarker; }
+  // The rows' spacing (mitcad#4121, Preferences › Display › History list
+  // row spacing; the list reads and follows the saved one itself): the
+  // rows laid out again at once with their new height, the row at the top
+  // still at the top, the selection and what is folded as they were; the
+  // card's height follows (TimelineWidget::listHeightChanged).
+  void setRowSpacing(BrowserRowSpacing spacing);
+  BrowserRowSpacing rowSpacing() const { return m_spacing; }
+  // A row's height as the rows are laid out now (0 without rows), logged
+  // as "History list row spacing <spacing>: rows <n> px high".
+  int shownRowHeight() const;
 
 protected:
   void paintEvent(QPaintEvent* event) override;
@@ -162,6 +179,8 @@ private:
   QString m_loggedRows;
   QString m_loggedSelection;
   QStringList m_loggedEyes;
+  // The rows' spacing (mitcad#4121).
+  BrowserRowSpacing m_spacing = BrowserRowSpacing::Standard;
 };
 
 } // namespace mitcad

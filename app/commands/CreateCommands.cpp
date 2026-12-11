@@ -74,6 +74,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Print Regions (mitcad#3837): its place is the layout's (3D Print's
   // Prepare group, after Split for Print Bed).
   registry.add(printRegionsCommand(context));
+  // Curve Through Points (mitcad#4130): its place is the layout's (the
+  // Curves submenu, after Composite Curve).
+  registry.add(curveThroughPointsCommand(context));
 }
 
 } // namespace mitcad

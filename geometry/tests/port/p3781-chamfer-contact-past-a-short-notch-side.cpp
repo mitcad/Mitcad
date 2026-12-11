@@ -20,7 +20,7 @@
 // the two bevels. (The rim alone, whose end would need a new face on the
 // wall's plane, the kernel does not build: not tested. At the small size
 // the rim's end on the +x side lies 0.0085 off the wall's plane and the
-// patch leaves it: printed, not checked.)
+// patch leaves it: printed, not checked; port patch 4140 fixes it.)
 //
 // (No volume check: the volume integration on these spline faces wanders
 // by more than the bevels' differences.)
@@ -251,7 +251,8 @@ void test_rim_and_back_past_the_short_sides() {
 
 // At the small size the rim's end section on the +x side ends 0.0085 off
 // the wall's plane: the patch leaves it (not on the side's line), and the
-// chamfer stays invalid there. Kept as it is so that a later fix shows.
+// chamfer stays invalid there. Printed only: port patch 4140, later in the
+// chain, puts that end on the line (its test checks the small size).
 void test_small_size_not_met() {
   const Item         item = small();
   const TopoDS_Shape body = notched(item);

@@ -1,0 +1,106 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset) of a prism whose side is a surface of
+linear extrusion, notched at its removed top (mitcad#4257, follow-up of
+mitcad#4249). The plane of the removed top meets the offset of the side
+all round; the section is a closed curve (a B-spline from 0 to 1), closed
+where the outline closes, and the notch cuts it in two pieces on the top:
+one from the curve's start to the notch, one from the notch to the curve's
+end. TrimEdge trims each piece between the vertices on it, here the
+crossing with the offset of the notch's wall and the vertex at the
+closure. That vertex lies at both ends of the curve, and its parameter
+came out as the curve's start (0) also for the piece lying at the curve's
+end (0.76 to 1), which was then trimmed from 0 to the notch's wall's
+crossing (0.764): across the notch. The side's offset ran
+over the opening, the top came back across it, and the notch's faces got
+no inside wall (a solid of 9 faces, a point under the removed top inside
+it, the hollow outside it).
+
+New: ParameterAtClosure takes such a vertex's parameter at the other end of
+the curve where the curve is closed (or periodic), the parameter is at one
+end of it outside the edge's range and the other end lies within the range.
+Nothing else changes: a parameter within the edge's range, or of a curve
+that is not closed, stays as it was.
+
+Left: the same notch through the whole height of the prism (the side split
+at the outline's closure into two faces on one surface, mitcad#4259) and
+joins by arcs (mitcad#4260).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4257.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 399a57c5..ff2f88f4 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7863,6 +7863,61 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+   return true;
+ }
+ 
++//=======================================================================
++// function : ParameterAtClosure
++// purpose  : The parameter theU of the vertex theV on the edge theE of
++//            range [theT1, theT2], taken at the other end of the edge's
++//            curve where the curve is closed (or periodic), theU is at one
++//            end of it outside the range and the other end lies within the
++//            range: a vertex where a closed curve closes lies at both its
++//            ends, and the edge holds only one of them (mitcad#4257). The
++//            plane of a removed top meets the offset of an extruded side
++//            all round, the section closed where the side's outline closes,
++//            and a notch at the top cuts it in two pieces on the top. The
++//            piece at the end of the curve, from the notch to the closure,
++//            got the closure's vertex at the curve's start and was trimmed
++//            from the start to the notch's wall instead: across the notch,
++//            so the side's offset ran over the opening and the top came
++//            back across it (a solid of 9 faces, the cavity filled).
++//=======================================================================
++static double ParameterAtClosure(const TopoDS_Edge&   theE,
++                                 const TopoDS_Vertex& theV,
++                                 const double         theU,
++                                 const double         theT1,
++                                 const double         theT2)
++{
++  const double aTolP = Precision::PConfusion();
++  if (theU > theT1 - aTolP && theU < theT2 + aTolP)
++  {
++    return theU;
++  }
++  double                         aF, aL;
++  const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(theE, aF, aL);
++  if (aC.IsNull())
++  {
++    return theU;
++  }
++  const double aCF = aC->FirstParameter();
++  const double aCL = aC->LastParameter();
++  if (Precision::IsInfinite(aCF) || Precision::IsInfinite(aCL))
++  {
++    return theU;
++  }
++  if (!aC->IsPeriodic() && aC->Value(aCF).Distance(aC->Value(aCL)) > BRep_Tool::Tolerance(theV))
++  {
++    return theU;
++  }
++  if (std::abs(theU - aCF) < aTolP && aCL > theT1 - aTolP && aCL < theT2 + aTolP)
++  {
++    return aCL;
++  }
++  if (std::abs(theU - aCL) < aTolP && aCF > theT1 - aTolP && aCF < theT2 + aTolP)
++  {
++    return aCF;
++  }
++  return theU;
++}
++
+ //=======================================================================
+ // function : TrimEdge
+ // purpose  : Trim the edge of the largest of descendants in AsDes2d.
+@@ -7922,6 +7977,7 @@ bool TrimEdge(
+         }
+         U = Projector.LowerDistanceParameter();
+       }
++      U = ParameterAtClosure(NE, V, U, aT1, aT2);
+       if (U < UMin)
+       {
+         UMin = U;

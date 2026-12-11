@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# Convert to Curve's options (mitcad#4133) on sketch-convert-curve-options.json's
+# Sketch1 (two fixed framing points at (-10, -10) and (70, 70); line A c7
+# from p3 (0, 0) to p4 (40, 0), an arc c8 of radius 20 about p9 (40, 20)
+# from p4 to p5 (60, 20), line C c10 from p5 to p6 (60, 60), joined by
+# Tangent relations):
+#   1. A double-click on A picks the line-arc-line path; Convert to Curve
+#      from the Modify menu previews one spline; the panel's readout gives
+#      the measured deviation, the tolerance in use (Auto's 2 mm) and the
+#      control points; Keep Originals previews again with its readout.
+#   2. Show Curvature combs the previewed spline; turned off, the comb goes.
+#   3. Cancel leaves the sketch and the undo history as they were.
+#   4. Again with Keep Originals and OK: one spline, A, the arc and C kept
+#      as construction geometry, one undo step; Undo and Redo.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. ASCII only: "..." of a command's name is matched by ".?".
+# Run by tools/ui-sketch-convert-curve-options-test.sh (Linux, in the
+# Floating and the Docked layout).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. The whole path, previewed, with its readout; then Keep Originals.
+mark
+sketch-dblclick 20 0
+wait-log '^Double-click on c7: chain '
+expect-selection 3 0
+capture-undo-depth before
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Convert to Curve'
+wait-log '^Command Convert to Curve.? started'
+wait-log '^Preview Convert to Curve.?: ok'
+wait-log '^Panel Convert to Curve.? note: Deviation [0-9.]+ mm of tolerance 2([.]0+)? mm \(Auto\); control points: [0-9]+$'
+wait-idle
+mark
+invoke-widget input_keep_originals click
+wait-log '^Preview Convert to Curve.?: ok'
+wait-log '^Panel Convert to Curve.? note: Deviation [0-9.]+ mm of tolerance 2([.]0+)? mm \(Auto\); control points: [0-9]+$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-options-preview.png'
+
+# 2. Show Curvature on the preview, then off again.
+mark
+invoke-widget input_show_curvature click
+wait-log '^Preview curvature comb c[0-9]+$'
+wait-log '^Sketch curvature comb: c[0-9]+: '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-options-comb.png'
+mark
+invoke-widget input_show_curvature click
+wait-log '^Preview curvature comb off$'
+wait-idle
+
+# 3. Cancel: nothing changed.
+mark
+key Escape
+wait-log '^Command Convert to Curve.? cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c8.type' '^arc$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^null$'
+
+# 4. Keep Originals and OK, then Undo and Redo.
+mark
+sketch-dblclick 20 0
+wait-log '^Double-click on c7: chain '
+expect-selection 3 0
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Convert to Curve'
+wait-log '^Command Convert to Curve.? started'
+wait-log '^Preview Convert to Curve.?: ok'
+mark
+invoke-widget input_keep_originals click
+wait-log '^Preview Convert to Curve.?: ok'
+wait-idle
+key Return
+wait-log '^Convert to curve of (c[0-9]+, ){2}c[0-9]+, tolerance auto, keeping the originals$'
+wait-log '^Added Convert to Curve'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c8.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.type=spline.control' '^\["p(3|6)",.*,"p(6|3)"\]$'
+mark
+command edit.undo
+wait-log '^Undo: Convert to Curve in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^null$'
+mark
+command edit.redo
+wait-log '^Redo: Convert to Curve in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^true$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

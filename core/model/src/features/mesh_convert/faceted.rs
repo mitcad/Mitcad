@@ -25,7 +25,9 @@
 //!    mesh, with holes) and of more (non-manifold) are counted and refused.
 //! 3. The triangles are turned to agree with their neighbours across every
 //!    edge, each connected shell outwards (a positive volume); a mesh that
-//!    cannot be oriented and a shell that encloses nothing are refused. A
+//!    cannot be oriented (with the number of edges across which it turns
+//!    over onto its other side, mitcad#4291) and a shell that encloses
+//!    nothing are refused. A
 //!    shell inside another is a cavity of it, turned to face into the
 //!    cavity, and a shell inside a cavity a solid again (mitcad#3085);
 //!    shells that cross each other are refused.
@@ -1126,6 +1128,9 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     let mut flipped = vec![false; n];
     let mut shell_of = vec![u32::MAX; n];
     let mut shells: Vec<Vec<u32>> = Vec::new();
+    // The edges across which the triangles, oriented from the first one
+    // of their shell, disagree (mitcad#4291: the refusal counts them).
+    let mut disagree: HashSet<u64> = HashSet::new();
     for seed in 0..n {
         if shell_of[seed] != u32::MAX {
             continue;
@@ -1147,15 +1152,27 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
                     members.push(u as u32);
                     stack.push(u);
                 } else if flipped[u] != needs {
-                    return Err(
-                        "the mesh cannot be oriented: its triangles do not agree on a side \
-                         (a one-sided surface)"
-                            .to_owned(),
-                    );
+                    disagree.insert(edge_key(a, b));
                 }
             }
         }
         shells.push(members);
+    }
+    let plural_count = disagree.len();
+    if plural_count == 1 {
+        return Err(
+            "the mesh cannot be oriented: across 1 edge its triangles do not agree on a side \
+             (a surface with one side only); Repair Mesh removes the triangles where the \
+             surface turns over onto its other side"
+                .to_owned(),
+        );
+    }
+    if plural_count > 1 {
+        return Err(format!(
+            "the mesh cannot be oriented: across {plural_count} edges its triangles do not \
+             agree on a side (a surface with one side only); Repair Mesh removes the \
+             triangles where the surface turns over onto its other side"
+        ));
     }
     for (t, tri) in triangles.iter_mut().enumerate() {
         if flipped[t] {

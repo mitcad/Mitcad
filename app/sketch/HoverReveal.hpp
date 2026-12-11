@@ -23,10 +23,12 @@ constexpr int kRevealDelayMs = 500;
 constexpr int kRevealLingerMs = 800;
 
 // The constraints and dimensions that refer to the point or curve `entity`
-// (their ids), and `entity` itself when it is fixed (its Fix symbol, which
-// the overlay picks by the entity's id): what the overlay highlights and
-// draws while the pointer rests on it. Empty for an id the sketch has no
-// point or curve of.
+// (their ids), for a curve also those that refer to its own start, end,
+// center or apex point (mitcad#4297; not the sketch's origin, and not a
+// spline's other control or fit points), and `entity` itself when it is
+// fixed (its Fix symbol, which the overlay picks by the entity's id): what
+// the overlay highlights and draws while the pointer rests on it. Empty for
+// an id the sketch has no point or curve of.
 QSet<QString> relatedAnnotations(const SketchModel& model, const QString& entity);
 
 // Of `related`, the constraints' ids (with "fix" for the entity's Fix

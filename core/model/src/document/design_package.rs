@@ -37,7 +37,13 @@ pub const UNSAVED_DESIGN_NAME: &str = "design.mitcad";
 const IMAGE_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
 
 /// The images of a texture besides its base colour (`appearance::MAPS`).
-const TEXTURE_MAPS: [&str; 4] = ["normal", "roughness", "metalness", "occlusion"];
+const TEXTURE_MAPS: [&str; 5] = [
+    "normal",
+    "roughness",
+    "metalness",
+    "occlusion",
+    "displacement",
+];
 
 /// A file the caller adds to a package: its name in the zip (relative,
 /// `/` between folders) and its bytes.

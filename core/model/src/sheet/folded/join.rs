@@ -662,7 +662,8 @@ fn bend_part<K: Kernel>(
     let along = if flip { -1.0 } else { 1.0 };
     if overhang.0 || overhang.1 {
         let mut beside = Vec::new();
-        let root = relief.depth;
+        // (A Tear's, mitcad#4052: its clearance.)
+        let root = relief.cut_depth();
         if !root.is_finite() || root <= NEAR {
             return Err(
                 "the face passes an end of the sheet's edge, where Bend Edges cut it back \

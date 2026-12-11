@@ -798,6 +798,19 @@ impl DocState {
                     .filter(|(uid, _)| occurrences.contains(uid))
                     .map(|(_, expression)| expression),
             )
+            // The options of a design linked with its components that a
+            // copied occurrence places, which may be bound to parameters
+            // of this design (mitcad#2695): those parameters come along, so
+            // that a component saved as a design reads its link in the
+            // same values (mitcad#2781).
+            .chain(
+                occurrences
+                    .iter()
+                    .filter_map(|uid| source.assembly.occurrence(*uid))
+                    .filter_map(|o| source.assembly.component(o.component))
+                    .filter_map(|c| c.link.as_ref()?.tree.as_ref()?.options.as_ref())
+                    .flat_map(|options| options.parameters.values()),
+            )
             .filter_map(|text| crate::expr::Expr::parse(text).ok())
             .collect();
         let mut independent: BTreeSet<ParamId> = features
@@ -1470,6 +1483,9 @@ impl CopyReferences<'_> {
                     let mapped = if internal { self.body(*body) } else { *body };
                     copy.links.insert(mapped, link);
                 }
+                // What its ends meet in other components (mitcad#4183), as
+                // a construction point's datums.
+                self.datum_links(&mut copy.datum_links, &original.datum_links, component)?;
             }
             // A construction plane's faces on other components' bodies
             // (mitcad#196): as a sweep's.
@@ -1569,7 +1585,15 @@ impl CopyReferences<'_> {
                     } else {
                         true
                     };
-                    copy.source = if internal {
+                    copy.source = if let (true, crate::sketch::ProjectionSource::FreeEdge(free)) =
+                        (internal, &original.source)
+                    {
+                        // An open edge of a surface (mitcad#4138): the faces
+                        // of its opening the copy's.
+                        crate::sketch::ProjectionSource::FreeEdge(Box::new(remap_free_edge(
+                            free, &text,
+                        )?))
+                    } else if internal {
                         // Another sketch's entity (mitcad#904): its sketch's
                         // copy when that is copied too.
                         let remapped = match &original.source {
@@ -1578,7 +1602,8 @@ impl CopyReferences<'_> {
                             | crate::sketch::ProjectionSource::Datum(_) => {
                                 remap_text(&original.source.to_string(), &text)
                             }
-                            crate::sketch::ProjectionSource::Topo(_) => {
+                            crate::sketch::ProjectionSource::Topo(_)
+                            | crate::sketch::ProjectionSource::FreeEdge(_) => {
                                 remap_reference(&original.source.to_string(), &text)
                             }
                         };
@@ -1945,6 +1970,27 @@ impl TopologyCopy<'_> {
             TopoName::Vertex(vertex) => TopoName::Vertex(self.vertex(vertex)),
         }
     }
+}
+
+/// A projected open edge of a surface (mitcad#4138) with the faces of its
+/// opening named as the copied features' faces.
+fn remap_free_edge(
+    free: &crate::sketch::free_edge_source::FreeEdgeSource,
+    uids: &HashMap<String, String>,
+) -> Result<crate::sketch::free_edge_source::FreeEdgeSource, ModelError> {
+    let mut copied = free.clone();
+    for face in &mut copied.opening.faces {
+        let renamed = remap_reference(&face.to_string(), uids);
+        *face = match renamed.parse::<TopoName>() {
+            Ok(TopoName::Face(renamed)) => renamed,
+            _ => {
+                return Err(invalid(format!(
+                    "copy projection: {renamed} is not the name of a face"
+                )));
+            }
+        };
+    }
+    Ok(copied)
 }
 
 /// Replaces the feature ids `F<n>` in a reference text: an `F` that does

@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -146,5 +147,21 @@ bool lies_inside(const Shape& shape, const Shape& other);
 // everything they touch, without a warning. A classifier that fails keeps
 // the shape in.
 std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shapes);
+
+// (mitcad#4219) The words in a failed union's detail before the inputs it
+// lost, counted from 0 in the order the union was given them, separated by
+// ", " ("…; inputs it lost: 1, 3"). The model names those bodies in its
+// message (core/model-base/src/kernel.rs, KernelError::UNION_LOST_INPUTS,
+// the same words).
+inline constexpr const char* kLostInputs = "inputs it lost: ";
+
+// The error text of a union of `shapes` that lost the shapes `lost`
+// (indices in `shapes`, in order; mitcad#4219): `message` for the person,
+// placed (user_error.hpp) with a point inside each lost shape (the first
+// points_inside found; none where it found none) and the detail `message`
+// followed by kLostInputs and the indices. Without `lost`, `message` as it
+// is.
+std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
+                              const std::string& message);
 
 } // namespace mitcad::geometry::detail

@@ -46,3 +46,6 @@ mod thicken_hides_surface_3730_tests;
 // Split Body by a single plane keeps its pieces' ids across large size
 // edits (mitcad#3846).
 mod split_body_sides_3846_tests;
+// Boundary Surface's Network through the curves of Blend Curves and other
+// curve features (mitcad#3909).
+mod boundary_network_feature_curves_3909_tests;

@@ -46,6 +46,7 @@ pub mod types {
     pub const BLOCK_HEADER: u16 = 0x31;
     pub const LAYER_CONTROL: u16 = 0x32;
     pub const LAYER: u16 = 0x33;
+    pub const STYLE: u16 = 0x35;
     pub const LWPOLYLINE: u16 = 0x4D;
     pub const HATCH: u16 = 0x4E;
 }
@@ -320,6 +321,8 @@ pub enum EntityData {
         height: f64,
         rotation: f64,
         value: String,
+        /// The handle of its text style, when it reads.
+        style: Option<u64>,
     },
     /// A subdivision mesh: its control cage, the mesh at level 0.
     Mesh {
@@ -372,7 +375,19 @@ pub enum Kind {
     Entity(EntityCommon, EntityData),
     BlockHeader(BlockHeader),
     Layer(Layer),
+    /// A text style (`STYLE`, mitcad#4020).
+    Style(Style),
     Other,
+}
+
+/// A text style: its name and font files.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    pub name: String,
+    /// The font file (`txt`, `malgun.ttf`).
+    pub font: String,
+    /// The big font file, empty when none.
+    pub bigfont: String,
 }
 
 /// An object read from the file.
@@ -561,6 +576,9 @@ pub fn read(
         let kind = match type_code {
             types::BLOCK_HEADER => Kind::BlockHeader(block_header(&mut r)?),
             types::LAYER => Kind::Layer(layer(&mut r)?),
+            // A style that does not read stands as an object of its own:
+            // the import does not need it.
+            types::STYLE => style(&mut r).map_or(Kind::Other, Kind::Style),
             _ => Kind::Other,
         };
         (kind, ds)
@@ -744,6 +762,29 @@ fn layer(r: &mut Reader) -> Result<Layer, DwgError> {
         color,
         frozen,
         off,
+    })
+}
+
+/// A text style (the specification's STYLE object): the name, the entry
+/// flags, vertical and shape file bits, the fixed height, width factor and
+/// oblique angle, the generation, the last height, then the font files.
+fn style(r: &mut Reader) -> Result<Style, DwgError> {
+    let name = r.text()?;
+    table_entry_flags(r)?;
+    let d = &mut r.data;
+    d.bit()?;
+    d.bit()?;
+    d.bd()?;
+    d.bd()?;
+    d.bd()?;
+    d.rc()?;
+    d.bd()?;
+    let font = r.text()?;
+    let bigfont = r.text()?;
+    Ok(Style {
+        name,
+        font,
+        bigfont,
     })
 }
 
@@ -1080,11 +1121,14 @@ fn flat(r: &mut Reader, code: u16) -> Result<EntityData, DwgError> {
                 ([x, y, elevation], height, rotation)
             };
             let value = r.text()?;
+            // The style: the first of the text's own handles.
+            let style = r.h().ok().map(|h| h.handle);
             EntityData::Text {
                 position,
                 height,
                 rotation,
                 value,
+                style,
             }
         }
     })

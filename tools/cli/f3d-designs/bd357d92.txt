@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# A turned foot (12 items, mitcad#3106): a disc with a tapered ring on
+# it, the ring's inner rim rounded with 1, a groove revolved into its
+# outer side, then the edge between the groove and the strip 0.28 wide
+# left of the ring's top rounded with 1 (#11). The ball rolls off the
+# strip, over the earlier rounding, and comes to rest on the ring's
+# inner wall (rolled_past.hpp); before, the strip's plane was continued
+# and the rounding took 2 mm³ away where the file takes 53, and the
+# item fell back. Nothing falls back; the final body is the stored
+# volume within 1e-6.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11
+volume tolerance: 1e-6

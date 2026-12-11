@@ -2397,10 +2397,10 @@ What is not sent within %n seconds is sent the next time the project opens.</num
 <context>
     <name>mitcad::build::BuildListsDialog</name>
     <message numerus="yes">
-        <source>%n weld(s): %1 mm long, %2 kg of filler</source>
+        <source>%n weld(s): %1 long, %2 of filler</source>
         <translation>
-            <numerusform>%n weld: %1 mm long, %2 kg of filler</numerusform>
-            <numerusform>%n welds: %1 mm long, %2 kg of filler</numerusform>
+            <numerusform>%n weld: %1 long, %2 of filler</numerusform>
+            <numerusform>%n welds: %1 long, %2 of filler</numerusform>
         </translation>
     </message>
     <message numerus="yes">

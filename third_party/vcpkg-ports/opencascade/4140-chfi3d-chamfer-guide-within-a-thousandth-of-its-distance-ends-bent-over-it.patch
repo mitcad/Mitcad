@@ -1,0 +1,188 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: the C2 approximation of a guide edge that is not C2 strays from
+the edge by a thousandth of the chamfer's smallest distance at most
+(mitcad#3916), and the guide's ends bend to the blends beside it over
+three fifths of the chamfer's smallest distance at any degree, not over
+2 / degree of it (mitcad#4140; over the whole distance in the patch's
+first form, mitcad#4216). This replaces port patch 3916, which made the
+first change alone and was taken out of the chain again (mitcad#3951).
+
+The first case (mitcad#3916): a closed fitted-spline outline 2 tall, its top's rim rounded
+0.12, a 0.29 square notch centred on the rim, the rim's two pieces and the
+notch's back chamfered 0.24 across the top and 0.12 down (the stress
+corpus' small items; the same body at 15 times the size builds with port
+patch 3781). The rim's tangent edges, the rounding's contact on the top,
+are not C2: ChFi3d_PerformElSpine replaces each by a C2 approximation
+within an absolute 1e-3 (ChFi3d_ApproxByC2). On these edges the guide
+strayed 0.0009 from them (one span of degree 7 over the 2.5 long piece
+from the outline's closing point to the notch), and the chamfer's
+contacts, at its distances from the guide, waved with it: the contact on
+the rounding by 0.0016 up and down from one section to the next. That
+piece's surface was approximated within 0.0053 (its curves on the faces
+0.047 and 0.022) instead of 1e-4, which became the tolerances of the
+stripe's end points; the corner at the notch's wall
+(PerformMoreThreeCorner) took the side's point, 0.0085 from the stripe's
+end on the top, for that end (within the tolerance), so the side was cut
+off its line, port patch 3781's pass did not meet it, and the shape was
+invalid. At 15 times the size the same 1e-3 is fifteen times smaller
+against the chamfer and the pieces were approximated within 1e-5.
+
+The second case (mitcad#4140, why 3916 alone was taken out): a design's
+plate 1 thick, its outline's rim a chain of four edges on each face (two
+arcs and two pieces of a degree 5 spline, one of them 17.7 long across
+the spline's C0 knot), chamfered 0.263 at 45 degrees on both faces. With
+the tighter tolerance (2.6e-4) that piece's approximation became one span
+of degree 8 (with 1e-3, degree 5). At the guide's end at the next edge,
+port patch 0530's ChFi3d_AdjustGuideEndsLocally gives the guide the next
+blend's tangent there within the chamfer's distance of the end: it
+inserted the degree's number of knots over that length and moved the two
+end poles, but the second pole bears on the curve only up to the second
+knot, so the bend ran over 2 / degree of the length and its curvature grew
+with the square of the degree: 8.0 within 0.006 of the end with degree 8
+(3.2 within 0.02 with degree 5, already near the limit). Against a chamfer
+of 0.263 a curvature of 8 turns the contact on the inner face backwards:
+the walk from that end refused every step down to 0.0017 (the contact's
+tangent against the walk), walked on with tiny steps, and stopped 1.8
+further where the contact grazes the face's far edge within 0.005, with
+no point on that edge: "the walk drags", and the chamfer failed.
+
+- ChFi3d_PerformElSpine: for a chamfer, the C2 approximation's tolerance
+  is the least of 1e-3 and a thousandth of its smallest distance
+  (a tenth of ChFi3d_ChamferGuideDeformation), not below the guide's
+  tolerance; 1e-3 as before for fillets and for chamfers of 1 and more.
+  The small items' guide pieces now stray 0.0001 from their edges, the
+  pieces are approximated within 1e-5, the stripe's end points keep
+  tolerances of 0.0002 to 0.0004, and the corner cuts the side on its
+  line: one valid solid.
+- ChFi3d_ApproxByC2 takes the tolerance (1e-3 by default).
+- ChFi3d_AdjustGuideEndsLocally: two knots, at 0.3 and 0.6 of the length
+  from the end, so that the bend runs over three fifths of the length at
+  any degree; its curvature no longer grows with the square of the
+  degree (at degree 8 about that of the old bend at degree 5). The
+  plate's walk now goes through from that end, and the chamfer builds one
+  valid solid as with 1e-3; the first case stays valid.
+
+The third case (mitcad#4216, why the bend over the whole distance, this
+patch's first form, was replaced): the same plate's chamfer then rounded
+0.2 along the chain it leaves on each face. The bend spread over the
+chamfer's whole distance (0.263) moved the chamfer's ends: the short
+edges where it meets the earlier chamfer's faces came out up to 0.054
+long where the design's file has 0.033 and 0.040 (the import without this
+patch: 0.034 to 0.042), and the chain's long edge beside them 16.523
+instead of 16.554, its ends 0.015 and its middle 0.022 off the file's.
+The import no longer found that edge within its tolerance (0.01), the
+rounding's chain was cut there and the rounding failed. Over three fifths
+the short edges are 0.029 to 0.046 and the long edge 16.541, its ends
+within 0.007 of the file's, and the import finds it again. Tried and not
+taken: the bend over two fifths at degree 8 (the plate's +x face fails
+again); the approximation's degree capped at 5 with the old bend (the
+plate's ends within 0.003, but three of OCCT's chamfer cases,
+dist_angle_sequence, dist_dist_sequence and equal_dist_sequence C1, give
+invalid shapes with chamfers of 0.01).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4140.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index a30b6d58..672e38d8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -8062,7 +8062,6 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+                                           const gp_Vec&                   VFin,
+                                           const double                    Length)
+ {
+-  const int    aDeg  = BS->Degree();
+   const double aSpan = std::min(Length, 0.25 * (WL - WF));
+   if (aSpan <= Precision::PConfusion())
+   {
+@@ -8086,10 +8085,18 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+     {
+       continue;
+     }
+-    for (int i = 1; i <= aDeg; i++)
++    // (The second pole from the end bears on the curve up to the second
++    // knot from the end: knots at 0.3 and 0.6 of the length make the bend
++    // run over three fifths of it at any degree. With the degree's number of
++    // knots spread over it, the bend ran over 2 / degree of the length, and
++    // at degree 8 its curvature was 8 against a chamfer of 0.263: the
++    // chamfer's walk failed (mitcad#4140). Over two fifths at degree 8 the
++    // walk still failed; spread over the whole length, the bend moved the
++    // chamfer's ends 0.015 off the place the design's file has them
++    // (mitcad#4216).)
++    for (const double f : {0.3, 0.6})
+     {
+-      const double u = atStart ? WF + aSpan * i / aDeg : WL - aSpan * i / aDeg;
+-      BS->InsertKnot(u, 1, Precision::PConfusion(), false);
++      BS->InsertKnot(atStart ? WF + aSpan * f : WL - aSpan * f, 1, Precision::PConfusion(), false);
+     }
+     const int    n   = BS->NbPoles();
+     const int    i1  = atStart ? 1 : n;
+@@ -8531,6 +8538,16 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   BS = GeomConvert::CurveToBSplineCurve(TC);
+   CurveCleaner(BS, std::abs(WL - WF) * 1.e-4, 0);
+   //
++  // (How far the C2 approximation of an edge that is not C2 may stray from
++  // it: 1e-3, and for a chamfer a thousandth of its smallest distance where
++  // that is less, not below the tolerance. A chamfer's contacts lie at its
++  // distances from the guide, and the guide's waves move them as far; a
++  // thousandth of a millimetre on a chamfer a tenth of a millimetre wide
++  // left the contacts too uneven to approximate, mitcad#3916. The tighter
++  // approximation is of a higher degree; its ends' bends to the blends
++  // beside it run over three fifths of the chamfer's distance at any degree,
++  // ChFi3d_AdjustGuideEndsLocally, mitcad#4140, mitcad#4216.)
++  const double aC2Tol = std::max(tol, std::min(1.000001e-3, 0.1 * ChFi3d_ChamferGuideDeformation(Spine)));
+   // Smoothing of the curve
+   iToApproxByC2 = 0;
+   aContinuity   = TC->Continuity();
+@@ -8538,7 +8555,7 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   if (aContinuity < GeomAbs_C2 && !bIsSmooth)
+   {
+     ++iToApproxByC2;
+-    BS = ChFi3d_ApproxByC2(TC);
++    BS = ChFi3d_ApproxByC2(TC, aC2Tol);
+     TC = BS;
+   }
+   //
+@@ -8630,7 +8647,7 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     if (aContinuity < GeomAbs_C2 && !bIsSmooth)
+     {
+       ++iToApproxByC2;
+-      BS = ChFi3d_ApproxByC2(TC);
++      BS = ChFi3d_ApproxByC2(TC, aC2Tol);
+       TC = BS;
+     }
+     //
+@@ -9588,7 +9605,7 @@ bool ChFi3d_IsPseudoSeam(const TopoDS_Edge& E, const TopoDS_Face& F)
+ 
+ //=================================================================================================
+ 
+-occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>& C)
++occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>& C, const double Tol)
+ {
+   double First = C->FirstParameter(), Last = C->LastParameter();
+   int    NbPoints = 101;
+@@ -9601,7 +9618,7 @@ occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>&
+   }
+   Points(NbPoints) = C->Value(Last);
+ 
+-  GeomAPI_PointsToBSpline        Approx(Points, Approx_ChordLength, 3, 8, GeomAbs_C2, 1.000001e-3);
++  GeomAPI_PointsToBSpline        Approx(Points, Approx_ChordLength, 3, 8, GeomAbs_C2, Tol);
+   occ::handle<Geom_BSplineCurve> BS = Approx.Curve();
+   return BS;
+ }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 7ab8ac16..99239f07 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -664,7 +664,8 @@ void ChFi3d_CoutureOnVertex(const TopoDS_Face&   F,
+ 
+ bool ChFi3d_IsPseudoSeam(const TopoDS_Edge& E, const TopoDS_Face& F);
+ 
+-occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>& C);
++occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>& C,
++                                                 const double                   Tol = 1.000001e-3);
+ 
+ bool ChFi3d_IsSmooth(const occ::handle<Geom_Curve>& C);
+ 

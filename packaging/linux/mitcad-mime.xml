@@ -74,4 +74,9 @@
     <comment>Circuit board</comment>
     <glob pattern="*.kicad_pcb"/>
   </mime-type>
+  <mime-type type="model/x-sldprt">
+    <comment>SLDPRT part or SLDASM assembly</comment>
+    <glob pattern="*.sldprt"/>
+    <glob pattern="*.sldasm"/>
+  </mime-type>
 </mime-info>

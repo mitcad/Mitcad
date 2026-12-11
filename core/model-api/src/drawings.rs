@@ -161,6 +161,12 @@ pub(super) struct EditDrawingCommand {
     /// Its Decimal Separator (mitcad#4118): `point` or `comma`.
     #[serde(default)]
     decimal_separator: Option<mitcad_model_drawing::DecimalSeparator>,
+    /// Its grid's step, paper mm (mitcad#4137); `null`: 5 mm.
+    #[serde(default, deserialize_with = "present")]
+    grid: Option<Option<f64>>,
+    /// Snap to Grid (mitcad#4137).
+    #[serde(default)]
+    snap_grid: Option<bool>,
 }
 
 impl EditDrawingCommand {
@@ -176,6 +182,8 @@ impl EditDrawingCommand {
             || self.sections_along_line.is_some()
             || self.drag_box.is_some()
             || self.decimal_separator.is_some()
+            || self.grid.is_some()
+            || self.snap_grid.is_some()
     }
 }
 
@@ -310,6 +318,12 @@ pub(super) struct AddViewCommand {
     /// turned into the view's frame; in place of `direction`.
     #[serde(default)]
     camera: Option<Camera>,
+    /// Snap to Grid (mitcad#4137): the place the view gets snaps to the
+    /// nearest point of the drawing's grid while the drawing's Snap to
+    /// Grid is on (an aligned view's along its parent only); as worked
+    /// out when left out or false (the application's Alt).
+    #[serde(default)]
+    on_grid: bool,
 }
 
 /// The 3D view's camera as Current View takes it (mitcad#3661): toward the
@@ -1989,6 +2003,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(separator) = c.decimal_separator {
                     changed.defaults.decimal_separator = separator;
                 }
+                // Its grid and Snap to Grid (mitcad#4137).
+                if let Some(step) = c.grid {
+                    changed.defaults.grid = step;
+                }
+                if let Some(on) = c.snap_grid {
+                    changed.defaults.snap_grid = on;
+                }
                 let label = if c.changes_defaults() {
                     format!("Edit {}", old.name)
                 } else {
@@ -2896,10 +2917,20 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     }
                 );
                 let mut notes = Vec::new();
-                for s in shown.iter().filter(|s| s.flat) {
+                for (k, s) in shown.iter().enumerate().filter(|(_, s)| s.flat) {
                     let (lines, written) = self.flat_lines(s, &spec, bend_notes, notes_units)?;
-                    if !lines.is_empty() {
+                    // Each Tear's slit as one cut line (mitcad#4188), in
+                    // place of its notch's edges.
+                    let tears = self.tear_lines(s, &spec)?;
+                    if !lines.is_empty() || !tears.is_empty() {
                         let mut with = (*projection).clone();
+                        if !tears.is_empty() {
+                            with.edges = super::drawing_flat::with_tears(
+                                std::mem::take(&mut with.edges),
+                                &tears,
+                                k,
+                            );
+                        }
                         with.edges.extend(lines);
                         projection = Arc::new(with);
                     }
@@ -3676,6 +3707,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "drag_box": drawing.defaults.drag_box,
             // Its Decimal Separator (mitcad#4118): `point` or `comma`.
             "decimal_separator": drawing.defaults.decimal_separator,
+            // Its grid's step and Snap to Grid (mitcad#4137): the step is
+            // given even while it is left out.
+            "grid": drawing.defaults.grid_step(),
+            "snap_grid": drawing.defaults.snap_grid,
         });
         if missed {
             let mut answer = answer;
@@ -4115,7 +4150,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             hidden: false,
             scope: placed_scope,
             frame,
+            isometric_hidden_lines: false,
         });
+        // Its Hidden Edges given on: drawn though it is isometric
+        // (mitcad#4116); one without a style of its own starts with it off.
+        changed.sheets[si].mark_isometric_hidden_lines(id);
         changed.check().map_err(ApiError)?;
         phases.mark("define");
         // Clear of the views already on the sheet, inside its area (their
@@ -4212,6 +4251,18 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             }
         }
         phases.mark("place");
+        // On the drawing's grid (mitcad#4137): its place, then `align`
+        // keeps an aligned view in line with its parent; a revolved
+        // cross-section stays on its line as it was put.
+        if c.on_grid
+            && let Some(step) = changed.defaults.snapping_grid()
+        {
+            let sheet = &mut changed.sheets[si];
+            if !sheet.view(id).is_some_and(|v| v.kind.is_revolved()) {
+                let view = sheet.views.last_mut().expect("added");
+                view.place = mitcad_model_drawing::grid::on_grid(view.place, [0.0, 0.0], step);
+            }
+        }
         align(&mut changed.sheets[si]);
         // Its sheet worked out as it is drawn next, in this command's job
         // (mitcad#1997).
@@ -4904,6 +4955,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // follow (mitcad#729).
             follow_turns(&old.sheets[si], sheet)?;
             align(sheet);
+            // Its style given: an isometric view's Hidden Edges counts
+            // from now on (mitcad#4116).
+            if c.style.is_some() {
+                sheet.mark_isometric_hidden_lines(id);
+            }
         }
         // Oriented in another frame (mitcad#3661): the sections drawn from
         // it keep cutting where they cut, their planes turned into the new

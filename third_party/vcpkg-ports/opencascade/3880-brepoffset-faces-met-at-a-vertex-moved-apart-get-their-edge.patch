@@ -1,0 +1,589 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with faces of their own offsets (SetOffsetOnFace), sharp joins,
+without the complete intersection: two faces that met only at a vertex,
+moved apart, get the edge between them (mitcad#3880). MitCad's Offset Face
+takes the body's offset so.
+
+A folding stand's hinge half: a flat top, the cylinder of the knuckle along
+its end and the cylinder of the cut round the next knuckle (one surface, the
+one convex, the other concave) cross the top at one corner, where the
+knuckle's end face meets them too; the top and the end face share only that
+vertex. Moving the end face and the cut 0.3 into the body, the images of
+the top's edges on the two cylinders were two parallel lines 0.3 apart:
+BRepOffset_Inter2d::ConnexIntByInt intersected them with each other at the
+vertex and, finding no crossing, joined them through one vertex of 0.225
+tolerance; the top and the moved end face got no edge between them. A later
+join of the top with its mirror image left the faces apart through that
+vertex.
+
+BRepOffset_Inter3d::ConnexIntByInt intersected faces met only at a vertex
+in the planar mode alone (every face planar, BRepOffset_MakeOffset::
+IsPlanar). Outside it, at a vertex whose faces are not all given one
+offset, two of its faces that share no edge are now intersected too, as in
+the planar mode. An edge of that intersection is kept only where, in each
+of the two faces, the images of the face's two edges at the vertex (both
+edges between faces at an angle) cross it, each nearest to the vertex, at
+two points apart (StepBetweenImages); elsewhere it would stay untrimmed in
+the faces' offsets (a shelled block's front corner, far from its moved
+faces, then gave no offset). Where an edge is kept, the vertex is noted
+(theStepVertices, passed from BRepOffset_MakeOffset::BuildOffsetByInter
+through IntersectEdges). In BRepOffset_Inter2d::ConnexIntByInt, at such a
+vertex, the images of the edges before and after it in a face's wire meet
+that edge (as the image of a vanishing tip's edge, patch 2418), each at one
+end, and not each other; the edge's orientation in that face is set so that
+it runs from the image of the edge before the vertex to that of the edge
+after it, as those images run in the offset face (BRepOffset_Tool::Inter3D
+orients an edge between faces met at a vertex as for a concave edge, and
+the loops of MakeLoops follow the orientations). Where that cannot be told
+(the edge's two crossings one point, as where the moved faces keep the
+top's edges in line), the vertex is treated as before. With every face at
+one offset nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3880.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 56308adf..78015e13 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -31,6 +31,7 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepAlgo_AsDes.hxx>
+ #include <BRepAlgo_Image.hxx>
++#include <BRepExtrema_DistShapeShape.hxx>
+ #include <BRepLib.hxx>
+ #include <BRepLib_MakeVertex.hxx>
+ #include <BRepOffset_Analyse.hxx>
+@@ -79,6 +80,7 @@
+ #include <TopoDS_Shape.hxx>
+ #include <NCollection_List.hxx>
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <OSD_Environment.hxx>
+ 
+@@ -2748,6 +2750,128 @@ static bool SeamRunsOnFromTangentEdge(
+   return false;
+ }
+ 
++//! (mitcad#3880) The parameter of the i-th solution of theDist on theE (its
++//! first shape where theFirst, else its second).
++static bool ParameterOnEdge(const BRepExtrema_DistShapeShape& theDist,
++                            const int                         theI,
++                            const bool                        theFirst,
++                            const TopoDS_Edge&                theE,
++                            double&                           theT)
++{
++  const BRepExtrema_SupportType aType =
++    theFirst ? theDist.SupportTypeShape1(theI) : theDist.SupportTypeShape2(theI);
++  if (aType == BRepExtrema_IsOnEdge)
++  {
++    if (theFirst)
++    {
++      theDist.ParOnEdgeS1(theI, theT);
++    }
++    else
++    {
++      theDist.ParOnEdgeS2(theI, theT);
++    }
++    return true;
++  }
++  if (aType == BRepExtrema_IsVertex)
++  {
++    const TopoDS_Shape aV = theFirst ? theDist.SupportOnShape1(theI) : theDist.SupportOnShape2(theI);
++    theT                  = BRep_Tool::Parameter(TopoDS::Vertex(aV), theE);
++    return true;
++  }
++  return false;
++}
++
++//! (mitcad#3880) Where theE crosses theStep (of their crossings, the one
++//! nearest to theP): the parameters there on each.
++static bool StepCrossing(const TopoDS_Edge& theE,
++                         const TopoDS_Edge& theStep,
++                         const gp_Pnt&      theP,
++                         double&            theTE,
++                         double&            theTStep)
++{
++  const double aTol =
++    std::max(Precision::Confusion(), std::max(BRep_Tool::Tolerance(theE), BRep_Tool::Tolerance(theStep)));
++  BRepExtrema_DistShapeShape aDist(theE, theStep);
++  if (!aDist.IsDone() || aDist.NbSolution() == 0 || aDist.Value() > aTol)
++  {
++    return false;
++  }
++  double aBest = RealLast();
++  for (int i = 1; i <= aDist.NbSolution(); ++i)
++  {
++    double aTE = 0., aTS = 0.;
++    if (!ParameterOnEdge(aDist, i, true, theE, aTE) || !ParameterOnEdge(aDist, i, false, theStep, aTS))
++    {
++      continue;
++    }
++    const double aD = aDist.PointOnShape2(i).Distance(theP);
++    if (aD < aBest)
++    {
++      aBest    = aD;
++      theTE    = aTE;
++      theTStep = aTS;
++    }
++  }
++  return aBest < RealLast();
++}
++
++//! (mitcad#3880) The orientation in the offset face of theStep, the new
++//! edge where the face and one it met only at theV were moved apart: it
++//! runs from its crossing with theCur, the image of theCurE (the edge of the
++//! face's wire, walked forwards, that runs into theV), to its crossing with
++//! theNext, the image of the edge after theV, as the images run in the
++//! offset face: theCur, oriented there, runs as theCurE does or against it.
++//! False where that cannot be told (no crossing, one point, theCur square to
++//! theCurE).
++static bool StepOrientation(const TopoDS_Edge&   theCurE,
++                            const TopoDS_Vertex& theV,
++                            const TopoDS_Edge&   theCur,
++                            const TopoDS_Edge&   theNext,
++                            const TopoDS_Edge&   theStep,
++                            TopAbs_Orientation&  theOr)
++{
++  try
++  {
++    OCC_CATCH_SIGNALS
++    const gp_Pnt aPV = BRep_Tool::Pnt(theV);
++    double       aSA = 0., aTA = 0., aSB = 0., aTB = 0.;
++    if (!StepCrossing(theCur, theStep, aPV, aSA, aTA) || !StepCrossing(theNext, theStep, aPV, aSB, aTB)
++        || std::abs(aTA - aTB) <= Precision::PConfusion())
++    {
++      return false;
++    }
++    gp_Pnt            aP;
++    gp_Vec            aDE, aDC;
++    BRepAdaptor_Curve aCE(theCurE);
++    aCE.D1(BRep_Tool::Parameter(theV, theCurE), aP, aDE);
++    if (theCurE.Orientation() == TopAbs_REVERSED)
++    {
++      aDE.Reverse();
++    }
++    BRepAdaptor_Curve aCC(theCur);
++    aCC.D1(aSA, aP, aDC);
++    if (theCur.Orientation() == TopAbs_REVERSED)
++    {
++      aDC.Reverse();
++    }
++    if (aDE.Magnitude() <= gp::Resolution() || aDC.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    const double aCos = aDE.Normalized().Dot(aDC.Normalized());
++    if (std::abs(aCos) <= 1.e-3)
++    {
++      return false;
++    }
++    theOr = ((aCos > 0.) == (aTA < aTB)) ? TopAbs_FORWARD : TopAbs_REVERSED;
++    return true;
++  }
++  catch (const Standard_Failure&)
++  {
++    return false;
++  }
++}
++
+ //=================================================================================================
+ 
+ bool BRepOffset_Inter2d::ConnexIntByInt(
+@@ -2767,7 +2891,8 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+                                theDMVV,
+   const Message_ProgressRange& theRange,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices)
+ {
+ 
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> MVE;
+@@ -3160,6 +3285,45 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+           }
+         }
+       }
++      // (mitcad#3880) Where this face met a face only at Vref and the two
++      // were moved apart by different offsets, their new edge
++      // (BRepOffset_Inter3d::ConnexIntByInt, theStepVertices) is an edge of
++      // this face's offset: the images of CurE and NextE meet it, each at
++      // one end of it, and not each other (the flat top beside a knuckle's
++      // moved end face: the images of its edges on the knuckle's cylinder
++      // and on the widened cut round the next knuckle are parallel lines
++      // 0.3 apart, met before by one vertex of that tolerance).
++      // The step runs in this face from the image of CurE to that of NextE
++      // (StepOrientation); its orientation from the intersection
++      // (BRepOffset_Tool::Inter3D, as for an edge of neither kind) is set
++      // so here, in this face only.
++      if (DoInter && aChoice == 1 && aTipImage.IsNull() && theStepVertices != nullptr
++          && theStepVertices->Contains(Vref) && Build.IsBound(Vref) && theAsDes->HasDescendant(FIO))
++      {
++        NCollection_List<TopoDS_Shape>& aLD = theAsDes->ChangeDescendant(FIO);
++        for (TopExp_Explorer aX(Build(Vref), TopAbs_EDGE); aX.More() && aTipImage.IsNull(); aX.Next())
++        {
++          for (NCollection_List<TopoDS_Shape>::Iterator itD(aLD); itD.More(); itD.Next())
++          {
++            if (!itD.Value().IsSame(aX.Current()))
++            {
++              continue;
++            }
++            TopAbs_Orientation anOrStep = TopAbs_FORWARD;
++            if (StepOrientation(CurE,
++                                Vref,
++                                TopoDS::Edge(NE1seq.Last()),
++                                TopoDS::Edge(NE2seq.First()),
++                                TopoDS::Edge(itD.Value()),
++                                anOrStep))
++            {
++              itD.ChangeValue().Orientation(anOrStep);
++              aTipImage = TopoDS::Edge(itD.Value());
++            }
++            break;
++          }
++        }
++      }
+       if (DoInter && aChoice == 1 && !NE1seq.IsEmpty() && !NE2seq.IsEmpty() && aTipImage.IsNull()
+           && (MeetAlongTangentEdge(FI, CurE, NextE, Vref, Analyse)
+               || SectionsTangentAcrossVanished(FI,
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
+index 0677271e..01b78739 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
+@@ -82,7 +82,8 @@ public:
+                                NCollection_List<TopoDS_Shape>,
+                                TopTools_ShapeMapHasher>& theDMVV,
+     const Message_ProgressRange&                         theRange,
+-    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr);
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished     = nullptr,
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices = nullptr);
+ 
+   //! Computes the intersection between the offset edges generated
+   //! from vertices and stored into AsDes as descendants of the <FI>.
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 339f4dd6..7d4955e3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -1161,6 +1161,120 @@ static bool PartsNotAlongPieces(const TopoDS_Edge&              theNE,
+ 
+ //=================================================================================================
+ 
++//! (mitcad#3880) Whether the faces round a vertex (theLF) are not all given
++//! one offset (theFaceOffset, theOffset for the others).
++static bool OffsetsDifferAt(const NCollection_List<TopoDS_Shape>&                                     theLF,
++                            const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                            const double                                                              theOffset)
++{
++  bool   hasFirst = false;
++  double anOff0   = 0.;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theLF); it.More(); it.Next())
++  {
++    const double anOff = theFaceOffset.IsBound(it.Value()) ? theFaceOffset(it.Value()) : theOffset;
++    if (!hasFirst)
++    {
++      hasFirst = true;
++      anOff0   = anOff;
++    }
++    else if (std::abs(anOff - anOff0) > Precision::Confusion())
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//! (mitcad#3880) Whether two faces that meet at a vertex and not along an
++//! edge there are to be intersected outside the planar mode: the faces round
++//! the vertex are not all given one offset (OffsetsDifferAt), and the two
++//! share no edge anywhere. Moved apart, such faces (a flat top and the end
++//! face of a knuckle, met only at the corner where the knuckle's cylinder
++//! and the cylinder of the cut round the next one cross the top) meet along
++//! a new edge, and the images of their edges at the vertex meet that edge,
++//! not each other (BRepOffset_Inter2d::ConnexIntByInt).
++static bool StepPair(const TopoDS_Shape& theF1, const TopoDS_Shape& theF2)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aME1;
++  for (TopExp_Explorer aExp(theF1, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    aME1.Add(aExp.Current());
++  }
++  for (TopExp_Explorer aExp(theF2, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    if (aME1.Contains(aExp.Current()))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//! (mitcad#3880) Whether theStep, the intersection of the offsets of theF
++//! and a face it met only at theV, is an edge of theF's offset there: theF
++//! has two edges at theV, both with images (theBuild: edges between faces
++//! at an angle), and theStep crosses each image (of its crossings, the one
++//! nearest to theV), at two points apart. Elsewhere the images of the two
++//! edges meet each other as before, and the intersection would be left
++//! untrimmed in the face's offset.
++static bool StepBetweenImages(
++  const TopoDS_Edge&                                                              theStep,
++  const TopoDS_Shape&                                                             theF,
++  const TopoDS_Vertex&                                                            theV,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theBuild)
++{
++  const gp_Pnt                                           aPV = BRep_Tool::Pnt(theV);
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen;
++  std::vector<gp_Pnt>                                    aCrossings;
++  for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    if (BRep_Tool::Degenerated(aE) || !aSeen.Add(aE))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(aE, aV1, aV2);
++    if (!theV.IsSame(aV1) && !theV.IsSame(aV2))
++    {
++      continue;
++    }
++    const TopoDS_Shape* pImage = theBuild.Seek(aE);
++    if (pImage == nullptr || aCrossings.size() == 2)
++    {
++      return false;
++    }
++    double aBest = RealLast();
++    gp_Pnt aBestP;
++    for (TopExp_Explorer aX(*pImage, TopAbs_EDGE); aX.More(); aX.Next())
++    {
++      const TopoDS_Edge&         aI = TopoDS::Edge(aX.Current());
++      const double               aTol =
++        std::max(Precision::Confusion(), std::max(BRep_Tool::Tolerance(aI), BRep_Tool::Tolerance(theStep)));
++      BRepExtrema_DistShapeShape aDist(aI, theStep);
++      if (!aDist.IsDone() || aDist.Value() > aTol)
++      {
++        continue;
++      }
++      for (int i = 1; i <= aDist.NbSolution(); ++i)
++      {
++        const gp_Pnt aP = aDist.PointOnShape2(i);
++        if (aP.Distance(aPV) < aBest)
++        {
++          aBest  = aP.Distance(aPV);
++          aBestP = aP;
++        }
++      }
++    }
++    if (aBest == RealLast())
++    {
++      return false;
++    }
++    aCrossings.push_back(aBestP);
++  }
++  return aCrossings.size() == 2 && aCrossings[0].Distance(aCrossings[1]) > Precision::Confusion();
++}
++
+ void BRepOffset_Inter3d::ConnexIntByInt(
+   const TopoDS_Shape&                                                                  SI,
+   const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& MapSF,
+@@ -1170,8 +1284,16 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+   NCollection_List<TopoDS_Shape>&                                                      Failed,
+   const Message_ProgressRange&                                                         theRange,
+   const bool                                                                           bIsPlanar,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                        theVanished)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                        theVanished,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>*            theFaceOffset,
++  const double                                                                         theOffset,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                              theStepVertices)
+ {
++  // (mitcad#3880) Outside the planar mode, the faces met only at a vertex
++  // are intersected where the faces round it are not all given one offset
++  // (StepPair).
++  const bool bSteps = !bIsPlanar && theFaceOffset != nullptr && !theFaceOffset->IsEmpty()
++                      && theStepVertices != nullptr;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> VEmap;
+   TopoDS_Face                                                   F1, F2, OF1, OF2, NF1, NF2;
+   TopAbs_State                                                  CurSide = mySide;
+@@ -1205,6 +1327,11 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+       TopExp::MapShapes(itNF.Value(), TopAbs_VERTEX, VEmap);
+     }
+   }
++  else if (bSteps)
++  {
++    aNb = VEmap.Extent();
++    TopExp::MapShapes(SI, TopAbs_VERTEX, VEmap);
++  }
+   //
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     aDMVLF1, aDMVLF2, aDMIntFF;
+@@ -1213,7 +1340,7 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+   // (mitcad#2542) The branches added for an edge of a pair intersected again.
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOwnBranches;
+   //
+-  if (bIsPlanar)
++  if (bIsPlanar || bSteps)
+   {
+     // Find internal edges in the faces to skip them while preparing faces
+     // for intersection through vertices
+@@ -1272,7 +1399,7 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         }
+       }
+ 
+-      if (aLF.Extent() < 2)
++      if (aLF.Extent() < 2 || (!bIsPlanar && !OffsetsDifferAt(aLF, *theFaceOffset, theOffset)))
+       {
+         continue;
+       }
+@@ -1354,7 +1481,7 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+             }
+           }
+ 
+-          if (!itLE2.More())
++          if (!itLE2.More() && (bIsPlanar || StepPair(aFV1, aFV2)))
+           {
+             aLF1.Append(aFV1);
+             aLF2.Append(aFV2);
+@@ -1514,6 +1641,32 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         NCollection_List<TopoDS_Shape> LInt1, LInt2;
+         BRepOffset_Tool::Inter3D(NF1, NF2, LInt1, LInt2, CurSide, E, F1, F2, &Analyse);
+         SetDone(NF1, NF2);
++        if (!bEdge && bSteps)
++        {
++          // (mitcad#3880) Only the edges that both faces' offsets take
++          // there (StepBetweenImages).
++          NCollection_List<TopoDS_Shape> aKept1, aKept2;
++          for (it.Initialize(LInt1); it.More(); it.Next())
++          {
++            const TopoDS_Edge& aNE = TopoDS::Edge(it.Value());
++            if (!StepBetweenImages(aNE, F1, TopoDS::Vertex(aS), Build)
++                || !StepBetweenImages(aNE, F2, TopoDS::Vertex(aS), Build))
++            {
++              continue;
++            }
++            for (it1.Initialize(LInt2); it1.More(); it1.Next())
++            {
++              if (it1.Value().IsSame(aNE))
++              {
++                aKept1.Append(aNE);
++                aKept2.Append(it1.Value());
++                break;
++              }
++            }
++          }
++          LInt1 = aKept1;
++          LInt2 = aKept2;
++        }
+         if (!LInt1.IsEmpty())
+         {
+           Store(NF1, NF2, LInt1, LInt2);
+@@ -1550,6 +1703,10 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+           }
+           //
+           Build.Bind(aS, C);
++          if (!bEdge && bSteps)
++          {
++            theStepVertices->Add(aS);
++          }
+         }
+         else
+         {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index cd6d00c6..e79a454c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -69,6 +69,10 @@ public:
+ 
+   //! Computes intersection of the offset faces that have to be connected by
+   //! sharp edges, i.e. it computes intersection between extended offset faces.
++  //! (mitcad#3880) Without bIsPlanar, two faces that meet only at a vertex
++  //! and are given different offsets (theFaceOffset, theOffset for the
++  //! others) are intersected too; the vertices where that gave an edge are
++  //! added to theStepVertices.
+   Standard_EXPORT void ConnexIntByInt(
+     const TopoDS_Shape&                                                                  SI,
+     const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& MapSF,
+@@ -78,7 +82,11 @@ public:
+     NCollection_List<TopoDS_Shape>&                                                      Failed,
+     const Message_ProgressRange&                                                         theRange,
+     const bool bIsPlanar = false,
+-    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr);
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr,
++    const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>* theFaceOffset =
++      nullptr,
++    const double                                            theOffset       = 0.,
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices = nullptr);
+ 
+   //! Intersects the offsets of the faces on both sides of faces whose offset
+   //! vanishes (theAcross: face A, its edge to the vanishing faces, face B,
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index fc82dea5..785aeb19 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -3038,6 +3038,9 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   BRepOffset_Inter3d Inter3(AsDes, Side, myTol);
+   // (the caps' edges toward faces put aside, mitcad#2968)
+   Inter3.SetEdgesTowardApart(myEdgesTowardApart);
++  // (mitcad#3880) The vertices where faces met only there, moved apart by
++  // their own offsets, got an edge between them.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aStepVertices;
+   // Intersection between parallel faces
+   Inter3.ConnexIntByInt(myFaceComp,
+                         MapSF,
+@@ -3047,7 +3050,10 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                         Failed,
+                         aPSOuter.Next(aSteps(BuildOffsetByInter_ConnexIntByInt)),
+                         myIsPlanar,
+-                        pVanished);
++                        pVanished,
++                        &myFaceOffset,
++                        myOffset,
++                        &aStepVertices);
+   if (!aPSOuter.More())
+   {
+     myError = BRepOffset_UserBreak;
+@@ -3104,7 +3110,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                  AsDes,
+                  AsDes2d,
+                  aPSOuter.Next(aSteps(BuildOffsetByInter_IntersectEdges)),
+-                 pVanished);
++                 pVanished,
++                 aStepVertices.IsEmpty() ? nullptr : &aStepVertices);
+   if (myError != BRepOffset_NoError)
+   {
+     return;
+@@ -6654,7 +6661,8 @@ void BRepOffset_MakeOffset::IntersectEdges(
+   occ::handle<BRepAlgo_AsDes>&                                                   theAsDes,
+   occ::handle<BRepAlgo_AsDes>&                                                   theAsDes2d,
+   const Message_ProgressRange&                                                   theRange,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                  theVanished)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                  theVanished,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                  theStepVertices)
+ {
+   double aTolF;
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+@@ -6681,7 +6689,8 @@ void BRepOffset_MakeOffset::IntersectEdges(
+                                             myEdgeIntEdges,
+                                             aDMVV,
+                                             aPS1.Next(),
+-                                            theVanished))
++                                            theVanished,
++                                            theStepVertices))
+     {
+       myError = BRepOffset_CannotExtentEdge;
+       return;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index 9fad34bd..ee31bc8c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -251,7 +251,8 @@ private:
+     occ::handle<BRepAlgo_AsDes>&                                                   theAsDes,
+     occ::handle<BRepAlgo_AsDes>&                                                   theAsDes2d,
+     const Message_ProgressRange&                                                   theRange,
+-    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr);
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished     = nullptr,
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices = nullptr);
+ 
+   //! Building of the splits of the offset faces for mode Complete
+   //! and joint type Intersection. This method is an advanced alternative

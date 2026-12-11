@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Queries of an item no longer in the model (mitcad#4158, follow-up of
+# mitcad#4144), on stale-item-queries.json: each refusal ends where it is
+# asked instead of ending the application.
+#   1. Old, a Section Analysis saved without an occurrence on the top face
+#      of a deleted box, edited from its Browser row: the plane is left to
+#      pick again, the refusal logged; Escape closes the panel.
+#   2. Box:1's Browser menu open, the component deleted under it, then its
+#      Save Component as Design… chosen: the refusal logged, a warning
+#      says the component is no longer in the design; nothing is saved
+#      and the application goes on.
+# Run by tools/ui-stale-item-queries-test.sh.
+expect-ever 'View area'
+wait-idle
+# The rows are logged as the design opens, before any mark.
+wait-log '^Browser Root/Analysis/Old at ' 30
+wait-log '^Browser Root/Box:1 at ' 30
+# Old's row says in words that what it uses is gone; the model's reason,
+# with its ids, only in the log.
+wait-log '^Browser analysis Old not shown: ' 30
+
+# 1. The saved plane's body is gone.
+mark
+context-menu-logged '^Browser Root/Analysis/Old at ' 'Edit Section Analysis'
+wait-log '^Section Analysis: the saved plane left unpicked: '
+wait-log '^Editing analysis Old with Section Analysis'
+wait-idle
+mark
+key Escape
+wait-log '^Command Section Analysis cancelled'
+wait-idle
+
+# 2. The component deleted while its menu is open.
+capture-undo-depth baseline
+expect-model-text '{"query":"components"}' 'components.name=Box.uid' '^C[0-9]+$'
+mark
+context-menu-logged '^Browser Root/Box:1 at ' 'Save Component as Design…' '{"cmd":"delete_occurrence","occurrence":"O1"}'
+wait-log '^TestDriver model command: delete_occurrence$'
+wait-log '^Save Component as Design refused: '
+focus-dialog '^Save Component as Design$'
+button '^OK$'
+focus-main
+wait-idle
+expect-no-log '^Save Component as Design blocked: '
+expect-no-log '^Saved component '
+expect-model-text '{"query":"components"}' 'components.name=Box.uid' '^null$'
+expect-undo-depth ${baseline} 1
+expect-never 'TestDriver: FAIL'

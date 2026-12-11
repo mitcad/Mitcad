@@ -70,3 +70,7 @@ mitcad-serp = { path = "../serp" }
 mitcad-cloud = { path = "../cloud", features = ["fake-server"] }
 # The view's display normals of mesh bodies (mitcad#2795).
 mitcad-preview = { path = "../preview" }
+# The .sldprt and .sldasm import (mitcad#2929): the containers, the XT
+# bodies and the component tree.
+mitcad-sldprt = { path = "../sldprt" }
+mitcad-xt = { path = "../xt" }

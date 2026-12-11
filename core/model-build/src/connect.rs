@@ -440,6 +440,8 @@ pub(crate) fn make_piece(
                 frame_override: piece.own_override,
             },
             b: piece.b.clone(),
+            x_offset: None,
+            y_offset: None,
             offset: None,
             angle: (piece.angle.abs() > 1e-12).then_some(ValueInput::Number(piece.angle)),
             flip: piece.flip,

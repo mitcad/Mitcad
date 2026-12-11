@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include <TopoDS_Face.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
@@ -80,6 +81,27 @@ struct SheetFaceDevelopment {
 // once round, and names of no face are errors.
 SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vector<std::string>& faces,
                                             double neutral_depth, double thickness);
+
+// The face (every piece of the name) laid flat at its own surface, at its
+// own size (mitcad#4131, Export Face as DXF): as sheet_face_development
+// develops it with the neutral surface on the face, so a cylinder's chart
+// is (angle * its radius, along the axis) and a cone's the development
+// about its own apex. A cone's face may reach the apex (the edge there
+// lies at the chart's origin); one that meets it more than once is an
+// error, as are the errors of sheet_face_development.
+SheetFaceDevelopment face_development(const Shape& shape, const std::string& face);
+
+// Whether face_development lays the face flat by its surface (mitcad#4205:
+// what Export Face as DXF… offers besides a flat face): a face on a
+// cylinder or a cone (stored so, or as another surface within 1e-6 mm of
+// one, as analytic_kind reads it) or on an oblique cone (mitcad#2491), by
+// the test face_development makes. A plane, a mesh's triangles and every
+// other surface are not; the face's edges are not looked at
+// (face_development refuses those it cannot follow). The answers for faces
+// of other stored surfaces are kept by the face's shape, as analytic_kind
+// keeps its own, for a pick asks on every move of the pointer. Never
+// throws.
+bool develops_flat(const TopoDS_Face& face);
 
 struct FaceBending {
   // The largest magnitude of the Gaussian curvature (1/mm^2) at a grid of

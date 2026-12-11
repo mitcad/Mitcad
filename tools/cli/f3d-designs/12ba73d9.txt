@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# A pad of four components (115 items, mitcad#4082, the seventeenth link
+# of the fillet and chamfer fallback chain): Fillet1 (#62) rounds both
+# long sides of a boss 3 high with 3 at its foot and its top edge, each
+# rounding alone exactly as wide as the side. The kernel's single build
+# failed and the item fell back with the pattern after it (#63, its
+# copies then lacking the roundings). Now the foot's roundings come
+# first and the top's roll on them, as the file's body has it, and the
+# pattern repeats Extrude5 with Fillet1. Every item parametric but the
+# occurrences and the suppressed Fillet11 (#104, its edges on the faces
+# of the suppressed Extrude16 not resolved); inputs inferred or not read
+# at #46 (an edge of Fillet2 not resolved by its names), #59 (a profile
+# loop piece without a curve id) and #85 (the pattern's axis), as
+# before. The end bodies within 1e-4 of the stored volumes.
+parametric: #1,#2,#3,#4,#5,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#105,#106,#107,#108,#109,#110,#112,#113
+inferred: #46,#59,#85
+volume tolerance: 1e-4

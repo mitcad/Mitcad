@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# An assembly of a housing, a plug screwed into it, a nut and a tool
+# (145 items, 7 components; mitcad#379): the plug's thread found its
+# angle in the plug's own bodies, not in the housing's internal thread
+# round it. The revolution cut into the threaded bore is parametric: the
+# bore's cylinders, which the file keeps as cones of 1e-13 rad, are read
+# as cylinders (mitcad#389). A rounding along the thread (item 109) is
+# parametric since the walk past a seam of mitcad#235. The housing's
+# corner rounded with 20 (item 74) and the rounding at the thread's
+# chamfer (item 142) are parametric since the port's patches 0720 and
+# 0721 (mitcad#343). The foot of a post under a block (item 120)
+# takes its circle's arcs from the one edge the file names, its tangent
+# chain no longer running on into the block's convex long edges where
+# they touch the circle (mitcad#439). The thread's rounding up to the
+# groove's floor (item 27) is parametric with port patch 0803 and the
+# faster measurement against the flanks' splines (mitcad#442). The
+# rounding of a key's two lens ends (item 137) is parametric since the
+# port's patches 0821 and 0822 (mitcad#343); its inputs count as
+# inferred, as the file lost one of its four edge references, which is
+# left out. The rounding of the thread's chamfer cone down to the root
+# (item 143) is parametric since the port's patches 0860 and 0861
+# (mitcad#441). The rounding along the tetracore's closed chain of 36
+# edges (item 88) is parametric since the port's patch 0870 (mitcad#343).
+# The rounding of the thread's crest on the tetracore (item 133) is
+# parametric since the thread lies on screw surfaces and a rounding
+# walks its pieces as one face; item 143 keeps its corner with port
+# patch 0910 (mitcad#343). The nut's thread swept along the crest of the
+# plug's thread (item 9), a profile taller than the pitch passing over
+# itself six times, is parametric since mitcad#2836: the profile at the
+# crossing of its plane nearest to it, the first of two equally near,
+# and the screw motion built in exact pieces (3.5 s; before, its
+# definitions ran out of the item's time). The cut after the sweep (item
+# 17) builds the file's new faces; the body it leaves is 1.1e-3 off its
+# state by volume (17.5 mm³: the sweep's faces lie up to 8.3 um off the
+# stored ones) but on it within the geometric tolerance, and is
+# parametric since mitcad#2879, the body carrying its difference on. The
+# join on the outline the sweep leaves on the nut's top (item 19) is
+# parametric with no base feature after it since mitcad#2921 (its
+# linked curves projections of the replay's edges); f3d.sweep_carried
+# checks it while the design is queued. In the lab queue (mitcad#2739):
+# an extrusion whose profile's curve the sketch no longer has falls
+# back, and a rounding of a bump on the nut's rim (item 137) falls back
+# on the replay's body, read on the file's exact state (mitcad#3056).
+parametric: Thread1,Revolve4,Fillet6,#9,#17,#19
+inferred: Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2

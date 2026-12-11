@@ -106,6 +106,12 @@ pub struct Measurement {
     /// A face's total boundary length (mitcad#3551): its outer boundary
     /// and every hole's added together, each edge once, seams left out.
     pub boundary_length: Option<f64>,
+    /// A planar face with holes (mitcad#4132): its outer boundary's length
+    /// and its holes' boundaries added together, by `boundary_length`'s
+    /// rules, the two adding up to it; None for a face without holes, a
+    /// face that is not planar and anything else.
+    pub outer_boundary_length: Option<f64>,
+    pub inner_boundary_length: Option<f64>,
 }
 
 /// Between two selections.

@@ -1,19 +1,20 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "mitcad#1566: two lines between two arcs of radius 7.5 whose centres p1 and p2 are fixed 35.36 mm apart, both parallel to the construction centre line c3, Equal (k14), the upper one c6 2 mm from the centre line. A fillet of R 2 at the corner of c6 and the left arc c10 shortens c6 below the 20.36 mm the lower line c9 needs: the Equal blocks it. Two fixed points frame the view so that the clicks stay in its free part (also in session 0's 1024x768 window on Windows)."},
+  {"comment": "mitcad#1566, mitcad#4086: the upper line c6 from the fixed p4 (0, 10) to (15, 10) and the lower line c9 from the fixed p7 (0, -10), 15 mm long (k15), both parallel to the construction centre line c3, Equal (k14); the fixed line c10 at x = 25 from y -12 to 6, which c6 meets only where both are extended, at (25, 10). A fillet of R 2 at the corner of c6 and c10 keeps the sharp corner there, so c6 is 25 mm long up to it; its Equal with the 15 mm c9, kept on c6's whole side (mitcad#4086), blocks it. Two fixed points frame the view so that the clicks stay in its free part (also in session 0's 1024x768 window on Windows)."},
   {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
     "entities": [
       {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
       {"id": "p2", "type": "point", "at": [35.36, 0], "fixed": true},
       {"id": "c3", "type": "line", "start": "p1", "end": "p2", "construction": true},
-      {"id": "p4", "type": "point", "at": [7.228416147400479, 2]},
-      {"id": "p5", "type": "point", "at": [28.131583852599521, 2]},
+      {"id": "p4", "type": "point", "at": [0, 10], "fixed": true},
+      {"id": "p5", "type": "point", "at": [15, 10]},
       {"id": "c6", "type": "line", "start": "p4", "end": "p5"},
-      {"id": "p7", "type": "point", "at": [7.228416147400479, -2]},
-      {"id": "p8", "type": "point", "at": [28.131583852599521, -2]},
+      {"id": "p7", "type": "point", "at": [0, -10], "fixed": true},
+      {"id": "p8", "type": "point", "at": [15, -10]},
       {"id": "c9", "type": "line", "start": "p7", "end": "p8"},
-      {"id": "c10", "type": "arc", "center": "p1", "start": "p4", "end": "p7"},
-      {"id": "c11", "type": "arc", "center": "p2", "start": "p8", "end": "p5"},
+      {"id": "p20", "type": "point", "at": [25, -12]},
+      {"id": "p21", "type": "point", "at": [25, 6]},
+      {"id": "c10", "type": "line", "start": "p20", "end": "p21", "fixed": true},
       {"id": "p18", "type": "point", "at": [-25, -30], "fixed": true},
       {"id": "p19", "type": "point", "at": [70, 30], "fixed": true}],
     "constraints": [
@@ -21,8 +22,6 @@
       {"id": "k13", "type": "parallel", "a": "c9", "b": "c3"},
       {"id": "k14", "type": "equal", "a": "c6", "b": "c9"}],
     "dimensions": [
-      {"id": "k15", "type": "radius", "curve": "c10", "value": 7.5},
-      {"id": "k16", "type": "radius", "curve": "c11", "value": 7.5},
-      {"id": "k17", "type": "line_distance", "a": "c6", "b": "c3", "value": 2}]}},
+      {"id": "k15", "type": "length", "line": "c9", "value": 15}]}},
   {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
 ]

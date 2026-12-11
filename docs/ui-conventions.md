@@ -206,7 +206,7 @@ not a level of its own, and MitCad has no separate assembly file.
 | **Center mark** | Crossed center lines through the center of a circle seen end on. UI: *Center Mark*. | `AnnotationType::CenterMark` |
 | **Centerline** | The axis of a round face seen from the side, or a line through two centers or between two edges. UI: *Centerline*. | `AnnotationType::Centerline` |
 | **Offset** (of a center line's end) | How far a center mark's arm or a centerline's end runs on beyond where it would end (negative: stops short), mm on the paper (mitcad#3466). UI: *Start Offset*, *End Offset*; a cross's *Left Offset*, *Right Offset*, *Top Offset*, *Bottom Offset*; *Link Ends* moves the opposite end with it. Not *length*, which a center line has from its picks. | `CenterReach`, `ViewAnnotation::reach` |
-| **Drawing settings** | What every sheet of a drawing takes where its items have none of their own: decimals, text height, standard, center lines' pattern and reach, section letters' gap, new sections along their line, the dimension drag box (mitcad#3466). UI: the sheet panel's folding heading *Drawing settings*; an item's *Use Drawing Settings*. Not the app's Preferences. | `DrawingDefaults` |
+| **Drawing settings** | What every sheet of a drawing takes where its items have none of their own: decimals, text height, standard, center lines' pattern and reach, section letters' gap, new sections along their line, the dimension drag box (mitcad#3466), the grid and Snap to Grid (mitcad#4137). UI: the sheet panel's folding heading *Drawing settings*; an item's *Use Drawing Settings*. Not the app's Preferences. | `DrawingDefaults` |
 | **Half section** | A section view cut along its line from an outside edge to the symmetry axis, one half cut and the other as it is (Only Along the Line). UI: the Section View tool's *Half Section*. | `ViewKind::Section::bounded` |
 | **Local section** | An in-place cut of a base or projected view within a closed boundary drawn on it, to a depth from the front of what the view shows, or through an edge, axis or hole center picked on a view across it (mitcad#3854): the cut faces within the boundary hatched, the rest of the view as it is. Not a section view, which is a view of its own. Its boundary is drawn as a thin line, the cut along it (mitcad#3589): *Freehand* (a thin wavy line through the clicks, the default), *Spline*, *Straight*, or *Sketched* (a closed loop of lines and arcs drawn in the view). UI: the Section View tool's *Local Section*, *Local Section Depth (mm)*, *Local Section Depth From* (*Depth Value*, *Picked on a View*) and *Local Section Boundary*; the view's *Local Section Depth From*, *Pick Depth Again*, *Draw Boundary Again* and *Remove Local Section(s)*. | `DrawingView::local_sections`, `LocalSection`, `BoundaryShape`, `LocalDepthRef` |
 | **Offset section** | A section view cut along a line of parallel legs at different depths joined by steps across them, one view of every leg's cut along their common direction of sight, the steps drawing no line across the cut (mitcad#3954). UI: Section View's *Cut*: *Offset Section*. Not a broken-out section, which is a *Local section*. | `SectionPathKind::Offset`, `CutPath::Offset` |
@@ -953,6 +953,14 @@ Where the window's messages are shown and kept (mitcad#1042,
   above. A dialog that previews a command (Reorient Design) shows a
   refused preview in its own details, not in the band, and only its OK
   counts as the command's success; Cancel leaves no error behind.
+- **What an agent sees of it** (mitcad#4286). An AI assistant reads what
+  the band shows, in full or as the stub, with its text and level
+  (live MCP's `ui_state` `message_band`, [docs/mcp.md](mcp.md#the-message-band)),
+  apart from the status line, which a later message replaces while an
+  error stays. An assistant may close the message shown in full as the
+  close button does (`ui_close_message`): the same stub, the same
+  history, the log naming the agent; nothing else about the band is
+  open to it.
 - **Checked before, not refused after** (mitcad#2181). A dialog that adds
   or changes what the model checks (Add User Parameter's expression)
   checks it while it is typed: the problem in words under the field, the
@@ -1023,6 +1031,17 @@ Where the window's messages are shown and kept (mitcad#1042,
   drops the drag without choosing. Such a drag only chooses; it never
   makes anything by itself (Place does), and it adds no modifier or mode
   of its own; orbit, pan and zoom keep their buttons and keys.
+- **Points a command placed, dragged along their face** (mitcad#4145).
+  Where a command's points lie on a face (Curve on Face's fit points),
+  they are marked on it, numbered in their order, in the input's colour,
+  and a left drag pressed on one moves it over that face under the
+  pointer (`CommandDef::itemDragged`: what a click would pick there), the
+  preview following; off the face the point stays where it was on it last.
+  Let go, the point stays (one step of the panel's Undo); Escape puts it
+  back; a press and release without a move stays the click it was. A
+  click on the previewed curve between two points inserts one there. A
+  condition the face cannot hold is said in the preview's error, in
+  words, the face and the place painted when the pointer is over it.
 - **Where the next one would go** (mitcad#3997). A command that chooses
   several places by clicks shows, under the pointer, where a click would
   add the next one, in the hover colour, or in the error colour where it
@@ -1301,7 +1320,7 @@ dynamic value.
 | | `SuccessText`, `SuccessBadge` | #16702f / #6ccf86, #1a7f37 | a check the user asked for that passed | systemGreen (badge) |
 | | `InfoText`, `InfoBadge` | #4c525c / #b4b8be, #1a6ee0 | information, hints, progress; an import note's badge | secondaryLabel, systemBlue |
 | Interaction | `Action` | #1a6ee0 / #5aa2ff | the chrome's accent where the system gives none | controlAccent |
-| | `Select` | #1f7aff | selection in the 3D view, sketch, drawings, pickers | |
+| | `Select` | #1f7aff | selection in the 3D view, sketch, drawings, pickers. Preferences › Display › Selection color overrides it in the view and sketch mode (`selectionColor()`); Selected face color (mitcad#4295) the fill of selected faces and bodies outside a command, their outlines keeping Selection color (`selectedFaceColor()`) | |
 | | `SelectLine` | #1f7aff / #66b2ff | a feature's input lines in the view | |
 | | `Hover` | #e040e0 | what the pointer is over: view, sketch, drawings, dimension picker, Browser and timeline hover. Magenta since mitcad#3270 (the earlier blue #2f9bff was 7° of hue from an unconstrained sketch curve's): at least 75° of hue from `Select`, `SelectLine`, `SketchFree` and `SketchPreview`, no status hue, at least 2.6:1 on every view background preset (unit test `color_roles`). Preferences › Display › Hover color overrides it in the view and sketch mode outside a command (`hoverColor()`); a command's inputs keep their own colors under the pointer | |
 | | `HoverFill` | #e9f1fc / #343c48 | a hovered row or cell | |
@@ -1318,7 +1337,7 @@ dynamic value.
 | | `Handle` | #e07b1a | manipulators, the timeline marker's handle, snaps, drawing picks | |
 | | `Provisional`, `FeatureFaces` | orange, amber | a mesh being made; a selected Fillet's own faces | |
 | | `HandleActive` | #ffffff | an axis-colored handle (Free Move's arrows and rings) hovered or dragged, white over its dark halo: none of the axis colors, no status hue, not the selection's blue that the Z axis' is close to (mitcad#1707); other handles take `Select` | |
-| View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle`; lines drawn on a body that are not its edges (cosmetic threads, a flat sheet's punched forms, mitcad#3265) in `Thread`. `Edge` is the default of Preferences › Display › Body edge color (mitcad#3839), which overrides it, with Body edge width, for the bodies' plain edges in the modeling view (the user's own color, not a role); under an edited sketch the bodies keep `Edge` and one device pixel | |
+| View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle`; lines drawn on a body that are not its edges (cosmetic threads, a flat sheet's punched forms, mitcad#3265) in `Thread`. `Edge` is the default of Preferences › Display › Body edge color (mitcad#3839), which overrides it, with Body edge width, for the bodies' plain edges in the modeling view (the user's own color, not a role); under an edited sketch the bodies keep `Edge` and one device pixel. A datum drawn over the bodies (mitcad#4299: the origin planes while Create Sketch waits for a plane) keeps its own look, `DatumPlane` see-through at its usual transparency (0.75) with its `DatumAxis` outline, so that the bodies read through it and it reads as the same plane; its hover and the plane pick cue are drawn over the bodies with it, in the hover's color | |
 | | `HiddenEdgeSolid` | #5f58a8 / #9f95ea | the edges behind faces drawn as a Solid Line (mitcad#3313, Preferences › Display › Hidden edge style): a muted indigo, a hint of the body's blue-grey `Edge` yet apart from it in hue and from the selection's blue; at least 3:1 on the body's faces and on every view background preset of its tone (`app.unit`'s color roles test). Its light value wherever Shaded with Hidden Edges draws it, over the body's light faces whatever the background; its dark value only on the dark paper of Wireframe with Hidden Edges. The dashed styles keep `HiddenEdge`, whose one grey-blue reads only 1.2:1 to 2:1 on the light backgrounds | |
 | Domain | `DesignTag0`–`DesignTag7` | #158993 / #19a4b0, #c16310 / #e77613, #7a33cc / #ad81df, #198d66 / #1ea97b, #d22da1 / #df6abc, #3939c6 / #8c8cde, #b56a4a / #c3866c, #b339c6 / #ca75d7 | the open designs' tag colors (mitcad#3634, GitHub mitcad/Mitcad#1232; `framework/DesignTags.hpp`): teal, orange, violet, sea green, magenta, indigo, brown, orchid, in the order designs take them; a dot on the design's document tab and on its floating panels beside the design's name, never alone. Off the status hues and the accent's blue, at least 3:1 on the chrome's surfaces (`app.unit`'s color roles test); on the chosen tab's accent block the dot has a ring in `AccentText`. Tab Color in the tab's menu chooses another by its name, or any color | |
 | Sketch | `SketchFree`, `SketchFixed`, `SketchCenterline`, `SketchConstruction`, `SketchProjected`, `SketchInactive`, `SketchDriven`, `SketchDimension`, `SketchAxis`, `SketchPicked`, `SketchPreview`, `SketchGuide`, `SketchTrim`, `SketchHalo` | one value for the view and the overlay, by the background | the sketch's states | |
@@ -1633,6 +1652,17 @@ were what left the arrows far from the names. A flat list has no arrows.
    view takes its `indentationPerLevel` from the shared view's
    `indentation()` or from `PanelTree.hpp` (the Browser's
    `kTreeIndentation`), never a number of its own.
+4. **The name keeps its width** (mitcad#4112). In a list with a name
+   column and secondary columns (a place, a path, a description), the
+   name column is as wide as the widest name of all the listed rows, also
+   those scrolled out of sight; a short column that must stay whole (a
+   shortcut) keeps its width too, and the secondary text takes what is
+   left and is elided at its end with "…", the whole text in its tooltip.
+   A name is cut only when it alone is wider than the room left beside
+   the columns that stay whole. Secondary columns are never sized to their
+   contents: one long line among the rows would leave every name a few
+   letters. Command Search and Recent Commands follow this
+   (`commandSearchColumns` in `app/framework/CommandSearchPlace.hpp`).
 
 **Browser rows** (mitcad#2223). A Browser row reads, from the left: its
 component's color bar, the fold arrow, the **Show** eye, the icon, the
@@ -1874,8 +1904,12 @@ the selection's band and the Rows background's box; **Comfortable** a
 quarter more (`spacedBrowserRowHeight`). Only the height changes: the
 parts stay centred on the row, the indentation and widths as they are. A
 change applies at once in every window; the row at the top of the view,
-the selection and the open folders stay. The History list keeps the
-Standard height.
+the selection and the open folders stay. The History list has a setting
+of its own, **History list row spacing** (mitcad#4121, beside Browser row
+spacing), with the same three heights from the same rule for its rows
+alone; each list is independent of the other, so a dense Browser and a
+roomy History list (or the reverse) are both possible. The History list's
+marker bar, its handle and its reach stay as they are at every height.
 
 **A hidden row** (mitcad#1101, mitcad#4126): a Browser row whose item is
 not shown (a body, sketch, construction item, component or folder whose
@@ -2542,10 +2576,19 @@ shown last in it, at first on its first tab.
   after the overlay's own buttons, the arrow keys in steps of its snap
   distance, Delete or Backspace back to its default place. A small window
   the user can move over the design (Recent Commands, mitcad#3849) takes
-  the same handle at the left of a compact header, its check boxes at the
-  right, keeps its place for its design window's session, may go onto
+  the same handle at the left of a header that looks like a panel's title
+  row (mitcad#4104, GitHub mitcad/Mitcad#1413): the handle, the window's
+  title in the panels' title font and color (`SectionTitle`; a drag on it
+  moves the window as the handle does), then at the right its check boxes
+  and the panels' Close button (`newPanelCloseButton`) at the right end.
+  It keeps its place for its design window's session, may go onto
   another screen, and is fitted back onto the connected screens' work
-  areas as the design window's place is.
+  areas as the design window's place is. Its size does not follow what it
+  shows: every section keeps its room (an empty one its "No … yet." line),
+  the window is exactly as high as its sections, and no heading takes
+  more height than its text. An icon grid in it marks the icon the keys
+  are on with the focus frame around its cell, never with a selection bar
+  under the icon.
   **Pan and Zoom** (mitcad#3794, GitHub mitcad/Mitcad#1307): the
   orientation cube's own drag controls, two glass capsules of the house's
   kind with MitCad's hand (`view-pan`) and magnifier (`view-zoom`), one
@@ -3414,7 +3457,7 @@ preference link") has a settings button after it:
 | Disabled | the palette's disabled text color (further from `Text` than `TextSecondary`) and the icon's disabled form; no fill |
 | Checked / chosen | the accent: a filled rectangle (the shown tab: the toolbar panel's, and the active design's in the top bar, mitcad#2426), an outline (a toggle) |
 | Taking picks | a command panel's selection button whose input the next click in the view goes to: checked (the accent fill) and, in words, *Selecting…* (empty) or *Selecting… (2 selected)* (its own text in brackets; *Selecting… (2)* or *Selecting…* where the button's room is shorter: the state never moves a row or grows the panel); only one button at a time, the others their own text (*Select*, *None*, the count); its accessible description says it takes the picks. Qt and AppKit alike (mitcad#3541) |
-| Edited in the 3D View | a command panel's value whose value editor is open over the 3D View (a clicked arrow or ring, mitcad#3828): the field's label (with its parameter's name, *Distance (d4)*) in the accent and underlined, its weight and width as they are, so that no row moves; only one label at a time, plain again when the editor closes. The editor itself is a value field over the view (light, the selection's border, the error border while its text is no value), placed beside the handle's knob, out of the panels floating over the view and off the value boxes, inside the view, wide enough for an expression at the text size in use. Qt only: the AppKit frontend is not built (mitcad#3828) |
+| Edited in the 3D View | a command panel's value whose value editor is open over the 3D View (a clicked arrow or ring, mitcad#3828, or the first key typed into a value field the panel gave the keyboard while its value has an arrow or a ring in the view, mitcad#4142): the field's label (with its parameter's name, *Distance (d4)*) in the accent and underlined, its weight and width as they are, so that no row moves; only one label at a time, plain again when the editor closes. The editor itself is a value field over the view (light, the selection's border, the error border while its text is no value), placed beside the handle's knob, out of the panels floating over the view and off the value boxes, inside the view, wide enough for an expression at the text size in use. Qt only: the AppKit frontend is not built (mitcad#3828) |
 | Selected row | a band of the accent (`Action`, translucent) across the row's whole width, of the control radius, inset 2 px; also in a popup's list (the parameter suggestions), where a hovered row takes `HoverFill`, so that hover and selection differ |
 | Highlighted row of a pop-up list | the selected row's band, the row's text in its usual colour: every drop-down's list (a combo box's, editable or not), a completer's and a list in a pop-up window (Command Search), in both themes and layouts; never the system's highlight colour as a square band (mitcad#2084) |
 | Selected text | the palette's `Highlight` and `HighlightedText` (the accent with `AccentText`) in every field, also a field over the view (the sketch's value fields, in their light values); never `HoverFill` |

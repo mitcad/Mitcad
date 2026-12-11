@@ -95,7 +95,7 @@ impl<K: Kernel> Evaluate<K> for ReplaceFaceDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
-        let target = resolve_tool(ctx, &self.target, self.offset, None)?;
+        let target = resolve_tool(ctx, &self.target, self.offset, None, &[&shape])?;
         let replaced = ctx
             .kernel
             .replace_faces(ctx.uid, &shape, &faces, &target.input(), self.tangent_chain)

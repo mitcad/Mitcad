@@ -31,6 +31,15 @@
 //! A wider check, that the record's body be one its producer made, lost 83
 //! removals and 8 other items there: the replay does not follow bodies
 //! that cut and paste or body transfers moved to their producers.
+//!
+//! That rule gives way where the record's body and the producer's body are
+//! pieces of one split (mitcad#4135): a cut that leaves a body in pieces
+//! keeps the body's id on one piece and gives its own ids to the others,
+//! and the replay keeps it on the first piece in geometric order, the file
+//! on another. The record, the stored body of the state with its faces and
+//! measures, is what tells the pieces apart (in a reported design two
+//! mirrored plates of equal volume, the two halves of one cut, which later
+//! cuts named the other way round).
 
 use mitcad_dump::Fingerprint;
 use std::collections::HashMap;
@@ -137,6 +146,24 @@ impl<K: Kernel> Importer<'_, K> {
         })
     }
 
+    /// Whether the replay's bodies `a` and `b` are pieces of one split:
+    /// a feature that left a body in pieces (the one that made either of
+    /// them) remembers both among the pieces it made of that body
+    /// (`split_pieces`, mitcad#408). Which piece keeps the body's id is
+    /// the replay's choice (the first in geometric order), not the file's
+    /// (mitcad#4135).
+    pub(crate) fn split_siblings(&self, a: BodyUid, b: BodyUid) -> bool {
+        let state = self.doc.state();
+        [a.feature, b.feature].into_iter().any(|feature| {
+            state.split_pieces_of(feature).is_some_and(|groups| {
+                groups.iter().any(|g| {
+                    let made = |uid: BodyUid| g.pieces.iter().any(|m| m.body == uid && !m.gone);
+                    made(a) && made(b)
+                })
+            })
+        })
+    }
+
     /// The replay's solids of `component` with their signatures (as
     /// [`Importer::current_bodies`] measures them).
     fn component_bodies(&self, component: ComponentUid) -> Vec<(BodyUid, Sig)> {
@@ -231,7 +258,8 @@ impl<K: Kernel> Importer<'_, K> {
         let mut found = self.body_of_record(&source, producer, stored);
         // The only body of an item whose own features made one, named by
         // its first index, is that body whatever the record says (see the
-        // module's notes).
+        // module's notes), unless the two are pieces of one split: then
+        // the record tells which piece the input names (mitcad#4135).
         if let Ok((uid, _)) = found
             && let Some(producer) = producer
             && fp.f3d.as_ref().and_then(|f| f.body_index) == Some(0)
@@ -239,7 +267,16 @@ impl<K: Kernel> Importer<'_, K> {
             && let [only] = made[..]
             && only != uid
         {
-            found = Err(Unsettled::NotProduced(uid));
+            if self.split_siblings(uid, only) {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: a body by its record {source}: {uid}, the other piece of a split \
+                         than {only}, which the item that made the body made"
+                    );
+                }
+            } else {
+                found = Err(Unsettled::NotProduced(uid));
+            }
         }
         if crate::tracing() {
             match &found {

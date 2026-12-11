@@ -176,10 +176,15 @@ bool straddles(const TopoDS_Face& face, const gp_Pln& plane) {
   return below && above;
 }
 
-// The pieces of the plane's section of the faces, each once.
+// The pieces of the plane's section of the faces, each once. A cancel
+// request of the thread (cancel.hpp) stops it between the faces and inside
+// a face's section, throwing Cancelled (mitcad#4098: the background read of
+// a sketch's section snaps on a large assembly gives way to the next edit
+// at once, not after every face of the body).
 std::vector<Piece> section_pieces(const Shape& shape, const std::vector<int>& faces, const gp_Pln& plane) {
   std::vector<Piece> pieces;
   for (const int f : faces) {
+    throw_if_cancelled();
     const TopoDS_Face& face = shape.face(f);
     if (!straddles(face, plane)) {
       continue;
@@ -192,7 +197,10 @@ std::vector<Piece> section_pieces(const Shape& shape, const std::vector<int>& fa
     BRepAlgoAPI_Section section(face, plane, false);
     section.Approximation(true);
     section.ComputePCurveOn1(false);
-    section.Build();
+    // The body's faces stay as they are: OCCT copies what it would widen
+    // the tolerance of, also when a cancel stops it halfway (mitcad#4098).
+    section.SetNonDestructive(true);
+    detail::build(section);
     if (!section.IsDone()) {
       throw std::runtime_error("the plane's section of a face failed");
     }

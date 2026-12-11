@@ -190,10 +190,21 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
     showHint(tr("Finish the current command before saving."));
     return;
   }
-  const QJsonObject listed =
-      query({{QStringLiteral("query"), QStringLiteral("save_component_as_design")},
-             {QStringLiteral("component"), component}})
-          .toObject();
+  // The component as the Browser's menu named it when it opened: deleted
+  // since (an undo, a command run while the menu was open), the model
+  // refuses it, and the refusal ends here instead of escaping the menu's
+  // action (mitcad#4158).
+  QJsonObject listed;
+  try {
+    listed = query({{QStringLiteral("query"), QStringLiteral("save_component_as_design")},
+                    {QStringLiteral("component"), component}})
+                 .toObject();
+  } catch (const rust::Error& error) {
+    qInfo().noquote() << QStringLiteral("Save Component as Design refused: %1").arg(modelText(error));
+    sheetWarning(this, tr("Save Component as Design"),
+                 tr("Could not save the component as a design: it is no longer in the design."));
+    return;
+  }
   const QString shown = listed.value(QStringLiteral("name")).toString(name);
   const QString blocked = listed.value(QStringLiteral("blocked")).toString();
   if (listed.isEmpty() || !blocked.isEmpty()) {

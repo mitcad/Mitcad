@@ -11,7 +11,8 @@
 # the start (no command has such a handle of its own today).
 #   1. Extrude at zero: a click on the Distance arrow opens the editor
 #      with 0 mm (Esc keeps it); the arrow dragged from zero gives the
-#      Distance field the keyboard, its text selected (typing replaces it).
+#      Distance field the keyboard, its text selected (typing opens the
+#      editor at the arrow, mitcad#4142, and replaces it).
 #   2. A signed distance: -5 mm typed in the editor and Enter; the arrow
 #      dragged on below the start gives the field a negative value and the
 #      keyboard.
@@ -70,7 +71,9 @@ wait-log '^Manipulator Extrude distance dragged to ' 30
 wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: ' 30
 wait-idle 30
 type '8 mm'
-wait-log '^Panel field distance: 8 mm$' 10
+wait-log '^Value box Extrude distance opened by typing: 8$' 10
+key Return
+wait-log '^Value box Extrude distance closed: 8 mm$' 30
 wait-log '^Preview Extrude: ok' 60
 wait-idle 30
 
@@ -93,7 +96,9 @@ wait-log '^Manipulator Extrude distance dragged to -' 30
 wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: -' 30
 wait-idle 30
 type '-6 mm'
-wait-log '^Panel field distance: -6 mm$' 10
+wait-log '^Value box Extrude distance opened by typing: -$' 10
+key Return
+wait-log '^Value box Extrude distance closed: -6 mm$' 30
 wait-log '^Preview Extrude: ok' 60
 wait-idle 30
 
@@ -172,7 +177,9 @@ wait-log '^Panel Extrude section Test section shown$' 30
 wait-log '^Panel Extrude: the drag of distance2 gives its field the keyboard: ' 30
 wait-idle 30
 type '4 mm'
-wait-log '^Panel field distance2: 4 mm$' 10
+wait-log '^Value box Extrude distance2 opened by typing: 4$' 10
+key Return
+wait-log '^Value box Extrude distance2 closed: 4 mm$' 30
 wait-log '^Preview Extrude: ok' 60
 wait-idle 30
 
@@ -190,7 +197,9 @@ wait-log '^Manipulator Extrude distance dragged to ' 30
 wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: ' 30
 wait-idle 30
 type '10 mm'
-wait-log '^Panel field distance: 10 mm$' 10
+wait-log '^Value box Extrude distance opened by typing: 1$' 10
+key Return
+wait-log '^Value box Extrude distance closed: 10 mm$' 30
 wait-idle 30
 mark
 click-logged '^Panel Extrude Cancel at '
@@ -219,7 +228,9 @@ wait-log '^Manipulator Surface Extrude distance dragged to ' 30
 wait-log '^Panel Surface Extrude: the drag of distance gives its field the keyboard: ' 30
 wait-idle 30
 type '5 mm'
-wait-log '^Panel field distance: 5 mm$' 10
+wait-log '^Value box Surface Extrude distance opened by typing: 5$' 10
+key Return
+wait-log '^Value box Surface Extrude distance closed: 5 mm$' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 mark
@@ -228,7 +239,9 @@ wait-log '^Manipulator Surface Extrude distance dragged to ' 30
 wait-log '^Panel Surface Extrude: the drag of distance gives its field the keyboard: ' 30
 wait-idle 30
 type '4 mm'
-wait-log '^Panel field distance: 4 mm$' 10
+wait-log '^Value box Surface Extrude distance opened by typing: 4$' 10
+key Return
+wait-log '^Value box Surface Extrude distance closed: 4 mm$' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 mark
@@ -269,7 +282,9 @@ wait-log '^Manipulator Surface Extrude distance2 dragged to ' 30
 wait-log '^Panel Surface Extrude: the drag of distance2 gives its field the keyboard: ' 30
 wait-idle 30
 type '3 mm'
-wait-log '^Panel field distance2: 3 mm$' 10
+wait-log '^Value box Surface Extrude distance2 opened by typing: 3$' 10
+key Return
+wait-log '^Value box Surface Extrude distance2 closed: 3 mm$' 30
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 mark
@@ -316,7 +331,9 @@ wait-log '^Manipulator Revolve angle2 dragged to ' 30
 wait-log '^Panel Revolve: the drag of angle2 gives its field the keyboard: ' 30
 wait-idle 30
 type 20
-wait-log '^Panel field angle2: 20$' 10
+wait-log '^Value box Revolve angle2 opened by typing: 2$' 10
+key Return
+wait-log '^Value box Revolve angle2 closed: 20°$' 30
 wait-log '^Preview Revolve: ok' 60
 wait-idle 30
 mark
@@ -350,7 +367,9 @@ wait-log '^Manipulator Move/Copy tx dragged to ' 30
 wait-log '^Panel Move/Copy: the drag of tx gives its field the keyboard: ' 30
 wait-idle 30
 type '5 mm'
-wait-log '^Panel field tx: 5 mm$' 10
+wait-log '^Value box Move/Copy tx opened by typing: 5$' 10
+key Return
+wait-log '^Value box Move/Copy tx closed: 5 mm$' 30
 wait-idle 30
 mark
 click-logged '^Manipulator Move/Copy tx at '

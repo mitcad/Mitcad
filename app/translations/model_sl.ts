@@ -2544,10 +2544,6 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>%1 zahteva %2 bajtov v datoteki s %3</translation>
     </message>
     <message>
-        <source>%1 close on themselves with a curve among them</source>
-        <translation>%1 blizu na sebi s krivuljo med njimi</translation>
-    </message>
-    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 zapre zanko, ki je URDF ne more zadržati (drži drevo): izpuščen</translation>
     </message>
@@ -3290,10 +3286,6 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>%1 has colours on its triangles but none of its own</source>
         <translation>%1 ima barve na svojih trikotnikih, vendar nobene lastne</translation>
-    </message>
-    <message>
-        <source>%1 has curves besides lines: curves: %2, lines: %3</source>
-        <translation>%1 ima krivulje poleg črt: krivulje: %2, črte: %3</translation>
     </message>
     <message>
         <source>%1 has dof %2</source>
@@ -12004,6 +11996,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>%1: samo količine in števila imajo enoto, ne %2</translation>
     </message>
     <message>
+        <source>%1: only the displacement map takes an amount</source>
+        <translation>%1: velikost sprejme samo mapa premika</translation>
+    </message>
+    <message>
         <source>%1: only the roughness and metalness maps take a factor</source>
         <translation>%1: samo karte hrapavosti in metalnosti imajo faktor</translation>
     </message>
@@ -12154,6 +12150,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>%1: the B-rep data ends early: %2</source>
         <translation>%1: podatki B-rep se končajo predčasno: %2</translation>
+    </message>
+    <message>
+        <source>%1: the amount must be from 0 to %2 mm, got %3</source>
+        <translation>%1: velikost mora biti od 0 do %2 mm, podano %3</translation>
     </message>
     <message>
         <source>%1: the appearance %2 is not one of the material&apos;s others</source>
@@ -12492,8 +12492,196 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>%1 ni repozitorij knjižnice ali vaj MitCad (%2 ali %3 v njegovem korenu)</translation>
     </message>
     <message>
+        <source>    (%1 more from the builder)
+</source>
+        <translation>    (še %1 od graditelja)
+</translation>
+    </message>
+    <message>
+        <source>    not read: %1
+</source>
+        <translation>    ni prebrano: %1
+</translation>
+    </message>
+    <message>
+        <source>  boxes: %1 of %2 parts within their stored boxes
+</source>
+        <translation>  kvadri: %1 od %2 delov znotraj svojih shranjenih kvadrov
+</translation>
+    </message>
+    <message>
+        <source>  feature history: %1; %2
+</source>
+        <translation>  zgodovina značilk: %1; %2
+</translation>
+    </message>
+    <message>
+        <source>  feature history: not read (%1)
+</source>
+        <translation>  zgodovina značilk: ni prebrana (%1)
+</translation>
+    </message>
+    <message>
+        <source>  mates%1: %2 read, %3 in %4 joints%5, %6 not mapped; frames on faces: %7 of %8 sides
+</source>
+        <translation>  omejitve%1: prebranih %2, %3 v zgibih (%4)%5, nepreslikanih %6; koordinatni sistemi na ploskvah: %7 od %8 strani
+</translation>
+    </message>
+    <message>
+        <source> of opening %1</source>
+        <translation> odprtine %1</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a curve of the sketch is a place [x, y] in sketch coordinates</source>
+        <translation>»at%1« krivulje skice je mesto [x, y] v koordinatah skice</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a model edge is where it was picked, [x, y, z] in its component&apos;s coordinates</source>
+        <translation>»at%1« roba modela je mesto, kjer je bil izbran, [x, y, z] v koordinatah njegove komponente</translation>
+    </message>
+    <message>
+        <source>&quot;body&quot; is a body&apos;s uid like &quot;F2.b0&quot;</source>
+        <translation>»body« je uid telesa, kot je »F2.b0«</translation>
+    </message>
+    <message>
+        <source>&quot;curve%1&quot; is a model edge, which is projected into the sketch before the blend</source>
+        <translation>»curve%1« je rob modela, ki se pred prehodom projicira v skico</translation>
+    </message>
+    <message>
+        <source>%1 %2: it names no body</source>
+        <translation>%1 %2: ne poimenuje nobenega telesa</translation>
+    </message>
+    <message>
+        <source>%1 appearances made, expected %2</source>
+        <translation>Ustvarjenih videzov: %1, pričakovanih %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
+        <translation>%1 ni bilo mogoče združiti z %2: združeno telo bi ga izpustilo, kot se lahko zgodi, kadar se njihove ploskve dotikajo ali ležijo natanko ena na drugi; premaknite ga za majhen znesek</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount or join it in a separate Combine</source>
+        <translation>%1 ni bilo mogoče združiti z %2: združeno telo bi ga izpustilo, kot se lahko zgodi, kadar se njihove ploskve dotikajo ali ležijo natanko ena na drugi; premaknite ga za majhen znesek ali združite ga v ločenem Združi</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave them out, as can happen where their faces touch or lie exactly on each other; move them by a small amount or join them in a separate Combine</source>
+        <translation>%1 ni bilo mogoče združiti z %2: združeno telo bi jih izpustilo, kot se lahko zgodi, kadar se njihove ploskve dotikajo ali ležijo natanko ena na drugi; premaknite jih za majhen znesek ali združite jih v ločenem Združi</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>Izvrtine s stožčasto poglobitvijo (%1) se v ravnem vzorcu razvijejo kot okrogle izvrtine z največjim premerom znotraj pločevine: izvrtine v pločevini so izrezane pravokotno nanjo</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>Izvrtine s stožčasto poglobitvijo (%1) se v ravnem vzorcu razvijejo kot okrogle izvrtine z najmanjšim premerom znotraj pločevine: izvrtine v pločevini so izrezane pravokotno nanjo</translation>
+    </message>
+    <message>
+        <source>%1 distances or lengths between points off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 razdalj ali dolžin med točkami zunaj ravnine skice, ohranjenih kot razdalje v prostoru iz datoteke</translation>
+    </message>
+    <message>
+        <source>%1 has no free edge where the end was picked</source>
+        <translation>%1 nima prostega roba, kjer je bil izbran konec</translation>
+    </message>
+    <message>
+        <source>%1 has no result before the sketch</source>
+        <translation>%1 nima rezultata pred skico</translation>
+    </message>
+    <message>
+        <source>%1 is a body of %2, not of %3</source>
+        <translation>%1 je telo od %2, ne od %3</translation>
+    </message>
+    <message>
+        <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
+        <translation>%1 je odprt rob ploskve, ki ga 3D-skica ne drži povezanega (drži poimenovane robove, oglišča in elemente skice enega za drugim)</translation>
+    </message>
+    <message>
+        <source>%1 is no library appearance</source>
+        <translation>%1 ni videz iz knjižnice</translation>
+    </message>
+    <message>
+        <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>%1 ni rob modela: konec prehoda je krivulja skice (»c3«) ali rob, {&quot;body&quot;, &quot;edge&quot;} ali {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not one curve of the sketch or one edge of a body</source>
+        <translation>%1 ni niti ena krivulja skice niti en rob telesa</translation>
+    </message>
+    <message>
+        <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
+        <translation>Elementi na pločevini (%1) so izločeni kot operacije oblikovanja: okovje, vtisnjeno vanjo, ali oblike, oblikovane vanjo; pločevina in ravni vzorec obdržita izvrtino, ki jo vsak od njih pusti skozi pločevino</translation>
+    </message>
+    <message>
+        <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
+        <translation>%1 odloženih elementov je zlitih v pločevino brez sledi izvrtin, v katerih so pritrjeni: pločevina in Ravni vzorec obdržita svoje izvrtine, ki so lahko manjše; tam izrežite vsako pritrdilno izvrtino z Izvrtino njenega premera</translation>
+    </message>
+    <message>
+        <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>telesa %1 od %2 delov ne ležijo znotraj kvadrov, ki jih sestav shranjuje zanje</translation>
+    </message>
+    <message>
+        <source>%1 of its curves were left out: their points do not agree</source>
+        <translation>izpuščene krivulje: %1; njihove točke se ne ujemajo</translation>
+    </message>
+    <message>
+        <source>%1 of its entities are not read (splines, ellipses, texts)</source>
+        <translation>neprebrane entitete: %1 (zlepki, elipse, besedila)</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 on the plane the file stores</source>
+        <translation>%1 od %2 na ravnini, ki jo datoteka shrani</translation>
+    </message>
+    <message>
+        <source>%1 of the features it copies could not be told among %2 features</source>
+        <translation>značilk, ki jih kopira, ni bilo mogoče razločiti med %2 značilkami: %1</translation>
+    </message>
+    <message>
+        <source>%1 offset dimensions to lines off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 mer, odmaknjenih k črtam zunaj ravnine skice, je ohranjenih kot razdalje iz datoteke v prostoru</translation>
+    </message>
+    <message>
+        <source>%1 places where the file&apos;s sizes make curves touch held by added constraints (inferred from the file&apos;s geometry), so that its regions stay as the file has them</source>
+        <translation>%1 mest, kjer mere datoteke povzročijo dotik krivulj, ohranjenih z dodanimi omejitvami (izpeljanimi iz geometrije datoteke), da njena območja ostanejo takšna, kot jih ima datoteka</translation>
+    </message>
+    <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 točk, kjer krivulje prejšnjih skic sekajo njeno ravnino, kot njihovi povezani preseki (sklepano iz tega, kje ležijo)</translation>
+    </message>
+    <message>
+        <source>%1 sides were read, not two</source>
+        <translation>prebranih strani: %1, ne dve</translation>
+    </message>
+    <message>
+        <source>%1: %2 bodies read</source>
+        <translation>%1: prebrana telesa: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2; the other definitions: %3</source>
+        <translation>%1: %2; druge opredelitve: %3</translation>
+    </message>
+    <message>
+        <source>%1: `image` is for design files only: send `data`, or `&quot;embedded&quot;: true` with `image_sha256`</source>
+        <translation>%1: `image` je samo za datoteke zasnov: pošljite `data` ali `&quot;embedded&quot;: true` z `image_sha256`</translation>
+    </message>
+    <message>
+        <source>%1: a library appearance&apos;s texture is embedded in the design: send the image&apos;s `data`</source>
+        <translation>%1: tekstura videza iz knjižnice je vdelana v zasnovo: pošljite `data` slike</translation>
+    </message>
+    <message>
+        <source>%1: a part references no files</source>
+        <translation>%1: del se ne sklicuje na nobeno datoteko</translation>
+    </message>
+    <message>
+        <source>%1: its component list names no assembly</source>
+        <translation>%1: seznam komponent ne navaja nobenega sestava</translation>
+    </message>
+    <message>
+        <source>%1: its stored glyphs&apos; edges do not take each contour&apos;s pieces</source>
+        <translation>%1: robovi shranjenih znakov ne zajamejo kosov vsake konture</translation>
+    </message>
+    <message>
+        <source>%1: reading configuration %2</source>
+        <translation>%1: branje konfiguracije %2</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -13204,6 +13392,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>%1a površinsko prehod med profili skozi odseke z luknjami</translation>
     </message>
     <message>
+        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
+        <translation>%1zožitev profilov na ploskvi, ki ni ne valjasta ne stožčasta</translation>
+    </message>
+    <message>
         <source>%1bounding box %2 to %3, size %4 x %5 x %6 mm</source>
         <translation>%1omejitveni kvader od %2 do %3, velikost %4 x %5 x %6 mm</translation>
     </message>
@@ -13230,6 +13422,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1Geometrija jedra ne podpira %2</translation>
+    </message>
+    <message>
+        <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
+        <translation>%1ploskev skice se razvije v ravnino, a se njene ravne črte ne sekajo v eni točki in tudi ne potekajo vzporedno</translation>
     </message>
     <message>
         <source>&apos; not found</source>
@@ -13568,6 +13764,18 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>: %1 bi postavil primerke drugače v %2</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (partition) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (partition) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 1300243</source>
+        <translation>: TRANSMIT FILE created by modeller version 1300243</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE created by modeller version 2501213</translation>
+    </message>
+    <message>
         <source>: it is a key of the %1 set</source>
         <translation>: to je ključ za %1 set</translation>
     </message>
@@ -13756,6 +13964,14 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Diagonalni vogal potrebuje Corner Gap nad 0; pri 0 bi se stene dotaknile vzdolž črte.</translation>
     </message>
     <message>
+        <source>A Rectangular bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Olajšanje pri upogibanju Pravokotno potrebuje širino in globino, večji od 0. Podajte velikost ali izberite Razbremenilni zarez, ki ne odstrani materiala.</translation>
+    </message>
+    <message>
+        <source>A Round bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Olajšanje pri upogibanju Okroglo potrebuje širino in globino, večji od 0. Podajte velikost ali izberite Razbremenilni zarez, ki ne odstrani materiala.</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Vogal zvarne vrzeli potrebuje kotno vrzel nad 0; pri 0 se bodo stene dotaknile vzdolž črte.</translation>
     </message>
@@ -13860,6 +14076,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Komentar ni zaprt.</translation>
     </message>
     <message>
+        <source>A component has a Tear bend relief&apos;s slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.</source>
+        <translation>Sestavni del ima reže olajšanja pri upogibanju tipa Razbremenilni zarez, ki jih plazemski gorilnik ne more rezati: namesto tega izvozite izrezan list kot DXF za laser ali izberite Pravokotno ali Okroglo olajšanje.</translation>
+    </message>
+    <message>
         <source>A component has a hole or notch narrower than the kerf: the torch cannot cut it to size. Make it wider or the kerf smaller.</source>
         <translation>Sestavni del ima luknjo ali zarez, ki je ožji od reza: gorilnik ga ne more razrezati na velikost.Poširite ga ali zmanjšajte rez.</translation>
     </message>
@@ -13914,6 +14134,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>A corner of the contour flange names edges it does not have; a corner is two different edges of the flange.</source>
         <translation>Vogal zavihka konture imenuje robove, ki jih nima; vogal je dva različna roba zavihka.</translation>
+    </message>
+    <message>
+        <source>A corner relief is Rectangular, Round or Tear: the slit of a bend relief&apos;s Tear does not relieve a corner.</source>
+        <translation>Olajšanje vogala je Pravokotno, Okroglo ali Razbremenilni zarez: reža zareza pri olajšanju upogiba vogala ne olajša.</translation>
     </message>
     <message>
         <source>A corner where one wall runs past the other needs a Corner Gap above 0; walls that touch over a face cannot make one sound body.</source>
@@ -16188,6 +16412,22 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
 </translation>
     </message>
     <message>
+        <source>C&apos;Bore Depth</source>
+        <translation>C&apos;Bore Depth</translation>
+    </message>
+    <message>
+        <source>C&apos;Bore Dia.</source>
+        <translation>C&apos;Bore Dia.</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Angle</source>
+        <translation>C&apos;Sink Angle</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Dia.</source>
+        <translation>C&apos;Sink Dia.</translation>
+    </message>
+    <message>
         <source>C:/Program Files/KiCad</source>
         <translation>C:/Program Files/KiCad</translation>
     </message>
@@ -16234,6 +16474,14 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>CRC-32 mismatch in %1</source>
         <translation>CRC-32 neskladje v %1</translation>
+    </message>
+    <message>
+        <source>CW Edge-</source>
+        <translation>CW Edge-</translation>
+    </message>
+    <message>
+        <source>CW Face-</source>
+        <translation>CW Face-</translation>
     </message>
     <message>
         <source>Cabinet back thickness</source>
@@ -16762,10 +17010,6 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Pretvarjanje v krivuljo v %1</translation>
     </message>
     <message>
-        <source>Convert to Curve takes joined lines, or a line and an arc or open spline joined to it</source>
-        <translation>Pretvarjanje v krivuljo sprejme povezane črte ali črto in lok ali odprt spline, ki je z njo povezan</translation>
-    </message>
-    <message>
         <source>Convert to Features</source>
         <translation>Pretvori v značilke</translation>
     </message>
@@ -16796,6 +17040,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Cooling wall transition distance</source>
         <translation>Prehodna razdalja hladilne stene</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>Coordinate System</translation>
     </message>
     <message>
         <source>Copper bottom</source>
@@ -16856,6 +17104,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Cosine of an angle</source>
         <translation>Kosinus kota</translation>
+    </message>
+    <message>
+        <source>Cosmetic Thread</source>
+        <translation>Cosmetic Thread</translation>
     </message>
     <message>
         <source>Could not attach %1: reports take up to %2. Leave out the design zip or pick fewer files.</source>
@@ -17310,6 +17562,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Organizator za mizo</translation>
     </message>
     <message>
+        <source>Detail Folder</source>
+        <translation>Detail Folder</translation>
+    </message>
+    <message>
         <source>Detect floating vertical shells</source>
         <translation>Zaznavanje plavajočih navpičnih lupin</translation>
     </message>
@@ -17378,6 +17634,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Sprednji del predala</translation>
     </message>
     <message>
+        <source>Drill Angle</source>
+        <translation>Drill Angle</translation>
+    </message>
+    <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
     </message>
@@ -17408,6 +17668,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Edges of the operation are not level with the work plane.</source>
         <translation>Robovi operacije niso ravni z delovno ravnino.</translation>
+    </message>
+    <message>
+        <source>Edges of the operation meet at different heights: chamfer the edges of each height in an operation of their own.</source>
+        <translation>Robovi operacije se srečajo na različnih višinah: posnetja robov vsake višine naredite v svoji operaciji.</translation>
     </message>
     <message>
         <source>Edit Appearance %1</source>
@@ -18264,6 +18528,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Od vzame končno površino ali končni rob, ne oboje</translation>
     </message>
     <message>
+        <source>Front Plane@</source>
+        <translation>Front Plane@</translation>
+    </message>
+    <message>
         <source>Full fan speed from layer</source>
         <translation>Polna hitrost ventilatorja od plasti</translation>
     </message>
@@ -18432,6 +18700,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Hitrost polnjenja vrzeli</translation>
     </message>
     <message>
+        <source>Gaussian curvature %1 /mm² over %2 mm</source>
+        <translation>Gaussova ukrivljenost %1 /mm² na %2 mm</translation>
+    </message>
+    <message>
         <source>Gear %1 on Shaft %2</source>
         <translation>Zobnik %1 na gred %2</translation>
     </message>
@@ -18540,6 +18812,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Predaja podvretena</translation>
     </message>
     <message>
+        <source>Head Clearance</source>
+        <translation>Head Clearance</translation>
+    </message>
+    <message>
         <source>Head Height</source>
         <translation>Višina glave</translation>
     </message>
@@ -18646,6 +18922,14 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Hole Depth</source>
         <translation>Globina luknje</translation>
+    </message>
+    <message>
+        <source>Hole Dia.</source>
+        <translation>Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Hole Thread</source>
+        <translation>Hole Thread</translation>
     </message>
     <message>
         <source>Hole coefficient 1</source>
@@ -18819,6 +19103,18 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <source>Imported %1 (%2 %3, view %4, from %5): %6 products in %7 components
 </source>
         <translation>Uvoženo %1 (%2 %3, pogled %4, iz %5): %6 izdelkov v %7 komponentah
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2): %3 part files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed
+</source>
+        <translation>Uvoženo %1 (%2): datoteke delov: %3 (uvoženih %4, manjkajočih %5, neuspelih %6), podsestavi: %7, postavljeni primerki: %8
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2, configuration %3, from its %4): %5 bodies
+</source>
+        <translation>Uvoženo %1 (%2, konfiguracija %3, iz %4): telesa: %5
 </translation>
     </message>
     <message>
@@ -20026,10 +20322,6 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Več kot en oris profilne skice prirobnice leži na upogibni črti; stena je en zaprt oris.</translation>
     </message>
     <message>
-        <source>More than two of the flange&apos;s edges meet at one corner; a flange&apos;s edges make one chain, each corner joining two of them.</source>
-        <translation>Več kot dva prirobnična roba se srečata na enem vogalu; robovi prirobnice tvorijo eno verigo, vsak vogal pa povezuje dve od njih.</translation>
-    </message>
-    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Premakni %1 parametrov v skupino %2</translation>
     </message>
@@ -20886,6 +21178,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Prilepi %1 elementov v %2</translation>
     </message>
     <message>
+        <source>Paste Body</source>
+        <translation>Prilepi telo</translation>
+    </message>
+    <message>
         <source>Paste New %1</source>
         <translation>Prilepi novo %1</translation>
     </message>
@@ -21088,6 +21384,18 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Policy of %1</source>
         <translation>Politika %1</translation>
+    </message>
+    <message>
+        <source>Poly Haven</source>
+        <translation>Poly Haven</translation>
+    </message>
+    <message>
+        <source>Poly Haven has no birch</source>
+        <translation>Poly Haven nima breze</translation>
+    </message>
+    <message>
+        <source>Poly Haven&apos;s pines are stained or coated</source>
+        <translation>bori iz Poly Haven so obarvani ali premazani</translation>
     </message>
     <message>
         <source>Pose Component moves components: pick a component, not a body</source>
@@ -21906,6 +22214,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Odstranjeno %1 trikotnikov, ki ležijo na drugem</translation>
     </message>
     <message>
+        <source>Removed %1 triangles where the surface turned over onto its other side</source>
+        <translation>Odstranjeno %1 trikotnikov, kjer se je površina obrnila na drugo stran</translation>
+    </message>
+    <message>
         <source>Removed %1 triangles without area</source>
         <translation>Odstranjeno %1 trikotnikov brez površine</translation>
     </message>
@@ -21920,6 +22232,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Removed 1 triangle lying on another</source>
         <translation>Odstranjen 1 trikotnik, ki leži na drugem</translation>
+    </message>
+    <message>
+        <source>Removed 1 triangle where the surface turned over onto its other side</source>
+        <translation>Odstranjen 1 trikotnik, kjer se je površina obrnila na drugo stran</translation>
     </message>
     <message>
         <source>Removed 1 triangle without area</source>
@@ -22176,6 +22492,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Right Door</source>
         <translation>Desna vrata</translation>
+    </message>
+    <message>
+        <source>Right Plane@</source>
+        <translation>Right Plane@</translation>
     </message>
     <message>
         <source>Right Side</source>
@@ -23142,6 +23462,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Vaza s spiralo</translation>
     </message>
     <message>
+        <source>Split Line</source>
+        <translation>Split Line</translation>
+    </message>
+    <message>
         <source>Split at Point in %1</source>
         <translation>Split na točki leta %1</translation>
     </message>
@@ -23402,6 +23726,10 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Sinhronizacija bo trajala %1 novejši na %2</translation>
     </message>
     <message>
+        <source>Sólido importado</source>
+        <translation>Sólido importado</translation>
+    </message>
+    <message>
         <source>T-nut slots</source>
         <translation>Reže za matice T</translation>
     </message>
@@ -23434,6 +23762,14 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
         <translation>Tangenta kota</translation>
     </message>
     <message>
+        <source>Tap Drill Depth</source>
+        <translation>Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Tap Drill Dia.</source>
+        <translation>Tap Drill Dia.</translation>
+    </message>
+    <message>
         <source>Taper Edges holds no edge: select the profile edges to lean, or set it to All Edges</source>
         <translation>Stožčasti robovi ne držijo nobenega roba: izberite robove profila, ki jih želite nagibati, ali pa ga nastavite na Vsi robovi</translation>
     </message>
@@ -23456,10 +23792,6 @@ Knjižnica komponent MitCad (%2). V MitCad jo pridobite prek Knjižnice &gt; Dod
     <message>
         <source>Taper angle</source>
         <translation>Kot stožca</translation>
-    </message>
-    <message>
-        <source>Tear is no longer available for new bend reliefs. Choose Rectangular or Round.</source>
-        <translation>Raztrganje ni več na voljo za nove reliefe upogibanja. Izberite Pravokotno ali Okroglo.</translation>
     </message>
     <message>
         <source>Tensile strength</source>
@@ -24074,6 +24406,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Rob leži med dvema obrazoma, ki sta ravni z delovno ravnino: izberite robove enega po enega.</translation>
     </message>
     <message>
+        <source>The edge rises as steeply as the chamfer mill&apos;s cone or more: the cone would cut into the faces beside it. Use a chamfer mill with a smaller angle.</source>
+        <translation>Rob se dviga enako strmo kot stožec posnemalnega rezkarja ali strmeje: stožec bi zarezal v sosednje ploskve. Uporabite posnemalni rezkar z manjšim kotom.</translation>
+    </message>
+    <message>
+        <source>The edge rises too steeply for so narrow a chamfer: make the chamfer wider or the tip offset smaller, or use a chamfer mill with a smaller angle.</source>
+        <translation>Rob se dviga preveč strmo za tako ozko posnetje: posnetje razširite ali odmik konice zmanjšajte ali uporabite posnemalni rezkar z manjšim kotom.</translation>
+    </message>
+    <message>
         <source>The edge the flange&apos;s length runs to has no length.</source>
         <translation>Rob, do katerega teče dolžina prirobnice, nima nobene dolžine.</translation>
     </message>
@@ -24140,6 +24480,22 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>Ploskve ni mogoče počistiti znotraj največjega obsega; dovolite večji obseg.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1.</source>
+        <translation>Ploskve ni mogoče razgrniti v ravnino: %1.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1. Export Face as DXF takes a flat face, or a cylindrical or conical face whose edges can be laid flat with it.</source>
+        <translation>Ploskve ni mogoče razgrniti v ravnino: %1. Izvozi ploskev kot DXF sprejme ravno ploskev ali valjasto oziroma stožčasto ploskev, katere robove je mogoče razgrniti z njo.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: it has no outline.</source>
+        <translation>Ploskve ni mogoče razgrniti v ravnino: nima obrisa.</translation>
+    </message>
+    <message>
+        <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
+        <translation>Ploskev je ukrivljena v dveh smereh, kot krogla ali torus, zato je ni mogoče razgrniti v ravnino brez raztegovanja: Izvozi ploskev kot DXF sprejme ravno, valjasto ali stožčasto ploskev.</translation>
     </message>
     <message>
         <source>The face or plane the flange&apos;s angle is measured from does not run along the flange&apos;s edge; pick one parallel to the edge.</source>
@@ -24246,10 +24602,6 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Robovi prirobnice vključujejo isti rob dvakrat.</translation>
     </message>
     <message>
-        <source>The flange&apos;s edges must be connected at their ends, at a common corner or across the side of a bend between their faces; one of them meets none of the others.</source>
-        <translation>Robovi prirobnice morajo biti povezani na koncih, v skupnem kotu ali čez stran upogib med njihovimi ploskve; eden od njih ne sreča nobenega drugega.</translation>
-    </message>
-    <message>
         <source>The flange&apos;s profile crosses the bend line; the wall&apos;s outline must stay on the wall&apos;s side of it.</source>
         <translation>Profil prirobnice prečka upogibno črto; obris stene mora ostati na strani stene od nje.</translation>
     </message>
@@ -24324,6 +24676,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The hand-over needs where the sub-spindle grips, how far it pulls the part back, a speed and a feed above zero.</source>
         <translation>Pri predaji je treba določiti, kje se podvreteno oprime, kako daleč potegne del nazaj, hitrost in pomik nad ničlo.</translation>
+    </message>
+    <message>
+        <source>The heights along a sloped edge do not match its outline.</source>
+        <translation>Višine vzdolž nagnjenega roba se ne ujemajo z njegovim obrisom.</translation>
     </message>
     <message>
         <source>The heights must be numbers.</source>
@@ -25998,10 +26354,6 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Ta daljinski upravljalnik ne sprejema referenc za zaklepanje MitCad: %1</translation>
     </message>
     <message>
-        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular or Round to replace it.</source>
-        <translation>Ta shranjeni relief za upogib trganja izreže pravokotno režo. Izberite Pravokotno ali Okroglo, da ga nadomestite.</translation>
-    </message>
-    <message>
         <source>This saved operation uses the stock bottom for Auto Bottom. Set Bottom explicitly or resolve it from the selection.</source>
         <translation>Ta shranjena operacija uporablja standardno dno za Samodejno dno.Nastavite dno eksplicitno ali ga razreši iz izbora.</translation>
     </message>
@@ -26052,6 +26404,22 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>Three Distances needs one distance for each of the vertex&apos;s three edges</source>
         <translation>Tri razdalje potrebuje eno razdaljo za vsako od treh robov oglišča</translation>
+    </message>
+    <message>
+        <source>Thru Hole Depth</source>
+        <translation>Thru Hole Depth</translation>
+    </message>
+    <message>
+        <source>Thru Hole Dia.</source>
+        <translation>Thru Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Depth</source>
+        <translation>Thru Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Dia.</source>
+        <translation>Thru Tap Drill Dia.</translation>
     </message>
     <message>
         <source>Tidying the repository</source>
@@ -26394,6 +26762,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>Top Offset</source>
         <translation>Odmik zgoraj</translation>
+    </message>
+    <message>
+        <source>Top Plane@</source>
+        <translation>Top Plane@</translation>
     </message>
     <message>
         <source>Top and bottom shells</source>
@@ -26854,6 +27226,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>Vise jaw pads</source>
         <translation>Vise čeljustne blazinice</translation>
+    </message>
+    <message>
+        <source>Vista lateral</source>
+        <translation>Vista lateral</translation>
     </message>
     <message>
         <source>Volume of the solids: %1 mm3
@@ -27348,10 +27724,6 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>a %1 nima grla (polžje kolo ima)</translation>
     </message>
     <message>
-        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
-        <translation>a %1 nima konice, ki bi drsela po njegovem robu: trikotnik oznake datuma, puščica kontrolnega okvirja značilke in puščični drsnik zapiska ali balona</translation>
-    </message>
-    <message>
         <source>a %1 hem with the parameters %2: not seen</source>
         <translation>a %1 hem s parametri %2: ni videti</translation>
     </message>
@@ -27418,6 +27790,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 making its mate takes no bore or hub (make the two one by one)</source>
         <translation>%1, ki naredi svojega partnerja, ne potrebuje vrtine ali pesta (naredite dve eno za drugo)</translation>
+    </message>
+    <message>
+        <source>a %1 mate has no joint counterpart yet</source>
+        <translation>omejitev %1 še nima ustreznega zgiba</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point is not mapped</source>
+        <translation>omejitev %1 točke se ne preslika</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point with this geometry is not mapped</source>
+        <translation>omejitev %1 točke s to geometrijo se ne preslika</translation>
     </message>
     <message>
         <source>a %1 needs a belt profile</source>
@@ -27556,6 +27940,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Kot spirale %1 mora biti večji od nič (left_handed ga obrne), dobil sem %2</translation>
     </message>
     <message>
+        <source>a %1: not translated yet</source>
+        <translation>%1: se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a .3dm file of format version %1, which MitCad does not read</source>
         <translation>.3dm datoteko formata različice %1, ki je MitCad ne bere</translation>
     </message>
@@ -27616,6 +28004,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Datoteka 3D-pogleda z animacijami ali preoblekami ni povezana</translation>
     </message>
     <message>
+        <source>a B-curve that is not in 3D</source>
+        <translation>B-curve, ki ni v 3D</translation>
+    </message>
+    <message>
+        <source>a B-curve without its data</source>
+        <translation>B-curve brez podatkov</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>Datoteka B-rep iz oblaka MitCad ni popolna zlib podatki</translation>
     </message>
@@ -27642,6 +28038,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a B-spline surface of %1 by %2 control points</source>
         <translation>B-spline površina %1 x %2 kontrolnih točk</translation>
+    </message>
+    <message>
+        <source>a B-surface of too many control points</source>
+        <translation>B-surface s preveč kontrolnimi točkami</translation>
+    </message>
+    <message>
+        <source>a B-surface that is not in 3D</source>
+        <translation>B-surface, ki ni v 3D</translation>
+    </message>
+    <message>
+        <source>a B-surface without its data</source>
+        <translation>B-surface brez podatkov</translation>
     </message>
     <message>
         <source>a BUILD part</source>
@@ -27710,6 +28118,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a MitCad project</source>
         <translation>Projekt MitCad</translation>
+    </message>
+    <message>
+        <source>a Move Face of other than the imported body&apos;s faces is not translated yet</source>
+        <translation>premik ploskev, ki niso ploskve uvoženega telesa, se še ne pretvori</translation>
     </message>
     <message>
         <source>a MultiTransform of %1 transformations</source>
@@ -27914,6 +28326,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a and b are the same occurrence (%1)</source>
         <translation>a in b sta ista primerka (%1)</translation>
+    </message>
+    <message>
+        <source>a bad dimension</source>
+        <translation>napačna mera</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -28232,12 +28648,48 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>izbočenost prehoda %1 (v MitCadu je lahko najmanj -0.9)</translation>
     </message>
     <message>
+        <source>a blend curve joins curves of the sketch or edges of the model</source>
+        <translation>krivulja prehoda povezuje krivulje skice ali robove modela</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
         <translation>Krivulja zlivanja povezuje konce krivulj skic ali robove modela: izberite eno krivuljo skice ali 3D-skeče ali en rob telesa</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>Mešanica potrebuje verigo robov na vsakem koncu</translation>
+    </message>
+    <message>
+        <source>a blend of a kind the reader does not know</source>
+        <translation>prehodna površina vrste, ki je bralnik ne pozna</translation>
+    </message>
+    <message>
+        <source>a blend of varying radius</source>
+        <translation>prehodna površina s spremenljivim polmerom</translation>
+    </message>
+    <message>
+        <source>a blend whose extent along its spine is unknown</source>
+        <translation>prehodna površina z neznanim obsegom vzdolž hrbtenice</translation>
+    </message>
+    <message>
+        <source>a blend without its spine</source>
+        <translation>prehodna površina brez hrbtenice</translation>
+    </message>
+    <message>
+        <source>a blend without its two supports</source>
+        <translation>prehodna površina brez svojih dveh opornih površin</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s boundary surface</source>
+        <translation>robna površina prehodne površine</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or a model edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>konec prehoda je krivulja skice (»c3«) ali rob modela, {&quot;body&quot;, &quot;edge&quot;} ali {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s support is missing</source>
+        <translation>manjka oporna površina prehodne površine</translation>
     </message>
     <message>
         <source>a blob of %1 bytes</source>
@@ -28406,6 +28858,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a body cannot trim itself</source>
         <translation>Telo se ne more obrezati</translation>
+    </message>
+    <message>
+        <source>a body could not be copied: %1</source>
+        <translation>telesa ni bilo mogoče kopirati: %1</translation>
     </message>
     <message>
         <source>a body could not be placed: %1</source>
@@ -28612,6 +29068,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Telo druge komponente</translation>
     </message>
     <message>
+        <source>a body of another part (&quot;%1&quot;), which the file names but does not keep: the history starts from it and cannot be replayed without that part</source>
+        <translation>telo drugega dela („%1“), ki ga datoteka navaja, a ne hrani: zgodovina se začne z njim in je brez tega dela ni mogoče ponoviti</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>Telo skupščine, ki bere</translation>
     </message>
@@ -28628,8 +29088,24 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Telo, razdeljeno z več profili</translation>
     </message>
     <message>
+        <source>a body stream cut short</source>
+        <translation>prekinjen tok telesa</translation>
+    </message>
+    <message>
+        <source>a body stream holding no transmit</source>
+        <translation>tok telesa brez prenosnega zapisa</translation>
+    </message>
+    <message>
+        <source>a body stream without its length</source>
+        <translation>tok telesa brez dolžine</translation>
+    </message>
+    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>Telo, ki ga ta sklic vzame kot celoto ne potrebuje nobenih ploskev ali robov, ki bi bili izbrani.</translation>
+    </message>
+    <message>
+        <source>a body to copy is not in the design at the timeline marker</source>
+        <translation>telesa za kopiranje v zasnovi ob označevalcu časovnice ni</translation>
     </message>
     <message>
         <source>a body to cut is in no component</source>
@@ -28734,10 +29210,6 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a boundary curve has no curves</source>
         <translation>Mejna krivulja nima krivulj</translation>
-    </message>
-    <message>
-        <source>a boundary curve is sketch curves, a body&apos;s edges or a point, one of them</source>
-        <translation>Obmejna krivulja je skica krivulj, robov telesa ali točke, ena od njih</translation>
     </message>
     <message>
         <source>a boundary loop is made of curves, not points</source>
@@ -29064,6 +29536,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Posnetje z `vertices` nima `%1`</translation>
     </message>
     <message>
+        <source>a chamfer of two sizes is translated only where the stored bodies name their faces</source>
+        <translation>posnetje z dvema merama se pretvori le, kjer shranjena telesa poimenujejo njegove ploskve</translation>
+    </message>
+    <message>
         <source>a chamfer of type %1 is not translated</source>
         <translation>Posnetje tipa %1 ni prevedena</translation>
     </message>
@@ -29098,6 +29574,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a check box is for a boolean, and this is %1</source>
         <translation>Potrditveno polje je za boolean, in to je %1</translation>
+    </message>
+    <message>
+        <source>a chosen body is not in the design at the end of its timeline: untick it</source>
+        <translation>izbranega telesa ni v zasnovi na koncu njegove časovnice: odznačite ga</translation>
+    </message>
+    <message>
+        <source>a chosen body is not made by the design&apos;s features: untick it</source>
+        <translation>izbrano telo ni nastalo iz značilk zasnove: odznačite ga</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -29164,6 +29648,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Krog brez središča</translation>
     </message>
     <message>
+        <source>a circle without its radius</source>
+        <translation>krog brez polmera</translation>
+    </message>
+    <message>
         <source>a circle without radius</source>
         <translation>Krog brez polmera</translation>
     </message>
@@ -29208,6 +29696,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>zračnost potrebuje trdna telesa orodij: površinskega telesa ni mogoče gojiti</translation>
     </message>
     <message>
+        <source>a cliff-edge blend without its edge</source>
+        <translation>prehodna površina ob ostrem robu brez roba</translation>
+    </message>
+    <message>
         <source>a clockwise spindle</source>
         <translation>vreteno v smeri urinega kazalca</translation>
     </message>
@@ -29244,6 +29736,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>zaprta ploskev se odpre na svojem šivu, da leži ravno: vogalna vrzel mora biti tam nad 0</translation>
     </message>
     <message>
+        <source>a closed intersection of fewer than four distinct points</source>
+        <translation>zaprto presečišče z manj kot štirimi različnimi točkami</translation>
+    </message>
+    <message>
+        <source>a closed intersection of too many points</source>
+        <translation>zaprto presečišče s preveč točkami</translation>
+    </message>
+    <message>
         <source>a closed loft has no center line or rails</source>
         <translation>sklenjeni prehod nima srednjice ali vodil</translation>
     </message>
@@ -29258,10 +29758,6 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loop through %1</source>
         <translation>Zaprta zanka skozi %1</translation>
-    </message>
-    <message>
-        <source>a closed path converts only when it is three lines or more</source>
-        <translation>Zaprta pot se pretvori le, če je dolga tri črte ali več</translation>
     </message>
     <message>
         <source>a closed spline</source>
@@ -29316,6 +29812,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Naključje potrebuje točko in točko ali krivuljo</translation>
     </message>
     <message>
+        <source>a coincident %1 of a curve on a face has no direction to flip</source>
+        <translation>sovpadajoči %1 krivulje na ploskvi nima smeri, ki bi jo bilo mogoče obrniti</translation>
+    </message>
+    <message>
+        <source>a coincident %1 of a curve on a face meets one curve&apos;s end or one point: give `curve` or `point`</source>
+        <translation>sovpadajoči %1 krivulje na ploskvi sreča konec ene krivulje ali eno točko: podajte `curve` ali `point`</translation>
+    </message>
+    <message>
+        <source>a coincident mate between a circle and an axis is not mapped</source>
+        <translation>omejitev sovpadanja med krogom in osjo se ne preslika</translation>
+    </message>
+    <message>
         <source>a collapsed curve</source>
         <translation>strnjena krivulja</translation>
     </message>
@@ -29356,6 +29864,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Komentar, ki ni zaprt</translation>
     </message>
     <message>
+        <source>a component could not be placed: %1</source>
+        <translation>komponente ni bilo mogoče postaviti: %1</translation>
+    </message>
+    <message>
         <source>a component id like &quot;C2&quot;</source>
         <translation>komponenta id kot &quot;C2&quot;</translation>
     </message>
@@ -29364,12 +29876,24 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Komponenta je že poimenovana %1</translation>
     </message>
     <message>
+        <source>a component kept inside the assembly (not in a file of its own) is left out</source>
+        <translation>komponenta, shranjena v sestavu (ne v lastni datoteki), je izpuščena</translation>
+    </message>
+    <message>
         <source>a component made together with an item before it</source>
         <translation>komponenta, izdelana skupaj z elementom pred njo</translation>
     </message>
     <message>
+        <source>a component of its new one is the image of several mirrored ones</source>
+        <translation>komponenta njene nove je slika več zrcaljenih komponent</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>komponento ali značilko, kot je »C5« ali »F12«;</translation>
+    </message>
+    <message>
+        <source>a component placed more than once in the design is ticked differently in its places; a copy has what is in it once for all of them: tick it alike in each place</source>
+        <translation>komponenta, ki je v zasnovi postavljena večkrat, je na svojih mestih različno označena; kopija vsebuje njeno vsebino samo enkrat za vsa mesta: označite jo povsod enako</translation>
     </message>
     <message>
         <source>a component placed nowhere</source>
@@ -29390,6 +29914,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a component the pattern repeats is not in the design at this point of the timeline</source>
         <translation>komponenta, ki jo ponavlja vzorec, ni v zasnovi na tej točki časovne premice;</translation>
+    </message>
+    <message>
+        <source>a component to copy is not in the design any more</source>
+        <translation>komponente za kopiranje ni več v zasnovi</translation>
     </message>
     <message>
         <source>a component would move: the part&apos;s features do not hold it where it is</source>
@@ -29440,6 +29968,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Zobniki sestavljenega vlaka so v parih, vozna in pogonska prestava na stopnjo</translation>
     </message>
     <message>
+        <source>a compressed block is cut short</source>
+        <translation>stisnjen blok je prekinjen</translation>
+    </message>
+    <message>
+        <source>a compressed block is too large</source>
+        <translation>stisnjen blok je prevelik</translation>
+    </message>
+    <message>
         <source>a compressed buffer</source>
         <translation>stisnjen medpomnilnik</translation>
     </message>
@@ -29472,8 +30008,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Koncentrična razsežnost kroga potrebuje dva kroga</translation>
     </message>
     <message>
+        <source>a concentric mate needs two axes or circles</source>
+        <translation>koncentrična omejitev potrebuje dve osi ali kroga</translation>
+    </message>
+    <message>
         <source>a cone needs a radius greater than zero at its base or its top, got two zeros</source>
         <translation>Stožec potrebuje polmer večji od nič na svoji bazi ali vrh, dobil dve ničli</translation>
+    </message>
+    <message>
+        <source>a cone of an invalid angle</source>
+        <translation>stožec z neveljavnim kotom</translation>
     </message>
     <message>
         <source>a cone of radius %1 at its narrow end and half angle %2 degrees</source>
@@ -29598,6 +30142,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a construction feature</source>
         <translation>Konstrukcijska značilka</translation>
+    </message>
+    <message>
+        <source>a construction plane</source>
+        <translation>konstrukcijska ravnina</translation>
     </message>
     <message>
         <source>a construction plane is not projected: use Intersect for the line where it crosses the sketch&apos;s plane</source>
@@ -29736,6 +30284,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>koordinatni sistem: ni narejen kot značilka (skica na njem ali v eni od njegovih ravnin se premika z izrazom njegovega odmika, druge značilke, ki ga uporabljajo, imajo fiksno geometrijo)</translation>
     </message>
     <message>
+        <source>a copied body could not be read: copy the bodies again</source>
+        <translation>kopiranega telesa ni bilo mogoče prebrati: znova kopirajte telesa</translation>
+    </message>
+    <message>
+        <source>a copied body has no shape data: copy the bodies again</source>
+        <translation>kopirano telo nima podatkov o obliki: znova kopirajte telesa</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>Kopirano telo ni bilo najdeno</translation>
     </message>
@@ -29824,6 +30380,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Kota črte in druge vrste krivulje ni mogoče poševno obrniti: Sketch Posnetje poševno obrača kota dveh črt</translation>
     </message>
     <message>
+        <source>a corner radius cannot be negative: give 0 for a sharp corner</source>
+        <translation>polmer vogala ne sme biti negativen: za oster vogal vnesite 0</translation>
+    </message>
+    <message>
+        <source>a corner radius must be a finite length</source>
+        <translation>polmer vogala mora biti končna dolžina</translation>
+    </message>
+    <message>
         <source>a corner relief names exactly two bends</source>
         <translation>Kotni relief imenuje točno dva zavoja</translation>
     </message>
@@ -29878,6 +30442,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a counter-clockwise spindle</source>
         <translation>vreteno v nasprotni smeri urinega kazalca</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>izvrtina s stožčasto poglobitvijo se v ravnem vzorcu razvije kot okrogla izvrtina z največjim premerom znotraj pločevine: izvrtine v pločevini so izrezane pravokotno nanjo</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>izvrtina s stožčasto poglobitvijo se v ravnem vzorcu razvije kot okrogla izvrtina z najmanjšim premerom znotraj pločevine: izvrtine v pločevini so izrezane pravokotno nanjo</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -30060,6 +30632,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Krivulja %1, ki ne leži v ravnini: Mitcad ohranja krivulje v planarnih skicah</translation>
     </message>
     <message>
+        <source>a curve of a kind the reader does not know</source>
+        <translation>krivulja vrste, ki je bralnik ne pozna</translation>
+    </message>
+    <message>
         <source>a curve of class %1</source>
         <translation>Krivulja razreda %1</translation>
     </message>
@@ -30116,6 +30692,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Krivulja profila je izbrana več kot enkrat</translation>
     </message>
     <message>
+        <source>a curve of the region %1 has no points to lay on the face</source>
+        <translation>krivulja območja %1 nima točk, ki bi jih bilo mogoče položiti na ploskev</translation>
+    </message>
+    <message>
+        <source>a curve of the region has no points to lay on the face</source>
+        <translation>krivulja območja nima točk, ki bi jih bilo mogoče položiti na ploskev</translation>
+    </message>
+    <message>
         <source>a curve of the section&apos;s outline</source>
         <translation>Krivulja orisa prereza</translation>
     </message>
@@ -30164,6 +30748,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Krivulja, ki ni bila prebrana</translation>
     </message>
     <message>
+        <source>a curve through fewer than two points</source>
+        <translation>krivulja skozi manj kot dve točki</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more</source>
+        <translation>krivulja skozi točke potrebuje dve točki ali več</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more, got %1</source>
+        <translation>krivulja skozi točke potrebuje dve točki ali več, vnesenih je %1</translation>
+    </message>
+    <message>
         <source>a curve uses a point, which the sketch does not have</source>
         <translation>Krivulja uporablja točko, ki je v skici ni</translation>
     </message>
@@ -30174,6 +30770,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve vanishes at this distance</source>
         <translation>krivulja izgine na tej razdalji</translation>
+    </message>
+    <message>
+        <source>a curve whose data is incomplete</source>
+        <translation>krivulja z nepopolnimi podatki</translation>
+    </message>
+    <message>
+        <source>a curve whose points cannot be interpolated</source>
+        <translation>krivulja, katere točk ni mogoče interpolirati</translation>
     </message>
     <message>
         <source>a curve without geometry</source>
@@ -30776,6 +31380,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>razdalja med črtami, ki niso vzporedne: drži sredino ene črte, ne pa razdaljo med črtama (orodje za merjenje daje kot za takšne črte)</translation>
     </message>
     <message>
+        <source>a distance between two axes has no joint counterpart yet</source>
+        <translation>razdalja med dvema osema še nima ustreznega zgiba</translation>
+    </message>
+    <message>
         <source>a distance needs a direction</source>
         <translation>Razdalja potrebuje smer</translation>
     </message>
@@ -30900,8 +31508,28 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Osnutek: njegova nevtralna ravnina ni bila najdena</translation>
     </message>
     <message>
+        <source>a drafted face does not show its angle on the stored bodies (a later feature changed it)</source>
+        <translation>nagnjena ploskev na shranjenih telesih ne kaže svojega kota (spremenila jo je poznejša značilka)</translation>
+    </message>
+    <message>
         <source>a drafted face has no fixed edge on it</source>
         <translation>Načrtovana ploskev nima fiksnega roba na njej</translation>
+    </message>
+    <message>
+        <source>a drafted face has no inside point</source>
+        <translation>nagnjena ploskev nima notranje točke</translation>
+    </message>
+    <message>
+        <source>a drafted face is neither flat nor round: not translated yet</source>
+        <translation>nagnjena ploskev ni niti ravna niti okrogla: se še ne pretvori</translation>
+    </message>
+    <message>
+        <source>a drafted face is parallel to the neutral plane</source>
+        <translation>nagnjena ploskev je vzporedna z nevtralno ravnino</translation>
+    </message>
+    <message>
+        <source>a drafted face lies in the neutral plane</source>
+        <translation>nagnjena ploskev leži v nevtralni ravnini</translation>
     </message>
     <message>
         <source>a drag needs &quot;points&quot; or &quot;tangents&quot;</source>
@@ -30934,6 +31562,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a drawing saved with a password (its data is encrypted)</source>
         <translation>risbo, shranjeno z geslom (njeni podatki so šifrirani)</translation>
+    </message>
+    <message>
+        <source>a drawing&apos;s grid step is %1 to %2 mm</source>
+        <translation>korak mreže risbe je od %1 do %2 mm</translation>
     </message>
     <message>
         <source>a drawing: not mapped</source>
@@ -31144,6 +31776,42 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Ploskev je razdeljen na %1 kosov, ki ne ležijo v eni ravnini; skica leži na največji, %2 (Redefine Sketch Plane ga postavi na drugo)</translation>
     </message>
     <message>
+        <source>a face it moves did not move by its distance along its normal: its motion is not read</source>
+        <translation>ploskev, ki jo premika, se ni premaknila za razdaljo vzdolž normale: premik ni prebran</translation>
+    </message>
+    <message>
+        <source>a face it moves is not one face of the imported body and one stored face</source>
+        <translation>ploskev, ki jo premika, ni ena ploskev uvoženega telesa in ena shranjena ploskev</translation>
+    </message>
+    <message>
+        <source>a face it moves is not planar: not translated yet</source>
+        <translation>ploskev, ki jo premika, ni ravninska: se še ne pretvori</translation>
+    </message>
+    <message>
+        <source>a face it moves turned: its motion is not read</source>
+        <translation>ploskev, ki jo premika, se je zasukala: premik ni prebran</translation>
+    </message>
+    <message>
+        <source>a face it offsets has no inside point</source>
+        <translation>ploskev, ki jo odmika, nima notranje točke</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not decoded</source>
+        <translation>ploskev, ki jo odmika, ni dekodirana</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not found</source>
+        <translation>ploskev, ki jo odmika, ni najdena</translation>
+    </message>
+    <message>
+        <source>a face it works on is not on the stored bodies (a later feature changed it)</source>
+        <translation>ploskve, na kateri deluje, ni na shranjenih telesih (spremenila jo je poznejša značilka)</translation>
+    </message>
+    <message>
+        <source>a face it works on is not planar: not translated yet</source>
+        <translation>ploskev, na kateri deluje, ni ravninska: se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>Ploskev, ki ga povezuje upogib: njegov upogibni del navaja %1 elementov lastne ploščice ploskve, ki še niso dekodirani</translation>
     </message>
@@ -31222,6 +31890,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 (not a sketch) is not translated</source>
         <translation>Ploskev %1 (ni skica) ni preveden</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be laid flat: %2</source>
+        <translation>ploskve telesa %1 ni mogoče razgrniti v ravnino: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -31420,6 +32092,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Ploskve ni bilo mogoče najti v ponovitvi</translation>
     </message>
     <message>
+        <source>a face without a surface</source>
+        <translation>ploskev brez površine</translation>
+    </message>
+    <message>
         <source>a face&apos;s boundary crosses itself</source>
         <translation>Meja ploskve prečka sama sebe</translation>
     </message>
@@ -31608,6 +32284,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Značilka ni objekt</translation>
     </message>
     <message>
+        <source>a feature it copies is not translated</source>
+        <translation>značilka, ki jo kopira, ni pretvorjena</translation>
+    </message>
+    <message>
+        <source>a feature it copies was not found</source>
+        <translation>značilka, ki jo kopira, ni najdena</translation>
+    </message>
+    <message>
         <source>a feature of the design would fail with the part&apos;s features</source>
         <translation>Značilka zasnove ne bi delovala z lastnostmi dela</translation>
     </message>
@@ -31634,6 +32318,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a field longer than 65535 bytes</source>
         <translation>Polje, daljše od 65535 bajtov</translation>
+    </message>
+    <message>
+        <source>a field of an unknown type</source>
+        <translation>polje neznane vrste</translation>
     </message>
     <message>
         <source>a field out of range</source>
@@ -31710,6 +32398,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a fillet needs a corner: two lines, or a point where two lines meet</source>
         <translation>zaokrožitev potrebuje vogal: dve črti ali točko, kjer se srečujeta dve črti</translation>
+    </message>
+    <message>
+        <source>a fillet of more than one radius is not translated yet</source>
+        <translation>zaokrožitev z več kot enim polmerom se še ne pretvori</translation>
     </message>
     <message>
         <source>a fillet of two lines names both, &quot;a&quot; and &quot;b&quot;</source>
@@ -31964,6 +32656,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Dolžina ploščatega roba mora biti vsaj enaka zunanjemu polmeru njegovega upogibnega dela, %1 mm</translation>
     </message>
     <message>
+        <source>a flat spiral is not translated yet</source>
+        <translation>ravninska spirala se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a flat-faced follower slides (on a slider)</source>
         <translation>Ploščati sledilnik drsi (na drsniku)</translation>
     </message>
@@ -32162,6 +32858,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a free curve&apos;s own name is not a name: %1</source>
         <translation>Lastno ime proste krivulje ni ime: %1</translation>
+    </message>
+    <message>
+        <source>a free edge of %1</source>
+        <translation>prosti rob telesa %1</translation>
     </message>
     <message>
         <source>a free edge of %1 bounds a face without a name</source>
@@ -32920,6 +33620,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Knockout vzame premer, tabs, širino tab in utor</translation>
     </message>
     <message>
+        <source>a knot multiplicity is out of range</source>
+        <translation>večkratnost vozla je zunaj obsega</translation>
+    </message>
+    <message>
         <source>a knot that did not go in</source>
         <translation>Vozel, ki ni šel v</translation>
     </message>
@@ -33428,6 +34132,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Prehod med profili krivuljnih odsekov ima samo krivuljne odseke</translation>
     </message>
     <message>
+        <source>a loft of curve sections has only curve sections, and points first or last</source>
+        <translation>loft krivuljnih presekov ima samo krivuljne preseke ter točke na začetku ali koncu</translation>
+    </message>
+    <message>
         <source>a loft section is one region; of the pieces of %1 the first is used</source>
         <translation>Prehodni del je eno območje; od kosov %1 se uporablja prvi</translation>
     </message>
@@ -33510,6 +34218,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a louver this low does not open: make it higher than the sheet is thick</source>
         <translation>Žaluzija ta nizka se ne odpre: naj bo višja, kot je list debel</translation>
+    </message>
+    <message>
+        <source>a machine-dependent binary form</source>
+        <translation>strojno odvisna binarna oblika</translation>
     </message>
     <message>
         <source>a major or minor radius of an ellipse</source>
@@ -33836,6 +34548,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Zrcalni izvlek po poti</translation>
     </message>
     <message>
+        <source>a missing surface</source>
+        <translation>manjkajoča površina</translation>
+    </message>
+    <message>
         <source>a miter is cut at the end that meets the profile</source>
         <translation>Na koncu, ki se sreča s profilom, je izrezan poševni rez</translation>
     </message>
@@ -33964,6 +34680,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>premikajočega se telesa ni bilo mogoče najti (premikanje ploskev ni podprto)</translation>
     </message>
     <message>
+        <source>a moved face has no inside point</source>
+        <translation>premaknjena ploskev nima notranje točke</translation>
+    </message>
+    <message>
         <source>a moved face was not found</source>
         <translation>Premikajočega se ploskve ni bilo mogoče najti</translation>
     </message>
@@ -34018,6 +34738,22 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a negative handle or location in the object map</source>
         <translation>Negativna ročica ali lokacija na zemljevidu predmetov</translation>
+    </message>
+    <message>
+        <source>a negative modeller text length</source>
+        <translation>negativna dolžina besedila modelirnika</translation>
+    </message>
+    <message>
+        <source>a negative node index</source>
+        <translation>negativen indeks vozlišča</translation>
+    </message>
+    <message>
+        <source>a negative schema name length</source>
+        <translation>negativna dolžina imena sheme</translation>
+    </message>
+    <message>
+        <source>a negative user field size</source>
+        <translation>negativna velikost uporabniškega polja</translation>
     </message>
     <message>
         <source>a neighbor along the normal</source>
@@ -34112,8 +34848,36 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>vozlišče je bodisi na ploskvi, robu ali točki, ali na končnem vhodu, ne oboje</translation>
     </message>
     <message>
+        <source>a node of a negative length</source>
+        <translation>vozlišče z negativno dolžino</translation>
+    </message>
+    <message>
+        <source>a node of a type the base schema does not have</source>
+        <translation>vozlišče vrste, ki je osnovna shema nima</translation>
+    </message>
+    <message>
+        <source>a node of an invalid type</source>
+        <translation>vozlišče neveljavne vrste</translation>
+    </message>
+    <message>
         <source>a node that is not in the file is left out</source>
         <translation>Izpuščeno je vozlišče, ki ni v datoteki</translation>
+    </message>
+    <message>
+        <source>a node type copies more fields than the base schema has</source>
+        <translation>vrsta vozlišča kopira več polj, kot jih ima osnovna shema</translation>
+    </message>
+    <message>
+        <source>a node type has another number of fields than its schema says</source>
+        <translation>vrsta vozlišča ima drugačno število polj, kot ga navaja njena shema</translation>
+    </message>
+    <message>
+        <source>a node type has too many fields</source>
+        <translation>vrsta vozlišča ima preveč polj</translation>
+    </message>
+    <message>
+        <source>a node type&apos;s schema has an unknown edit</source>
+        <translation>shema vrste vozlišča ima neznano spremembo</translation>
     </message>
     <message>
         <source>a node whose placement cannot be read is placed where its parent is</source>
@@ -34584,6 +35348,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Pot, ki ni spirala</translation>
     </message>
     <message>
+        <source>a pattern at points: its points were not decoded</source>
+        <translation>vzorec v točkah: njegove točke niso dekodirane</translation>
+    </message>
+    <message>
         <source>a pattern cannot depend on its own or a later copy</source>
         <translation>Vzorec ne more biti odvisen od lastne ali kasnejše kopije</translation>
     </message>
@@ -34796,6 +35564,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Številka dela za &apos;#&apos;</translation>
     </message>
     <message>
+        <source>a piece of it is neither a line, an arc nor a spline</source>
+        <translation>eden od kosov ni ne črta ne lok ne zlepek</translation>
+    </message>
+    <message>
+        <source>a piece of it is part of a longer spline: not translated yet</source>
+        <translation>eden od kosov je del daljšega zlepka: se še ne pretvori</translation>
+    </message>
+    <message>
+        <source>a piece of it was not read</source>
+        <translation>eden od kosov ni prebran</translation>
+    </message>
+    <message>
         <source>a piece of kind %1 at %2</source>
         <translation>kos vrste %1 pri %2</translation>
     </message>
@@ -34902,6 +35682,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a placeholder needs a note</source>
         <translation>Označba mesta potrebuje opombo</translation>
+    </message>
+    <message>
+        <source>a placement is not rigid (%1): placed at the origin</source>
+        <translation>postavitev ni toga (%1): postavljeno v izhodišče</translation>
     </message>
     <message>
         <source>a placement needs an axis, a point or a face</source>
@@ -35044,6 +35828,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Primerek elementa plošče je pot enega ali več primerkov</translation>
     </message>
     <message>
+        <source>a plate on both sides of its sketch is not translated yet</source>
+        <translation>plošča na obeh straneh skice se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>plošča se bere kot en list iz izbrane površine (SolidCraft od 0.45.0 naprej to naredi debelino pravila in tako pove, kjer se plošča razlikuje)</translation>
     </message>
@@ -35068,6 +35856,22 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Točka sama ne meri ničesar: izberite drugo robnico, krog ali točko</translation>
     </message>
     <message>
+        <source>a point at a body&apos;s center of mass needs a solid body</source>
+        <translation>točka v masnem središču telesa potrebuje trdno telo</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked has no volume</source>
+        <translation>točka v masnem središču telesa potrebuje trdno telo; izbrano telo nima prostornine</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a mesh body</source>
+        <translation>točka v masnem središču telesa potrebuje trdno telo; izbrano telo je mrežno telo</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a surface body</source>
+        <translation>točka v masnem središču telesa potrebuje trdno telo; izbrano telo je površinsko telo</translation>
+    </message>
+    <message>
         <source>a point at the average of points needs two or more points</source>
         <translation>Za točko na povprečju točk potrebujete dve ali več točk</translation>
     </message>
@@ -35078,6 +35882,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a point at the circle&apos;s center</source>
         <translation>Točka v središču kroga</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at an end of the path</source>
+        <translation>točka je lahko profil samo na koncu poti</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at the end of the path away from the profile</source>
+        <translation>točka je lahko profil samo na koncu poti, ki je stran od profila</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile beside a profile that is not a point</source>
+        <translation>točka je lahko profil samo poleg profila, ki ni točka</translation>
     </message>
     <message>
         <source>a point can only be the first or the last of the curves one way, without crossing curves</source>
@@ -35158,6 +35974,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a point is not solved</source>
         <translation>Točka ni rešena</translation>
+    </message>
+    <message>
+        <source>a point is selected twice as a profile</source>
+        <translation>točka je dvakrat izbrana kot profil</translation>
     </message>
     <message>
         <source>a point is three numbers</source>
@@ -35310,6 +36130,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a point that was left out</source>
         <translation>Točka, ki je bila izpuščena</translation>
+    </message>
+    <message>
+        <source>a point turns back on itself</source>
+        <translation>točka se obrne nazaj vase</translation>
     </message>
     <message>
         <source>a point without coordinates</source>
@@ -35590,6 +36414,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a profile of curves needs its curves</source>
         <translation>Profil krivulj potrebuje svoje krivulje</translation>
+    </message>
+    <message>
+        <source>a profile of item %1</source>
+        <translation>profil elementa %1</translation>
     </message>
     <message>
         <source>a profile of no size</source>
@@ -36196,6 +37024,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Preostala dolžina več kot štirih bajtov</translation>
     </message>
     <message>
+        <source>a removed face has no inside point</source>
+        <translation>odstranjena ploskev nima notranje točke</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>Odgovor na to ima nobenega avtorja ali besedila</translation>
     </message>
@@ -36344,6 +37176,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Član toge skupine je komponenta, ki je v njej.</translation>
     </message>
     <message>
+        <source>a ring edge on an open curve</source>
+        <translation>obročni rob na odprti krivulji</translation>
+    </message>
+    <message>
         <source>a ring gear and its pinion need the same hand</source>
         <translation>Obročasto zobnik in njegov zobnik potrebujeta isto roko</translation>
     </message>
@@ -36356,16 +37192,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>raztrganje vzdolž skicne črte ne zahteva nobenega roba ali odmika in nobene točke; to so enotočkovna raztrganja</translation>
     </message>
     <message>
-        <source>a rip edge is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>Ribbed rob ni sprejet z zavoji, ki jih je telo oblikovalo; pustite ripe prazne</translation>
-    </message>
-    <message>
         <source>a rip edge must lie between two of the converted faces, and not be a bend</source>
         <translation>Rip rob mora ležati med dvema od pretvorjenih površin, in ne biti upogib</translation>
     </message>
     <message>
         <source>a rip edge must lie between two of the converted faces; without bends only the picked face is converted</source>
         <translation>Raztrgan rob mora ležati med dvema pretvorjenima ploskvama; brez upogov se pretvori samo izbrana ploskev</translation>
+    </message>
+    <message>
+        <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
+        <translation>rob razreza mora ležati tam, kjer se dve steni pločevine stikata brez upogiba med njima</translation>
     </message>
     <message>
         <source>a rip edge: a face beside it does not run from it</source>
@@ -36674,6 +37510,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a second guide rail needs a first one</source>
         <translation>Druga vodilna tirnica potrebuje prvo</translation>
+    </message>
+    <message>
+        <source>a second imported body is not translated yet</source>
+        <translation>drugo uvoženo telo se še ne pretvori</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -37068,6 +37908,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Stran ni črta</translation>
     </message>
     <message>
+        <source>a side is on a component the file suppresses</source>
+        <translation>stran je na komponenti, ki jo datoteka izključi</translation>
+    </message>
+    <message>
         <source>a side of an axis is a pick of a round face alone</source>
         <translation>Stran osi je izbira samo okroglega ploskve</translation>
     </message>
@@ -37086,6 +37930,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a side offset moves the sketch within its plane, whose place MitCad&apos;s sketch frame keeps as numbers</source>
         <translation>Stranski odmik premakne skico znotraj njene ravnine, katere mesto ohrani okvir za skico MitCad kot številke</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry is kept in a form not read yet</source>
+        <translation>geometrija strani je shranjena v obliki, ki se še ne bere</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry was not read</source>
+        <translation>geometrija strani ni prebrana</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -37152,6 +38004,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Skica ima &quot;oblike&quot; (starejše datoteke) ali &quot;entitete&quot;, ne oboje</translation>
     </message>
     <message>
+        <source>a sketch of another component</source>
+        <translation>skica druge komponente</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>Skica na ukrivljeni ploskvi daje svoje profile samo značilnostim lastne komponente</translation>
     </message>
@@ -37174,6 +38030,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
         <translation>Skica na ukrivljenem ploskvi nima lastnega izvora: ploskev jo postavlja</translation>
+    </message>
+    <message>
+        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
+        <translation>skica na ploskvi, ki ni ne valjasta ne stožčasta, se vtisne tam, kjer leži: brez odmika vzdolž osi ali okoli nje in brez vrtenja</translation>
     </message>
     <message>
         <source>a sketch origin is &quot;face_center&quot;, {&quot;vertex&quot;: ..., &quot;body&quot;: ...}, {&quot;edge&quot;: ..., &quot;body&quot;: ...} or {&quot;point&quot;: &quot;F7&quot;}</source>
@@ -37276,6 +38136,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Naklon brez debeline</translation>
     </message>
     <message>
+        <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
+        <translation>utor omejitve utora se še ne prebere (le osi njegovih dveh strani)</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>Gladko zaprto prehod med profili potrebuje tri ali več delov</translation>
     </message>
@@ -37290,6 +38154,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a smooth join holds the spline&apos;s tangent at this end</source>
         <translation>Gladko združevanje drži tangento spline na tem koncu</translation>
+    </message>
+    <message>
+        <source>a solid body</source>
+        <translation>trdno telo</translation>
     </message>
     <message>
         <source>a solid groove weld cuts its preparation into both parts, so both must be parts of the weld&apos;s own component</source>
@@ -37382,6 +38250,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline has a whole number of teeth from %1 to %2, got %3</source>
         <translation>Spline ima celo število zob od %1 do %2, dobil %3</translation>
+    </message>
+    <message>
+        <source>a spline has no corners: corner radii belong to a straight curve</source>
+        <translation>zlepek nima vogalov: polmeri vogalov spadajo k ravni krivulji</translation>
     </message>
     <message>
         <source>a spline in no plane whose ends are not its end poles is not translated (a 3D sketch&apos;s spline starts and ends at its end control points)</source>
@@ -37504,6 +38376,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Točkovni zvar nima dolžine; njegova razdalja med točkami</translation>
     </message>
     <message>
+        <source>a spun surface without its profile</source>
+        <translation>rotacijska površina brez profila</translation>
+    </message>
+    <message>
         <source>a square groove (an angle of 0) needs a root gap</source>
         <translation>Kvadratni utor (kot 0) potrebuje korensko vrzel</translation>
     </message>
@@ -37540,8 +38416,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Korak vožnje ni naredil nič</translation>
     </message>
     <message>
+        <source>a stored body: %1</source>
+        <translation>shranjeno telo: %1</translation>
+    </message>
+    <message>
         <source>a stored body: no body record names it</source>
         <translation>shranjeno telo: noben zapis telesa ga ne imenuje</translation>
+    </message>
+    <message>
+        <source>a stored copy of a tool does not build</source>
+        <translation>shranjene kopije orodja ni mogoče zgraditi</translation>
     </message>
     <message>
         <source>a stored shape does not decompress: %1</source>
@@ -37550,6 +38434,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a straight bevel gear has no helix angle</source>
         <translation>Ravno stožčasto zobnik nima vijačnega kota</translation>
+    </message>
+    <message>
+        <source>a straight curve&apos;s ends follow their segments: end conditions belong to a spline</source>
+        <translation>konca ravne krivulje sledita njenim odsekom: končna pogoja spadata k zlepku</translation>
     </message>
     <message>
         <source>a straight or dovetail bit needs the cut&apos;s depth</source>
@@ -37606,6 +38494,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a string without its length</source>
         <translation>Niz brez njegove dolžine</translation>
+    </message>
+    <message>
+        <source>a sub-assembly could not be read: %1</source>
+        <translation>podsestava ni bilo mogoče prebrati: %1</translation>
     </message>
     <message>
         <source>a subscription asks for a QoS that does not exist</source>
@@ -37672,12 +38564,36 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Površinska izvlek krivulj do objekta</translation>
     </message>
     <message>
+        <source>a surface finish symbol has no text of its own: its requirement is its finish&apos;s text</source>
+        <translation>simbol površinske obdelave nima lastnega besedila: njegova zahteva je besedilo njegove obdelave</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet has its finish, a place and a height only</source>
+        <translation>simbol površinske obdelave na listu ima samo svojo obdelavo, mesto in višino</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet needs its place, `at`</source>
+        <translation>simbol površinske obdelave na listu potrebuje svoje mesto, `at`</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet takes its `sheet` and `at`, no picks, points or pen; one on a view its `view` and its pick</source>
+        <translation>simbol površinske obdelave na listu sprejme `sheet` in `at`, brez izbir, točk ali peresa; simbol na pogledu pa `view` in svojo izbiro</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol turns by a number of degrees, at most a whole turn either way</source>
+        <translation>simbol površinske obdelave se zavrti za število stopinj, največ za cel obrat v vsako smer</translation>
+    </message>
+    <message>
         <source>a surface helix is built by MitCad&apos;s construction</source>
         <translation>Površinska spirala je zgrajena s konstrukcijo MitCad</translation>
     </message>
     <message>
         <source>a surface helix of curves of another construction than MitCad&apos;s</source>
         <translation>Površinska spirala krivulj druge konstrukcije kot MitCad&apos;s</translation>
+    </message>
+    <message>
+        <source>a surface it knits was not found</source>
+        <translation>površina, ki jo šiva, ni najdena</translation>
     </message>
     <message>
         <source>a surface loft along guide rails is not mapped</source>
@@ -37706,6 +38622,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a surface not read</source>
         <translation>Površina ni prebrana</translation>
+    </message>
+    <message>
+        <source>a surface of a kind the reader does not know</source>
+        <translation>površina vrste, ki je bralnik ne pozna</translation>
     </message>
     <message>
         <source>a surface of class %1</source>
@@ -37768,8 +38688,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Površinski izvlek po poti fiksnih krivulj ne zahteva zasuka, stožca, vodilne tirnice, vodilnih površin ali okvirja</translation>
     </message>
     <message>
+        <source>a surface sweep takes no points as profiles</source>
+        <translation>površinski izvlek po poti ne sprejema točk kot profilov</translation>
+    </message>
+    <message>
         <source>a surface that is an %1</source>
         <translation>Površina, ki je %1</translation>
+    </message>
+    <message>
+        <source>a surface whose data is incomplete</source>
+        <translation>površina z nepopolnimi podatki</translation>
     </message>
     <message>
         <source>a surface with more control points than MitCad builds</source>
@@ -37804,6 +38732,22 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Izvlek po poti prevzame vodilno tirnico ali vodilne površine, ne oboje</translation>
     </message>
     <message>
+        <source>a sweep takes at most two points as profiles, one at each end of the path</source>
+        <translation>izvlek po poti sprejme največ dve točki kot profila, po eno na vsakem koncu poti</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes a profile without holes</source>
+        <translation>izvlek do točke sprejme profil brez lukenj</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no guide rail or guide surfaces</source>
+        <translation>izvlek do točke ne sprejme vodilne tirnice ali vodilnih površin</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no taper or end scale: the point sizes the profile</source>
+        <translation>izvlek do točke ne sprejme zožitve ali končnega merila: točka določa velikost profila</translation>
+    </message>
+    <message>
         <source>a sweep under a non-uniform scale</source>
         <translation>Izvlek po poti pod neenotno lestvico</translation>
     </message>
@@ -37826,6 +38770,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>Pometan disk pod neenotno lestvico</translation>
+    </message>
+    <message>
+        <source>a swept surface without its section</source>
+        <translation>površina vlečenja brez prereza</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -37900,6 +38848,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>ime sistema je prazno</translation>
     </message>
     <message>
+        <source>a tab of an open profile is not translated yet</source>
+        <translation>jeziček odprtega profila se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a table is laid out with its rows (tables::lay_out_table)</source>
         <translation>Tabela je razporejena s svojimi vrsticami (tables::lay_out_table)</translation>
     </message>
@@ -37944,6 +38896,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Tangentna razdalja potrebuje krog ali lok in črto, krog, lok ali točko</translation>
     </message>
     <message>
+        <source>a tangent end&apos;s point must lie on its support: the marked end point is off the face or plane; move the point onto it or take Perpendicular</source>
+        <translation>točka tangentnega konca mora ležati na svoji podpori: označena končna točka je zunaj ploskve ali ravnine; premaknite točko nanjo ali izberite Pravokotno</translation>
+    </message>
+    <message>
         <source>a tangent goal at an end (0 or 1) of an open spline, finite</source>
         <translation>Tangentni cilj na koncu (0 ali 1) odprte spline, končna</translation>
     </message>
@@ -37974,6 +38930,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a tangent of a %1 and a %2: %3 (the faces&apos; gap %4 where the file places the occurrences after the item, %5 at the end)</source>
         <translation>tangenta %1 in %2: %3 (razmik med ploskve %4, kjer datoteka postavi primerke za elementom, %5 na koncu)</translation>
+    </message>
+    <message>
+        <source>a tangent or curvature %1 of a curve on a face goes on from a curve: give `curve`, not a point, which has no direction</source>
+        <translation>tangentni ali ukrivljeni %1 krivulje na ploskvi se nadaljuje od krivulje: podajte `curve`, ne točke, ki nima smeri</translation>
     </message>
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
@@ -38212,8 +39172,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>tanko izbočenje ploskve telesa sledi meji ploskve: brez krivulj ali robov ob njem</translation>
     </message>
     <message>
+        <source>a thin wall along several open chains is not translated yet</source>
+        <translation>tanka stena vzdolž več odprtih verig se še ne pretvori</translation>
+    </message>
+    <message>
         <source>a thin wall curve: %1</source>
         <translation>Krivulja tanke stene: %1</translation>
+    </message>
+    <message>
+        <source>a thin wall whose profile starts with a spline is not translated yet</source>
+        <translation>tanka stena, katere profil se začne z zlepkom, se še ne pretvori</translation>
     </message>
     <message>
         <source>a thread depth of %1</source>
@@ -38222,6 +39190,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread from where the tool is not known</source>
         <translation>navoj, iz katere orodje ni znano</translation>
+    </message>
+    <message>
+        <source>a thread of several starts is not made with rounded crests and roots</source>
+        <translation>navoj z več začetki se ne izdela z zaobljenimi vrhovi in koreni</translation>
     </message>
     <message>
         <source>a thread over the whole face has no offset</source>
@@ -38238,6 +39210,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>navoj čez celotno steno nima prostora za bledenje: dajte mu globino</translation>
+    </message>
+    <message>
+        <source>a thread with rounded crests and roots takes no extra clearance</source>
+        <translation>navoj z zaobljenimi vrhovi in koreni ne sprejme dodatne zračnosti</translation>
     </message>
     <message>
         <source>a thread with the spindle stopped</source>
@@ -38324,6 +39300,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Toleranca njegove geometrije ni veljavna</translation>
     </message>
     <message>
+        <source>a tool body</source>
+        <translation>orodno telo</translation>
+    </message>
+    <message>
         <source>a tool body cannot be grown by the clearance: %1</source>
         <translation>Telo orodja se ne more povečati z zračnostjo: %1</translation>
     </message>
@@ -38374,6 +39354,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a torus whose center is not in the plane</source>
         <translation>Torus, katerega središče ni v ravnini</translation>
+    </message>
+    <message>
+        <source>a torus without a tube radius</source>
+        <translation>torus brez polmera cevi</translation>
     </message>
     <message>
         <source>a torus&apos;s section angles are the wrong way round</source>
@@ -38430,6 +39414,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a trim by every curve of a sketch</source>
         <translation>Obrezovanje po vsaki krivulji skice</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without its basis</source>
+        <translation>obrezana krivulja brez osnove</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without parameters</source>
+        <translation>obrezana krivulja brez parametrov</translation>
     </message>
     <message>
         <source>a trimmed mullion of class %1</source>
@@ -38760,6 +39752,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>širina obsega tipa %1 (ni dekodirana)</translation>
     </message>
     <message>
+        <source>a width mate between other faces than planes is not mapped</source>
+        <translation>omejitev širine med ploskvami, ki niso ravnine, se ne preslika</translation>
+    </message>
+    <message>
         <source>a width was not decoded</source>
         <translation>Širina ni bila dekodirana</translation>
     </message>
@@ -38874,6 +39870,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>accept_deviations: %1 is not all, none or indices</source>
         <translation>accept_deviations: %1 ni vse, nobeno ali indeksi</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or its permissions may not allow writing it (%2)</source>
+        <translation>dostop je bil zavrnjen več kot %1 s: datoteko ima morda odprto drug program, na primer odjemalec za sinhronizacijo ali protivirusni program, ali pa njena dovoljenja morda ne dovoljujejo pisanja vanjo (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or the folder&apos;s permissions may not allow replacing it (%2)</source>
+        <translation>dostop je bil zavrnjen več kot %1 s: datoteko ima morda odprto drug program, na primer odjemalec za sinhronizacijo ali protivirusni program, ali pa dovoljenja mape morda ne dovoljujejo njene zamenjave (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: the folder may not allow new files in it (%2)</source>
+        <translation>dostop je bil zavrnjen več kot %1 s: mapa morda ne dovoljuje novih datotek (%2)</translation>
     </message>
     <message>
         <source>accessor %1 has component type %2</source>
@@ -39080,6 +40088,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Vzdolž širine</translation>
     </message>
     <message>
+        <source>already made by an earlier item: its edges are gone, their material too</source>
+        <translation>že narejeno s prejšnjim elementom: njegovih robov ni več, prav tako ne njihovega materiala</translation>
+    </message>
+    <message>
         <source>already named</source>
         <translation>že imenovan</translation>
     </message>
@@ -39146,6 +40158,46 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an On Face relation&apos;s source is a face of a body, not a point or a curve</source>
         <translation>Vir relacije On Face je ploskev telesa in ne točka ali krivulja.</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a blend the reader cannot evaluate</source>
+        <translation>SP-curve na prehodni površini, ki je bralnik ne more ovrednotiti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a plane without its frame</source>
+        <translation>SP-curve na ravnini brez koordinatnega sistema</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a spun surface the reader cannot evaluate</source>
+        <translation>SP-curve na rotacijski površini, ki je bralnik ne more ovrednotiti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a surface the reader cannot evaluate</source>
+        <translation>SP-curve na površini, ki je bralnik ne more ovrednotiti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a swept surface the reader cannot evaluate</source>
+        <translation>SP-curve na površini vlečenja, ki je bralnik ne more ovrednotiti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on an offset surface the reader cannot evaluate</source>
+        <translation>SP-curve na odmaknjeni površini, ki je bralnik ne more ovrednotiti</translation>
+    </message>
+    <message>
+        <source>an SP-curve whose curve is not in 2D</source>
+        <translation>SP-curve, katere krivulja ni v 2D</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its curve</source>
+        <translation>SP-curve brez krivulje</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its surface</source>
+        <translation>SP-curve brez površine</translation>
+    </message>
+    <message>
+        <source>an SP-curve&apos;s surface is missing</source>
+        <translation>površina SP-curve manjka</translation>
     </message>
     <message>
         <source>an SVG image has no PDF form here</source>
@@ -39262,6 +40314,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an angle needs two lines</source>
         <translation>Kot potrebuje dve črti</translation>
+    </message>
+    <message>
+        <source>an angle of zero between its sides is not mapped</source>
+        <translation>ničelni kot med stranema se ne preslika</translation>
     </message>
     <message>
         <source>an angle row takes planes and axes, not a %1</source>
@@ -39760,6 +40816,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Podaljšanje robov zahteva enega ali dva ravna roba</translation>
     </message>
     <message>
+        <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
+        <translation>robna prirobnica na pločevini, ki je ni naredila nobena prebrana osnovna konturna prirobnica, se še ne pretvori</translation>
+    </message>
+    <message>
         <source>an edge found again after a change in %1</source>
         <translation>Po spremembi v letu %1 se je ponovno našel rob</translation>
     </message>
@@ -39936,6 +40996,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Roba reza ni bilo mogoče položiti ravno s pločevino</translation>
     </message>
     <message>
+        <source>an edge of the face laid flat is a curve the drawing cannot write</source>
+        <translation>rob razgrnjene ploskve je krivulja, ki je risba ne more zapisati</translation>
+    </message>
+    <message>
         <source>an edge of the hole&apos;s position is at right angles to the face</source>
         <translation>rob položaja luknje je pod pravim kotom na ploskev</translation>
     </message>
@@ -39980,6 +41044,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Rob teče proti svoji B-spline</translation>
     </message>
     <message>
+        <source>an edge runs against its curve&apos;s sense</source>
+        <translation>rob poteka proti smeri svoje krivulje</translation>
+    </message>
+    <message>
         <source>an edge set without its radius</source>
         <translation>Nabor robov brez polmera</translation>
     </message>
@@ -39990,6 +41058,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge was not found in the replay</source>
         <translation>V ponovitvi ni bilo mogoče najti robov</translation>
+    </message>
+    <message>
+        <source>an edge without a curve</source>
+        <translation>rob brez krivulje</translation>
+    </message>
+    <message>
+        <source>an edge without fins</source>
+        <translation>rob brez polrobov</translation>
     </message>
     <message>
         <source>an edge without its next</source>
@@ -40004,12 +41080,28 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Rob brez svojih dveh strani</translation>
     </message>
     <message>
+        <source>an edge without vertices on an unknown curve</source>
+        <translation>rob brez oglišč na neznani krivulji</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve is missing</source>
+        <translation>krivulja roba manjka</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve: %1</source>
+        <translation>krivulja roba: %1</translation>
+    </message>
+    <message>
         <source>an edge&apos;s knot interval is not positive</source>
         <translation>Interval vozlišča robov ni pozitiven</translation>
     </message>
     <message>
         <source>an edge&apos;s line style names its body</source>
         <translation>Slog črte roba imenuje njegovo telo</translation>
+    </message>
+    <message>
+        <source>an edge: %1</source>
+        <translation>rob: %1</translation>
     </message>
     <message>
         <source>an edge: %1 is not a panel&apos;s boundary</source>
@@ -40140,6 +41232,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Elipsa brez končnih parametrov</translation>
     </message>
     <message>
+        <source>an ellipse without its radii</source>
+        <translation>elipsa brez polmerov</translation>
+    </message>
+    <message>
         <source>an ellipse without size</source>
         <translation>Elipse brez velikosti</translation>
     </message>
@@ -40264,8 +41360,20 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Vstavek končnega pokrova je dolžina ali razmerje, ne oboje</translation>
     </message>
     <message>
+        <source>an end condition is either Position or Tangent</source>
+        <translation>končni pogoj je Položaj ali Tangentno</translation>
+    </message>
+    <message>
+        <source>an end condition is given for a point that is not an end of the path</source>
+        <translation>končni pogoj je podan za točko, ki ni konec poti</translation>
+    </message>
+    <message>
         <source>an end cut along the wall</source>
         <translation>Končni rez vzdolž stene</translation>
+    </message>
+    <message>
+        <source>an end direction %1 has no length</source>
+        <translation>končna smer %1 nima dolžine</translation>
     </message>
     <message>
         <source>an end of %1 at (%2, %3, %4) is within the join tolerance (%5 mm) of ends that are apart</source>
@@ -40294,6 +41402,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an end of its stored body has two faces apart</source>
         <translation>Konec njegovega shranjenega telesa ima dve strani narazen</translation>
+    </message>
+    <message>
+        <source>an end of the path is given two end conditions</source>
+        <translation>koncu poti sta podana dva končna pogoja</translation>
     </message>
     <message>
         <source>an end point was not read</source>
@@ -40592,6 +41704,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Uvoz je zamenjal to telo s telesom, ki ga shranjuje datoteka in adapter list-domene ni mogel ponovno pridobiti svojega materiala</translation>
     </message>
     <message>
+        <source>an imported body after other bodies is not translated yet</source>
+        <translation>uvoženo telo za drugimi telesi se še ne pretvori</translation>
+    </message>
+    <message>
         <source>an imported body that already matches them</source>
         <translation>Uvoženo telo, ki se že ujema z njimi</translation>
     </message>
@@ -40692,6 +41808,30 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Krivulje križišča so {&quot;feature&quot;: &quot;F5&quot;} same</translation>
     </message>
     <message>
+        <source>an intersection of fewer than two distinct points</source>
+        <translation>presečišče z manj kot dvema različnima točkama</translation>
+    </message>
+    <message>
+        <source>an intersection of fewer than two points</source>
+        <translation>presečišče z manj kot dvema točkama</translation>
+    </message>
+    <message>
+        <source>an intersection without its chart</source>
+        <translation>presečišče brez karte</translation>
+    </message>
+    <message>
+        <source>an invalid B-curve</source>
+        <translation>neveljavna B-curve</translation>
+    </message>
+    <message>
+        <source>an invalid B-surface</source>
+        <translation>neveljavna B-surface</translation>
+    </message>
+    <message>
+        <source>an invalid SP-curve</source>
+        <translation>neveljavna SP-curve</translation>
+    </message>
+    <message>
         <source>an isoparametric curve needs a face of a body</source>
         <translation>Izoparametrična krivulja potrebuje stran telesa.</translation>
     </message>
@@ -40702,6 +41842,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an item of the pack has no kind</source>
         <translation>Izdelek paketa nima vrste</translation>
+    </message>
+    <message>
+        <source>an item on the sheet is set aside as a forming operation: hardware pressed into it, or a feature formed into it; the sheet and the Flat Pattern keep the hole it leaves through the sheet</source>
+        <translation>element na pločevini je izločen kot operacija oblikovanja: okovje, vtisnjeno vanjo, ali oblika, oblikovana vanjo; pločevina in ravni vzorec obdržita izvrtino, ki jo pusti skozi pločevino</translation>
+    </message>
+    <message>
+        <source>an item set aside is fused into the sheet with no trace of the hole it is mounted in: the sheet and the Flat Pattern keep its bore, which may be smaller; cut the mounting hole there with a Hole of its diameter</source>
+        <translation>odložen element je zlit v pločevino brez sledi izvrtine, v kateri je pritrjen: pločevina in Ravni vzorec obdržita njegovo izvrtino, ki je lahko manjša; tam izrežite pritrdilno izvrtino z Izvrtino njenega premera</translation>
     </message>
     <message>
         <source>an item to copy is not on this sheet</source>
@@ -40904,6 +42052,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Offset površina potrebuje svoje telo ali ploskve</translation>
     </message>
     <message>
+        <source>an offset surface without its basis</source>
+        <translation>odmaknjena površina brez osnove</translation>
+    </message>
+    <message>
         <source>an offset that does not read</source>
         <translation>Odmik, ki se ne bere</translation>
     </message>
@@ -40950,6 +42102,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>an open curve</source>
         <translation>Odprta krivulja</translation>
+    </message>
+    <message>
+        <source>an open edge is picked as one edge of its surface: pick it again</source>
+        <translation>odprt rob se izbere kot en rob svoje ploskve: izberite ga znova</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by its opening and one point on it: %1</source>
+        <translation>odprt rob se izbere z njegovo odprtino in eno točko na njem: %1</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by one point on it, &quot;at&quot;: [[x, y, z]]</source>
+        <translation>odprt rob se izbere z eno točko na njem, »at«: [[x, y, z]]</translation>
     </message>
     <message>
         <source>an open edge on a surface not read</source>
@@ -41264,6 +42428,18 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Še ena zgodovina</translation>
     </message>
     <message>
+        <source>another program held the file open for more than %1 seconds (%2)</source>
+        <translation>drug program je imel datoteko odprto več kot %1 s (%2)</translation>
+    </message>
+    <message>
+        <source>another of its kind has the same size: their edges are not told apart</source>
+        <translation>drugi element iste vrste ima enako velikost: njunih robov ni mogoče razločiti</translation>
+    </message>
+    <message>
+        <source>another reference</source>
+        <translation>druga referenca</translation>
+    </message>
+    <message>
         <source>another release of this design has that name</source>
         <translation>Druga izdaja te oblike ima to ime</translation>
     </message>
@@ -41274,6 +42450,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>appearance %1 of this design is now %2: the library has an appearance %3</source>
         <translation>Videz %1 tega dizajna je sedaj %2: knjižnica ima videz %3</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on a body</source>
+        <translation>videz %1: ni na telesu</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on body %2</source>
+        <translation>videz %1: ni na telesu %2</translation>
     </message>
     <message>
         <source>appearance must be &quot;replace&quot; or &quot;keep&quot;, got &quot;%1&quot;</source>
@@ -41760,6 +42944,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>bend_relief.width: ni najdeno v pravilu; debelina je vzeta</translation>
     </message>
     <message>
+        <source>beside the assembly</source>
+        <translation>poleg sestava</translation>
+    </message>
+    <message>
         <source>beside the design</source>
         <translation>Poleg oblikovanja</translation>
     </message>
@@ -41944,8 +43132,16 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Število teles, ki jih ni bilo mogoče sestaviti: %1</translation>
     </message>
     <message>
+        <source>bodies cut from another design, which the file does not hold, and pasted here: the pasted bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>telesa, izrezana iz drugega osnutka, ki ga datoteka ne vsebuje, in prilepljena sem: prilepljena telesa, kot jih shranjuje datoteka (noben parameter tega osnutka jih ne poganja)</translation>
+    </message>
+    <message>
         <source>bodies deleted: %1</source>
         <translation>Število izbrisanih teles: %1</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design in a version of it that is not at hand (its file found is another version): its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>telesa, izpeljana iz drugega načrta v njegovi različici, ki ni na voljo (najdena datoteka je druga različica): njegova telesa, kot jih shranjuje datoteka (noben parameter tega načrta jih ne poganja)</translation>
     </message>
     <message>
         <source>bodies derived from another design, which the file does not hold: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
@@ -41954,6 +43150,14 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies derived from another design, which the file does not hold: static in the source too, its stored bodies stand in</source>
         <translation>telesa, ki izhajajo iz drugega načrta, ki ga datoteka ne vsebuje: statično tudi v viru, njegova shranjena telesa stojijo v</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file found is of another version than the one the design used: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>telesa, izpeljana iz drugega načrta, katerega najdena datoteka je druge različice, kot jo je uporabil načrt: njegova telesa, kot jih hrani datoteka (noben parameter tega načrta ne upravlja z njimi)</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file was not found among the references: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>telesa, ki izhajajo iz drugega načrta, katerega datoteka ni bila najdena med referencami: njegova telesa, kot jih shranjuje datoteka (noben parameter tega načrta jih ne poganja)</translation>
     </message>
     <message>
         <source>bodies from boundaries</source>
@@ -41986,6 +43190,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies of surface patches</source>
         <translation>Telo površinskih madežev</translation>
+    </message>
+    <message>
+        <source>bodies stored</source>
+        <translation>shranjena telesa</translation>
     </message>
     <message>
         <source>bodies whose geometry changed: %1</source>
@@ -42388,8 +43596,20 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Telo ni prikazano</translation>
     </message>
     <message>
+        <source>body of another part</source>
+        <translation>telo drugega dela</translation>
+    </message>
+    <message>
+        <source>body operation</source>
+        <translation>operacija na telesu</translation>
+    </message>
+    <message>
         <source>body record %1: %2</source>
         <translation>Zapis telesa %1: %2</translation>
+    </message>
+    <message>
+        <source>body stream</source>
+        <translation>tok telesa</translation>
     </message>
     <message>
         <source>bore clearance</source>
@@ -42438,6 +43658,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
         <translation>oba vhoda sta ravnini, ki se srečujeta v ravni črti: z ravnino režemo ploskve ali telesa ali naredimo konstrukcijsko os, kjer se srečata dve ravnini</translation>
+    </message>
+    <message>
+        <source>both its sides are on one component</source>
+        <translation>obe strani sta na eni komponenti</translation>
     </message>
     <message>
         <source>both picks are at the same end of the curve: pick near the two ends to join</source>
@@ -42632,12 +43856,24 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>glede na GUID</translation>
     </message>
     <message>
+        <source>by its names</source>
+        <translation>po njihovih imenih</translation>
+    </message>
+    <message>
         <source>by layer</source>
         <translation>po plasteh</translation>
     </message>
     <message>
         <source>by name</source>
         <translation>Iskanje po imenu</translation>
+    </message>
+    <message>
+        <source>by name in a folder searched</source>
+        <translation>po imenu v preiskani mapi</translation>
+    </message>
+    <message>
+        <source>by name in the assembly&apos;s folders</source>
+        <translation>po imenu v mapah sestava</translation>
     </message>
     <message>
         <source>by object</source>
@@ -43504,6 +44740,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
         <translation>Izberite vsaj en primerek ali telo oblikovanja, ki ga želite povezati</translation>
     </message>
     <message>
+        <source>choose the bodies or components to copy</source>
+        <translation>izberite telesa ali komponente za kopiranje</translation>
+    </message>
+    <message>
         <source>choose what the filter does: outliers, noise, or a crop by a box or a lasso</source>
         <translation>Izberite, kaj bo naredil filter: izjeme, šum ali obrezovanje z okvirjem ali lasom</translation>
     </message>
@@ -43522,6 +44762,10 @@ Besedilo licence: https://spdx.org/licenses/%2.html
     <message>
         <source>chunks nested more than %1 deep</source>
         <translation>kosov, ugnezdenih več kot %1 globoko</translation>
+    </message>
+    <message>
+        <source>circular pattern</source>
+        <translation>krožni vzorec</translation>
     </message>
     <message>
         <source>circular reference: %1</source>
@@ -43676,6 +44920,10 @@ ament_package()
     <message>
         <source>colors must not have an empty id</source>
         <translation>Barve ne smejo imeti praznega id-ja</translation>
+    </message>
+    <message>
+        <source>colors of bodies that did not come in, not set: %1</source>
+        <translation>barve teles, ki niso bila uvožena, niso nastavljene: %1</translation>
     </message>
     <message>
         <source>colors.%1 must be a color &quot;#rrggbb&quot;</source>
@@ -43848,6 +45096,10 @@ ament_package()
     <message>
         <source>components[%1]: component %2 is listed more than once</source>
         <translation>komponente[%1]: komponenta %2 je navedena večkrat</translation>
+    </message>
+    <message>
+        <source>compound file</source>
+        <translation>sestavljena datoteka</translation>
     </message>
     <message>
         <source>compressed data ends early</source>
@@ -44262,6 +45514,10 @@ ament_package()
         <translation>Kopija projekcije: %1</translation>
     </message>
     <message>
+        <source>copy projection: %1 is not the name of a face</source>
+        <translation>kopiraj projekcijo: %1 ni ime stranice</translation>
+    </message>
+    <message>
         <source>copy: %1 lost its parameter</source>
         <translation>Kopija: %1 izgubil svoj parameter</translation>
     </message>
@@ -44346,8 +45602,20 @@ ament_package()
         <translation>Ni bilo mogoče prebrati</translation>
     </message>
     <message>
+        <source>could not create the temporary file beside it: %1</source>
+        <translation>začasne datoteke ni bilo mogoče ustvariti poleg nje: %1</translation>
+    </message>
+    <message>
+        <source>could not give the temporary file written beside it its name: %1</source>
+        <translation>začasni datoteki, zapisani poleg nje, ni bilo mogoče dati imena datoteke: %1</translation>
+    </message>
+    <message>
         <source>could not make a key</source>
         <translation>Ni moč ustvariti ključa</translation>
+    </message>
+    <message>
+        <source>could not open it for writing: %1</source>
+        <translation>datoteke ni bilo mogoče odpreti za pisanje: %1</translation>
     </message>
     <message>
         <source>could not read password</source>
@@ -44358,12 +45626,20 @@ ament_package()
         <translation>uporabniškega imena ni bilo mogoče prebrati</translation>
     </message>
     <message>
+        <source>could not replace it with the temporary file written beside it: %1</source>
+        <translation>datoteke ni bilo mogoče zamenjati z začasno datoteko, zapisano poleg nje: %1</translation>
+    </message>
+    <message>
         <source>could not resolve host</source>
         <translation>Ni moč razrešiti gostitelja</translation>
     </message>
     <message>
         <source>could not resolve hostname</source>
         <translation>Ni moč razrešiti imena gostitelja</translation>
+    </message>
+    <message>
+        <source>could not write the temporary file beside it: %1</source>
+        <translation>začasne datoteke ni bilo mogoče zapisati poleg nje: %1</translation>
     </message>
     <message>
         <source>couldn&apos;t connect to server</source>
@@ -44662,6 +45938,10 @@ ament_package()
         <translation>Višina cilindra</translation>
     </message>
     <message>
+        <source>cylindrical between %1 and ending on %2</source>
+        <translation>valjasto med %1 in s koncem na %2</translation>
+    </message>
+    <message>
         <source>cylindrical interpolation</source>
         <translation>cilindrična interpolacija</translation>
     </message>
@@ -44672,6 +45952,10 @@ ament_package()
     <message>
         <source>cylindrical interpolation outside the YZ plane (G19)</source>
         <translation>Cilindrična interpolacija zunaj ravnine YZ (G19)</translation>
+    </message>
+    <message>
+        <source>damaged XT data: %1</source>
+        <translation>poškodovani podatki XT: %1</translation>
     </message>
     <message>
         <source>damaged compound file: %1</source>
@@ -45094,10 +46378,6 @@ ament_package()
         <translation>povleci »entitete« »za« odmik</translation>
     </message>
     <message>
-        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset or to a &quot;radius&quot;</source>
-        <translation>povleci točko &quot;na&quot; položaj, ali krivuljo &quot;za&quot; odmik ali na &quot;polmer&quot;</translation>
-    </message>
-    <message>
         <source>draw sheet %1 of %2</source>
         <translation>Stran %1 od %2</translation>
     </message>
@@ -45136,10 +46416,6 @@ ament_package()
     <message>
         <source>drawing_snap snaps a placing click: the command has no `at`</source>
         <translation>drawing_snap pri kliku za postavitev pripenja na položaje. Ukaz nima `at`</translation>
-    </message>
-    <message>
-        <source>drawing_snap snaps an add_drawing_annotation or an edit_drawing_annotation, not %1</source>
-        <translation>drawing_snap zaskoči add_drawing_annotation ali edit_drawing_annotation, ne %1</translation>
     </message>
     <message>
         <source>drawings added: %1</source>
@@ -45216,6 +46492,10 @@ ament_package()
     <message>
         <source>each body this reference lists needs the whole body, or faces or edges of it, selected</source>
         <translation>Za vsako telo, ki ga ta referenčni seznam navaja, je potrebno izbrati celotno telo ali njegove ploskve ali robove.</translation>
+    </message>
+    <message>
+        <source>each body&apos;s box holds its own geometry</source>
+        <translation>kvader vsakega telesa vsebuje njegovo geometrijo</translation>
     </message>
     <message>
         <source>each class ends with a counted list of 16-byte GUIDs; their meaning is not known</source>
@@ -45894,6 +47174,10 @@ ament_package()
         <translation>Končna stena vrh</translation>
     </message>
     <message>
+        <source>endpoint_conditions: %1 for %2: position or tangent</source>
+        <translation>endpoint_conditions: %1 za %2: položaj ali tangentno</translation>
+    </message>
+    <message>
         <source>ends before byte %1</source>
         <translation>konča pred bajtom %1</translation>
     </message>
@@ -46114,6 +47398,10 @@ ament_package()
         <translation>Zobje vsakega zobnika morajo biti celo število vsaj 5</translation>
     </message>
     <message>
+        <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
+        <translation>vsak stik poti je oster vogal: ni odseka dveh ali več delov za pretvorbo</translation>
+    </message>
+    <message>
         <source>every occurrence where it was after the refused %1</source>
         <translation>Vsak primerek, kjer je bilo po zavrnitvi %1</translation>
     </message>
@@ -46124,6 +47412,10 @@ ament_package()
     <message>
         <source>every project is public, from its first save</source>
         <translation>Vsak projekt je javen, od prvega shranjevanja</translation>
+    </message>
+    <message>
+        <source>every solid valid</source>
+        <translation>vsa trdna telesa veljavna</translation>
     </message>
     <message>
         <source>every solid, surface and mesh taken</source>
@@ -46310,10 +47602,6 @@ ament_package()
         <translation>Dodatno polje</translation>
     </message>
     <message>
-        <source>extrude distance must be greater than zero, got %1</source>
-        <translation>Razdalja izvleka mora biti večja od nič, dobil %1</translation>
-    </message>
-    <message>
         <source>extrude distance must not be zero</source>
         <translation>Razdalja izvleka ne sme biti nič</translation>
     </message>
@@ -46470,6 +47758,10 @@ ament_package()
         <translation>Stran %1 ni najdena</translation>
     </message>
     <message>
+        <source>face %1 of %2 cannot be laid flat: %3</source>
+        <translation>ploskve %1 telesa %2 ni mogoče razgrniti v ravnino: %3</translation>
+    </message>
+    <message>
         <source>face %1 of %2 is not there at the timeline marker: %3</source>
         <translation>Ploskev %1 od %2 ni tam na časovni oznaki: %3</translation>
     </message>
@@ -46556,6 +47848,10 @@ ament_package()
     <message>
         <source>face centroids</source>
         <translation>centroidi ploskve</translation>
+    </message>
+    <message>
+        <source>face colors not set (no face of the body where the file has it): %1</source>
+        <translation>barve ploskev niso nastavljene (telo nima ploskve na mestu, ki ga navaja datoteka): %1</translation>
     </message>
     <message>
         <source>face cones</source>
@@ -46714,6 +48010,10 @@ ament_package()
         <translation>Stranice na robovih plošče se nagibajo do %1 stopinj od nje: plošča je tam rezana pravokotno na svoje strani, vzdolž robov izbrane stranice</translation>
     </message>
     <message>
+        <source>faces laid flat</source>
+        <translation>razgrnjene ploskve</translation>
+    </message>
+    <message>
         <source>faces laid flat by triangulation are converted on their own: bend and rip edges join flat faces only</source>
         <translation>Ploskve, ki so bile postavljene s triangulacijo, se pretvorijo same: upogibni in raztrgani robovi povezujejo samo ravne ploskve</translation>
     </message>
@@ -46818,6 +48118,10 @@ ament_package()
         <translation>facetiran brep</translation>
     </message>
     <message>
+        <source>failed in the file, suppressed; it does not build here either; not built or checked against the file&apos;s history</source>
+        <translation>v datoteki ni uspelo, izključeno; tudi tu se ne zgradi; ni zgrajeno niti preverjeno glede na zgodovino datoteke</translation>
+    </message>
+    <message>
         <source>failed in the file: it names the operation of an item before it, so the file&apos;s history holds none of its own (its state is the state before it), which none of its definitions reproduces</source>
         <translation>failed v datoteki: poimenuje operacijo elementa pred njim, tako da zgodovina datoteke nima nobene lastne (njeno stanje je stanje pred njo), ki ga nobena od njenih definicij ne reproducira</translation>
     </message>
@@ -46886,6 +48190,10 @@ ament_package()
         <translation>Ime značilke %1 je uporabljeno več kot enkrat</translation>
     </message>
     <message>
+        <source>feature of an unknown type</source>
+        <translation>značilka neznane vrste</translation>
+    </message>
+    <message>
         <source>features added: %1</source>
         <translation>Število dodanih značilk: %1</translation>
     </message>
@@ -46908,6 +48216,14 @@ ament_package()
     <message>
         <source>features of other components change bodies of %1: its history cannot be discarded while they do</source>
         <translation>Značilke drugih komponent spreminjajo telesa %1: njegove zgodovine ni mogoče zavreči, medtem ko to storijo</translation>
+    </message>
+    <message>
+        <source>features of the history could not be replayed: the stored bodies come in</source>
+        <translation>značilk zgodovine ni bilo mogoče ponoviti: uvozijo se shranjena telesa</translation>
+    </message>
+    <message>
+        <source>features that change the bodies are not translated yet</source>
+        <translation>značilke, ki spreminjajo telesa, se še ne pretvorijo</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;acknowledged_warning&quot; must be a string</source>
@@ -47334,6 +48650,10 @@ ament_package()
         <translation>Za kovino</translation>
     </message>
     <message>
+        <source>foreign geometry</source>
+        <translation>tuja geometrija</translation>
+    </message>
+    <message>
         <source>form: a library&apos;s component is not inserted yet; component, occurrence, parameters and config are for an inserted one</source>
         <translation>form: komponenta knjižnice še ni vstavljena; komponenta, primerek, parametri in konfiguracija so za vstavljeno komponento</translation>
     </message>
@@ -47396,6 +48716,14 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>Oblikovana krivulja %1: ploskev ne teče iz nje</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend leaves no room for it; make the corner gap smaller</source>
+        <translation>oblikovani upogib %1: razrez tam, kjer se stene stikajo brez upogiba, zanj ne pusti prostora; zmanjšajte Vogalno vrzel</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
+        <translation>oblikovani upogib %1: razrez tam, kjer se stene stikajo brez upogiba, bi ga zavzel v celoti; zmanjšajte Vogalno vrzel</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -47480,6 +48808,10 @@ ament_package()
     <message>
         <source>free curves: no curves are given</source>
         <translation>proste krivulje: krivulje niso podane</translation>
+    </message>
+    <message>
+        <source>free edge</source>
+        <translation>prosti rob</translation>
     </message>
     <message>
         <source>free edge of %1 of %2</source>
@@ -48098,6 +49430,10 @@ ament_package()
         <translation>Datum %1 ni znan.</translation>
     </message>
     <message>
+        <source>held ends of curves on faces</source>
+        <translation>pridržani konci krivulj na ploskvah</translation>
+    </message>
+    <message>
         <source>held parallel, the two moving faces of a center are both planar or both cylindrical</source>
         <translation>Če sta dve premikajoči se ploskvi središča vzporedni, sta obe ravninski ali pa oboji cilindrični.</translation>
     </message>
@@ -48362,6 +49698,22 @@ ament_package()
         <translation>images[%1]: SHA-256 slike je %2, ne %3</translation>
     </message>
     <message>
+        <source>imploded data copying from before its start</source>
+        <translation>podatki implode kopirajo izpred svojega začetka</translation>
+    </message>
+    <message>
+        <source>imploded data ending before its end code</source>
+        <translation>podatki implode se končajo pred končno kodo</translation>
+    </message>
+    <message>
+        <source>imploded data too large</source>
+        <translation>podatki implode so preveliki</translation>
+    </message>
+    <message>
+        <source>imploded data with a code too long</source>
+        <translation>podatki implode s predolgo kodo</translation>
+    </message>
+    <message>
         <source>import notes</source>
         <translation>Uvoz zapiskov</translation>
     </message>
@@ -48402,12 +49754,28 @@ ament_package()
         <translation>import_rvt potrebuje &quot;pot&quot;</translation>
     </message>
     <message>
+        <source>import_sldprt needs a &quot;path&quot;</source>
+        <translation>import_sldprt potrebuje &quot;path&quot;</translation>
+    </message>
+    <message>
         <source>import_solidcraft needs a &quot;path&quot;</source>
         <translation>import_solidcraft potrebuje &quot;pot&quot;</translation>
     </message>
     <message>
         <source>imported bodies</source>
         <translation>uvožena telesa</translation>
+    </message>
+    <message>
+        <source>imported body</source>
+        <translation>uvoženo telo</translation>
+    </message>
+    <message>
+        <source>imported feature</source>
+        <translation>uvožena značilka</translation>
+    </message>
+    <message>
+        <source>imported features</source>
+        <translation>uvožene značilke</translation>
     </message>
     <message>
         <source>in a group&apos;s definition (not placed where it is)</source>
@@ -48550,6 +49918,10 @@ ament_package()
         <translation>Vgrajena oznaka %1 se ne ujema z referenco %2 na %3</translation>
     </message>
     <message>
+        <source>inner boundary length %1 mm</source>
+        <translation>dolžina notranje meje %1 mm</translation>
+    </message>
+    <message>
         <source>inner diameter %1 mm</source>
         <translation>Notranji premer %1 mm</translation>
     </message>
@@ -48590,6 +49962,10 @@ ament_package()
         <translation>Najdeni vnosi v drugih dokumentih</translation>
     </message>
     <message>
+        <source>inputs it lost: </source>
+        <translation>izgubljeni vhodi: </translation>
+    </message>
+    <message>
         <source>inputs not decoded: %1 of %2 checked against the history</source>
         <translation>Vhodi niso dekodirani: %1 od %2 preverjeno glede na zgodovino</translation>
     </message>
@@ -48624,6 +50000,10 @@ ament_package()
     <message>
         <source>inside a component of another document</source>
         <translation>V komponenti drugega dokumenta</translation>
+    </message>
+    <message>
+        <source>inside wall thickness</source>
+        <translation>debelina notranje stene</translation>
     </message>
     <message>
         <source>integer coding cut short</source>
@@ -48982,8 +50362,16 @@ ament_package()
         <translation>ni spremenil nobenega telesa lastne komponente; njegova sprememba v drugi komponenti je %1</translation>
     </message>
     <message>
+        <source>it changed nothing in the stored bodies (it failed in the file): it comes in suppressed</source>
+        <translation>v shranjenih telesih ni ničesar spremenila (v datoteki ni uspela): uvozi se izključena</translation>
+    </message>
+    <message>
         <source>it changes the sheet other than by holes and cuts through its thickness from the front</source>
         <translation>List spremeni drugače kot z luknjami in reže skozi njegovo debelino od spredaj</translation>
+    </message>
+    <message>
+        <source>it combines %1 bodies of the %2 the history made</source>
+        <translation>združuje %1 od %2 teles, ki jih je naredila zgodovina</translation>
     </message>
     <message>
         <source>it converts several picked faces, where MitCad&apos;s Convert to Sheet Metal starts from one face</source>
@@ -49000,6 +50388,10 @@ ament_package()
     <message>
         <source>it copies feature %1, which the file does not have</source>
         <translation>Kopira lastnost %1, ki je datoteka nima</translation>
+    </message>
+    <message>
+        <source>it could not be built</source>
+        <translation>ni je bilo mogoče zgraditi</translation>
     </message>
     <message>
         <source>it could not be read</source>
@@ -49086,6 +50478,14 @@ ament_package()
         <translation>Ne pravi, kakšna vrsta orodja je to</translation>
     </message>
     <message>
+        <source>it fills the volume of surfaces no knit before it closed</source>
+        <translation>zapolni prostornino površin, ki jih ni zaprlo nobeno predhodno šivanje</translation>
+    </message>
+    <message>
+        <source>it fills the volume of the surfaces the knit before it closed: the knit&apos;s solid</source>
+        <translation>zapolni prostornino površin, ki jih je zaprlo predhodno šivanje: trdno telo šivanja</translation>
+    </message>
+    <message>
         <source>it fits %1 × %2, the member is %3 × %4</source>
         <translation>Prilega se %1 × %2, član je %3 × %4</translation>
     </message>
@@ -49132,6 +50532,10 @@ ament_package()
     <message>
         <source>it has extra bytes after its zlib data</source>
         <translation>ima dodatne bajte za svojimi podatki zlib</translation>
+    </message>
+    <message>
+        <source>it has fewer control points than it says</source>
+        <translation>ima manj kontrolnih točk, kot jih navaja</translation>
     </message>
     <message>
         <source>it has fewer than five points</source>
@@ -49478,6 +50882,10 @@ ament_package()
         <translation>ohranja ploskve vdolbin kot gravure plošč okoli njih, ki jih MitCad Pretvori v pločevino ne sprejme</translation>
     </message>
     <message>
+        <source>it knits fewer than two bodies</source>
+        <translation>šiva manj kot dve telesi</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>Povezuje %1, ki nima geometrije za postavitev</translation>
     </message>
@@ -49516,6 +50924,10 @@ ament_package()
     <message>
         <source>it moves %1 itself, which would leave its component</source>
         <translation>Premika %1 sam, ki bi zapustil svojo komponento</translation>
+    </message>
+    <message>
+        <source>it moves a part inside a component of another document, whose occurrence is flexible for it, as the file&apos;s relationship does</source>
+        <translation>premakne del znotraj komponente drugega dokumenta, katere pojavitev je zanj prožna, kot to stori razmerje datoteke</translation>
     </message>
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
@@ -49622,6 +51034,10 @@ ament_package()
         <translation>Vzame črto iz osi ploskve, katere smer so določile osi komponente</translation>
     </message>
     <message>
+        <source>it thickens a surface no surface offset before it made</source>
+        <translation>odebeli površino, ki je ni naredil noben predhodni odmik površine</translation>
+    </message>
+    <message>
         <source>it took away %1</source>
         <translation>To je vzel stran %1</translation>
     </message>
@@ -49640,6 +51056,10 @@ ament_package()
     <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>Uporablja telo zamenjanega sestavnega dela, ki ga zamenjava nima; dajte mu drugo telo</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: which of the sketch&apos;s contours it uses is not read, it is given the whole sketch</source>
+        <translation>uporablja skico, ki jo uporablja že prejšnja značilka: katere konture skice uporablja, ni prebrano, dobi celo skico</translation>
     </message>
     <message>
         <source>it uses geometry that is missing</source>
@@ -49728,6 +51148,10 @@ ament_package()
     <message>
         <source>its %1 is not a file</source>
         <translation>Njegov %1 ni datoteka</translation>
+    </message>
+    <message>
+        <source>its %1 is not a path MitCad takes</source>
+        <translation>%1 ni pot, ki jo MitCad sprejme</translation>
     </message>
     <message>
         <source>its %1 is not at the point it refers to</source>
@@ -49824,6 +51248,10 @@ ament_package()
     <message>
         <source>its %1 was not read</source>
         <translation>Njegova %1 ni bila prebrana</translation>
+    </message>
+    <message>
+        <source>its %1 was on a component inside the replaced one that the replacement has no counterpart for; the drawing reports it as not found until it is picked again</source>
+        <translation>njegov %1 je bil na komponenti znotraj zamenjane, za katero zamenjava nima ustreznika; risba ga sporoča kot ne najdenega, dokler ni znova izbran</translation>
     </message>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
@@ -49954,6 +51382,10 @@ ament_package()
         <translation>Njegova os je med črtami skice.</translation>
     </message>
     <message>
+        <source>its axis is not read: it is looked for among its sketch&apos;s lines and the origin axes</source>
+        <translation>os ni prebrana: išče se med črtami skice in osmi izhodišča</translation>
+    </message>
+    <message>
         <source>its axis on the assembly</source>
         <translation>Njegova os na sklopu</translation>
     </message>
@@ -49990,8 +51422,32 @@ ament_package()
         <translation>Njegova osnova sega pod ploskev, ki ga MitCad snap fit ne sprejme</translation>
     </message>
     <message>
+        <source>its bend does not run along the sheet&apos;s width</source>
+        <translation>upogib ne poteka vzdolž širine pločevine</translation>
+    </message>
+    <message>
+        <source>its bend was not seen on the stored bodies</source>
+        <translation>upogiba ni videti na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s cylinders are not of one radius</source>
+        <translation>valji upogiba nimajo enakega polmera</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s radius is no value the file keeps</source>
+        <translation>polmer upogiba ni vrednost, ki jo hrani datoteka</translation>
+    </message>
+    <message>
         <source>its bends were not decoded</source>
         <translation>Njegovi zavoji niso bili dekodirani</translation>
+    </message>
+    <message>
+        <source>its bends&apos; cylinders on the stored bodies are not of one radius</source>
+        <translation>valji upogibov na shranjenih telesih nimajo enakega polmera</translation>
+    </message>
+    <message>
+        <source>its bends&apos; radius is no value the file keeps</source>
+        <translation>polmer upogibov ni vrednost, ki jo hrani datoteka</translation>
     </message>
     <message>
         <source>its bends&apos; slot holds no face</source>
@@ -50026,12 +51482,20 @@ ament_package()
         <translation>Njegova telesa prihajajo iz %1, ki ni bil uvožen (njegova datoteka ni bila najdena med referencami)</translation>
     </message>
     <message>
+        <source>its bodies come from another design, whose file was not found among the references</source>
+        <translation>njegova telesa prihajajo iz drugega načrta, katerega datoteka ni bila najdena med referencami</translation>
+    </message>
+    <message>
         <source>its bodies were not decoded</source>
         <translation>Njena telesa niso bila dešifrirana</translation>
     </message>
     <message>
         <source>its bodies were not decoded (no history to find them)</source>
         <translation>Njegova telesa niso bila dešifrirana (ni zgodovine, da bi jih našli)</translation>
+    </message>
+    <message>
+        <source>its bodies were not read</source>
+        <translation>telesa niso prebrana</translation>
     </message>
     <message>
         <source>its body</source>
@@ -50186,6 +51650,10 @@ ament_package()
         <translation>Njegova osrednja črta ne potegne ravne črte</translation>
     </message>
     <message>
+        <source>its chain of %1 lines does not fit its %2 bends</source>
+        <translation>veriga črt (%1) se ne ujema z upogibi (%2)</translation>
+    </message>
+    <message>
         <source>its change differs from the file&apos;s by %1 mm³, more than its faces account for (%2 mm³)</source>
         <translation>Njegova sprememba se razlikuje od datoteke za %1 mm³, več kot predstavljajo njegove ploskve (%2 mm³)</translation>
     </message>
@@ -50214,6 +51682,10 @@ ament_package()
         <translation>Njegova komponenta ni nameščena</translation>
     </message>
     <message>
+        <source>its component list is damaged (%1)</source>
+        <translation>seznam komponent je poškodovan (%1)</translation>
+    </message>
+    <message>
         <source>its component was not made</source>
         <translation>Njegova komponenta ni bila izdelana</translation>
     </message>
@@ -50224,6 +51696,22 @@ ament_package()
     <message>
         <source>its components are not known</source>
         <translation>Njegove sestavine niso znane</translation>
+    </message>
+    <message>
+        <source>its components could not be told apart (they share a placement)</source>
+        <translation>komponent ni bilo mogoče razločiti (imajo isto postavitev)</translation>
+    </message>
+    <message>
+        <source>its compressed data is cut short</source>
+        <translation>stisnjeni podatki so prekinjeni</translation>
+    </message>
+    <message>
+        <source>its compressed data is damaged</source>
+        <translation>stisnjeni podatki so poškodovani</translation>
+    </message>
+    <message>
+        <source>its configuration</source>
+        <translation>njegova konfiguracija</translation>
     </message>
     <message>
         <source>its connectors are %1 mm apart across their z axis where the file places the parts</source>
@@ -50260,6 +51748,10 @@ ament_package()
     <message>
         <source>its coordinates follow parameters in world coordinates, and the component is placed elsewhere</source>
         <translation>Koordinate sledijo parametrom v svetovnih koordinatah, komponenta pa je nameščena drugje</translation>
+    </message>
+    <message>
+        <source>its copies are not in the stored bodies</source>
+        <translation>kopij ni v shranjenih telesih</translation>
     </message>
     <message>
         <source>its copies are placed by their sources&apos; placements in another component, which MitCad&apos;s move does not take</source>
@@ -50318,6 +51810,38 @@ ament_package()
         <translation>Število ni bilo prebrano</translation>
     </message>
     <message>
+        <source>its counterbore depth was not read</source>
+        <translation>globina valjastega grezenja ni prebrana</translation>
+    </message>
+    <message>
+        <source>its countersink angle was not read</source>
+        <translation>kot stožčastega grezenja ni prebran</translation>
+    </message>
+    <message>
+        <source>its curve does not go round its axis</source>
+        <translation>krivulja ne poteka okoli osi</translation>
+    </message>
+    <message>
+        <source>its curve has no axis it turns about</source>
+        <translation>krivulja nima osi, okoli katere se vrti</translation>
+    </message>
+    <message>
+        <source>its curve is not a helix of one pitch and radius: not translated yet</source>
+        <translation>krivulja ni vijačnica s stalnim korakom in polmerom: se še ne pretvori</translation>
+    </message>
+    <message>
+        <source>its curve is not one piece</source>
+        <translation>krivulja ni iz enega kosa</translation>
+    </message>
+    <message>
+        <source>its curve starts on its axis</source>
+        <translation>krivulja se začne na osi</translation>
+    </message>
+    <message>
+        <source>its curve was not read</source>
+        <translation>krivulja ni prebrana</translation>
+    </message>
+    <message>
         <source>its curves were not decoded</source>
         <translation>Njegove krivulje niso bile dekodirane</translation>
     </message>
@@ -50370,12 +51894,20 @@ ament_package()
         <translation>Njegovi dekodirani podatki presegajo %1 bajtov</translation>
     </message>
     <message>
+        <source>its definition does not read</source>
+        <translation>njegove definicije ni mogoče prebrati</translation>
+    </message>
+    <message>
         <source>its definition was not evaluated in its share of the item&apos;s time</source>
         <translation>definicija ni bila ovrednotena v deležu časa, ki ga je element porabil za iskanje;</translation>
     </message>
     <message>
         <source>its definition was not evaluated in the time it is given</source>
         <translation>Njegova definicija ni bila ovrednotena v času, ki je podana</translation>
+    </message>
+    <message>
+        <source>its degree is out of range</source>
+        <translation>stopnja je zunaj obsega</translation>
     </message>
     <message>
         <source>its depth is zero</source>
@@ -50408,6 +51940,10 @@ ament_package()
     <message>
         <source>its design has no bodies to show</source>
         <translation>Njegova zasnova nima teles, ki bi jih pokazal</translation>
+    </message>
+    <message>
+        <source>its diameter was not read</source>
+        <translation>premer ni prebran</translation>
     </message>
     <message>
         <source>its dimension is a driven one</source>
@@ -50454,12 +51990,20 @@ ament_package()
         <translation>njegova smer je bila na komponenti znotraj zamenjane; smer se izgubi in spoj ne deluje, dokler ni dodeljen nov</translation>
     </message>
     <message>
+        <source>its directions were not read</source>
+        <translation>smeri niso prebrane</translation>
+    </message>
+    <message>
         <source>its distance was not decoded</source>
         <translation>Njegova razdalja ni bila dekodirana</translation>
     </message>
     <message>
         <source>its distance was not measured</source>
         <translation>Razdalja ni bila izmerjena</translation>
+    </message>
+    <message>
+        <source>its distance was not read</source>
+        <translation>razdalja ni prebrana</translation>
     </message>
     <message>
         <source>its double bend&apos;s axis and direction are parallel</source>
@@ -50578,6 +52122,14 @@ ament_package()
         <translation>Njegovi robovi niso bili dekodirani in noben rob ponovitve ni izginil v naslednjih zgodovinskih stanjih</translation>
     </message>
     <message>
+        <source>its edges were not found on the stored bodies</source>
+        <translation>robovi niso najdeni na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>its edges were not found on the stored bodies (its faces there: %1)</source>
+        <translation>robovi niso najdeni na shranjenih telesih (ploskve tam: %1)</translation>
+    </message>
+    <message>
         <source>its edited profile across its width, within its footprint</source>
         <translation>Njegov urejeni profil po širini, znotraj njegovega odtisa</translation>
     </message>
@@ -50588,6 +52140,14 @@ ament_package()
     <message>
         <source>its embedded wall&apos;s extent</source>
         <translation>Obseg njegove vgrajene stene</translation>
+    </message>
+    <message>
+        <source>its end condition (up to a face, a vertex or the next face) is not translated yet</source>
+        <translation>končni pogoj (do ploskve, oglišča ali naslednje ploskve) se še ne pretvori</translation>
+    </message>
+    <message>
+        <source>its end condition was not read</source>
+        <translation>končni pogoj ni prebran</translation>
     </message>
     <message>
         <source>its end cuts cross</source>
@@ -50670,6 +52230,10 @@ ament_package()
         <translation>Njeni ploskve so</translation>
     </message>
     <message>
+        <source>its faces are not on the stored bodies</source>
+        <translation>ploskve niso na shranjenih telesih</translation>
+    </message>
+    <message>
         <source>its faces are not the file&apos;s beyond %1: %2</source>
         <translation>Njeni ploskve niso datoteka, ki je onkraj %1: %2</translation>
     </message>
@@ -50682,8 +52246,32 @@ ament_package()
         <translation>Njeni ploskve se ne zapirajo</translation>
     </message>
     <message>
+        <source>its faces do not lie on its sketch plane: its side is not read</source>
+        <translation>ploskve ne ležijo na ravnini skice: stran ni prebrana</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>Njegove stranice so obrnjene v drugo smer kot FreeCAD-ove (podpisana količina %1 proti FreeCAD-ovi %2)</translation>
+    </message>
+    <message>
+        <source>its faces lean both ways from the neutral plane: one pull direction does not draft them</source>
+        <translation>ploskve so nagnjene na obe strani nevtralne ravnine: ena smer vleka jih ne nagne</translation>
+    </message>
+    <message>
+        <source>its faces lie on both sides of its sketch</source>
+        <translation>ploskve ležijo na obeh straneh skice</translation>
+    </message>
+    <message>
+        <source>its faces moved differently: its motion is not read</source>
+        <translation>ploskve so se premaknile različno: premik ni prebran</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show a plate&apos;s two sides: its thickness is not read</source>
+        <translation>ploskve na shranjenih telesih ne kažejo dveh strani plošče: debelina ni prebrana</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show its side</source>
+        <translation>ploskve na shranjenih telesih ne kažejo strani</translation>
     </message>
     <message>
         <source>its faces share %1 edges in the history state</source>
@@ -50700,6 +52288,10 @@ ament_package()
     <message>
         <source>its faces sized to the thread&apos;s diameter by a tube</source>
         <translation>Njegovi ploskve, ki so dimenzionirani na premer navoja s cevjo</translation>
+    </message>
+    <message>
+        <source>its faces sized to the thread&apos;s diameter up to the cones at their ends</source>
+        <translation>njegove ploskve, dimenzionirane na premer navoja, do stožcev na njihovih koncih</translation>
     </message>
     <message>
         <source>its faces were not decoded</source>
@@ -50722,6 +52314,10 @@ ament_package()
         <translation>Njeni ploskve niso bili prebrani</translation>
     </message>
     <message>
+        <source>its faces&apos; distance is no sheet thickness the file keeps: a plate is not what it made</source>
+        <translation>razdalja med ploskvami ni debelina pločevine, ki jo hrani datoteka: ni naredila plošče</translation>
+    </message>
+    <message>
         <source>its far end ends inside</source>
         <translation>Njegov daljni konec se konča znotraj</translation>
     </message>
@@ -50732,6 +52328,14 @@ ament_package()
     <message>
         <source>its favorite</source>
         <translation>Izberi svojo najljubšo</translation>
+    </message>
+    <message>
+        <source>its feature id was not read</source>
+        <translation>id značilke ni prebran</translation>
+    </message>
+    <message>
+        <source>its feature is gone</source>
+        <translation>njegove funkcije ni več</translation>
     </message>
     <message>
         <source>its features made no body</source>
@@ -50772,6 +52376,10 @@ ament_package()
     <message>
         <source>its format is not %1</source>
         <translation>Njegov format ni %1</translation>
+    </message>
+    <message>
+        <source>its four sides are not two on each of two components</source>
+        <translation>štiri strani niso po dve na vsaki od dveh komponent</translation>
     </message>
     <message>
         <source>its frame is not the file&apos;s</source>
@@ -50902,12 +52510,28 @@ ament_package()
         <translation>Njegova vrsta ni bila prebrana</translation>
     </message>
     <message>
+        <source>its knots and multiplicities do not match</source>
+        <translation>vozli in večkratnosti se ne ujemajo</translation>
+    </message>
+    <message>
+        <source>its knots decrease</source>
+        <translation>vozli padajo</translation>
+    </message>
+    <message>
+        <source>its knots do not fit its control points</source>
+        <translation>vozli se ne ujemajo s kontrolnimi točkami</translation>
+    </message>
+    <message>
         <source>its knots do not fit its poles</source>
         <translation>Njegovi vozli se ne prilegajo njegovim palicam</translation>
     </message>
     <message>
         <source>its landing type is not read</source>
         <translation>Njegova vrsta pristanka ni prebrana</translation>
+    </message>
+    <message>
+        <source>its length %1 mm is no value the file keeps</source>
+        <translation>dolžina %1 mm ni vrednost, ki jo hrani datoteka</translation>
     </message>
     <message>
         <source>its length is measured from no virtual sharp of the bend</source>
@@ -50946,12 +52570,24 @@ ament_package()
         <translation>njeno vrstico</translation>
     </message>
     <message>
+        <source>its line %1 is not in its sketch</source>
+        <translation>črta %1 ni v skici</translation>
+    </message>
+    <message>
         <source>its line has no direction</source>
         <translation>Njena črta nima smeri</translation>
     </message>
     <message>
+        <source>its line is not in its sketch</source>
+        <translation>črta ni v skici</translation>
+    </message>
+    <message>
         <source>its line was not read</source>
         <translation>Njegova vrstica ni bila prebrana</translation>
+    </message>
+    <message>
+        <source>its lines were not decoded</source>
+        <translation>črte niso dekodirane</translation>
     </message>
     <message>
         <source>its lines&apos; sketch is in another component</source>
@@ -51006,8 +52642,16 @@ ament_package()
         <translation>Njegova materialna smer ni bila dekodirana</translation>
     </message>
     <message>
+        <source>its material is not on one side of its lines</source>
+        <translation>material ni na eni strani črt</translation>
+    </message>
+    <message>
         <source>its material lies `%1` the faces, where MitCad&apos;s Convert to Sheet Metal keeps it behind the face</source>
         <translation>Njegov material leži `%1` na straneh, kjer MitCad Pretvori v pločevino ohranja za stranjo</translation>
+    </message>
+    <message>
+        <source>its material&apos;s side was not decoded</source>
+        <translation>stran materiala ni dekodirana</translation>
     </message>
     <message>
         <source>its member did not come in</source>
@@ -51076,6 +52720,10 @@ ament_package()
     <message>
         <source>its neighbor&apos;s type gives no mullion profile</source>
         <translation>Tip njegovega soseda ne daje profila stebra</translation>
+    </message>
+    <message>
+        <source>its neutral plane was not read</source>
+        <translation>nevtralna ravnina ni prebrana</translation>
     </message>
     <message>
         <source>its new component is not in the design</source>
@@ -51182,6 +52830,10 @@ ament_package()
         <translation>Njegova odprtina v steni %1 ni rezana: %2</translation>
     </message>
     <message>
+        <source>its operation (%1) is not translated yet</source>
+        <translation>operacija (%1) se še ne pretvori</translation>
+    </message>
+    <message>
         <source>its origin is not three numbers</source>
         <translation>Njegov izvor ni tri številke</translation>
     </message>
@@ -51192,6 +52844,10 @@ ament_package()
     <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>Navoja drugih ploskev se začnejo na koncu, ki je najbližje njihovemu izbiri.</translation>
+    </message>
+    <message>
+        <source>its outer surface lies %1 mm beyond the end wall&apos;s end: only the material inside is read</source>
+        <translation>zunanja površina leži %1 mm za koncem končne stene: prebran je le material znotraj</translation>
     </message>
     <message>
         <source>its own %1 links are not followed</source>
@@ -51250,6 +52906,10 @@ ament_package()
         <translation>Njegova pot ni pot v projektu</translation>
     </message>
     <message>
+        <source>its path is not a sketch, a helix or a composite curve</source>
+        <translation>pot ni skica, vijačnica ali sestavljena krivulja</translation>
+    </message>
+    <message>
         <source>its path is not read</source>
         <translation>Njegova pot ni prebrana</translation>
     </message>
@@ -51286,6 +52946,10 @@ ament_package()
         <translation>Krivulje njene poti ne berejo vse (%1)</translation>
     </message>
     <message>
+        <source>its path&apos;s sketch has no curves</source>
+        <translation>skica poti nima krivulj</translation>
+    </message>
+    <message>
         <source>its pick is not a planar face or a datum plane</source>
         <translation>Njegova izbira ni ravninska ploskev ali referenčna ravnina</translation>
     </message>
@@ -51296,6 +52960,10 @@ ament_package()
     <message>
         <source>its pick is not there: %1</source>
         <translation>njegov izbor ne obstaja: %1</translation>
+    </message>
+    <message>
+        <source>its pieces do not join end to end</source>
+        <translation>kosi se ne stikajo konec s koncem</translation>
     </message>
     <message>
         <source>its place is not a point</source>
@@ -51326,8 +52994,20 @@ ament_package()
         <translation>Njegova postavitev na ravnini</translation>
     </message>
     <message>
+        <source>its placement sketch was not read</source>
+        <translation>skica postavitve ni prebrana</translation>
+    </message>
+    <message>
+        <source>its plane faces the other way</source>
+        <translation>njegova ravnina je obrnjena v drugo smer</translation>
+    </message>
+    <message>
         <source>its plane has no extent</source>
         <translation>Njegova ravnina nima obsega</translation>
+    </message>
+    <message>
+        <source>its plane is not this sketch&apos;s (%1 mm off)</source>
+        <translation>njegova ravnina ni ravnina te skice (odstopanje %1 mm)</translation>
     </message>
     <message>
         <source>its plane on the assembly</source>
@@ -51336,6 +53016,10 @@ ament_package()
     <message>
         <source>its plane was not read</source>
         <translation>Njegova ravnina ni bila prebrana</translation>
+    </message>
+    <message>
+        <source>its plane was not read (a face of the body, whose geometry the file does not keep there)</source>
+        <translation>ravnina ni prebrana (ploskev telesa, katere geometrije datoteka tam ne hrani)</translation>
     </message>
     <message>
         <source>its plane, another component&apos;s</source>
@@ -51422,6 +53106,10 @@ ament_package()
         <translation>Njegov profil nima zaprte zanke</translation>
     </message>
     <message>
+        <source>its profile has no curve</source>
+        <translation>profil nima krivulje</translation>
+    </message>
+    <message>
         <source>its profile is %1 sketch texts the file no longer has%2</source>
         <translation>Njegov profil je %1 skic besedil, ki jih datoteka nima več%2</translation>
     </message>
@@ -51436,6 +53124,10 @@ ament_package()
     <message>
         <source>its profile is not found in the section drawn on the line</source>
         <translation>Njegovega profila ni mogoče najti v odseku, narisanemu na črti</translation>
+    </message>
+    <message>
+        <source>its profile is the face as the file keeps it: the face picked is no longer in the design</source>
+        <translation>njegov profil je ploskev, kakršno hrani datoteka: izbrane ploskve ni več v načrtu</translation>
     </message>
     <message>
         <source>its profile lies in none of its sketches</source>
@@ -51472,6 +53164,18 @@ ament_package()
     <message>
         <source>its profile&apos;s family is not read</source>
         <translation>Družina profila ni prebrana</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first arc has no radius</source>
+        <translation>prvi lok profila nima polmera</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first line has no length</source>
+        <translation>prva črta profila nima dolžine</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s sketch was not read</source>
+        <translation>skica profila ni prebrana</translation>
     </message>
     <message>
         <source>its profile&apos;s x to the %1 of its path, its y %2 (by its %3)</source>
@@ -51524,6 +53228,10 @@ ament_package()
     <message>
         <source>its record was not decoded</source>
         <translation>Njegov zapis ni bil dešifriran</translation>
+    </message>
+    <message>
+        <source>its record was not read</source>
+        <translation>zapis ni prebran</translation>
     </message>
     <message>
         <source>its rectangle</source>
@@ -51654,6 +53362,14 @@ ament_package()
         <translation>Shranjena mreža: %1</translation>
     </message>
     <message>
+        <source>its second count was not read</source>
+        <translation>drugo število ni prebrano</translation>
+    </message>
+    <message>
+        <source>its second direction or taper is not read: only its first side is taken</source>
+        <translation>druga smer ali zožitev ni prebrana: upošteva se le prva stran</translation>
+    </message>
+    <message>
         <source>its section does not evaluate</source>
         <translation>Njegov oddelek ne ocenjuje</translation>
     </message>
@@ -51714,6 +53430,10 @@ ament_package()
         <translation>Njegovo telo listov ni bilo dekodirano, in obstaja več</translation>
     </message>
     <message>
+        <source>its sheet has no chain</source>
+        <translation>pločevina nima verige</translation>
+    </message>
+    <message>
         <source>its sheet has no rules</source>
         <translation>Njegov list nima pravil</translation>
     </message>
@@ -51728,6 +53448,14 @@ ament_package()
     <message>
         <source>its side byte %1 is not known</source>
         <translation>Njegov stranski bajt %1 ni znan</translation>
+    </message>
+    <message>
+        <source>its side was not seen on the stored bodies: inwards is taken</source>
+        <translation>strani ni videti na shranjenih telesih: upošteva se navznoter</translation>
+    </message>
+    <message>
+        <source>its sides along the edge were not seen within the sheet&apos;s width (%1 in %2..%3)</source>
+        <translation>strani vzdolž roba niso videti znotraj širine pločevine (%1 v %2..%3)</translation>
     </message>
     <message>
         <source>its sides start in different components</source>
@@ -51752,6 +53480,10 @@ ament_package()
     <message>
         <source>its sketch did not evaluate</source>
         <translation>Njegova skica ni bila ocenjena</translation>
+    </message>
+    <message>
+        <source>its sketch has no drawn curves</source>
+        <translation>skica nima narisanih krivulj</translation>
     </message>
     <message>
         <source>its sketch has no line `%1`</source>
@@ -51816,6 +53548,10 @@ ament_package()
     <message>
         <source>its source was removed</source>
         <translation>Ta vir je bil odstranjen</translation>
+    </message>
+    <message>
+        <source>its spacing was not read</source>
+        <translation>razmik ni prebran</translation>
     </message>
     <message>
         <source>its splitting tool was not decoded</source>
@@ -51946,6 +53682,18 @@ ament_package()
         <translation>Besedilo je prazno.</translation>
     </message>
     <message>
+        <source>its thickness and side from its faces on the stored bodies</source>
+        <translation>debelina in stran iz ploskev na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>its thickness is not read</source>
+        <translation>debelina ni prebrana</translation>
+    </message>
+    <message>
+        <source>its thickness was not decoded</source>
+        <translation>debelina ni dekodirana</translation>
+    </message>
+    <message>
         <source>its thickness was not read</source>
         <translation>Njegova debelina ni bila prebrana</translation>
     </message>
@@ -51986,8 +53734,16 @@ ament_package()
         <translation>Njegov čas mora biti večji od 0 in največ %1 sekund</translation>
     </message>
     <message>
+        <source>its tool is not a sketch&apos;s curves: a split by faces is not translated yet</source>
+        <translation>orodje niso krivulje skice: razdelitev s ploskvami se še ne pretvori</translation>
+    </message>
+    <message>
         <source>its tool was not decoded</source>
         <translation>Njegovo orodje ni bilo dekodirano</translation>
+    </message>
+    <message>
+        <source>its tools as the file keeps them: the items that made them are no longer in the design</source>
+        <translation>njegova orodja, kot jih hrani datoteka: elementov, ki so jih naredili, v načrtu ni več</translation>
     </message>
     <message>
         <source>its top follows %1&apos;s lower surface</source>
@@ -52016,6 +53772,10 @@ ament_package()
     <message>
         <source>its transform is not a rotation</source>
         <translation>Njegova transformacija ni rotacija</translation>
+    </message>
+    <message>
+        <source>its transform was not read</source>
+        <translation>transformacija ni prebrana</translation>
     </message>
     <message>
         <source>its tread %1 is not deeper than its nosing profile (%2 mm)</source>
@@ -52142,16 +53902,60 @@ ament_package()
         <translation>Njegova stena je prišla kot %1</translation>
     </message>
     <message>
+        <source>its wall square to the end wall was not seen on the stored bodies</source>
+        <translation>stene, pravokotne na končno steno, ni videti na shranjenih telesih</translation>
+    </message>
+    <message>
         <source>its wall thickness was not decoded</source>
         <translation>Njegova debelina stene ni bila dekodirana</translation>
+    </message>
+    <message>
+        <source>its wall thickness was not read</source>
+        <translation>debelina stene ni prebrana</translation>
+    </message>
+    <message>
+        <source>its wall was not found on the stored bodies</source>
+        <translation>stena ni najdena na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s far end was not seen on the stored bodies</source>
+        <translation>daljnega konca stene ni videti na shranjenih telesih</translation>
     </message>
     <message>
         <source>its wall&apos;s location line has no length</source>
         <translation>Lokacijska črta njene stene nima dolžine</translation>
     </message>
     <message>
+        <source>its wall&apos;s side is not told apart on the stored bodies</source>
+        <translation>strani stene ni mogoče razločiti na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>its walls are not of one thickness</source>
+        <translation>stene nimajo enake debeline</translation>
+    </message>
+    <message>
         <source>its walls cannot be made square to the sheet, so the body is no longer sheet metal: %1</source>
         <translation>Stene ne morejo biti pravokotne na pločevino, zato telo ni več pločevina: %1</translation>
+    </message>
+    <message>
+        <source>its walls&apos; distance is not a thickness the file keeps</source>
+        <translation>razdalja med stenami ni debelina, ki jo hrani datoteka</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines are not one chain</source>
+        <translation>črte sten niso ena veriga</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines branch</source>
+        <translation>črte sten se razvejajo</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines close: an open profile was expected</source>
+        <translation>črte sten so zaprte: pričakovan je bil odprt profil</translation>
+    </message>
+    <message>
+        <source>its width does not start at its sketch plane</source>
+        <translation>širina se ne začne na ravnini skice</translation>
     </message>
     <message>
         <source>its width extent&apos;s definition was not found</source>
@@ -52172,6 +53976,14 @@ ament_package()
     <message>
         <source>its width of %1 mm does not cover the %2 mm of the faces</source>
         <translation>Njegova širina %1 mm ne zajema %2 mm površin, ki jih pokriva.</translation>
+    </message>
+    <message>
+        <source>its width of type %1 is not known</source>
+        <translation>širina vrste %1 ni znana</translation>
+    </message>
+    <message>
+        <source>its width was not seen on the stored bodies</source>
+        <translation>širine ni videti na shranjenih telesih</translation>
     </message>
     <message>
         <source>its x values run from %1 to %2, not from about 0 to 1</source>
@@ -52438,6 +54250,18 @@ ament_package()
         <translation>library_sources[%1]: vir %2 je naveden več kot enkrat</translation>
     </message>
     <message>
+        <source>library_textures[%1]: %2 is listed more than once</source>
+        <translation>library_textures[%1]: %2 je navedeno več kot enkrat</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: image %3 is not in `images`</source>
+        <translation>library_textures[%1]: %2: slika %3 ni v `images`</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: the image is not embedded</source>
+        <translation>library_textures[%1]: %2: slika ni vdelana</translation>
+    </message>
+    <message>
         <source>lid ear</source>
         <translation>pokrov ušesa</translation>
     </message>
@@ -52560,6 +54384,10 @@ ament_package()
     <message>
         <source>linear dimension</source>
         <translation>linearna dimenzija</translation>
+    </message>
+    <message>
+        <source>linear pattern</source>
+        <translation>linearni vzorec</translation>
     </message>
     <message>
         <source>lines %1 vanish at this distance</source>
@@ -53550,6 +55378,10 @@ ament_package()
         <translation>no Document.xml: ni dokument FreeCAD</translation>
     </message>
     <message>
+        <source>no Douglas fir set: a flat-sawn softwood</source>
+        <translation>ni kompleta za duglazijo: tangencialno žagan mehki les</translation>
+    </message>
+    <message>
         <source>no From selected: an end face or an end edge of the board</source>
         <translation>Ni izbrane začetne ploskve ali začetnega roba deske za Od</translation>
     </message>
@@ -53568,6 +55400,10 @@ ament_package()
     <message>
         <source>no Kerf Cuts feature is being previewed</source>
         <translation>Značilka Kerf Cuts ni v predogledu</translation>
+    </message>
+    <message>
+        <source>no MDF set: the finest chipboard</source>
+        <translation>ni kompleta za MDF: najfinejša iverna plošča</translation>
     </message>
     <message>
         <source>no MitCad project</source>
@@ -53634,6 +55470,10 @@ ament_package()
         <translation>Ni naslova WebSocket</translation>
     </message>
     <message>
+        <source>no XT header</source>
+        <translation>ni glave XT</translation>
+    </message>
+    <message>
         <source>no address of a remote repository was given</source>
         <translation>ni bil podan naslov oddaljenega skladišča</translation>
     </message>
@@ -53644,6 +55484,10 @@ ament_package()
     <message>
         <source>no angle dimension</source>
         <translation>Manjka kotna mera</translation>
+    </message>
+    <message>
+        <source>no appearance %1</source>
+        <translation>ni videza %1</translation>
     </message>
     <message>
         <source>no author for the version: set user.name and user.email in git&apos;s configuration, or the name and email in MitCad&apos;s settings</source>
@@ -53790,12 +55634,20 @@ ament_package()
         <translation>brez škatle</translation>
     </message>
     <message>
+        <source>no brass set: a clean gold of brass&apos;s hue</source>
+        <translation>ni kompleta za medenino: čisto zlato v odtenku medenine</translation>
+    </message>
+    <message>
         <source>no byte order mark</source>
         <translation>brez oznake vrstnega reda bajtov</translation>
     </message>
     <message>
         <source>no category</source>
         <translation>Ni kategorije</translation>
+    </message>
+    <message>
+        <source>no cedar set: the closest reddish veneer</source>
+        <translation>ni kompleta za cedro: najbližji rdečkast furnir</translation>
     </message>
     <message>
         <source>no cell inside the boundary has points</source>
@@ -53880,6 +55732,10 @@ ament_package()
     <message>
         <source>no component %1</source>
         <translation>brez komponente %1</translation>
+    </message>
+    <message>
+        <source>no component is where the file places a side of it</source>
+        <translation>nobena komponenta ni tam, kamor datoteka postavi njeno stran</translation>
     </message>
     <message>
         <source>no component libraries are set up here</source>
@@ -53984,6 +55840,18 @@ ament_package()
     <message>
         <source>no counterbore diameter</source>
         <translation>Brez premera protivretena</translation>
+    </message>
+    <message>
+        <source>no counterdrill angle</source>
+        <translation>ni kota stopničastega vrtanja</translation>
+    </message>
+    <message>
+        <source>no counterdrill depth</source>
+        <translation>ni globine stopničastega vrtanja</translation>
+    </message>
+    <message>
+        <source>no counterdrill diameter</source>
+        <translation>ni premera stopničastega vrtanja</translation>
     </message>
     <message>
         <source>no countersink angle</source>
@@ -54218,6 +56086,14 @@ ament_package()
         <translation>Ni vnosa z imenom %1</translation>
     </message>
     <message>
+        <source>no eucalyptus set: okoume, a plywood veneer</source>
+        <translation>ni kompleta za evkaliptus: okume, furnir iz vezane plošče</translation>
+    </message>
+    <message>
+        <source>no eucalyptus set: the closest pale reddish veneer</source>
+        <translation>ni kompleta za evkaliptus: najbližji svetel rdečkast furnir</translation>
+    </message>
+    <message>
         <source>no expression</source>
         <translation>ni izraza</translation>
     </message>
@@ -54330,8 +56206,16 @@ ament_package()
         <translation>Nobena značilka se imenuje %1</translation>
     </message>
     <message>
+        <source>no feature of the history could be replayed: the stored bodies come in</source>
+        <translation>nobene značilke zgodovine ni bilo mogoče ponoviti: uvozijo se shranjena telesa</translation>
+    </message>
+    <message>
         <source>no feature was added: %1</source>
         <translation>nobena značilka ni dodana: %1</translation>
+    </message>
+    <message>
+        <source>no features</source>
+        <translation>ni značilk</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -54400,6 +56284,10 @@ ament_package()
     <message>
         <source>no free appearance name for %1</source>
         <translation>Ni prostega imena za %1</translation>
+    </message>
+    <message>
+        <source>no free edge of the opening is near the point</source>
+        <translation>blizu točke ni prostega roba odprtine</translation>
     </message>
     <message>
         <source>no geometry</source>
@@ -54658,6 +56546,10 @@ ament_package()
         <translation>ne vrstica %1</translation>
     </message>
     <message>
+        <source>no line of its sketch carries its walls on the stored bodies</source>
+        <translation>nobena črta skice ne nosi sten na shranjenih telesih</translation>
+    </message>
+    <message>
         <source>no line or arc drawn in the view is there</source>
         <translation>V pogledu ni narisana nobena črta ali lok</translation>
     </message>
@@ -54762,6 +56654,10 @@ ament_package()
         <translation>brez zrcalne ravnine</translation>
     </message>
     <message>
+        <source>no names</source>
+        <translation>brez imen</translation>
+    </message>
+    <message>
         <source>no neutral plane</source>
         <translation>Brez nevtralne ravnine</translation>
     </message>
@@ -54844,6 +56740,10 @@ ament_package()
     <message>
         <source>no other curve crosses this curve and no point lies on it, so there is nowhere to break it</source>
         <translation>Nobena druga krivulja ne preseka te krivulje in nobena točka ne leži na njej, zato je ni mogoče nikjer prekiniti.</translation>
+    </message>
+    <message>
+        <source>no outline</source>
+        <translation>brez obrisa</translation>
     </message>
     <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
@@ -54930,6 +56830,10 @@ ament_package()
         <translation>Brez ravninske ploskve zaradi svojega položaja</translation>
     </message>
     <message>
+        <source>no plane</source>
+        <translation>brez ravnine</translation>
+    </message>
+    <message>
         <source>no plane fits the region</source>
         <translation>Nobeno ravnina ne ustreza regiji</translation>
     </message>
@@ -54952,6 +56856,10 @@ ament_package()
     <message>
         <source>no point is kept on the sketch plane</source>
         <translation>Nobena točka ni ohranjena v ravnini skice</translation>
+    </message>
+    <message>
+        <source>no point of its placement sketch lies on a hole of the stored bodies</source>
+        <translation>nobena točka skice postavitve ne leži na luknji shranjenih teles</translation>
     </message>
     <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
@@ -55186,12 +57094,28 @@ ament_package()
         <translation>Brez parametrov plošče</translation>
     </message>
     <message>
+        <source>no slot of its width lies at a point of its placement sketch in the stored bodies</source>
+        <translation>noben utor te širine ne leži v točki skice postavitve na shranjenih telesih</translation>
+    </message>
+    <message>
         <source>no slot system</source>
         <translation>Brez sistema igralnih mest</translation>
     </message>
     <message>
+        <source>no slot was read</source>
+        <translation>noben utor ni prebran</translation>
+    </message>
+    <message>
         <source>no smooth curve fits the path</source>
         <translation>Nobena gladka krivulja ne ustreza poti</translation>
+    </message>
+    <message>
+        <source>no smooth curve keeps the direction of the path at its ends within the tolerance: set the ends to Position or raise the tolerance</source>
+        <translation>nobena gladka krivulja ne ohrani smeri poti na njenih koncih znotraj tolerance: nastavite konce na Položaj ali povečajte toleranco</translation>
+    </message>
+    <message>
+        <source>no smooth spline runs through the points in their order</source>
+        <translation>noben gladek zlepek ne teče skozi točke v tem vrstnem redu</translation>
     </message>
     <message>
         <source>no solution was found from the current positions (a relation cannot be solved where its curve has no length or extent); the largest error is %1 mm</source>
@@ -55236,6 +57160,14 @@ ament_package()
     <message>
         <source>no spline runs through the curve&apos;s points: %1</source>
         <translation>Noben spline ne poteka skozi točke krivulje: %1</translation>
+    </message>
+    <message>
+        <source>no spline through %1 with the ends %2 and %3</source>
+        <translation>noben zlepek skozi %1 s koncema %2 in %3</translation>
+    </message>
+    <message>
+        <source>no spruce set: a light softwood</source>
+        <translation>ni kompleta za smreko: lahek mehki les</translation>
     </message>
     <message>
         <source>no stair run</source>
@@ -55316,6 +57248,10 @@ ament_package()
     <message>
         <source>no such library</source>
         <translation>Ni takšne knjižnice</translation>
+    </message>
+    <message>
+        <source>no such node</source>
+        <translation>tega vozlišča ni</translation>
     </message>
     <message>
         <source>no such point</source>
@@ -55870,6 +57806,10 @@ ament_package()
         <translation>Ni zagon, ki je prebral</translation>
     </message>
     <message>
+        <source>not a sketch that evaluated</source>
+        <translation>ni skica, ki bi bila izračunana</translation>
+    </message>
+    <message>
         <source>not a solid extrusion</source>
         <translation>Ni trdna izvlek</translation>
     </message>
@@ -55990,40 +57930,952 @@ ament_package()
         <translation>Ni id MitCad Oblak</translation>
     </message>
     <message>
+        <source>not imploded data</source>
+        <translation>niso podatki implode</translation>
+    </message>
+    <message>
+        <source>not mapped</source>
+        <translation>ni preslikano</translation>
+    </message>
+    <message>
+        <source>not neutral binary XT data (%1)</source>
+        <translation>niso nevtralni binarni podatki XT (%1)</translation>
+    </message>
+    <message>
+        <source>not placed</source>
+        <translation>ni postavljeno</translation>
+    </message>
+    <message>
+        <source>not valid</source>
+        <translation>ni veljavno</translation>
+    </message>
+    <message>
+        <source>nothing was copied to paste: copy bodies or components first</source>
+        <translation>ničesar ni bilo kopirano za lepljenje: najprej kopirajte telesa ali komponente</translation>
+    </message>
+    <message>
+        <source>on a face of %1</source>
+        <translation>na ploskvi %1</translation>
+    </message>
+    <message>
+        <source>on the plane of the sketch whose profile it is drawn on</source>
+        <translation>na ravnini skice, na čigar profilu je narisan</translation>
+    </message>
+    <message>
+        <source>only 3MF files take the occurrences sent whole</source>
+        <translation>samo datoteke 3MF sprejmejo pojavitve, poslane cele</translation>
+    </message>
+    <message>
+        <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
+        <translation>samo navoj Whitworth (BSW, BSF, G) ima zaobljene vrhove in korene</translation>
+    </message>
+    <message>
         <source>only a linear, a diameter or an angle dimension has its arrows inside or outside by choice</source>
         <translation>samo linearna mera, mera premera ali kota ima puščice po izbiri znotraj ali zunaj</translation>
+    </message>
+    <message>
+        <source>only a modeled thread has rounded crests and roots</source>
+        <translation>samo modeliran navoj ima zaobljene vrhove in korene</translation>
+    </message>
+    <message>
+        <source>only one point can be a profile at each end of the path</source>
+        <translation>samo ena točka je lahko profil na vsakem koncu poti</translation>
     </message>
     <message>
         <source>options are for a design file or a library part, not for a STEP, IGES or circuit board file</source>
         <translation>možnosti veljajo za datoteko zasnove ali del iz knjižnice, ne za datoteko STEP, IGES ali tiskanega vezja</translation>
     </message>
     <message>
+        <source>other feature</source>
+        <translation>druga značilka</translation>
+    </message>
+    <message>
+        <source>outer boundary length %1 mm</source>
+        <translation>dolžina zunanje meje %1 mm</translation>
+    </message>
+    <message>
+        <source>pick two points or more for the curve to run through</source>
+        <translation>izberite dve točki ali več, skozi katere naj teče krivulja</translation>
+    </message>
+    <message>
+        <source>point %1 turns back on itself</source>
+        <translation>točka %1 se obrne nazaj vase</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 are both at %3</source>
+        <translation>točki %1 in %2 sta obe v %3</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 need %3 mm of the %4 mm between them</source>
+        <translation>točki %1 in %2 potrebujeta %3 mm od %4 mm med njima</translation>
+    </message>
+    <message>
+        <source>points are both at %1</source>
+        <translation>točki sta obe v %1</translation>
+    </message>
+    <message>
+        <source>points need %1 mm of the %2 mm between them</source>
+        <translation>točki potrebujeta %1 mm od %2 mm med njima</translation>
+    </message>
+    <message>
+        <source>profiles raised on a face</source>
+        <translation>profili, dvignjeni na ploskvi</translation>
+    </message>
+    <message>
+        <source>projection of %1 of %2: %3</source>
+        <translation>projekcija %1 od %2: %3</translation>
+    </message>
+    <message>
+        <source>projection of %1: an open edge&apos;s projection names its body</source>
+        <translation>projekcija %1: projekcija odprtega roba poimenuje njegovo telo</translation>
+    </message>
+    <message>
+        <source>record container</source>
+        <translation>vsebnik zapisov</translation>
+    </message>
+    <message>
+        <source>replayed, its result is the stored bodies</source>
+        <translation>ponovljeno, rezultat so shranjena telesa</translation>
+    </message>
+    <message>
+        <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>rob razreza %1 leži tam, kjer se nobeni dve steni pločevine ne stikata brez upogiba med njima</translation>
+    </message>
+    <message>
+        <source>several stored bodies carry the moved body&apos;s faces</source>
+        <translation>več shranjenih teles nosi ploskve premaknjenega telesa</translation>
+    </message>
+    <message>
+        <source>sheet metal</source>
+        <translation>pločevina</translation>
+    </message>
+    <message>
+        <source>sketch pattern</source>
+        <translation>vzorec po skici</translation>
+    </message>
+    <message>
+        <source>ruled bands</source>
+        <translation>premočrtni pasovi</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge names its body once: the source&apos;s body and the command&apos;s are not the same</source>
+        <translation>sketch.project odprtega roba poimenuje njegovo telo enkrat: telo vira in telo ukaza nista isto</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body</source>
+        <translation>sketch.project odprtega roba potrebuje njegovo telo</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body, &quot;body&quot;: &quot;F2.b0&quot;</source>
+        <translation>sketch.project odprtega roba potrebuje njegovo telo, &quot;body&quot;: &quot;F2.b0&quot;</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge of a surface projects it; a section of it is not made</source>
+        <translation>sketch.project odprtega roba ploskve ga projicira; njegov presek se ne naredi</translation>
+    </message>
+    <message>
+        <source>start or end given with the straight form</source>
+        <translation>začetek ali konec, podan pri ravni obliki</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: a face of the edge is in no state of its component&apos;s history (an item suppressed before it would make it)</source>
+        <translation>zamrznjeno v datoteki: ploskev roba ni v nobenem stanju zgodovine svoje komponente (element, zamrznjen pred njo, bi jo ustvaril)</translation>
+    </message>
+    <message>
+        <source>stored body</source>
+        <translation>shranjeno telo</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: the deepest are left out</source>
+        <translation>podsestavi so pregloboko gnezdeni: najgloblji so izpuščeni</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: it comes in suppressed, without its definition (%1)</source>
+        <translation>izključeno v datoteki: uvozi se izključeno, brez definicije (%1)</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: left out of the history, its definition not read</source>
+        <translation>izključeno v datoteki: izpuščeno iz zgodovine, definicija ni prebrana</translation>
+    </message>
+    <message>
+        <source>surface finish symbol %1</source>
+        <translation>simbol površinske obdelave %1</translation>
+    </message>
+    <message>
+        <source>surface knit</source>
+        <translation>šivanje površin</translation>
+    </message>
+    <message>
+        <source>surface offset</source>
+        <translation>odmik površine</translation>
+    </message>
+    <message>
+        <source>texture: it has no image: give the base color or another map an image, or remove the texture</source>
+        <translation>tekstura: nima slike: dodelite sliko osnovni barvi ali drugi mapi ali odstranite teksturo</translation>
+    </message>
+    <message>
+        <source>the %1 a point is %2 mm off its support %3</source>
+        <translation>%1 točke je %2 mm od svoje podpore %3</translation>
+    </message>
+    <message>
+        <source>the %1 at %2 has its neighbour along the normal of %3</source>
+        <translation>%1 pri %2 ima soseda vzdolž normale na %3</translation>
+    </message>
+    <message>
+        <source>the %1 of a curve on a face takes `end` only with a curve</source>
+        <translation>%1 krivulje na ploskvi sprejme `end` le s krivuljo</translation>
+    </message>
+    <message>
+        <source>the %1 of the curve on the face is held but meets nothing</source>
+        <translation>%1 krivulje na ploskvi je pridržan, a ne sreča ničesar</translation>
+    </message>
+    <message>
+        <source>the %1 point %2 is %3 mm off its support %4</source>
+        <translation>točka (%1) %2 je %3 mm od svoje podpore %4</translation>
+    </message>
+    <message>
+        <source>the %1&apos;s support %2 has no normal there</source>
+        <translation>podpora %2 (%1) tam nima normale</translation>
+    </message>
+    <message>
+        <source>the XT data ends early</source>
+        <translation>podatki XT se končajo prezgodaj</translation>
+    </message>
+    <message>
+        <source>the bend radius (a plate has no bend: the thickness)</source>
+        <translation>polmer upogiba (plošča nima upogiba: debelina)</translation>
+    </message>
+    <message>
+        <source>the blend&apos;s end in the sketch: %1</source>
+        <translation>konec prehoda v skici: %1</translation>
+    </message>
+    <message>
+        <source>the bodies share no open edges to sew; to join solids use Combine</source>
+        <translation>telesa nimajo skupnih odprtih robov za zašitje; za spajanje trdnih teles uporabite Združi</translation>
+    </message>
+    <message>
+        <source>the bodies it joins are one already: the extrusions it unites joined them</source>
+        <translation>telesa, ki jih združuje, so že eno: spojili so jih že izvleki, ki jih združuje</translation>
+    </message>
+    <message>
+        <source>the body is not shown anywhere in the design</source>
+        <translation>telo ni nikjer prikazano v zasnovi</translation>
+    </message>
+    <message>
+        <source>the body it moves was not found among the stored bodies</source>
+        <translation>telo, ki ga premika, ni najdeno med shranjenimi telesi</translation>
+    </message>
+    <message>
+        <source>the body&apos;s center of mass cannot be measured: %1</source>
+        <translation>masnega središča telesa ni mogoče izmeriti: %1</translation>
+    </message>
+    <message>
+        <source>the closest smooth curve with at most %1 control points is %2 off the path, more than the tolerance of %3: raise the tolerance or Maximum Control Points</source>
+        <translation>najbližja gladka krivulja z največ %1 kontrolnimi točkami je od poti oddaljena %2, več kot toleranca %3: povečajte toleranco ali Največ kontrolnih točk</translation>
+    </message>
+    <message>
+        <source>the chosen assembly lists no components</source>
+        <translation>izbrani sestav ne navaja nobene komponente</translation>
+    </message>
+    <message>
+        <source>the color %1 was not made: %2</source>
+        <translation>barva %1 ni bila ustvarjena: %2</translation>
+    </message>
+    <message>
+        <source>the color of a body was not set: %1</source>
+        <translation>barva telesa ni bila nastavljena: %1</translation>
+    </message>
+    <message>
+        <source>the color of body %1 was not set: %2</source>
+        <translation>barva telesa %1 ni bila nastavljena: %2</translation>
+    </message>
+    <message>
+        <source>the colors of faces of a body were not set: %1</source>
+        <translation>barve ploskev telesa niso bile nastavljene: %1</translation>
+    </message>
+    <message>
+        <source>the colors of faces of body %1 were not set: %2</source>
+        <translation>barve ploskev telesa %1 niso bile nastavljene: %2</translation>
+    </message>
+    <message>
+        <source>the configuration taken keeps no bodies: the file was saved without that configuration&apos;s geometry</source>
+        <translation>uporabljena konfiguracija ne hrani teles: datoteka je bila shranjena brez geometrije te konfiguracije</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>kopije značilnosti, ki naredi novo telo, ne vsebujejo materiala, iz katerega bi se naredila telesa</translation>
+    </message>
+    <message>
+        <source>the corner angle must be from 0 to 180 degrees</source>
+        <translation>kot vogala mora biti od 0 do 180 stopinj</translation>
+    </message>
+    <message>
+        <source>the curve on a face links %1, which none of its ends meets</source>
+        <translation>krivulja na ploskvi povezuje %1, ki ga ne sreča noben njen konec</translation>
+    </message>
+    <message>
+        <source>the curve on a face links a body that is not the one of its face or of an edge or a vertex its ends meet</source>
+        <translation>krivulja na ploskvi povezuje telo, ki ni telo njene ploskve ali roba ali oglišča, ki ju srečata njena konca</translation>
+    </message>
+    <message>
+        <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
+        <translation>%1 krivulje na ploskvi je prost: ne sprejme krivulje, konca, točke ali obrnitve</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets has no pieces</source>
+        <translation>krivulja, ki jo sreča %1, nima delov</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets is closed or has no direction at its %2</source>
+        <translation>krivulja, ki jo sreča %1, je sklenjena ali nima smeri pri %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets: %2</source>
+        <translation>krivulja, ki jo sreča %1: %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 of the curve on the face meets: %2</source>
+        <translation>krivulja, ki jo sreča %1 krivulje na ploskvi: %2</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no curves now: pick it again</source>
+        <translation>krivulja, ki jo sreča konec krivulje, zdaj nima krivulj: izberite jo znova</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>krivulja, ki jo sreča konec krivulje, tam nima konca s smerjo: sklenjena krivulja nima konca, ki bi ga bilo mogoče srečati; izberite odprto krivuljo</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no result now: pick it again</source>
+        <translation>krivulja, ki jo sreča konec krivulje, zdaj nima rezultata: izberite jo znova</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no curves now: pick it again</source>
+        <translation>krivulja, ki jo sreča začetek krivulje, zdaj nima krivulj: izberite jo znova</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>krivulja, ki jo sreča začetek krivulje, tam nima konca s smerjo: sklenjena krivulja nima konca, ki bi ga bilo mogoče srečati; izberite odprto krivuljo</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no result now: pick it again</source>
+        <translation>krivulja, ki jo sreča začetek krivulje, zdaj nima rezultata: izberite jo znova</translation>
     </message>
     <message>
         <source>the edge extension whose lines crossed there is gone</source>
         <translation>razširitve robov, katere črti sta se tam sekali, ni več</translation>
     </message>
     <message>
+        <source>the edge is not one curve in the sketch&apos;s plane: pick an edge that is not seen end on</source>
+        <translation>rob ni ena krivulja v ravnini skice: izberite rob, ki ni viden s čela</translation>
+    </message>
+    <message>
+        <source>the face has no outline to lay flat</source>
+        <translation>ploskev nima obrisa za razgrnitev v ravnino</translation>
+    </message>
+    <message>
+        <source>the face it wraps onto was not found on the stored bodies</source>
+        <translation>ploskev, na katero ovija, ni najdena na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>the face its end condition goes up to was not found on the stored bodies</source>
+        <translation>ploskev, do katere sega končni pogoj, ni najdena na shranjenih telesih</translation>
+    </message>
+    <message>
+        <source>the face&apos;s outline laid flat: %1</source>
+        <translation>obris razgrnjene ploskve: %1</translation>
+    </message>
+    <message>
+        <source>the face&apos;s surface is not supported: a vertex blend stored without its surface</source>
+        <translation>površina ploskve ni podprta: zaobljenje oglišča, shranjeno brez svoje površine</translation>
+    </message>
+    <message>
+        <source>the file is read-only</source>
+        <translation>datoteka je samo za branje</translation>
+    </message>
+    <message>
+        <source>the faces it offsets lie on more than one body</source>
+        <translation>ploskve, ki jih odmika, ležijo na več kot enem telesu</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not decoded</source>
+        <translation>ploskve, ki jih odmika, niso dekodirane</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not read</source>
+        <translation>ploskve, ki jih odmika, niso prebrane</translation>
+    </message>
+    <message>
+        <source>the feature history is not used: %1</source>
+        <translation>zgodovina značilk ni uporabljena: %1</translation>
+    </message>
+    <message>
+        <source>the features it copies were not found</source>
+        <translation>značilke, ki jih kopira, niso najdene</translation>
+    </message>
+    <message>
+        <source>the features it copies were not read</source>
+        <translation>značilke, ki jih kopira, niso prebrane</translation>
+    </message>
+    <message>
+        <source>the file chosen for it</source>
+        <translation>datoteka, izbrana zanj</translation>
+    </message>
+    <message>
+        <source>the file is neither of the two known containers</source>
+        <translation>datoteka ni nobeden od dveh znanih vsebnikov</translation>
+    </message>
+    <message>
+        <source>the file keeps no list of its components</source>
+        <translation>datoteka ne hrani seznama svojih komponent</translation>
+    </message>
+    <message>
+        <source>the file keeps no state %1</source>
+        <translation>datoteka ne hrani stanja %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s container is damaged: %1</source>
+        <translation>vsebnik datoteke je poškodovan: %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s schema is neither the base schema nor embedded in it</source>
+        <translation>shema datoteke ni niti osnovna shema niti vdelana vanjo</translation>
+    </message>
+    <message>
+        <source>the first and the last point have no corner: a corner radius belongs to an inner point</source>
+        <translation>prva in zadnja točka nimata vogala: polmer vogala spada k notranji točki</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points (at most %2) is %3 mm off, tolerance %4 mm</source>
+        <translation>prileganje z %1 kontrolnimi točkami (največ %2) odstopa za %3 mm, toleranca %4 mm</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points turns back at an end kept tangent</source>
+        <translation>prileganje z %1 kontrolnimi točkami se obrne nazaj na koncu, ki se drži tangentno</translation>
+    </message>
+    <message>
+        <source>the font %1 its text asks for is not installed, and a substitute font&apos;s letters stand in for its own</source>
+        <translation>pisava %1, ki jo zahteva besedilo, ni nameščena, zato črke nadomestne pisave stojijo namesto njenih lastnih</translation>
+    </message>
+    <message>
+        <source>the fonts %1 its texts ask for are not installed, and a substitute font&apos;s letters stand in for their own</source>
+        <translation>pisavi %1, ki ju zahtevata besedili, nista nameščeni, zato črke nadomestne pisave stojijo namesto njunih lastnih</translation>
+    </message>
+    <message>
+        <source>the free edge of %1</source>
+        <translation>prosti rob telesa %1</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are %2 edges</source>
+        <translation>izbrani prosti robovi telesa %1 so %2 robov</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are not one point on one opening</source>
+        <translation>izbrani prosti robovi od %1 niso ena točka na eni odprtini</translation>
+    </message>
+    <message>
+        <source>the geometry kernel finds it not valid</source>
+        <translation>po geometrijskem jedru ni veljavno</translation>
+    </message>
+    <message>
+        <source>the history holds no feature that makes a body</source>
+        <translation>zgodovina nima značilke, ki ustvari telo</translation>
+    </message>
+    <message>
+        <source>the history&apos;s design is not well formed: %1</source>
+        <translation>zasnova zgodovine ni pravilno oblikovana: %1</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not built</source>
+        <translation>uvoženo telo, s katerim se začne zgodovina, ni zgrajeno</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not read</source>
+        <translation>uvoženo telo, s katerim se začne zgodovina, ni prebrano</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
+        <translation>notranji odmik profila povzroči, da luknja od %1 mm naprej seže do obrisa ploskve, kar bi ploskev odprlo ali razdelilo: uporabite manjši odmik</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline, which would open up or split the face: use a smaller offset</source>
+        <translation>notranji odmik profila povzroči, da luknja seže do obrisa ploskve, kar bi ploskev odprlo ali razdelilo: uporabite manjši odmik</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline from %1 mm on, which would open up or split the profile: use a smaller offset</source>
+        <translation>notranji odmik profila povzroči, da luknja od %1 mm naprej seže do obrisa profila, kar bi profil odprlo ali razdelilo: uporabite manjši odmik</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline, which would open up or split the profile: use a smaller offset</source>
+        <translation>notranji odmik profila povzroči, da luknja seže do obrisa profila, kar bi profil odprlo ali razdelilo: uporabite manjši odmik</translation>
+    </message>
+    <message>
+        <source>the joint would move a component from where the file places it</source>
+        <translation>zgib bi premaknil komponento z mesta, kamor jo postavi datoteka</translation>
+    </message>
+    <message>
+        <source>the joint: %1</source>
+        <translation>zgib: %1</translation>
+    </message>
+    <message>
         <source>the license %1 is not one MitCad accepts for shared libraries</source>
         <translation>licenca %1 ni ena od tistih, ki jih MitCad sprejme za deljene knjižnice</translation>
+    </message>
+    <message>
+        <source>the loop&apos;s curves, cut near an end</source>
+        <translation>krivulje zanke, odrezane blizu konca</translation>
+    </message>
+    <message>
+        <source>the mate does not hold where the file places its components</source>
+        <translation>omejitev ne velja tam, kamor datoteka postavi njene komponente</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 free motions of a kind no joint has</source>
+        <translation>omejitve puščajo proste gibe (%1) vrste, ki je nima noben zgib</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 slides without turns, which no joint has</source>
+        <translation>omejitve puščajo pomike brez zasukov (%1), ki jih nima noben zgib</translation>
+    </message>
+    <message>
+        <source>the mates leave a screw motion, which no joint has</source>
+        <translation>omejitve puščajo vijačni gib, ki ga nima noben zgib</translation>
+    </message>
+    <message>
+        <source>the mates leave a turn and slides no joint has</source>
+        <translation>omejitve puščajo zasuk in pomike, ki jih nima noben zgib</translation>
+    </message>
+    <message>
+        <source>the mates leave three turns, not about one point</source>
+        <translation>omejitve puščajo tri zasuke, ne okoli ene točke</translation>
+    </message>
+    <message>
+        <source>the missing file is a part, but the chosen file is not one</source>
+        <translation>manjkajoča datoteka je del, izbrana pa ni</translation>
+    </message>
+    <message>
+        <source>the missing file is an assembly, but the chosen file is not one</source>
+        <translation>manjkajoča datoteka je sestav, izbrana pa ni</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across %1 edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>mreže ni mogoče orientirati: čez %1 robov se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across 1 edge its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>mreže ni mogoče orientirati: čez 1 rob se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</translation>
+    </message>
+    <message>
+        <source>the open edge cannot be reached from the sketch</source>
+        <translation>do odprtega roba ni mogoče priti iz skice</translation>
+    </message>
+    <message>
+        <source>the open edge is of another component: pick it where that component is shown</source>
+        <translation>odprti rob pripada drugi komponenti: izberite ga tam, kjer je ta komponenta prikazana</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s first end is no longer on its surface: pick the end again</source>
+        <translation>odprti rob prvega konca preliva ni več na njegovi površini: znova izberite konec</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s second end is no longer on its surface: pick the end again</source>
+        <translation>odprti rob drugega konca preliva ni več na njegovi površini: znova izberite konec</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s first end are several edges: pick one edge near the end to join</source>
+        <translation>odprti robovi prvega konca preliva so več robov: izberite en rob blizu konca, ki ga želite združiti</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s second end are several edges: pick one edge near the end to join</source>
+        <translation>odprti robovi drugega konca preliva so več robov: izberite en rob blizu konca, ki ga želite združiti</translation>
+    </message>
+    <message>
+        <source>the opening of an open edge names the faces it runs along</source>
+        <translation>odprtina odprtega roba poimenuje stranice, vzdolž katerih poteka</translation>
+    </message>
+    <message>
+        <source>the part has no configuration &quot;%1&quot;: its active one is taken</source>
+        <translation>del nima konfiguracije „%1“: uporabljena je njegova aktivna</translation>
+    </message>
+    <message>
+        <source>the part keeps no bodies</source>
+        <translation>del ne hrani teles</translation>
+    </message>
+    <message>
+        <source>the part keeps no configuration</source>
+        <translation>del ne hrani nobene konfiguracije</translation>
+    </message>
+    <message>
+        <source>the part keeps no feature tree for its configuration</source>
+        <translation>del ne hrani drevesa značilk za svojo konfiguracijo</translation>
+    </message>
+    <message>
+        <source>the path turns straight back at the marked point: no arc rounds that corner; give it no radius or move a point</source>
+        <translation>pot se pri označeni točki obrne naravnost nazaj: noben lok ne zaokroži tega vogala; ne vnesite polmera ali premaknite točko</translation>
+    </message>
+    <message>
+        <source>the point next to the marked tangent end lies straight off its support along the normal: there is no direction along the support to leave in; move a point or take Perpendicular</source>
+        <translation>točka ob označenem tangentnem koncu leži naravnost stran od svoje podpore vzdolž normale: ni smeri vzdolž podpore, v kateri bi lahko odšli; premaknite točko ali izberite Pravokotno</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
         <translation>točka, izbrana na prerezu okrogle ploskve, ne leži na nobenem njenem kosu</translation>
     </message>
     <message>
+        <source>the point that picks an open edge is not finite</source>
+        <translation>točka, ki izbere odprt rob, ni končna</translation>
+    </message>
+    <message>
+        <source>the point the %1 meets: %2</source>
+        <translation>točka, ki jo sreča %1: %2</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s end meets has no place now: pick it again</source>
+        <translation>točka, ki jo sreča konec krivulje, zdaj nima mesta: izberite jo znova</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s start meets has no place now: pick it again</source>
+        <translation>točka, ki jo sreča začetek krivulje, zdaj nima mesta: izberite jo znova</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves, cut near an end</source>
+        <translation>krivulje profila, odrezane blizu konca</translation>
+    </message>
+    <message>
+        <source>the projection of the edge made %1 curves and used %2 the sketch had</source>
+        <translation>projekcija roba je naredila %1 krivulj in uporabila %2, ki jih je imela skica</translation>
+    </message>
+    <message>
+        <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
+        <translation>polmera pri dveh označenih vogalih se prekrivata: njuna loka skupaj potrebujeta več, kot je ravni odsek med njima; vnesite manjša polmera</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at a point reaches %2 mm along each side; the shorter side is %3 mm</source>
+        <translation>polmer %1 mm v točki sega %2 mm vzdolž vsake stranice; krajša stranica meri %3 mm</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at point %2 reaches %3 mm along each side; the shorter side is %4 mm</source>
+        <translation>polmer %1 mm v točki %2 sega %3 mm vzdolž vsake stranice; krajša stranica meri %4 mm</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1</source>
+        <translation>polmer v točki je %1</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1 mm</source>
+        <translation>polmer v točki je %1 mm</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2</source>
+        <translation>polmer v točki %1 je %2</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2 mm</source>
+        <translation>polmer v točki %1 je %2 mm</translation>
+    </message>
+    <message>
+        <source>the radius at the marked corner does not fit: its arc would run past the end of a straight segment beside it; give a smaller radius</source>
+        <translation>polmer pri označenem vogalu ne ustreza: njegov lok bi presegel konec sosednjega ravnega odseka; vnesite manjši polmer</translation>
+    </message>
+    <message>
         <source>the ray must be finite and have a direction</source>
         <translation>žarek mora biti končen in imeti smer</translation>
+    </message>
+    <message>
+        <source>the reliefs (round, of the thickness)</source>
+        <translation>razbremenitve (okrogle, debeline pločevine)</translation>
+    </message>
+    <message>
+        <source>the replacement has no %1 that matches it by name or by place; the drawing reports it as not found until it is picked again</source>
+        <translation>zamenjava nima %1, ki bi mu ustrezal po imenu ali mestu; risba ga sporoča kot ne najdenega, dokler ni znova izbran</translation>
+    </message>
+    <message>
+        <source>the replay was stopped before its end: the stored bodies come in</source>
+        <translation>ponovitev je bila ustavljena pred koncem: uvozijo se shranjena telesa</translation>
+    </message>
+    <message>
+        <source>the replayed history does not give the stored bodies: they come in as stored</source>
+        <translation>ponovljena zgodovina ne da shranjenih teles: uvozijo se, kot so shranjena</translation>
     </message>
     <message>
         <source>the repository is not a MitCad library at that version</source>
         <translation>repozitorij v tej različici ni knjižnica MitCad</translation>
     </message>
     <message>
+        <source>the sketch&apos;s curves, cut near an end</source>
+        <translation>krivulje skice, odrezane blizu konca</translation>
+    </message>
+    <message>
+        <source>the sense of its directions was not read</source>
+        <translation>usmerjenost smeri ni prebrana</translation>
+    </message>
+    <message>
+        <source>the sense of its turn was not read</source>
+        <translation>smer zasuka ni prebrana</translation>
+    </message>
+    <message>
+        <source>the sketch it uses was not read</source>
+        <translation>skica, ki jo uporablja, ni prebrana</translation>
+    </message>
+    <message>
+        <source>the sketch it wraps was not read</source>
+        <translation>skica, ki jo ovija, ni prebrana</translation>
+    </message>
+    <message>
+        <source>the spacing of its second direction was not read</source>
+        <translation>razmik druge smeri ni prebran</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face bends in two directions, so it cannot be unrolled flat: sketch on a plane, or on a face that is straight in one direction, such as a cylinder&apos;s, a cone&apos;s or a loft&apos;s to a point</source>
+        <translation>ploskev skice se ukrivlja v dveh smereh, zato je ni mogoče razviti v ravnino: skicirajte na ravnini ali na ploskvi, ki je v eni smeri ravna, na primer na valju, stožcu ali loftu do točke</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is flat, neither cylindrical nor conical: sketch on it as on a plane</source>
+        <translation>ploskev skice je ravna, ni ne valjasta ne stožčasta: skicirajte nanjo kot na ravnino</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is made of straight lines but twists along them, so it cannot be unrolled flat</source>
+        <translation>ploskev skice je sestavljena iz ravnih črt, a se vzdolž njih zvija, zato je ni mogoče razviti v ravnino</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is not known</source>
+        <translation>ploskev skice ni znana</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>ploskev skice je premajhna ali se na sredini zaleti v svoj vrh</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face: %1</source>
+        <translation>ploskev skice: %1</translation>
+    </message>
+    <message>
+        <source>the straight lines of faces</source>
+        <translation>ravne črte ploskev</translation>
+    </message>
+    <message>
+        <source>the support has no normal at the end</source>
+        <translation>podpora na koncu nima normale</translation>
+    </message>
+    <message>
+        <source>the surface has no open edge where it was picked: pick the edge again</source>
+        <translation>ploskev nima odprtega roba tam, kjer je bila izbrana: znova izberite rob</translation>
+    </message>
+    <message>
+        <source>the surface it thickens was not found</source>
+        <translation>površina, ki jo odebeli, ni najdena</translation>
+    </message>
+    <message>
+        <source>the surface of the open edge is not there before the sketch</source>
+        <translation>ploskev odprtega roba pred skico ne obstaja</translation>
+    </message>
+    <message>
+        <source>the surfaces it knits were not decoded</source>
+        <translation>površine, ki jih šiva, niso dekodirane</translation>
+    </message>
+    <message>
+        <source>the target body</source>
+        <translation>ciljno telo</translation>
+    </message>
+    <message>
+        <source>the text form</source>
+        <translation>besedilna oblika</translation>
+    </message>
+    <message>
+        <source>the tool bodies</source>
+        <translation>orodna telesa</translation>
+    </message>
+    <message>
+        <source>the union of target %1 and tools %2 lost %3: %4</source>
+        <translation>unija cilja %1 in orodij %2 je izgubila %3: %4</translation>
+    </message>
+    <message>
+        <source>the vertex its end condition goes up to was not read</source>
+        <translation>oglišče, do katerega sega končni pogoj, ni prebrano</translation>
+    </message>
+    <message>
+        <source>there are not two bodies to knit</source>
+        <translation>ni dveh teles za šivanje</translation>
+    </message>
+    <message>
+        <source>there is no body to change</source>
+        <translation>ni telesa za spreminjanje</translation>
+    </message>
+    <message>
+        <source>there is no body to copy</source>
+        <translation>ni telesa za kopiranje</translation>
+    </message>
+    <message>
+        <source>there is no body to cut</source>
+        <translation>ni telesa za rezanje</translation>
+    </message>
+    <message>
+        <source>there is no body to drill</source>
+        <translation>ni telesa za vrtanje</translation>
+    </message>
+    <message>
+        <source>there is no body to mirror</source>
+        <translation>ni telesa za zrcaljenje</translation>
+    </message>
+    <message>
+        <source>there is no body to round</source>
+        <translation>ni telesa za zaokroževanje</translation>
+    </message>
+    <message>
+        <source>there is no body to split</source>
+        <translation>ni telesa za razdelitev</translation>
+    </message>
+    <message>
+        <source>there is no body to wrap onto</source>
+        <translation>ni telesa za ovijanje</translation>
+    </message>
+    <message>
+        <source>thin extrusion</source>
+        <translation>tanek izvlek</translation>
+    </message>
+    <message>
+        <source>too many nodes</source>
+        <translation>preveč vozlišč</translation>
+    </message>
+    <message>
+        <source>two nodes have the same index</source>
+        <translation>dve vozlišči imata isti indeks</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place</source>
+        <translation>dve zaporedni točki sta na istem mestu</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place: the curve cannot run from a point to itself; pick each point once or move one</source>
+        <translation>dve zaporedni točki sta na istem mestu: krivulja ne more teči od točke do nje same; vsako točko izberite enkrat ali eno premaknite</translation>
+    </message>
+    <message>
+        <source>vertex blend</source>
+        <translation>zaobljenje oglišča</translation>
+    </message>
+    <message>
+        <source>where it was relative to the assembly</source>
+        <translation>kjer je bila glede na sestav</translation>
+    </message>
+    <message>
+        <source>where the assembly saved it</source>
+        <translation>kjer jo je shranil sestav</translation>
+    </message>
+    <message>
+        <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
+        <translation>„%1“ ni mapa: base_color, normal, roughness, metalness, occlusion ali displacement</translation>
+    </message>
+    <message>
         <source>not an installation key</source>
         <translation>Ni namestitveni ključ</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a curve of a network names a feature that makes one, such as a blend curve or an intersection curve</source>
+        <translation>%1 (%2) ne ustvari krivulje: krivulja mreže poimenuje značilko, ki ustvari krivuljo, na primer krivuljo mešanja ali krivuljo križanja</translation>
+    </message>
+    <message>
+        <source>%1 are two lines on top of each other</source>
+        <translation>%1 sta dve črti ena na drugi</translation>
+    </message>
+    <message>
+        <source>%1 close on themselves</source>
+        <translation>%1 se zaprejo vase</translation>
+    </message>
+    <message>
+        <source>%1 has more than one end condition</source>
+        <translation>%1 ima več kot en končni pogoj</translation>
+    </message>
+    <message>
+        <source>%1 is not an end of %2</source>
+        <translation>%1 ni konec od %2</translation>
+    </message>
+    <message>
+        <source>%1 turn by more than the corner angle at every join</source>
+        <translation>%1 pri vsakem stiku zavijejo za več kot kot vogala</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol has no text of its own: its requirement is written over it</source>
+        <translation>%1: simbol površinske obdelave nima lastnega besedila: njegova zahteva je napisana nad njim</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol on the sheet stands upright or at its rotation: it has no edge to stand square to</source>
+        <translation>%1: simbol površinske obdelave na listu stoji pokonci ali pod svojim zasukom: nima roba, na katerega bi se postavil pravokotno</translation>
+    </message>
+    <message>
+        <source>. Edges that do not meet at a corner get walls of their own, which must clear each other: change the flange&apos;s angle, length or position, or put those edges in flanges of their own; where walls meet at a corner, a larger Corner Gap opens it.</source>
+        <translation>. Robovi, ki se ne srečajo na vogalu, dobijo lastne stene, ki si ne smejo biti napoti: spremenite kot, dolžino ali položaj prirobnice ali pa te robove dajte v ločene prirobnice; kjer se stene srečajo na vogalu, ga odpre večja Vogalna vrzel.</translation>
+    </message>
+    <message>
+        <source>Convert to Curve takes joined lines, arcs, elliptical arcs, open splines and conics</source>
+        <translation>Pretvori v krivuljo sprejme povezane črte, loke, eliptične loke, odprte zlepke in stožnice</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners takes an open path: turn it off to convert a closed loop</source>
+        <translation>Obdrži ostre vogale velja za odprto pot: izklopite za pretvorbo zaprte zanke</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60</source>
+        <translation>Največje število kontrolnih točk mora biti celo število od 4 do 60</translation>
+    </message>
+    <message>
+        <source>More than two of the flange&apos;s edges meet at one corner; at a corner two walls meet, so leave out the edges that would make a third.</source>
+        <translation>Na enem vogalu se srečajo več kot dva roba prirobnice; na vogalu se srečata dve steni, zato izpustite robove, ki bi naredili tretjo.</translation>
+    </message>
+    <message>
+        <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
+        <translation>Utor Razbremenilni zarez iz shranjenih zasnov ni več na voljo za nova olajšanja pri upogibanju. Izberite Pravokotno, Okroglo ali Razbremenilni zarez (tip reža), ki ne odstrani materiala.</translation>
+    </message>
+    <message>
+        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.</source>
+        <translation>To shranjeno olajšanje pri upogibanju tipa Razbremenilni zarez izreže pravokotni utor. Izberite Pravokotno, Okroglo ali Razbremenilni zarez, da ga nadomestite.</translation>
+    </message>
+    <message>
+        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
+        <translation>%1 nima konice, ki bi drsela vzdolž roba: drsijo trikotnik referenčne oznake, puščica okvirja tolerance, konica simbola površinske obdelave, puščica simbola zvara ter puščica opombe ali balona</translation>
+    </message>
+    <message>
+        <source>a boundary curve is sketch curves, a body&apos;s edges, a feature&apos;s curve or a point, one of them</source>
+        <translation>mejna krivulja je krivulje skice, robovi telesa, krivulja značilke ali točka, ena od teh</translation>
+    </message>
+    <message>
+        <source>a boundary loop is made of sketch curves and edges; a feature&apos;s curve is a curve of a network</source>
+        <translation>mejna zanka je sestavljena iz krivulj skice in robov; krivulja značilke je krivulja mreže</translation>
+    </message>
+    <message>
+        <source>a closed fit has no ends to keep directions at</source>
+        <translation>zaprto prileganje nima koncev, kjer bi se ohranile smeri</translation>
+    </message>
+    <message>
+        <source>a closed loop has no ends to give end conditions to</source>
+        <translation>zaprta zanka nima koncev, ki bi jim dali končne pogoje</translation>
+    </message>
+    <message>
+        <source>a closed path of lines converts only when it is three lines or more</source>
+        <translation>zaprta pot iz črt se pretvori le pri treh ali več črtah</translation>
+    </message>
+    <message>
+        <source>a curve of the network has no curve</source>
+        <translation>krivulja mreže nima krivulje</translation>
+    </message>
+    <message>
+        <source>a curve of the network is a feature that makes no curve</source>
+        <translation>krivulja mreže je značilka, ki ne ustvari krivulje</translation>
+    </message>
+    <message>
+        <source>a curve of the network is not one continuous curve: its pieces do not join end to end</source>
+        <translation>krivulja mreže ni ena sklenjena krivulja: njeni deli se ne stikajo konec h koncu</translation>
+    </message>
+    <message>
+        <source>a rip edge lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>rob razreza leži tam, kjer se nobeni dve steni pločevine ne stikata brez upogiba med njima</translation>
+    </message>
+    <message>
+        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
+        <translation>povlecite točko &quot;to&quot; na položaj ali krivuljo &quot;by&quot; za odmik, na &quot;radius&quot; ali &quot;from&quot; točke krivulje &quot;to&quot; na položaj</translation>
+    </message>
+    <message>
+        <source>drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or an edit_drawing_view, not %1</source>
+        <translation>drawing_snap pripne add_drawing_annotation, edit_drawing_annotation ali edit_drawing_view, ne %1</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -56476,6 +59328,10 @@ ament_package()
     <message>
         <source>nothing to make a block of: select sketch points and curves</source>
         <translation>Nič za izdelavo bloka: izberite točke in krivulje skice</translation>
+    </message>
+    <message>
+        <source>nothing to mirror</source>
+        <translation>ni ničesar za zrcaljenje</translation>
     </message>
     <message>
         <source>nothing to pattern</source>
@@ -56998,10 +59854,6 @@ ament_package()
         <translation>Enostranski: njegov drugi kot se ne uporablja</translation>
     </message>
     <message>
-        <source>only 3MF files take the occurrences to write and those sent whole</source>
-        <translation>Samo 3MF datotek vzame primerke za pisanje in tiste, ki so poslane celotne</translation>
-    </message>
-    <message>
         <source>only 3MF, STL and OBJ files put the bodies on the print bed</source>
         <translation>Samo 3MF, STL in OBJ datoteke postavijo telesa na tiskalno posteljo</translation>
     </message>
@@ -57144,10 +59996,6 @@ ament_package()
     <message>
         <source>only a line or an arc drawn in a view takes references, and only a hatch an angle and a spacing</source>
         <translation>Samo črta ali lok, narisan v pogledu, sprejme referenco in samo šrafiranje kot in razmik</translation>
-    </message>
-    <message>
-        <source>only a linked design takes chosen parts; a copy takes the whole design</source>
-        <translation>samo povezan dizajn prevzame izbrane dele; kopija prevzame celoten dizajn</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -59608,10 +62456,6 @@ ament_package()
         <translation>zobnik</translation>
     </message>
     <message>
-        <source>rip edge %1 is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>Rip edge %1 se ne vzame z ovinki, ki jih je ustvarilo telo; pustite ripe prazne</translation>
-    </message>
-    <message>
         <source>rip edge %1 must lie between two of the converted faces, and not be a bend</source>
         <translation>Rip edge %1 mora ležati med dvema pretvorjenima površinama in ne sme biti upogib</translation>
     </message>
@@ -59622,10 +62466,6 @@ ament_package()
     <message>
         <source>rip edge %1: face %2 does not run from it</source>
         <translation>Rip edge %1: ploskev %2 ne teče iz njega</translation>
-    </message>
-    <message>
-        <source>rip edges are not taken with the bends the body has formed; leave Rip Edges empty</source>
-        <translation>Rip robovi se ne vzamejo s krivuljami, ki jih je telo oblikovalo; pustite Rip Edges prazno</translation>
     </message>
     <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
@@ -60342,18 +63182,6 @@ ament_package()
     <message>
         <source>sheet domain trimming</source>
         <translation>Obrezovanje listne domene</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief must extend behind the tangent</source>
-        <translation>Relief končne točke lista se mora razširiti za tangento</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires a positive explicit clearance</source>
-        <translation>Relief končne točke lista zahteva pozitivno eksplicitno razdaljo</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires positive width and depth</source>
-        <translation>Relief končne točke lista zahteva pozitivno širino in globino</translation>
     </message>
     <message>
         <source>sheet flange bend angle must be nonzero and less than 360 degrees</source>
@@ -64176,12 +67004,24 @@ ament_package()
         <translation>Telo ni list osnovne prirobnice</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind a face outside the items and countersinks the conversion takes</source>
+        <translation>telo ni plošča enakomerne debeline za ploskvijo zunaj elementov in stožčastih poglobitev, ki jih pretvorba zajame</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind a face: the sheet of that face differs from it</source>
         <translation>Telo ni plošča enake debeline za površjem: list tega površja se razlikuje od njega</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind face %1 outside the items and countersinks the conversion takes</source>
+        <translation>telo ni plošča enakomerne debeline za ploskvijo %1 zunaj elementov in stožčastih poglobitev, ki jih pretvorba zajame</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind face %1: the sheet of that face differs from it</source>
         <translation>telo ni plošča enake debeline za stranjo %1: list te strani se razlikuje od nje</translation>
+    </message>
+    <message>
+        <source>the body is not a plate of even thickness behind the face, besides the items set aside and the countersunk holes: the sheet of that face differs from it elsewhere</source>
+        <translation>telo ni plošča enakomerne debeline za ploskvijo, razen izločenih elementov in izvrtin s stožčasto poglobitvijo: pločevina te ploskve se drugje razlikuje od nje</translation>
     </message>
     <message>
         <source>the body is not a plate of even thickness behind the face: the sheet of that face differs from it</source>
@@ -64224,12 +67064,24 @@ ament_package()
         <translation>Telo ni plošča s pravilno debelino %1 mm za stranskimi ploskvami (prostornina je %2 mm³, površina stranskih ploskev pomnožena z debelino %3 mm³): vzemite vsako stransko ploskev spredaj ali najprej razdelite telo</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness across its formed bends, besides the walls ripped where they meet, the items set aside and the countersunk holes: faces or walls elsewhere that are not normal to the sheet keep it from converting</source>
+        <translation>telo ni pločevina enakomerne debeline čez oblikovane upogibe, razen sten, razrezanih tam, kjer se stikajo, izločenih elementov in izvrtin s stožčasto poglobitvijo: ploskve ali stene drugje, ki niso pravokotne na pločevino, preprečujejo pretvorbo</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ); faces or walls that are not normal to the sheet keep it from converting</source>
         <translation>telo ni pločevina enake debeline po svojih oblikovanih krivuljah: plošča njegovih ravnih površin in krivin ima prostornino %1 mm³, telo pa %2 mm³ (ali se njuna masna središča razlikujejo); površine ali stene, ki niso normalne na pločevino, preprečujejo pretvorbo</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness behind a face across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %1 mm³, the body %2 mm³)</source>
+        <translation>telo ni pločevina enakomerne debeline za ploskvijo čez oblikovane upogibe zunaj razrezov, elementov in stožčastih poglobitev, ki jih pretvorba zajame (pločevina %1 mm³, telo %2 mm³)</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness behind a face across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ)</source>
         <translation>telo ni pločevina enake debeline za ploskvijo čez svoje oblikovane upogibnike: plošča njegovih ravnih ploskev in upogibov ima prostornino %1 mm³, telo pa %2 mm³ (ali se njuna masna središča razlikujejo)</translation>
+    </message>
+    <message>
+        <source>the body is not a sheet of even thickness behind face %1 across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %2 mm³, the body %3 mm³)</source>
+        <translation>telo ni pločevina enakomerne debeline za ploskvijo %1 čez oblikovane upogibe zunaj razrezov, elementov in stožčastih poglobitev, ki jih pretvorba zajame (pločevina %2 mm³, telo %3 mm³)</translation>
     </message>
     <message>
         <source>the body is not a sheet of even thickness behind face %1 across its formed bends: the sheet of its flat faces and bends has a volume of %2 mm³, the body %3 mm³ (or their centres of mass differ)</source>
@@ -66300,8 +69152,16 @@ ament_package()
         <translation>Krivulja %1</translation>
     </message>
     <message>
+        <source>the curve of %1 has no pieces</source>
+        <translation>krivulja %1 nima delov</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>Krivulja %1 ni na voljo tukaj</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
+        <translation>krivulja %1 ni ena sklenjena krivulja: %2 in %3 se ne stikata konec h koncu</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -66310,10 +69170,6 @@ ament_package()
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>Krivulja drugega konca zlivanja ni več v skici: ponovno izberite konec</translation>
-    </message>
-    <message>
-        <source>the curve on a face links a body that is not the one of its face</source>
-        <translation>Krivulja na ploskvi povezuje telo, ki ni enako kot njegov ploskev</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -69176,6 +72032,10 @@ ament_package()
         <translation>Prebrana datoteka ni sklop, s katerim so te projekcije povezane.</translation>
     </message>
     <message>
+        <source>the file records no placement of it</source>
+        <translation>datoteka ne beleži nobene umestitve zanj</translation>
+    </message>
+    <message>
         <source>the file requires %1, which MitCad does not read</source>
         <translation>Datoteka zahteva %1, ki ga MitCad ne bere</translation>
     </message>
@@ -71940,10 +74800,6 @@ ament_package()
         <translation>Dve namestitvi mrežnega telesa se razlikujeta</translation>
     </message>
     <message>
-        <source>the mesh cannot be oriented: its triangles do not agree on a side (a one-sided surface)</source>
-        <translation>Mreže ni mogoče usmeriti: njeni trikotniki se na eni strani ne ujemajo (enostranska površina)</translation>
-    </message>
-    <message>
         <source>the mesh container ends in its header</source>
         <translation>Posoda z mrežo se konča v glavi</translation>
     </message>
@@ -72820,6 +75676,10 @@ ament_package()
         <translation>Primerek je ugnezden globlje od %1</translation>
     </message>
     <message>
+        <source>the occurrences in %1 are not where the plane reflects those in %2</source>
+        <translation>primerki v %1 niso tam, kamor jih ravnina zrcali iz %2</translation>
+    </message>
+    <message>
         <source>the occurrences of one captured position are placed in one component</source>
         <translation>Primerek enega zajetega položaja se postavi v eno komponento</translation>
     </message>
@@ -73150,6 +76010,10 @@ ament_package()
     <message>
         <source>the other document has no history, and %1 of its stored bodies have an entity of these names</source>
         <translation>Drugi dokument nima zgodovine in %1 njegovih shranjenih teles ima entiteto teh imen</translation>
+    </message>
+    <message>
+        <source>the other document has no history, and %1 of its stored bodies have an entity of these names: their %2 places kept for the occurrence</source>
+        <translation>drugi dokument nima zgodovine, %1 njegovih skladiščenih teles pa ima entiteto s temi imeni: njihovih %2 mest je ohranjenih za primerek</translation>
     </message>
     <message>
         <source>the other part is not made from a library part</source>
@@ -80458,6 +83322,10 @@ ament_package()
         <translation>Indeks časovne premice %1 je izven obsega (0 do %2)</translation>
     </message>
     <message>
+        <source>timeline index %1, placements %2, a later captured position places it: %3</source>
+        <translation>indeks na časovnici %1, umestitve %2, poznejši zajeti položaj ga postavi: %3</translation>
+    </message>
+    <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>Element časovnice %1 je prišel kot shranjena telesa</translation>
     </message>
@@ -80968,6 +83836,18 @@ ament_package()
     <message>
         <source>two vertices of the cage have the same id</source>
         <translation>Dva oglišča kletke imajo enako id</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
+        <translation>dve steni pločevine ležita druga ob drugi, ploskev ob ploskvi: pločevine tu ni mogoče razrezati</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet meet at a corner that neither ends at: a sheet cannot be ripped there</source>
+        <translation>dve steni pločevine se stikata v vogalu, kjer nobena ne konča: pločevine tu ni mogoče razrezati</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet pass through each other: a sheet cannot be ripped there</source>
+        <translation>dve steni pločevine potekata ena skozi drugo: pločevine tu ni mogoče razrezati</translation>
     </message>
     <message>
         <source>two-sided: its second angle on the other side of the plane</source>
@@ -81774,6 +84654,18 @@ ament_package()
         <translation>stene koncev ali lukenj ploskve niso normalne za material: list jih reže normalno do njega, kot je njegov rezalni vzorec, zato se razlikuje od telesa za %1 mm³</translation>
     </message>
     <message>
+        <source>walls of the sheet meet without a bend between them: ripping them needs a Corner Gap above 0</source>
+        <translation>stene pločevine se stikajo brez upogiba med njimi: za njihov razrez je potrebna Vogalna vrzel, večja od 0</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at %1 places, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>stene pločevine, ki se stikajo brez upogiba med njimi, razreže Vogalna vrzel na mestih: %1; vsaka stena je tam prerezana, upogibi ob njej pa se končajo tam, kjer jim to dopušča razrez</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>stene pločevine, ki se stikajo brez upogiba med njimi, razreže Vogalna vrzel na enem mestu; vsaka stena je tam prerezana, upogibi ob njej pa se končajo tam, kjer jim to dopušča razrez</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>warning: %1 links %2 (component %3), zunaj projekta: druge kopije projekta je nimajo</translation>
     </message>
@@ -81822,6 +84714,10 @@ ament_package()
         <translation>To, na kar je bilo vozlišče pritrjeno, ne obstaja več; vozlišče ostane tam, kjer je bilo</translation>
     </message>
     <message>
+        <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
+        <translation>izbrano ne vsebuje prikazanih teles za kopiranje: najprej prikažite telesa za kopiranje</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>Ni mogoče prebrati datoteke, ki je pripeta</translation>
     </message>
@@ -81844,6 +84740,14 @@ ament_package()
     <message>
         <source>where its thickness lies was not read</source>
         <translation>Kje leži njegova debelina ni bilo prebrano</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
+        <translation>tam, kjer se stene pločevine stikajo brez upogiba, razrez ne pusti prostora za oblikovani upogib; zmanjšajte Vogalno vrzel</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
+        <translation>tam, kjer se stene pločevine stikajo brez upogiba, bi razrez zavzel ves oblikovani upogib; zmanjšajte Vogalno vrzel</translation>
     </message>
     <message>
         <source>whether it scales alike along every axis was not decoded</source>
@@ -82054,10 +84958,6 @@ ament_package()
     <message>
         <source>“%1” is no machine library: user or project</source>
         <translation>“%1” ni strojna knjižnica: uporabnik ali projekt</translation>
-    </message>
-    <message>
-        <source>“%1” is no map: base_color, normal, roughness, metalness or occlusion</source>
-        <translation>“%1” ni zemljevid: base_color, normal, hrapavost, metalnost ali okluzija</translation>
     </message>
     <message>
         <source>“%1” is no mount frame name (1 to 64 of letters, digits, _ - + .)</source>
@@ -82536,6 +85436,15 @@ ament_package()
         </translation>
     </message>
     <message numerus="yes">
+        <source>Removed %n triangles where the surface turned over onto its other side</source>
+        <translation>
+            <numerusform>Odstranjeni trikotniki, kjer se je površina obrnila na drugo stran: %n</numerusform>
+            <numerusform>Odstranjeni trikotniki, kjer se je površina obrnila na drugo stran: %n</numerusform>
+            <numerusform>Odstranjeni trikotniki, kjer se je površina obrnila na drugo stran: %n</numerusform>
+            <numerusform>Odstranjeni trikotniki, kjer se je površina obrnila na drugo stran: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Removed %n triangles without area</source>
         <translation>
             <numerusform>Odstranjeni trikotniki brez ploščine: %n</numerusform>
@@ -82938,6 +85847,15 @@ ament_package()
             <numerusform>Veliki polmer delno ponavlja druge mere. Kljub temu odstrani prostostne stopnje (%n)</numerusform>
             <numerusform>Veliki polmer delno ponavlja druge mere. Kljub temu odstrani prostostne stopnje (%n)</numerusform>
             <numerusform>Veliki polmer delno ponavlja druge mere. Kljub temu odstrani prostostne stopnje (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>the mesh cannot be oriented: across %n edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>
+            <numerusform>mreže ni mogoče orientirati: čez %n rob se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</numerusform>
+            <numerusform>mreže ni mogoče orientirati: čez %n roba se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</numerusform>
+            <numerusform>mreže ni mogoče orientirati: čez %n robove se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</numerusform>
+            <numerusform>mreže ni mogoče orientirati: čez %n robov se njeni trikotniki ne ujemajo glede strani (površina z eno samo stranjo); Mreža za popravilo odstrani trikotnike, kjer se je površina obrnila na drugo stran</numerusform>
         </translation>
     </message>
     <message numerus="yes">

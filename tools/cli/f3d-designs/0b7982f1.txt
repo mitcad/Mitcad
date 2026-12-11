@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A plate made as an electronics board with one package on it (2
+# timeline items, mitcad#3516): the package's body is the extrusion of
+# its outline sketch in the package's component, which the design's
+# table of item parts lists with the board item; it came in as the
+# stored body at the end of the replay. The extrusion now comes as a
+# part of the board's (#4) with its outline sketch before it (#3), on
+# its feature's plane; the replay matches the stored bodies within 1e-6.
+parametric: #1,#2,#3,#4
+volume tolerance: 1e-6

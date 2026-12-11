@@ -19,6 +19,7 @@
 #include <BRepExtrema_SupportType.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools.hxx>
+#include <BSplCLib.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2dAPI_InterCurveCurve.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
@@ -225,7 +226,8 @@ std::vector<double> chord_parameters(const std::vector<gp_Pnt>& points) {
 
 // The 3D curve of a curve in the surface's parameters, within
 // kApproximation of the surface.
-ModelCurve curve_on_surface(const Piece& piece, const occ::handle<Geom2d_BSplineCurve>& uv, int spans) {
+ModelCurve curve_on_surface(const Piece& piece, const occ::handle<Geom2d_BSplineCurve>& uv, int spans,
+                            GeomAbs_Shape continuity = GeomAbs_C1) {
   BRepBuilderAPI_MakeEdge make(occ::handle<Geom2d_Curve>(uv), piece.surface, uv->FirstParameter(),
                                uv->LastParameter());
   if (!make.IsDone()) {
@@ -233,7 +235,7 @@ ModelCurve curve_on_surface(const Piece& piece, const occ::handle<Geom2d_BSpline
   }
   TopoDS_Edge edge = make.Edge();
   const int segments = std::clamp(spans * 4, 32, 4000);
-  if (!BRepLib::BuildCurve3d(edge, kApproximation, GeomAbs_C1, 14, segments)) {
+  if (!BRepLib::BuildCurve3d(edge, kApproximation, continuity, 14, segments)) {
     throw std::runtime_error("the curve could not be laid onto the face");
   }
   return edge_curve(edge);
@@ -340,6 +342,234 @@ std::string number_text(double value) {
 
 } // namespace
 
+namespace {
+
+// The fit points of a curve on a face, each at the face's nearest point,
+// the parameters continuous: in the surface's parameters, on the surface,
+// and how far each point was from the face.
+struct FitPlaces {
+  std::vector<gp_Pnt2d> uv;
+  std::vector<gp_Pnt> on;
+  std::vector<double> gaps;
+};
+
+FitPlaces fit_places(const Piece& piece, const std::string& face, const std::vector<gp_Pnt>& points) {
+  FitPlaces out;
+  for (const gp_Pnt& point : points) {
+    const Nearest found = nearest_on(piece, point);
+    if (!std::isfinite(found.distance)) {
+      throw std::runtime_error("the face's point nearest to a point of the curve could not be found");
+    }
+    const gp_Pnt2d at = out.uv.empty() ? found.uv : continued(piece, found.uv, out.uv.back());
+    const gp_Pnt place = piece.surface->Value(at.X(), at.Y());
+    if (!out.on.empty() && place.Distance(out.on.back()) <= kSamePlace) {
+      throw std::invalid_argument(face_error(
+          face, "two points of the curve, one after the other, come to the same place on the face: pick each "
+                "point once",
+          "two points of the curve on face " + face + " come to the same place on it"));
+    }
+    out.uv.push_back(at);
+    out.on.push_back(place);
+    out.gaps.push_back(found.distance);
+  }
+  return out;
+}
+
+// Refuses a fitted curve that leaves the face between two of its points.
+void check_spans(const Piece& piece, const std::string& face, const occ::handle<Geom2d_BSplineCurve>& spline,
+                 const std::vector<double>& params) {
+  for (std::size_t i = 0; i + 1 < params.size(); ++i) {
+    if (!stays_on_face(piece, spline, params[i], params[i + 1], kSamplesPerSpan)) {
+      throw std::invalid_argument(face_error(
+          face, "the curve leaves the face between its points: it would cross a hole or the face's boundary; move "
+                "or add points so that it stays on the face",
+          "the curve on face " + face + " leaves the face between points " + std::to_string(i + 1) + " and " +
+              std::to_string(i + 2)));
+    }
+  }
+}
+
+// The derivatives a held end gives the curve in the surface's parameters
+// (mitcad#4145): none (order 0), the first (order 1, Tangent) or the first
+// and the second (order 2, Curvature).
+struct EndDerivatives {
+  int order = 0;
+  gp_Vec2d d1;
+  gp_Vec2d d2;
+};
+
+// The change of the surface's parameters that moves along `w` (a vector in
+// the tangent plane): Su a + Sv b = w, solved by the first fundamental
+// form; none where the surface has no direction across it.
+std::optional<gp_Vec2d> in_parameters(const gp_Vec& su, const gp_Vec& sv, const gp_Vec& w) {
+  const double e = su.Dot(su);
+  const double g = sv.Dot(sv);
+  const double f = su.Dot(sv);
+  const double det = e * g - f * f;
+  if (!(det > 1e-12 * e * g) || !(e > 0.0) || !(g > 0.0)) {
+    return std::nullopt;
+  }
+  const double a = su.Dot(w);
+  const double b = sv.Dot(w);
+  return gp_Vec2d((a * g - b * f) / det, (b * e - a * f) / det);
+}
+
+// One whole message for each end, so that each is translated whole.
+const char* said_at(bool start, const char* at_start, const char* at_end) { return start ? at_start : at_end; }
+
+// The derivatives of a held end at `uv` of the surface: the end's
+// direction carried into the tangent plane, of unit length (the curve's
+// parameter is spaced by length), and for Curvature the second derivative
+// whose part across the direction in the tangent plane is the curvature
+// vector's there (the part along the face's normal is then the face's own
+// bend in that direction, as on any curve lying on it). Refused in words
+// where the direction stands square to the face (within half a degree) or
+// the surface has no direction across it.
+EndDerivatives end_derivatives(const Piece& piece, const std::string& face, const gp_Pnt2d& uv,
+                               const CurveOnFaceEnd& end, bool start) {
+  EndDerivatives out;
+  if (end.hold != CurveOnFaceEnd::Hold::Tangent && end.hold != CurveOnFaceEnd::Hold::Curvature) {
+    return out;
+  }
+  gp_Pnt p;
+  gp_Vec su;
+  gp_Vec sv;
+  gp_Vec suu;
+  gp_Vec svv;
+  gp_Vec suv;
+  piece.surface->D2(uv.X(), uv.Y(), p, su, sv, suu, svv, suv);
+  const auto no_direction = [&] {
+    return std::invalid_argument(placed_error(
+        said_at(start,
+                "the face has no direction across it where the curve's start is held (an apex or a collapsed "
+                "edge): the face cannot hold the curve's direction there",
+                "the face has no direction across it where the curve's end is held (an apex or a collapsed "
+                "edge): the face cannot hold the curve's direction there"),
+        std::string("the surface of face ") + face + " is degenerate at the held " + (start ? "start" : "end"),
+        {face_place(face), point_place(p)}));
+  };
+  gp_Vec normal = su.Crossed(sv);
+  const double across = normal.Magnitude();
+  if (!(across > 1e-12)) {
+    throw no_direction();
+  }
+  normal /= across;
+  const double length = end.tangent.Magnitude();
+  if (!(length > 1e-12)) {
+    throw std::invalid_argument(placed_error(
+        said_at(start, "the curve's start is held tangent, but the curve it meets has no direction there",
+                "the curve's end is held tangent, but the curve it meets has no direction there"),
+        std::string("the held ") + (start ? "start" : "end") + "'s direction has no length",
+        {face_place(face), point_place(p)}));
+  }
+  gp_Vec w = end.tangent / length;
+  w -= normal * w.Dot(normal);
+  if (!(w.Magnitude() > std::sin(kCorner))) {
+    throw std::invalid_argument(placed_error(
+        said_at(start,
+                "the direction the curve's start takes stands square to the face: the face cannot hold the curve "
+                "in that direction; pick a curve that meets the face at a slant or along it",
+                "the direction the curve's end takes stands square to the face: the face cannot hold the curve "
+                "in that direction; pick a curve that meets the face at a slant or along it"),
+        std::string("the held ") + (start ? "start" : "end") + "'s direction is within half a degree of the normal "
+                                                              "of face " +
+            face,
+        {face_place(face), point_place(p)}));
+  }
+  w.Normalize();
+  const std::optional<gp_Vec2d> d1 = in_parameters(su, sv, w);
+  if (!d1) {
+    throw no_direction();
+  }
+  out.order = 1;
+  out.d1 = *d1;
+  if (end.hold != CurveOnFaceEnd::Hold::Curvature) {
+    return out;
+  }
+  // The curvature vector's part in the tangent plane across the direction.
+  gp_Vec k = end.curvature - normal * end.curvature.Dot(normal);
+  k -= w * k.Dot(w);
+  // c'' = Su u'' + Sv v'' + q, q the surface's own bend along the way.
+  const double a = d1->X();
+  const double b = d1->Y();
+  const gp_Vec q = suu * (a * a) + suv * (2.0 * a * b) + svv * (b * b);
+  const std::optional<gp_Vec2d> d2 = in_parameters(su, sv, k - (q - normal * q.Dot(normal)));
+  if (!d2) {
+    throw no_direction();
+  }
+  out.order = 2;
+  out.d2 = *d2;
+  return out;
+}
+
+// The spline in the surface's parameters through `uv` at `params` with the
+// ends' derivatives (mitcad#4145): a cubic (lower for too few conditions)
+// whose knots are the averages of the conditions' parameters, solved by
+// OCCT's interpolation with orders of contact; at the start the point
+// comes first, at the end last, so that the banded system keeps its
+// diagonal.
+occ::handle<Geom2d_BSplineCurve> spline_with_ends(const std::vector<gp_Pnt2d>& uv, const std::vector<double>& params,
+                                                  const EndDerivatives& start, const EndDerivatives& end) {
+  struct Row {
+    double t = 0.0;
+    int order = 0;
+    gp_Pnt2d value;
+  };
+  std::vector<Row> rows;
+  rows.push_back({params.front(), 0, uv.front()});
+  if (start.order >= 1) {
+    rows.push_back({params.front(), 1, gp_Pnt2d(start.d1.XY())});
+  }
+  if (start.order >= 2) {
+    rows.push_back({params.front(), 2, gp_Pnt2d(start.d2.XY())});
+  }
+  for (std::size_t i = 1; i + 1 < uv.size(); ++i) {
+    rows.push_back({params[i], 0, uv[i]});
+  }
+  if (end.order >= 2) {
+    rows.push_back({params.back(), 2, gp_Pnt2d(end.d2.XY())});
+  }
+  if (end.order >= 1) {
+    rows.push_back({params.back(), 1, gp_Pnt2d(end.d1.XY())});
+  }
+  rows.push_back({params.back(), 0, uv.back()});
+  const int m = static_cast<int>(rows.size());
+  const int degree = std::min(3, m - 1);
+  NCollection_Array1<double> flat(1, m + degree + 1);
+  for (int i = 1; i <= degree + 1; ++i) {
+    flat.SetValue(i, params.front());
+    flat.SetValue(m + i, params.back());
+  }
+  for (int j = 1; j <= m - degree - 1; ++j) {
+    double sum = 0.0;
+    for (int i = j; i < j + degree; ++i) {
+      sum += rows[static_cast<std::size_t>(i)].t;
+    }
+    flat.SetValue(degree + 1 + j, sum / degree);
+  }
+  NCollection_Array1<double> at(1, m);
+  NCollection_Array1<int> contact(1, m);
+  NCollection_Array1<gp_Pnt2d> poles(1, m);
+  for (int i = 0; i < m; ++i) {
+    const Row& row = rows[static_cast<std::size_t>(i)];
+    at.SetValue(i + 1, row.t);
+    contact.SetValue(i + 1, row.order);
+    poles.SetValue(i + 1, row.value);
+  }
+  int inversion = 0;
+  BSplCLib::Interpolate(degree, flat, at, contact, poles, inversion);
+  if (inversion != 0) {
+    throw std::runtime_error("the curve through the points could not be fitted on the face with its ends held");
+  }
+  const int count = BSplCLib::KnotsLength(flat);
+  NCollection_Array1<double> knots(1, count);
+  NCollection_Array1<int> mults(1, count);
+  BSplCLib::Knots(flat, knots, mults);
+  return new Geom2d_BSplineCurve(poles, knots, mults, degree);
+}
+
+} // namespace
+
 ModelCurve curve_on_face(const Shape& shape, const std::string& face, const std::vector<gp_Pnt>& points) {
   if (points.size() < 2) {
     throw std::invalid_argument("a curve on a face needs at least two points on the face");
@@ -348,36 +578,55 @@ ModelCurve curve_on_face(const Shape& shape, const std::string& face, const std:
     const std::vector<Piece> pieces = pieces_of(shape, face);
     const Piece piece = nearest_piece(pieces, points.front());
     // Each point at the face's nearest point, the parameters continuous.
-    std::vector<gp_Pnt2d> uv;
-    std::vector<gp_Pnt> on;
-    for (const gp_Pnt& point : points) {
-      const Nearest found = nearest_on(piece, point);
-      if (!std::isfinite(found.distance)) {
-        throw std::runtime_error("the face's point nearest to a point of the curve could not be found");
-      }
-      const gp_Pnt2d at = uv.empty() ? found.uv : continued(piece, found.uv, uv.back());
-      const gp_Pnt place = piece.surface->Value(at.X(), at.Y());
-      if (!on.empty() && place.Distance(on.back()) <= kSamePlace) {
-        throw std::invalid_argument(face_error(
-            face, "two points of the curve, one after the other, come to the same place on the face: pick each "
-                  "point once",
-            "two points of the curve on face " + face + " come to the same place on it"));
-      }
-      uv.push_back(at);
-      on.push_back(place);
-    }
-    const std::vector<double> params = chord_parameters(on);
-    const occ::handle<Geom2d_BSplineCurve> spline = spline_through(uv, params);
-    for (std::size_t i = 0; i + 1 < params.size(); ++i) {
-      if (!stays_on_face(piece, spline, params[i], params[i + 1], kSamplesPerSpan)) {
-        throw std::invalid_argument(face_error(
-            face, "the curve leaves the face between its points: it would cross a hole or the face's boundary; move "
-                  "or add points so that it stays on the face",
-            "the curve on face " + face + " leaves the face between points " + std::to_string(i + 1) + " and " +
-                std::to_string(i + 2)));
-      }
-    }
+    const FitPlaces places = fit_places(piece, face, points);
+    const std::vector<double> params = chord_parameters(places.on);
+    const occ::handle<Geom2d_BSplineCurve> spline = spline_through(places.uv, params);
+    check_spans(piece, face, spline, params);
     return curve_on_surface(piece, spline, static_cast<int>(points.size()));
+  });
+}
+
+ModelCurve curve_on_face(const Shape& shape, const std::string& face, const std::vector<gp_Pnt>& points,
+                         const CurveOnFaceEnd& start, const CurveOnFaceEnd& end) {
+  using Hold = CurveOnFaceEnd::Hold;
+  if (start.hold == Hold::Free && end.hold == Hold::Free) {
+    return curve_on_face(shape, face, points);
+  }
+  if (points.size() < 2) {
+    throw std::invalid_argument("a curve on a face needs at least two points on the face");
+  }
+  return detail::run("curve on face", [&] {
+    const std::vector<Piece> pieces = pieces_of(shape, face);
+    const Piece piece = nearest_piece(pieces, points.front());
+    const FitPlaces places = fit_places(piece, face, points);
+    // A held end's point on the face, within the import's geometric
+    // tolerance (mitcad#224).
+    const auto check_on_face = [&](const CurveOnFaceEnd& held, double gap, const gp_Pnt& point, bool at_start) {
+      if (held.hold == Hold::Free || gap <= kOnFace) {
+        return;
+      }
+      throw std::invalid_argument(placed_error(
+          said_at(at_start,
+                  "the curve's start is held at a point off the face: the face cannot hold it there; pick a curve, "
+                  "an edge or a point that meets the face",
+                  "the curve's end is held at a point off the face: the face cannot hold it there; pick a curve, "
+                  "an edge or a point that meets the face"),
+          std::string("the held ") + (at_start ? "start" : "end") + " is " + number_text(gap) + " mm from face " +
+              face,
+          {face_place(face), point_place(point)}));
+    };
+    check_on_face(start, places.gaps.front(), points.front(), true);
+    check_on_face(end, places.gaps.back(), points.back(), false);
+    const std::vector<double> params = chord_parameters(places.on);
+    const EndDerivatives first = end_derivatives(piece, face, places.uv.front(), start, true);
+    const EndDerivatives last = end_derivatives(piece, face, places.uv.back(), end, false);
+    // Points only: the fit of the free curve, through the held places.
+    const occ::handle<Geom2d_BSplineCurve> spline = first.order == 0 && last.order == 0
+                                                        ? spline_through(places.uv, params)
+                                                        : spline_with_ends(places.uv, params, first, last);
+    check_spans(piece, face, spline, params);
+    const bool curvature = start.hold == Hold::Curvature || end.hold == Hold::Curvature;
+    return curve_on_surface(piece, spline, static_cast<int>(points.size()), curvature ? GeomAbs_C2 : GeomAbs_C1);
   });
 }
 

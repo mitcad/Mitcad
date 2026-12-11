@@ -168,6 +168,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "slide_axis": slide_axis(),
                 "a": origin("The first origin (the occurrence that moves)"),
                 "b": origin("The second origin"),
+                "x_offset": value_input("An offset along the joint's x axis as angle turns it"),
+                "y_offset": value_input("An offset along the joint's y axis as angle turns it"),
                 "offset": value_input("An offset along the joint's z axis"),
                 "angle": value_input("An angle about the joint's z axis"),
                 "flip": flag(false, "Flips the joint's z axis"),

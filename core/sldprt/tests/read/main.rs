@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MIT
+//! The `.sldprt` and `.sldasm` reader on the corpus (mitcad#2929) and on
+//! NIST's models (`history_nist`, the feature history, mitcad#2930), the
+//! assemblies' mates (`mates_corpus`, mitcad#2930), and the feature
+//! history of every part of the corpus (`history_corpus`). The three
+//! whole-corpus tests (`corpus`, `history_corpus`, `mates_corpus`) are
+//! ignored in `core.sldprt`: together they run far longer than its time
+//! limit; the ctest `sldprt.corpus_reads` of the full check runs them.
+//!
+//! One test binary of the crate's integration tests, the files of this
+//! folder its modules (mitcad#2496). A new test file here is declared
+//! below in the order of the names; a file no binary declares fails
+//! repo.rust-test-groups. The ctests run each test in a process of its
+//! own (core/cargo-tests.cmake), so a test sets up all it needs itself.
+
+mod corpus;
+mod history_corpus;
+mod history_nist;
+mod mates_corpus;

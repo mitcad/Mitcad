@@ -43,15 +43,24 @@
 #include <devguid.h>
 // clang-format on
 
+// A diagnostic build configured with -DMITCAD_GPU_EXPORTS=OFF
+// (MITCAD_NO_GPU_EXPORTS, mitcad#2874) keeps the two variables but exports
+// neither: mitcad.exe then has no export table, as 0.77.0 had none.
+#ifdef MITCAD_NO_GPU_EXPORTS
+#define MITCAD_GPU_EXPORT
+#else
+#define MITCAD_GPU_EXPORT __declspec(dllexport)
+#endif
+
 extern "C" {
 // NVIDIA Optimus: "Enabling High Performance Graphics Rendering on Optimus
 // Systems" (a DWORD; 1 requests the dedicated GPU).
-__declspec(dllexport) extern unsigned long NvOptimusEnablement;
-__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000000UL;
+MITCAD_GPU_EXPORT extern unsigned long NvOptimusEnablement;
+MITCAD_GPU_EXPORT unsigned long NvOptimusEnablement = 0x00000000UL;
 // AMD PowerXpress / switchable graphics: an int, 1 requests the dedicated
 // GPU.
-__declspec(dllexport) extern int AmdPowerXpressRequestHighPerformance;
-__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 0;
+MITCAD_GPU_EXPORT extern int AmdPowerXpressRequestHighPerformance;
+MITCAD_GPU_EXPORT int AmdPowerXpressRequestHighPerformance = 0;
 }
 
 namespace mitcad {

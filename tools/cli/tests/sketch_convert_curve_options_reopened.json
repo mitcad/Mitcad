@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design sketch_convert_curve_options.json saved, opened again (mitcad#4133): in Sketch1 the originals kept by Keep Originals still have both Tangents and their end points; in Sketch2 the post left by Keep Sharp Corners is still there and the converted lines are not."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"constraints":[
+    {"type":"tangent","a":"c5","b":"c6","at":"p2"},
+    {"type":"tangent","a":"c6","b":"c8","at":"p3"}]}}},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c5"}},"result":{"start":[0,0,0],"end":[40,0,0]}}},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c8"}},"result":{"start":[60,20,0],"end":[60,60,0]}}},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F2","curve":"c15"}},"result":{"start":[0,50,0],"end":[0,80,0]}}},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F2","curve":"c12"}},"error_contains":""}}
+]

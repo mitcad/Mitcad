@@ -66,7 +66,15 @@ struct BoundaryCurve {
 // loop of boundaries (in order), meeting each as its continuity asks. The
 // face's edges are the boundaries' curves; chains of sketch curves whose
 // ends lie within 1e-6 of the largest coordinate of those ends (at least
-// 1e-6 mm, as the model joins them) share a corner (mitcad#2220).
+// 1e-6 mm, as the model joins them) share a corner (mitcad#2220). With two
+// chains of edges or more (of several bodies, mitcad#4146) every chain's
+// ends are joined to another chain's within 0.01 mm; an end farther from
+// all others is refused in words (placed_error: the two ends painted, the
+// boundaries and the gap in the detail). Before that, an end of a boundary
+// that lies on another boundary, not at its end, cuts that boundary there,
+// and each boundary keeps its part between its two joins (separate surfaces
+// lying edge on edge round a hole); a boundary met at more than two places
+// is refused.
 //
 // The face also runs through the `guides` (mitcad#2526): sketch curves
 // inside the loop (each curve of a guide's `curves` a guide of its own;

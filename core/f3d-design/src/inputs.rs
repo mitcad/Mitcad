@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use mitcad_asm::asm::AsmFile;
 use mitcad_asm::asm::history::History;
 use mitcad_f3d_file::container::F3dFile;
-use mitcad_f3d_names::{EdgeGeometry, NamedState};
+use mitcad_f3d_names::{BODY_NOT_IN_STATE as NOT_IN_STATE, EdgeGeometry, NamedState};
 
 use serde_json::{Map, Value};
 
@@ -36,14 +36,29 @@ struct Blob {
     history: History,
 }
 
+/// A `.smb` blob of the document (no history): its bodies as it stores
+/// them, the design's and the features' tools and sketch faces alike.
+struct PlainBlob {
+    entry: String,
+    file: AsmFile,
+}
+
 /// The history's blobs, read when an item first needs them (by one
-/// thread; the others wait for them).
+/// thread; the others wait for them), and the `.smb` blobs, read when a
+/// body is first looked for there ([`stored_copy`]).
 #[derive(Default)]
-struct Blobs(std::sync::OnceLock<Vec<Blob>>);
+struct Blobs(
+    std::sync::OnceLock<Vec<Blob>>,
+    std::sync::OnceLock<Vec<PlainBlob>>,
+);
 
 impl Blobs {
     fn get(&self, doc: &F3dFile) -> &[Blob] {
         self.0.get_or_init(|| history_blobs(doc))
+    }
+
+    fn plain(&self, doc: &F3dFile) -> &[PlainBlob] {
+        self.1.get_or_init(|| plain_blobs(doc))
     }
 }
 
@@ -298,18 +313,34 @@ impl Timeline {
     /// The state of blob `b` at the item at `position` of the timeline:
     /// its position in the blob's states (newest first; the state after
     /// it is `view(k)`) of the last item before it whose operation the
-    /// blob holds, of the blob's component. None when the blob has no
-    /// component or none of its items comes before.
+    /// blob holds, of the blob's component. Where none of the component's
+    /// items with an operation comes before, the state before the first
+    /// one at or after it (mitcad#4134: bodies moved into a new component
+    /// by an item of the parent, which names no operation of the new
+    /// component's history, are that history's first state, and a datum
+    /// through their vertices comes before the component's first feature).
+    /// None when the blob has no component or none of its items has an
+    /// operation the blob holds.
     fn state_at(&self, blobs: &[Blob], b: usize, position: usize) -> Option<usize> {
         let component = self.links(blobs).get(b).copied().flatten()?;
         let blob = &blobs[b];
-        self.points[..position.min(self.points.len())]
+        let at = |p: &Point| {
+            let r = p.result?;
+            blob.history.states.iter().position(|s| s.id == r)
+        };
+        let split = position.min(self.points.len());
+        let (before, after) = self.points.split_at(split);
+        before
             .iter()
             .rev()
             .filter(|p| p.owner == Some(component))
-            .find_map(|p| {
-                let r = p.result?;
-                blob.history.states.iter().position(|s| s.id == r)
+            .find_map(at)
+            .or_else(|| {
+                after
+                    .iter()
+                    .filter(|p| p.owner == Some(component))
+                    .find_map(at)
+                    .map(|k| k + 1)
             })
     }
 }
@@ -378,13 +409,40 @@ const NO_STATE_SUPPRESSED: &str =
 /// ... an item without an ASM state.
 const NO_STATE_ITEM: &str = "the item has no ASM state";
 
+/// The note of an edge input of an item suppressed in the file that the
+/// state before it does not hold a face of ([`unmade_face`], mitcad#4177).
+pub const NO_STATE_UNMADE_FACE: &str = "suppressed in the file: a face of the edge is in no state \
+     of its component's history (an item suppressed before it would make it)";
+
+/// What an edge input not found is noted as: for an item suppressed in
+/// the file (`suppressed`: it has no result of its own), an edge a face
+/// of which is not in the state looked in is noted as in no state
+/// ([`NO_STATE_UNMADE_FACE`]); else as it was. That state is the one after
+/// the last item before it that the file keeps a result for ([`starts`]),
+/// without what the items suppressed before it would make: a reported
+/// design's suppressed fillets round the edges of a suppressed cut, whose
+/// faces no state of the file holds (mitcad#4177). The import then looks
+/// for the edge on its replay, by the curve the input stores and by its
+/// names, where those items are built.
+fn unmade_face(found: Option<String>, suppressed: bool) -> Option<String> {
+    match found {
+        Some(f) if suppressed && f == mitcad_f3d_names::EDGE_FACE_NOT_IN_STATE => {
+            Some(NO_STATE_UNMADE_FACE.to_owned())
+        }
+        found => found,
+    }
+}
+
 /// Whether an input's `_f3d.found` says that no state of the file's
 /// history was there to look for it in ([`no_start`]): the input was never
 /// looked for by its names, so the import may find it by what else the
-/// input stores (an edge input's curve, mitcad#3987).
+/// input stores (an edge input's curve, mitcad#3987). Also an edge of an
+/// item suppressed in the file a face of which an item suppressed before it
+/// would make ([`NO_STATE_UNMADE_FACE`], mitcad#4177).
 pub fn found_in_no_state(found: &str) -> bool {
     found == NO_STATE_SUPPRESSED
         || found == NO_STATE_ITEM
+        || found == NO_STATE_UNMADE_FACE
         || found
             .rsplit_once(' ')
             .and_then(|(_, r)| r.parse::<i32>().ok())
@@ -600,7 +658,15 @@ fn locate(
     // A vertex (a plane or point through vertices): where the faces named
     // meet.
     if fp.object_type.as_deref() == Some("BRepVertex") {
-        let (vertex, body) = state.find_vertex(entities)?;
+        let (vertex, body) = match state.find_vertex(entities) {
+            Ok(v) => v,
+            Err(e) => match on_plane(fp) {
+                Some(plane) => {
+                    vertex_on_plane(state, entities, plane).map_err(|why| format!("{e}; {why}"))?
+                }
+                None => return Err(e),
+            },
+        };
         fp.point = Some(cm(state.vertex(vertex, body)?));
         return Ok(("", Vec::new()));
     }
@@ -652,6 +718,56 @@ fn locate(
 /// The key under which [`locate`] keeps the other edges an input is until
 /// [`split_pieces`] takes them out (never in a dump written).
 const PIECES: &str = "_pieces";
+
+/// The key under which a construction plane's vertex inputs carry the
+/// plane the file stores for it while they are looked for
+/// ([`resolve_plane_inputs`]): its origin (mm) and unit normal, six
+/// numbers (never in a dump written).
+const ON_PLANE: &str = "_on_plane";
+
+/// How far (mm) a vertex may be from the plane the file stores to be one
+/// of the plane's points.
+const ON_PLANE_TOLERANCE: f64 = 1e-3;
+
+/// The plane a vertex input lies on ([`ON_PLANE`]): origin (mm) and unit
+/// normal.
+fn on_plane(fp: &Fingerprint) -> Option<([f64; 3], [f64; 3])> {
+    let v = fp.f3d.as_ref()?.other.get(ON_PLANE)?.as_array()?;
+    let n: Vec<f64> = v.iter().filter_map(Value::as_f64).collect();
+    match n[..] {
+        [a, b, c, d, e, f] => Some(([a, b, c], [d, e, f])),
+        _ => None,
+    }
+}
+
+/// Of the vertices that fit a vertex recipe's names equally well (a name
+/// on several faces, mitcad#4134), the one on the plane the file stores
+/// for the construction plane through it; `Err` when not exactly one is.
+fn vertex_on_plane(
+    state: &NamedState,
+    entities: &[Vec<EntityName>],
+    (origin, normal): ([f64; 3], [f64; 3]),
+) -> Result<(usize, usize), String> {
+    let fitting = state.vertices_fitting(entities)?;
+    let on: Vec<(usize, usize)> = fitting
+        .iter()
+        .copied()
+        .filter(|&(v, body)| {
+            state.vertex(v, body).is_ok_and(|p| {
+                let d: f64 = (0..3).map(|i| (p[i] - origin[i]) * normal[i]).sum();
+                d.abs() <= ON_PLANE_TOLERANCE
+            })
+        })
+        .collect();
+    match on[..] {
+        [v] => Ok(v),
+        _ => Err(format!(
+            "{} of the {} on the plane the file stores",
+            on.len(),
+            fitting.len()
+        )),
+    }
+}
 
 /// The edge inputs of a fillet or chamfer that are several edges
 /// ([`by_stored_pieces`]) made one input per edge, each in the input's place
@@ -1261,7 +1377,14 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
         return;
     };
     if let Detail::ConstructionPlane(p) = detail {
-        resolve_plane_inputs(p.definition.as_mut(), at, out);
+        // Where the file stores the plane (cm): its origin in mm and unit
+        // normal.
+        let plane = p.geometry.as_ref().and_then(|g| {
+            let (o, n) = (g.origin?, g.normal?);
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            (len > 1e-12).then(|| (o.map(|x| x * 10.0), n.map(|x| x / len)))
+        });
+        resolve_plane_inputs(p.definition.as_mut(), plane, at, out);
         // An angle about a face (a line is an edge or axis) is a tangent plane (mitcad#186:
         // the API lists those as `ConstructionPlaneTangentDefinition`, with
         // the face as `tangentFace`; 11 planes of the real designs).
@@ -1277,11 +1400,25 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
         return;
     }
     if let Detail::ConstructionPoint(p) = detail {
-        resolve_plane_inputs(p.definition.as_mut(), at, out);
+        resolve_plane_inputs(p.definition.as_mut(), None, at, out);
+        return;
+    }
+    // The face a sketch is drawn on (mitcad#4081): a sketch has no state of
+    // its own, so the face is looked for at its point of the timeline in
+    // every component's history, as a construction plane's face is. Its
+    // point (in its component's coordinates) picks the face among several
+    // in the sketch's plane.
+    if let Detail::Sketch(s) = detail {
+        if let Some(Reference::Face(fp)) = s.reference_plane.as_mut()
+            && fp.point_on_face.is_none()
+            && fp.f3d.is_some()
+        {
+            find_named(at, None, vec![&mut **fp], None, true, true, out);
+        }
         return;
     }
     if let Detail::ConstructionAxis(a) = detail {
-        resolve_plane_inputs(a.definition.as_mut(), at, out);
+        resolve_plane_inputs(a.definition.as_mut(), None, at, out);
         // A face that is no cylinder, cone or torus alone is the face of
         // an axis perpendicular to it at a point (mitcad#186): the file
         // stores the face and the axis' own origin, which the API gives
@@ -1483,8 +1620,15 @@ const PLANE_INPUT_KEYS: [&str; 18] = [
 /// (mitcad#178). A datum has no ASM state of its own: they are looked for
 /// in each history at its point of the timeline (the state after the last
 /// item of the history's component before it), as other components'
-/// inputs are.
-fn resolve_plane_inputs(def: Option<&mut super::ir::Definition>, at: &At, out: &mut Resolved) {
+/// inputs are. `plane`: where the file stores the construction plane (its
+/// origin in mm and unit normal), by which a vertex input whose names fit
+/// several vertices is the one on it (mitcad#4134).
+fn resolve_plane_inputs(
+    def: Option<&mut super::ir::Definition>,
+    plane: Option<([f64; 3], [f64; 3])>,
+    at: &At,
+    out: &mut Resolved,
+) {
     let Some(def) = def else {
         return;
     };
@@ -1507,6 +1651,28 @@ fn resolve_plane_inputs(def: Option<&mut super::ir::Definition>, at: &At, out: &
             .collect(),
         _ => Vec::new(),
     };
+    // The plane the file stores, for the vertex inputs while they are
+    // looked for.
+    let hint = |fp: &mut Fingerprint, on: bool| {
+        if let Some(f) = fp.f3d.as_mut() {
+            match plane.filter(|_| on) {
+                Some((o, n)) => {
+                    f.other.insert(
+                        ON_PLANE.to_owned(),
+                        serde_json::json!([o[0], o[1], o[2], n[0], n[1], n[2]]),
+                    );
+                }
+                None => {
+                    f.other.remove(ON_PLANE);
+                }
+            }
+        }
+    };
+    for (_, r) in &mut refs {
+        if let Reference::Vertex(fp) = r {
+            hint(fp, true);
+        }
+    }
     let named: Vec<&mut Fingerprint> = refs
         .iter_mut()
         .map(|(_, r)| r)
@@ -1522,6 +1688,11 @@ fn resolve_plane_inputs(def: Option<&mut super::ir::Definition>, at: &At, out: &
         .collect();
     if !named.is_empty() {
         find_named(at, None, named, None, true, true, out);
+    }
+    for (_, r) in &mut refs {
+        if let Reference::Vertex(fp) = r {
+            hint(fp, false);
+        }
     }
     for (k, r) in refs {
         match k {
@@ -1697,8 +1868,17 @@ fn find_named(
                 }
             });
         }
+        // (mitcad#4177) An edge of a face an item suppressed before it
+        // would make.
+        let suppressed = at.suppressed && result.filter(|&r| r > 0).is_none();
+        for (fp, _, _) in left.iter_mut() {
+            if let Some(f) = fp.f3d.as_mut() {
+                f.found = unmade_face(f.found.take(), suppressed);
+            }
+        }
     }
     if left.is_empty() || !others {
+        note_stored_faces(at, &mut left);
         out.not_found += left.len();
         return;
     }
@@ -1727,7 +1907,159 @@ fn find_named(
         }
         out.found += 1;
     }
+    trace_vertices_left(at, blobs, &left);
+    trace_faces_left(at, blobs, &left);
+    note_stored_faces(at, &mut left);
     out.not_found += left.len();
+}
+
+/// For the import's trace (`MITCAD_IMPORT_TRACE`): for a face input not
+/// found, the faces of the history states around the item that carry its
+/// first name's tag and first operation, with the operations they have
+/// there (mitcad#4176: a profile face whose names are in no state).
+fn trace_faces_left(at: &At, blobs: &[Blob], left: &Left<'_>) {
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_none() {
+        return;
+    }
+    for (fp, _, _) in left {
+        if fp.object_type.as_deref() != Some("BRepFace") {
+            continue;
+        }
+        let Some(entities) = fp.f3d.as_ref().and_then(|f| f.entities.as_ref()) else {
+            continue;
+        };
+        let Some(first) = entities.first() else {
+            continue;
+        };
+        eprintln!(
+            "decode: face input at item {} not found ({:?}); its first entity {:?}",
+            at.position,
+            fp.f3d.as_ref().and_then(|f| f.found.as_deref()),
+            first
+                .iter()
+                .map(|n| format!("{}{:?}", n.tag, n.ops))
+                .collect::<Vec<_>>()
+        );
+        for (b, blob) in blobs.iter().enumerate() {
+            let Some(start) = at.timeline.state_at(blobs, b, at.position) else {
+                continue;
+            };
+            let end = (start + 2).min(blob.history.states.len() + 1);
+            for k in start.saturating_sub(2)..end {
+                let state = at.states.get(b, k);
+                let named: Vec<usize> = entities
+                    .iter()
+                    .map(|e| state.faces_named(e).len())
+                    .collect();
+                let alike: Vec<String> = state
+                    .faces
+                    .iter()
+                    .flat_map(|f| &f.names)
+                    .filter(|m| {
+                        first.iter().any(|n| {
+                            m.tag == n.tag
+                                && m.ops.first().map(|o| o.abs()) == n.ops.first().map(|o| o.abs())
+                        })
+                    })
+                    .map(|m| format!("{}{:?}", m.tag, m.ops))
+                    .collect();
+                // The names without their negative operations, and the
+                // faces next to the most of the faces the other entities
+                // name.
+                let positive: Vec<Vec<EntityName>> = entities
+                    .iter()
+                    .map(|names| {
+                        names
+                            .iter()
+                            .map(|n| EntityName {
+                                ops: n.ops.iter().copied().filter(|&o| o >= 0).collect(),
+                                ..n.clone()
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let named_positive: Vec<usize> = positive
+                    .iter()
+                    .map(|e| state.faces_named(e).len())
+                    .collect();
+                let around: Vec<(usize, usize)> = (0..state.faces.len())
+                    .map(|f| (state.faces_around(f, &positive), f))
+                    .filter(|(n, _)| *n > 0)
+                    .collect();
+                let most = around.iter().map(|(n, _)| *n).max().unwrap_or(0);
+                let best: Vec<String> = around
+                    .iter()
+                    .filter(|(n, _)| *n == most)
+                    .map(|&(_, f)| {
+                        let names: Vec<String> = state.faces[f]
+                            .names
+                            .iter()
+                            .map(|m| format!("{}{:?}", m.tag, m.ops))
+                            .collect();
+                        format!("face {f} {names:?}")
+                    })
+                    .collect();
+                eprintln!(
+                    "decode:   {} state {k}: {} faces; faces per name {named:?}, without negative operations {named_positive:?}; alike {alike:?}; next to {most} of the {} others: {best:?}",
+                    blob.entry,
+                    state.faces.len(),
+                    entities.len().saturating_sub(1)
+                );
+            }
+        }
+    }
+}
+
+/// For the import's trace (`MITCAD_IMPORT_TRACE`): the history states of
+/// every blob that hold a face named by an operation of a vertex input not
+/// found, with the names of those faces.
+fn trace_vertices_left(at: &At, blobs: &[Blob], left: &Left<'_>) {
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_none() {
+        return;
+    }
+    for (fp, _, _) in left {
+        if fp.object_type.as_deref() != Some("BRepVertex") {
+            continue;
+        }
+        let Some(entities) = fp.f3d.as_ref().and_then(|f| f.entities.as_ref()) else {
+            continue;
+        };
+        let ops: std::collections::HashSet<i64> = entities
+            .iter()
+            .flatten()
+            .flat_map(|n| n.ops.iter().copied())
+            .collect();
+        eprintln!(
+            "decode: vertex input at item {} not found ({:?}); operations {ops:?}",
+            at.position,
+            fp.f3d.as_ref().and_then(|f| f.found.as_deref())
+        );
+        let links = at.timeline.links(blobs);
+        for (b, blob) in blobs.iter().enumerate() {
+            let start = at.timeline.state_at(blobs, b, at.position);
+            eprintln!(
+                "decode:   {}: component {:?}, state at the item {start:?} of {}",
+                blob.entry,
+                links.get(b),
+                blob.history.states.len()
+            );
+            let Some(start) = start else { continue };
+            for k in start..(start + 4).min(blob.history.states.len() + 1) {
+                let state = at.states.get(b, k);
+                let named: Vec<usize> = entities
+                    .iter()
+                    .map(|e| state.faces_named(e).len())
+                    .collect();
+                let vertex = state
+                    .find_vertex(entities)
+                    .and_then(|(v, body)| state.vertex(v, body).map(|p| (v, body, p)));
+                eprintln!(
+                    "decode:     state {k}: {} faces; faces per name {named:?}; vertex {vertex:?}",
+                    state.faces.len()
+                );
+            }
+        }
+    }
 }
 
 /// One pass of [`find_named`]: each input looks for its entity in the
@@ -2103,6 +2435,12 @@ fn resolve_bodies(item: &mut TimelineItem, at: &At, result: Option<i32>, out: &m
                 out.found += 1;
             }
             None => {
+                // The tool a combine cut with whose making items the
+                // design no longer has: the file keeps it in a `.smb`
+                // blob under the recipe's names (mitcad#4069).
+                if why == NOT_IN_STATE {
+                    f.stored_copy = stored_copy(at.blobs.plain(at.doc), &entities);
+                }
                 f.found = Some(why);
                 out.not_found += 1;
             }
@@ -2402,6 +2740,12 @@ fn find_external(
         }
     }
     let found = hit.is_some() || stored_note.is_some();
+    // Candidates kept for the occurrence the reference is in (mitcad#4212)
+    // go into the reference too.
+    let candidates = fp
+        .f3d
+        .as_ref()
+        .is_some_and(|f| f.candidates.as_ref().is_some_and(|c| !c.is_empty()));
     if let Some(f) = fp.f3d.as_mut() {
         f.found = Some(match (hit, stored_note) {
             (Some((entry, how)), _) => format!("{entry} (another document's last state){how}"),
@@ -2420,7 +2764,7 @@ fn find_external(
     if let Ok(Value::Object(map)) = serde_json::to_value(&reference) {
         *m = map;
     }
-    found
+    found || candidates
 }
 /// Finds a face, edge or vertex of a document without history in its stored
 /// bodies (`.smb` blobs) by its names and writes its geometry into the
@@ -2475,10 +2819,32 @@ fn find_in_stored(
             *fp = found;
             Ok(entry)
         }
-        n => Err(format!(
-            "the other document has no history, and {n} of its stored bodies have \
-             an entity of these names"
-        )),
+        n => {
+            // Where the reference says which occurrence the entity is in
+            // (`_f3d.context`), the geometry each body gives it is kept
+            // (mitcad#4212: a switch's top face in a board document, whose
+            // names fit faces of three of its parts): the import takes the
+            // one that lies on the bodies of that occurrence's component.
+            let placed = fp.f3d.as_ref().is_some_and(|f| f.context.is_some());
+            if placed && let Some(f) = fp.f3d.as_mut() {
+                f.candidates = Some(
+                    hits.into_iter()
+                        .map(|(_, mut found, _)| {
+                            found.f3d = None;
+                            found
+                        })
+                        .collect(),
+                );
+                return Err(format!(
+                    "the other document has no history, and {n} of its stored bodies have \
+                     an entity of these names: their {n} places kept for the occurrence"
+                ));
+            }
+            Err(format!(
+                "the other document has no history, and {n} of its stored bodies have \
+                 an entity of these names"
+            ))
+        }
     }
 }
 
@@ -2839,6 +3205,120 @@ fn history_blobs(doc: &F3dFile) -> Vec<Blob> {
         .collect()
 }
 
+/// The document's `.smb` blobs ([`PlainBlob`]).
+fn plain_blobs(doc: &F3dFile) -> Vec<PlainBlob> {
+    doc.body_blobs()
+        .into_iter()
+        .filter(|b| !b.history)
+        .filter_map(|b| {
+            let data = doc.read_large(&b.entry).ok()?;
+            let file = AsmFile::parse(&data).ok()?;
+            let entry = b.entry.rsplit('/').next().unwrap_or(&b.entry).to_owned();
+            Some(PlainBlob { entry, file })
+        })
+        .collect()
+}
+
+/// The stored copy of a body that the history state before the item does
+/// not hold (mitcad#4069): the one body of the `.smb` blobs that carries
+/// every name the recipe gives its body as a body name (type 3, the same
+/// tag and operations), as `<blob>#<record>` (the import's
+/// `StoredBody::source`). None where no body or more than one does. A
+/// combine whose tool's making items the design no longer has (its recipe
+/// points at an object the file deleted) still cut with the tool, as the
+/// file's history shows; the `.smb` keeps that tool under its names.
+fn stored_copy(plain: &[PlainBlob], entities: &[Vec<EntityName>]) -> Option<String> {
+    let names = entities.first().filter(|n| !n.is_empty())?;
+    let mut found = None;
+    for blob in plain {
+        let state = NamedState::new(&blob.file, None);
+        for body in &state.bodies {
+            let all = names
+                .iter()
+                .all(|n| body.names.iter().any(|m| m.kind_type == 3 && m.is(n)));
+            if all {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(format!("{}#{}", blob.entry, body.record));
+            }
+        }
+    }
+    found
+}
+
+/// Why [`NamedState::find_face`] finds no face of the names in a state.
+const FACE_NOT_IN_STATE: &str = "the face is not in the history state";
+
+/// The face inputs left that no history state holds (`found` says the face
+/// is not in the state) take their stored copies ([`stored_face_copy`],
+/// mitcad#4225), where the `.smb` blobs have one.
+fn note_stored_faces(at: &At, left: &mut Left) {
+    for (fp, _, _) in left.iter_mut() {
+        if fp.object_type.as_deref() != Some("BRepFace") {
+            continue;
+        }
+        let Some(f) = fp.f3d.as_mut() else { continue };
+        if f.found.as_deref() != Some(FACE_NOT_IN_STATE) || f.stored_copy.is_some() {
+            continue;
+        }
+        let entities = f.entities.clone().unwrap_or_default();
+        f.stored_copy = stored_face_copy(at.blobs.plain(at.doc), &entities);
+    }
+}
+
+/// The stored copy of a face that no state of the history holds
+/// (mitcad#4225): a selection made on a face that later edits took away
+/// (a profile face picked when an earlier extrusion still joined other
+/// bodies, and so had other faces), which the file goes on using from its
+/// cache. A `.smb` blob saves each face the design refers to as a body of
+/// that one face, under the face's names; the copy is the one such body
+/// whose face carries every name of the recipe's first entity (the face
+/// itself), as `<blob>#<record>` (the import's `StoredBody::source`). None
+/// where no body or more than one does.
+fn stored_face_copy(plain: &[PlainBlob], entities: &[Vec<EntityName>]) -> Option<String> {
+    let names = entities.first().filter(|n| !n.is_empty())?;
+    let mut found = None;
+    for blob in plain {
+        let state = NamedState::new(&blob.file, None);
+        match face_alone_named(&state.bodies, &state.faces, names) {
+            Err(()) => return None,
+            Ok(None) => {}
+            Ok(Some(_)) if found.is_some() => return None,
+            Ok(Some(record)) => found = Some(format!("{}#{record}", blob.entry)),
+        }
+    }
+    found
+}
+
+/// The record of the one body of `bodies` that is a single face carrying
+/// every name of `names` as a face name (not a body's); `Err` when several
+/// are ([`stored_face_copy`]).
+fn face_alone_named(
+    bodies: &[mitcad_f3d_names::NamedBody],
+    faces: &[mitcad_f3d_names::NamedFace],
+    names: &[EntityName],
+) -> Result<Option<usize>, ()> {
+    let mut found = None;
+    for face in faces {
+        let all = names
+            .iter()
+            .all(|n| face.names.iter().any(|m| m.kind_type != 3 && m.is(n)));
+        let alone = faces.iter().filter(|g| g.body == face.body).count() == 1;
+        if !all || !alone {
+            continue;
+        }
+        let Some(body) = bodies.get(face.body) else {
+            continue;
+        };
+        if found.is_some() {
+            return Err(());
+        }
+        found = Some(body.record);
+    }
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2886,6 +3366,56 @@ mod tests {
         let again = states.get(0, 1);
         assert!(!Arc::ptr_eq(&first, &again));
         assert_eq!(entities(&first), entities(&again));
+    }
+
+    /// A component's history at an item before the component's first
+    /// feature (mitcad#4134): bodies moved into a new component by an item
+    /// of the parent, which names no operation of its own, and a plane
+    /// through their vertices before the component's first feature. The
+    /// history at the plane is the state before that feature, not none.
+    #[test]
+    fn a_component_history_before_its_first_feature_is_the_state_before_it() {
+        let blob = testdata::cube_with_history_blob();
+        let zip = mitcad_zip::stored_zip(&[(
+            "FusionAssetName[Active]/Breps.BlobParts/BREP.1.smbh",
+            &blob,
+        )]);
+        let doc = F3dFile::from_bytes(zip).unwrap();
+        let blobs = history_blobs(&doc);
+        // The blob's states, newest first: operations 3, 2 and 1.
+        let ids: Vec<i64> = blobs[0].history.states.iter().map(|s| s.id).collect();
+        assert_eq!(ids, [3, 2, 1]);
+        let (parent, component) = (Some(3), Some(7));
+        let point = |owner: Option<u64>, result: Option<i64>| Point { result, owner };
+        let timeline = Timeline {
+            points: vec![
+                // The parent's move of bodies into the component: no
+                // operation named.
+                point(parent, None),
+                // The plane through their vertices.
+                point(parent, None),
+                // The component's features.
+                point(component, Some(2)),
+                point(component, Some(3)),
+            ],
+            links: OnceLock::new(),
+        };
+        assert_eq!(timeline.links(&blobs), [Some(7)]);
+        // At the move and at the plane: the state before operation 2 (the
+        // state after it is view(1), before it view(2)).
+        assert_eq!(timeline.state_at(&blobs, 0, 0), Some(2));
+        assert_eq!(timeline.state_at(&blobs, 0, 1), Some(2));
+        assert_eq!(timeline.state_at(&blobs, 0, 2), Some(2));
+        // After a feature of the component: the state after it, as before.
+        assert_eq!(timeline.state_at(&blobs, 0, 3), Some(1));
+        assert_eq!(timeline.state_at(&blobs, 0, 4), Some(0));
+        // A blob whose component has no feature with an operation it holds:
+        // none.
+        let unowned = Timeline {
+            points: vec![point(parent, None), point(component, Some(9))],
+            links: OnceLock::new(),
+        };
+        assert_eq!(unowned.state_at(&blobs, 0, 0), None);
     }
 
     fn n(tag: &str) -> EntityName {
@@ -2943,6 +3473,124 @@ mod tests {
         // Names no stored body has.
         let mut fp = face();
         assert!(find_in_stored(&one, &mut fp, &[vec![n("9")]]).is_err());
+    }
+
+    /// A face of a document without history whose names fit faces of
+    /// several of its stored bodies (mitcad#4212: a switch's top face in a
+    /// board document, the profile of a suppressed cut in the design that
+    /// places the board; each part of the board numbers its faces from its
+    /// own start): where the reference says which occurrence it is in, the
+    /// place each body gives it is kept for the import, which takes the one
+    /// on that occurrence's bodies; without it, nothing is kept.
+    #[test]
+    fn a_face_whose_names_fit_several_stored_bodies_keeps_their_places_for_its_occurrence() {
+        use super::super::ir::FingerprintF3d;
+        let cube = testdata::named_cube_blob();
+        let entry = |i: usize| format!("FusionAssetName[Active]/Breps.BlobParts/BREP.{i}.smb");
+        let identity = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let face = |context: Option<Mat4>| Fingerprint {
+            object_type: Some("BRepFace".to_owned()),
+            f3d: Some(FingerprintF3d {
+                context,
+                ..FingerprintF3d::default()
+            }),
+            ..Fingerprint::default()
+        };
+        // The top face, bounded by the front face, in three bodies.
+        let entities = vec![vec![n("2")], vec![n("3")]];
+        let three = F3dFile::from_bytes(mitcad_zip::stored_zip(&[
+            (entry(1).as_str(), &cube),
+            (entry(2).as_str(), &cube),
+            (entry(3).as_str(), &cube),
+        ]))
+        .unwrap();
+        let mut placed = face(Some(identity));
+        assert_eq!(
+            find_in_stored(&three, &mut placed, &entities),
+            Err(
+                "the other document has no history, and 3 of its stored bodies have an \
+                 entity of these names: their 3 places kept for the occurrence"
+                    .to_owned()
+            )
+        );
+        assert!(placed.point_on_face.is_none());
+        let kept = placed.f3d.and_then(|f| f.candidates).unwrap();
+        assert_eq!(kept.len(), 3);
+        for c in &kept {
+            let point = c.point_on_face.unwrap();
+            assert!((point[2] - 1.0).abs() < 1e-9, "{point:?}");
+            assert_eq!(c.normal_at_point, Some([0.0, 0.0, 1.0]));
+            assert!(c.f3d.is_none());
+        }
+        // Without the occurrence: not found, nothing kept.
+        let mut free = face(None);
+        assert!(find_in_stored(&three, &mut free, &entities).is_err());
+        assert!(free.f3d.and_then(|f| f.candidates).is_none());
+    }
+
+    /// A vertex input whose names fit several vertices (mitcad#4134: the
+    /// faces of bodies moved into another component, split where the bodies
+    /// meet, keep one name each): the one on the plane the file stores for
+    /// the construction plane through it. The cube's top and front faces
+    /// meet at both ends of the top front edge, (0, 0, 10) and (10, 0, 10)
+    /// mm.
+    #[test]
+    fn a_vertex_whose_names_fit_several_is_the_one_on_the_stored_plane() {
+        let data = testdata::named_cube_blob();
+        let file = AsmFile::parse(&data).unwrap();
+        let state = NamedState::new(&file, None);
+        let entities = vec![vec![n("2")], vec![n("3")]];
+        assert_eq!(
+            state.find_vertex(&entities),
+            Err("2 vertices fit the names".to_owned())
+        );
+        assert_eq!(state.vertices_fitting(&entities).unwrap().len(), 2);
+        // The plane x = 10 mm, the plane x = 0: one end each.
+        let at = |plane| {
+            let (v, body) = vertex_on_plane(&state, &entities, plane).unwrap();
+            state.vertex(v, body).unwrap()
+        };
+        let right = at(([10.0, 5.0, 0.0], [1.0, 0.0, 0.0]));
+        assert!(
+            (right[0] - 10.0).abs() < 1e-9 && right[1].abs() < 1e-9,
+            "{right:?}"
+        );
+        assert!((right[2] - 10.0).abs() < 1e-9, "{right:?}");
+        let left = at(([0.0, 5.0, 3.0], [-1.0, 0.0, 0.0]));
+        assert!(
+            left[0].abs() < 1e-9 && (left[2] - 10.0).abs() < 1e-9,
+            "{left:?}"
+        );
+        // The top's plane holds both: none is taken.
+        assert_eq!(
+            vertex_on_plane(&state, &entities, ([3.0, 3.0, 10.0], [0.0, 0.0, 1.0])),
+            Err("2 of the 2 on the plane the file stores".to_owned())
+        );
+        // An input carrying the plane (`_on_plane`) gets that vertex's
+        // place (cm); without it, none.
+        let vertex = |plane: Option<[f64; 6]>| {
+            let mut f3d = super::super::ir::FingerprintF3d::default();
+            if let Some(p) = plane {
+                f3d.other.insert(ON_PLANE.to_owned(), serde_json::json!(p));
+            }
+            Fingerprint {
+                object_type: Some("BRepVertex".to_owned()),
+                f3d: Some(f3d),
+                ..Fingerprint::default()
+            }
+        };
+        let mut fp = vertex(Some([10.0, 5.0, 0.0, 1.0, 0.0, 0.0]));
+        locate(&state, &mut fp, &entities, (0, 1), false, false).unwrap();
+        let p = fp.point.unwrap();
+        assert!((p[0] - 1.0).abs() < 1e-9 && p[1].abs() < 1e-9 && (p[2] - 1.0).abs() < 1e-9);
+        let mut fp = vertex(None);
+        assert!(locate(&state, &mut fp, &entities, (0, 1), false, false).is_err());
+        assert_eq!(fp.point, None);
     }
 
     /// The cube's edges along x at the bottom front and at the top front
@@ -3579,5 +4227,72 @@ mod tests {
             Some(0)
         );
         assert_eq!(pick_by_placement(&[], None, &placements), None);
+    }
+
+    /// The stored copy of a face no history state holds (mitcad#4225): the
+    /// body of a `.smb` blob that is that one face, under every name of the
+    /// recipe's face; not a face of a solid with the name, not a body's
+    /// name, and none where two such bodies carry it.
+    #[test]
+    fn a_lost_face_is_the_one_stored_face_of_its_names() {
+        use mitcad_f3d_names::{AsmName, NamedBody, NamedFace};
+        let name = |kind_type: i64, tag: &str, ops: &[i64]| AsmName {
+            kind_type,
+            tag: tag.to_owned(),
+            kind: 0,
+            ops: ops.to_vec(),
+        };
+        let body = |record: usize| NamedBody {
+            record,
+            names: Vec::new(),
+        };
+        let face = |entity: usize, body: usize, names: Vec<AsmName>| NamedFace {
+            entity,
+            body,
+            names,
+        };
+        let wanted = vec![EntityName {
+            tag: "12".to_owned(),
+            kind: 0,
+            ops: vec![357],
+        }];
+        // A solid of six faces, one of them named as the recipe's face; a
+        // stored face of another name; the stored face of the recipe's.
+        let bodies = vec![body(14), body(465), body(475)];
+        let mut faces: Vec<NamedFace> = (0..5)
+            .map(|k| face(k, 0, vec![name(2, &(13 + k).to_string(), &[357])]))
+            .collect();
+        faces.push(face(5, 0, vec![name(2, "12", &[357])]));
+        faces.push(face(6, 1, vec![name(1, "10", &[327])]));
+        faces.push(face(7, 2, vec![name(2, "12", &[357])]));
+        assert_eq!(face_alone_named(&bodies, &faces, &wanted), Ok(Some(475)));
+        // The same name as a body's name only: no face of it.
+        let as_body = vec![face(0, 2, vec![name(3, "12", &[357])])];
+        assert_eq!(face_alone_named(&bodies, &as_body, &wanted), Ok(None));
+        // The face's name with other operations: not its name.
+        let other_ops = vec![face(0, 2, vec![name(2, "12", &[357, 364])])];
+        assert_eq!(face_alone_named(&bodies, &other_ops, &wanted), Ok(None));
+        // Two stored faces of the name: none can be told.
+        faces.push(face(8, 1, vec![name(2, "12", &[357])]));
+        faces.retain(|f| f.entity != 6);
+        assert_eq!(face_alone_named(&bodies, &faces, &wanted), Err(()));
+    }
+
+    /// An edge input of an item suppressed in the file a face of which the
+    /// state before it does not hold (mitcad#4177: the suppressed fillets
+    /// of a suppressed cut's edges) is noted as in no state, so that the
+    /// import looks for it on its replay; other reasons, and the edges of
+    /// items the file keeps a result for, keep theirs.
+    #[test]
+    fn an_edge_of_a_face_a_suppressed_item_would_make_is_in_no_state() {
+        let face = mitcad_f3d_names::EDGE_FACE_NOT_IN_STATE.to_owned();
+        let noted = unmade_face(Some(face.clone()), true);
+        assert_eq!(noted.as_deref(), Some(NO_STATE_UNMADE_FACE));
+        assert!(found_in_no_state(NO_STATE_UNMADE_FACE));
+        assert_eq!(unmade_face(Some(face.clone()), false), Some(face.clone()));
+        assert!(!found_in_no_state(&face));
+        let between = "no edge between the faces named".to_owned();
+        assert_eq!(unmade_face(Some(between.clone()), true), Some(between));
+        assert_eq!(unmade_face(None, true), None);
     }
 }

@@ -211,6 +211,15 @@ fn linked(projection: &Projection) -> Result<Linked, String> {
                 link: link.clone(),
             }))
         }
+        // An open edge of a surface (mitcad#4138): kept by its opening and
+        // a point, which a 3D sketch's sources do not take.
+        (ProjectionSource::FreeEdge(_), _) => {
+            return Err(format!(
+                "{} is an open edge of a surface, which a 3D sketch does not keep linked (it \
+                 keeps named edges, vertices and sketch entities one by one)",
+                named()
+            ));
+        }
     };
     let curve = match (&source, curves.as_slice()) {
         (SourceKind::Vertex(_), []) => None,

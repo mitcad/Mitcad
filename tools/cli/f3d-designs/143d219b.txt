@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# A room with its equipment as an assembly (94 items, mitcad#4227, the
+# thirteenth link of the sketch-dims chain). A construction plane (#11)
+# is the mid plane of a wall face and the plane of a sketch deleted
+# afterwards: the file names that input by the sketch's object, which
+# it no longer has. The plane came in fixed, partly; the missing plane
+# is now the wall face mirrored about the plane the file stores, the
+# XZ plane there, its inputs inferred. Every item parametric but those
+# that build nothing: the occurrences, the occurrence patterns, the
+# inserts and a rigid group whose members one occurrence moves
+# together, and a tangent relationship (#72) that later captured
+# positions move the occurrence off, which no longer holds where the
+# file places it (#73, which holds there, comes in with mitcad#4233).
+# Planes and relationships whose inputs are inferred (#11, #27, #70,
+# #73, #74, #76, #84, #90, #92); the stored bodies' volumes.
+parametric: #5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#53,#54,#55,#56,#58,#59,#60,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#73,#74,#75,#76,#77,#78,#80,#81,#82,#84,#85,#86,#90,#92,#93
+inferred: #11,#27,#70,#73,#74,#76,#84,#90,#92
+volume tolerance: 1e-6

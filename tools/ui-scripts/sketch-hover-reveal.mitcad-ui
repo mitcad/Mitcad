@@ -7,8 +7,9 @@
 # the vertical distance k15 from c5's end p3 to p9; two fixed points' Fix
 # symbols frame the fit):
 #   1. Both shown. A quick pass over c5 and c8 reveals nothing; a rest on c5
-#      highlights k11, k12 (the relation c5 shares with c8) and k13 only,
-#      everything else drawn as before; leaving it ends that.
+#      highlights k11, k12 (the relation c5 shares with c8), k13 and k15
+#      (the distance from its end p3, mitcad#4297) only, everything else
+#      drawn as before; leaving it ends that.
 #   2. Points: a rest on p9 and on c5's end p3 reveals k15, the distance
 #      the two points share, and nothing of c5's own.
 #   3. Constraints hidden by the palette: a rest on c5 draws its three
@@ -48,8 +49,8 @@ sleep 2500
 expect-no-log '^Sketch hover reveals '
 mark
 sketch-move -12 0
-wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13; hidden kinds shown: none$' 10
-wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 5 constraint symbol\(s\); highlighted k11 k12 k13$' 10
+wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13 k15; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 5 constraint symbol\(s\); highlighted k11 k12 k13 k15$' 10
 screenshot '${MITCAD_TEST_WORK}/sketch-hover-reveal-c5.png'
 sketch-move 30 -22
 wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
@@ -76,8 +77,8 @@ wait-idle
 expect-widget-property paletteConstraints checked false
 mark
 sketch-move -12 0
-wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13; hidden kinds shown: constraints$' 10
-wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 3 constraint symbol\(s\); highlighted k11 k12 k13$' 10
+wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13 k15; hidden kinds shown: constraints$' 10
+wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 3 constraint symbol\(s\); highlighted k11 k12 k13 k15$' 10
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked false
 sketch-move 30 -22

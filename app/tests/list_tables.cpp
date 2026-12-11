@@ -2,11 +2,20 @@
 // The BUILD lists' tables as text (mitcad#1641): csvOf's rows end in CRLF,
 // and the plain-text table of Copy as Text and Save as Text… pads its
 // columns to their widest cell with the numbers right-aligned.
+//
+// The cut list's, stock's and panels' tables in the design's length unit
+// (mitcad#4287, build/CutListTables.hpp): a mm design as before, an inch
+// design with 2x4 lumber in inches (decimal, fractional, feet and inches),
+// lb, ft, board feet and ft²; the Kerf field's typed texts.
 #include "UnitTests.hpp"
+#include "build/CutListTables.hpp"
 #include "build/ListTables.hpp"
 
+#include <cmath>
 #include <cstdio>
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -131,6 +140,231 @@ void textTests() {
   // A row shorter than the columns gets empty cells; a longer one is cut.
   const ListTable ragged{QString(), {s("A"), s("B")}, {{s("x")}, {s("y"), s("z"), s("extra")}}};
   CHECK(mitcad::build::textTableOf({ragged}) == s("A  B\r\nx\r\ny  z\r\n"));
+
+  // Lengths in fractional inches are numbers too (mitcad#4287): right-aligned.
+  const ListTable inches{QString(), {s("Length (in)")}, {{s("96\"")}, {s("1 1/2\"")}, {s("8' 0\"")}}};
+  CHECK(mitcad::build::textTableOf({inches}) == s("Length (in)\r\n"
+                                                  "        96\"\r\n"
+                                                  "     1 1/2\"\r\n"
+                                                  "      8' 0\"\r\n"));
+}
+
+// mitcad#4287: the build_cut_list answer of a design with four 2x4 studs
+// of 8 ft (96 in: 2438.4 mm), 1-1/2 x 3-1/2 in as surfaced, cut from 8, 10
+// and 12 ft stock; 10 lb each; 32 running feet, 14 board feet; and one
+// panel of 24 x 30 x 1/2 in (5 ft², 360 in³, 2.5 board feet) with a dado
+// and edge banding.
+QJsonObject cutAnswer() {
+  const QJsonObject square{{s("angle"), 0.0}};
+  const QJsonObject stud{
+      {s("quantity"), 4},
+      {s("designation"), s("Stud")},
+      {s("length"), 2438.4},
+      {s("ends"), QJsonObject{{s("a"), square}, {s("b"), square}}},
+      {s("machining"), QJsonArray()},
+      {s("features"), 0},
+      {s("mass"), 4.5359237},
+      {s("kind"), s("timber")},
+      {s("material"), QJsonObject{{s("species"), s("SPF")}, {s("grade"), s("No. 2")}, {s("finish"), s("S4S")}}},
+      {s("nominal"), QJsonObject{{s("width"), 101.6}, {s("height"), 50.8}, {s("name"), s("2x4")}}},
+      {s("section"), QJsonObject{{s("width"), 88.9}, {s("height"), 38.1}}},
+      {s("running_metres"), 9.7536},
+      {s("volume"), 0.033036321024}};
+  const QJsonObject stock{{s("designation"), s("Stud")},
+                          {s("stock_length"), 2438.4},
+                          {s("pieces"), QJsonArray{2438.4, 2438.4, 2438.4, 2438.4}},
+                          {s("bars"), QJsonArray{1, 2, 3, 4}},
+                          {s("needed"), 4},
+                          {s("offcut"), 0.0},
+                          {s("too_long"), QJsonArray()},
+                          {s("config"), s("2x4")},
+                          {s("stock_lengths"), QJsonArray{2438.4, 3048.0, 3657.6}}};
+  const QJsonObject panel{
+      {s("quantity"), 2},
+      {s("designation"), s("Side")},
+      {s("width"), 609.6},
+      {s("height"), 762.0},
+      {s("thickness"), 12.7},
+      {s("grain"), s("height")},
+      {s("material"), QJsonObject{{s("species"), s("Birch")}}},
+      {s("machining"), QJsonArray{QJsonObject{{s("kind"), s("dado")}, {s("size"), QJsonArray{12.7, 5.08}}}}},
+      {s("area"), 0.4645152},
+      {s("volume"), 0.00589934304},
+      {s("board_feet"), 2.5},
+      {s("mass"), 4.5359237},
+      {s("edge_banding"), QJsonObject{{s("edges"), QJsonArray{s("width_1")}}, {s("thickness"), 0.508}}},
+      {s("cut_width"), 609.6},
+      {s("cut_height"), 761.492},
+      {s("banding_length"), 1219.2}};
+  return {{s("timber"), true},
+          {s("rows"), QJsonArray{stud}},
+          {s("totals"), QJsonObject{{s("mass"), 18.1436948}, {s("running_metres"), 9.7536},
+                                    {s("volume"), 0.033036321024}}},
+          {s("stock"), QJsonArray{stock}},
+          {s("other"), QJsonArray()},
+          {s("sheets"), QJsonArray{panel}}};
+}
+
+void inchDesignTests() {
+  using mitcad::LengthDisplay;
+  using mitcad::LengthFormat;
+  using mitcad::build::cutListTables;
+  // A design in inches with decimal lengths: the reported case.
+  const QVector<ListTable> inch = cutListTables(cutAnswer(), LengthFormat{s("in"), LengthDisplay::Decimal});
+  CHECK(inch.size() == 4);
+  if (inch.size() == 4 && inch[0].rows.size() == 2 && inch[0].columns.size() == 17) {
+    const ListTable& rows = inch[0];
+    CHECK(rows.columns[2] == s("Length (in)"));
+    CHECK(rows.columns[9] == s("Mass Each (lb)"));
+    CHECK(rows.columns[13] == s("Nominal"));
+    CHECK(rows.columns[14] == s("Actual (in)"));
+    CHECK(rows.columns[15] == s("Running Feet (ft)"));
+    CHECK(rows.columns[16] == s("Volume (board feet)"));
+    const QStringList& stud = rows.rows[0];
+    CHECK(stud[0] == s("4"));
+    CHECK(stud[2] == s("96"));
+    CHECK(stud[3] == s("square"));
+    CHECK(stud[9] == s("10.000"));
+    CHECK(stud[13] == s("2x4"));
+    CHECK(stud[14] == s("1.5x3.5"));
+    CHECK(stud[15] == s("32.00"));
+    CHECK(stud[16] == s("14.00"));
+    const QStringList& total = rows.rows[1];
+    CHECK(total[1] == s("Total timber"));
+    CHECK(total[9] == s("40.000"));
+    CHECK(total[15] == s("32.00"));
+    CHECK(total[16] == s("14.00"));
+  } else {
+    CHECK(false);
+  }
+  if (inch.size() == 4 && inch[1].rows.size() == 1 && inch[1].columns.size() == 8) {
+    const ListTable& stock = inch[1];
+    CHECK(stock.columns[1] == s("Stock Length (in)"));
+    CHECK(stock.columns[2] == s("Pieces (in, in cutting order; | between stock pieces)"));
+    CHECK(stock.columns[4] == s("Offcut (in)"));
+    CHECK(stock.columns[5] == s("Too Long for the Stock (in)"));
+    CHECK(stock.columns[7] == s("Stock Lengths (in)"));
+    const QStringList& row = stock.rows[0];
+    CHECK(row[1] == s("96"));
+    CHECK(row[2] == s("96 | 96 | 96 | 96"));
+    CHECK(row[3] == s("4"));
+    CHECK(row[4] == s("0"));
+    CHECK(row[5].isEmpty());
+    CHECK(row[6] == s("2x4"));
+    CHECK(row[7] == s("96, 120, 144"));
+  } else {
+    CHECK(false);
+  }
+  if (inch.size() == 4 && inch[3].rows.size() == 1 && inch[3].columns.size() == 15) {
+    const ListTable& panels = inch[3];
+    CHECK(panels.heading == s("Panels"));
+    CHECK(panels.columns[2] == s("Width (in)"));
+    CHECK(panels.columns[3] == s("Height (in)"));
+    CHECK(panels.columns[4] == s("Thickness (in)"));
+    CHECK(panels.columns[9] == s("Size Before Banding (in)"));
+    CHECK(panels.columns[10] == s("Area (ft²)"));
+    CHECK(panels.columns[11] == s("Volume (ft³)"));
+    CHECK(panels.columns[12] == s("Board Feet"));
+    CHECK(panels.columns[13] == s("Mass Each (lb)"));
+    const QStringList& row = panels.rows[0];
+    CHECK(row[2] == s("24"));
+    CHECK(row[3] == s("30"));
+    CHECK(row[4] == s("0.5"));
+    CHECK(row[7] == s("dado 0.5 x 0.2"));
+    CHECK(row[8] == s("Width 1; 0.02 in thick; 4.00 ft"));
+    CHECK(row[9] == s("24 x 29.98"));
+    CHECK(row[10] == s("5.00"));
+    CHECK(row[11] == s("0.208"));
+    CHECK(row[12] == s("2.50"));
+    CHECK(row[13] == s("10.000"));
+  } else {
+    CHECK(false);
+  }
+
+  // Fractional inches: the design's texts, the header naming inches.
+  const QVector<ListTable> fractions =
+      cutListTables(cutAnswer(), LengthFormat{s("in"), LengthDisplay::FractionalInches});
+  if (fractions.size() == 4 && !fractions[0].rows.isEmpty() && !fractions[1].rows.isEmpty() &&
+      !fractions[3].rows.isEmpty()) {
+    CHECK(fractions[0].columns[2] == s("Length (in)"));
+    CHECK(fractions[0].rows[0][2] == s("96\""));
+    CHECK(fractions[0].rows[0][14] == s("1 1/2\" x 3 1/2\""));
+    CHECK(fractions[1].rows[0][7] == s("96\", 120\", 144\""));
+    CHECK(fractions[3].rows[0][4] == s("1/2\""));
+    CHECK(fractions[3].rows[0][8] == s("Width 1; 1/64\" thick; 4.00 ft"));
+  } else {
+    CHECK(false);
+  }
+  // Feet and inches.
+  const QVector<ListTable> feet = cutListTables(cutAnswer(), LengthFormat{s("in"), LengthDisplay::FeetInches});
+  if (!feet.isEmpty() && !feet[0].rows.isEmpty()) {
+    CHECK(feet[0].columns[2] == s("Length (ft, in)"));
+    CHECK(feet[0].rows[0][2] == s("8' 0\""));
+  } else {
+    CHECK(false);
+  }
+  // A cm design: lengths in cm, the metric quantities as before.
+  const QVector<ListTable> cm = cutListTables(cutAnswer(), LengthFormat{s("cm"), LengthDisplay::Decimal});
+  if (!cm.isEmpty() && !cm[0].rows.isEmpty()) {
+    CHECK(cm[0].columns[2] == s("Length (cm)"));
+    CHECK(cm[0].rows[0][2] == s("243.84"));
+    CHECK(cm[0].rows[0][14] == s("3.81x8.89"));
+    CHECK(cm[0].columns[15] == s("Running Meters (m)"));
+    CHECK(cm[0].columns[9] == s("Mass Each (kg)"));
+  } else {
+    CHECK(false);
+  }
+
+  // A design in mm: as before (mitcad#4287's acceptance).
+  for (const LengthFormat& units : {LengthFormat(), LengthFormat{s("mm"), LengthDisplay::Decimal}}) {
+    const QVector<ListTable> mm = cutListTables(cutAnswer(), units);
+    if (mm.size() == 4 && mm[0].rows.size() == 2 && mm[1].rows.size() == 1 && mm[3].rows.size() == 1) {
+      CHECK(mm[0].columns[2] == s("Length (mm)"));
+      CHECK(mm[0].columns[9] == s("Mass Each (kg)"));
+      CHECK(mm[0].columns[14] == s("Actual (mm)"));
+      CHECK(mm[0].columns[15] == s("Running Meters (m)"));
+      CHECK(mm[0].columns[16] == s("Volume (m³)"));
+      CHECK(mm[0].rows[0][2] == s("2438.4"));
+      CHECK(mm[0].rows[0][9] == s("4.536"));
+      CHECK(mm[0].rows[0][14] == s("38.1x88.9"));
+      CHECK(mm[0].rows[0][15] == s("9.754"));
+      CHECK(mm[0].rows[0][16] == s("0.0330"));
+      CHECK(mm[1].columns[1] == s("Stock Length (mm)"));
+      CHECK(mm[1].columns[2] == s("Pieces (mm, in cutting order; | between stock pieces)"));
+      CHECK(mm[1].rows[0][1] == s("2438.4"));
+      CHECK(mm[1].rows[0][4] == s("0.0"));
+      CHECK(mm[1].rows[0][7] == s("2438.4, 3048.0, 3657.6"));
+      CHECK(mm[3].columns[2] == s("Width (mm)"));
+      CHECK(mm[3].columns[10] == s("Area (m²)"));
+      CHECK(mm[3].columns[11] == s("Volume (m³)"));
+      CHECK(mm[3].rows[0][2] == s("609.6"));
+      CHECK(mm[3].rows[0][7] == s("dado 12.7 x 5.1"));
+      CHECK(mm[3].rows[0][8] == s("Width 1; 0.5 mm thick; 1.22 m"));
+      CHECK(mm[3].rows[0][9] == s("609.6 x 761.5"));
+      CHECK(mm[3].rows[0][10] == s("0.465"));
+      CHECK(mm[3].rows[0][11] == s("0.0059"));
+    } else {
+      CHECK(false);
+    }
+  }
+}
+
+void kerfTests() {
+  using mitcad::build::kerfMillimetres;
+  const auto sameLength = [](std::optional<double> value, double expected) {
+    return value && std::abs(*value - expected) < 1e-9;
+  };
+  // A plain number in the design's unit; a number with a unit in its own.
+  CHECK(sameLength(kerfMillimetres(s("0.125"), s("in")), 3.175));
+  CHECK(sameLength(kerfMillimetres(s("3 mm"), s("in")), 3.0));
+  CHECK(sameLength(kerfMillimetres(s("0.125 in"), s("in")), 3.175));
+  CHECK(sameLength(kerfMillimetres(s("3"), s("mm")), 3.0));
+  CHECK(sameLength(kerfMillimetres(s("0,125 in"), s("mm")), 3.175));
+  CHECK(sameLength(kerfMillimetres(s("3.0 mm"), QString()), 3.0));
+  // Anything else is no kerf.
+  CHECK(!kerfMillimetres(s("abc"), s("in")));
+  CHECK(!kerfMillimetres(s("3 parsecs"), s("in")));
+  CHECK(!kerfMillimetres(QString(), s("in")));
 }
 
 } // namespace
@@ -138,6 +372,8 @@ void textTests() {
 int listTablesTests() {
   csvTests();
   textTests();
+  inchDesignTests();
+  kerfTests();
   return failures;
 }
 MITCAD_UNIT_TEST(listTablesTests);

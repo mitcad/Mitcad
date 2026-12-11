@@ -3,10 +3,12 @@
 //! sheet of material and written as DXF and SVG for cutting.
 //!
 //! A part's outline is its body's silhouette along the normal of one of
-//! its planar faces: the kernel projects the body along that normal with
-//! hidden lines removed (`Kernel::project_view`, OCCT's hidden-line
-//! removal), and [`silhouette`] keeps of the lines it sees those that
-//! bound the body's shadow. The lines seen split the view's plane into
+//! its planar faces: the kernel projects the body along that normal
+//! (`Kernel::project_view`, OCCT's hidden-line removal, its hidden lines
+//! included), and [`silhouette`] keeps of its lines those that bound the
+//! body's shadow, visible or hidden: along the normal the walls are seen
+//! edge-on, where which rim is called visible is a matter of rounding
+//! (mitcad#4235). The lines split the view's plane into
 //! regions; each region is asked once whether the body lies behind it (a
 //! line of sight through it crosses the body, `Kernel::segments_crossings`
 //! in the api), and a line with material on one side only is a cut. So a
@@ -553,8 +555,11 @@ pub struct PartView {
     /// known.
     pub frame: Option<MarkFrame>,
     /// Marks of the part itself in the outline's coordinates: a kerf
-    /// bend's slits on a Flat Pattern part (mitcad#1939).
+    /// bend's slits on a Flat Pattern part (mitcad#1939), then its Tears'
+    /// slits, each one cut line (mitcad#4188).
     pub own_marks: Vec<Mark>,
+    /// How many of `own_marks` are Tears' slits (the last ones).
+    pub tears: usize,
 }
 
 /// The outline's coordinates of a part in its component (mitcad#1939): a
@@ -667,11 +672,12 @@ pub fn flat_part_view(loops: &[FlatLoop], bends: Vec<BendLine>) -> PartView {
         bends,
         frame: None,
         own_marks: Vec::new(),
+        tears: 0,
     }
 }
 
 /// A loop's pieces each turned to start where the one before it ends.
-fn end_to_end(mut pieces: Vec<Piece>) -> Vec<Piece> {
+pub(crate) fn end_to_end(mut pieces: Vec<Piece>) -> Vec<Piece> {
     const JOIN: f64 = 1e-6;
     if pieces.len() < 2 {
         return pieces;
@@ -1026,10 +1032,12 @@ fn polyline_of(points: &[P2]) -> Option<Piece> {
     (kept.len() >= 2).then_some(Piece::Polyline(kept))
 }
 
-/// The pieces of the lines a projection sees.
+/// The pieces of a projection's lines, visible and hidden alike: the
+/// material behind them, not what the hidden-line removal calls visible,
+/// decides which bound the shadow (mitcad#4235).
 fn pieces_of(edges: &[ViewEdge]) -> Vec<Piece> {
     let mut out = Vec::new();
-    for edge in edges.iter().filter(|e| e.visible) {
+    for edge in edges {
         match &edge.curve {
             ViewCurve::Line(a, b) => out.push(Piece::Line(*a, *b)),
             ViewCurve::Arc {
@@ -1125,7 +1133,10 @@ struct HalfEdge {
 /// The outline of what a projection sees: the lines that bound the
 /// shadow of the body along the view (see the module's documentation).
 /// `material` says for points of the view's plane whether the body lies
-/// along the line of sight through each of them.
+/// along the line of sight through each of them. Every line of the
+/// projection counts, a hidden one too: seen along a face's normal, the
+/// walls standing on it are edge-on, and a rim the hidden-line removal
+/// calls hidden there is still the shadow's boundary (mitcad#4235).
 pub fn silhouette(
     edges: &[ViewEdge],
     mut material: impl FnMut(&[P2]) -> Result<Vec<bool>, String>,

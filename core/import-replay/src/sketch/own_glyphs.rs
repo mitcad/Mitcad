@@ -615,32 +615,7 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         if !self.oracle.enabled {
             return None;
         }
-        let named = d.other.get("_f3d_text_profiles")?;
-        let sketch = d.profile.iter().flatten().find_map(|r| match r {
-            mitcad_dump::Reference::Profile(p) => p.sketch_timeline_index.flatten(),
-            _ => None,
-        })?;
-        let info = self.sketches.get(&sketch)?;
-        let uid = info.uid;
-        let numbers: Vec<u32> = named["texts"]
-            .as_array()?
-            .iter()
-            .filter_map(|t| info.ids.get(t.as_str()?))
-            .filter_map(|n| n.strip_prefix('t')?.parse::<u32>().ok())
-            .collect();
-        let mitcad_model::FeatureDef::Sketch(def) = &self.doc.feature(uid)?.def else {
-            return None;
-        };
-        let texts: Vec<SketchText> = def
-            .texts
-            .iter()
-            .filter(|t| numbers.contains(&t.id.0))
-            .filter(|t| t.glyphs.is_none() && t.code.is_none() && t.font_file.is_none())
-            .cloned()
-            .collect();
-        if texts.is_empty() {
-            return None;
-        }
+        let (uid, numbers, texts) = self.extruded_texts(d)?;
         let output = self.doc.sketch_output(uid)?;
         let (frame, solved) = (output.frame, output.solved.clone());
         let planes = letter_planes(d, self.start_face_offset(d, &frame));
@@ -752,6 +727,60 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 None
             }
         }
+    }
+
+    /// The texts the extrusion `d` names in its profiles
+    /// (`_f3d_text_profiles`) that the installed fonts draw (no letters,
+    /// code or font file of their own): their sketch, their numbers and
+    /// them; None when there are none.
+    fn extruded_texts(
+        &self,
+        d: &mitcad_dump::ExtrudeDetail,
+    ) -> Option<(mitcad_model::FeatureUid, Vec<u32>, Vec<SketchText>)> {
+        let named = d.other.get("_f3d_text_profiles")?;
+        let sketch = d.profile.iter().flatten().find_map(|r| match r {
+            mitcad_dump::Reference::Profile(p) => p.sketch_timeline_index.flatten(),
+            _ => None,
+        })?;
+        let info = self.sketches.get(&sketch)?;
+        let uid = info.uid;
+        let numbers: Vec<u32> = named["texts"]
+            .as_array()?
+            .iter()
+            .filter_map(|t| info.ids.get(t.as_str()?))
+            .filter_map(|n| n.strip_prefix('t')?.parse::<u32>().ok())
+            .collect();
+        let mitcad_model::FeatureDef::Sketch(def) = &self.doc.feature(uid)?.def else {
+            return None;
+        };
+        let texts: Vec<SketchText> = def
+            .texts
+            .iter()
+            .filter(|t| numbers.contains(&t.id.0))
+            .filter(|t| t.glyphs.is_none() && t.code.is_none() && t.font_file.is_none())
+            .cloned()
+            .collect();
+        (!texts.is_empty()).then_some((uid, numbers, texts))
+    }
+
+    /// The fonts the texts of the extrusion `d` ask for that are not
+    /// installed, so that a substitute font's letters stand in for theirs
+    /// (mitcad#4196): their names, each once, in the order of the texts.
+    pub(crate) fn fonts_not_installed(&self, d: &mitcad_dump::ExtrudeDetail) -> Vec<String> {
+        let Some((_, _, texts)) = self.extruded_texts(d) else {
+            return Vec::new();
+        };
+        let mut fonts: Vec<String> = Vec::new();
+        for t in texts.iter().filter(|t| !t.font.trim().is_empty()) {
+            let substituted = matches!(
+                mitcad_model::sketch::def::installed_glyphs(t, self.doc.kernel()),
+                Ok(Some(g)) if g.fallback
+            );
+            if substituted && !fonts.contains(&t.font) {
+                fonts.push(t.font.clone());
+            }
+        }
+        fonts
     }
 
     /// The offset along the sketch's normal (`frame`) of the plane of the

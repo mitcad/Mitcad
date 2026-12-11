@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A square box with rounded corners and a lid rim (18 items,
+# mitcad#4027, the seventh link of the sketch-dims chain): the rim's
+# sketch (#8) offsets the box's inner outline 3 mm inward, a closed
+# chain of four lines, four corner arcs and eight 2 mm arcs between
+# them that vanish at that distance. The offset took only the curves
+# with a result, as a chain they do not make, and its solve put a
+# corner on the far crossing of a line and an arc, 24 mm off; the sketch
+# came in partly, its constraints inactive. With the whole source chain
+# and the vanished arcs listed as dropped (mitcad#4004) it comes in
+# whole. Every item parametric, the replay the stored bodies.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17
+volume tolerance: 1e-6

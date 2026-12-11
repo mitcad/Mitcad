@@ -192,6 +192,15 @@ void settingsTests() {
     const QHash<QString, int> counts = mitcad::search::recentCommandCounts();
     CHECK(counts.size() == 2);
     CHECK(counts.value(extrude) == 2 && counts.value(fillet) == 1);
+    // The sketch's starts counted apart (mitcad#4127).
+    CHECK(mitcad::search::recentSketchCommandCounts().isEmpty());
+    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"));
+    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"));
+    mitcad::search::countRecentSketchStart(extrude);
+    const QHash<QString, int> sketchCounts = mitcad::search::recentSketchCommandCounts();
+    CHECK(sketchCounts.size() == 2);
+    CHECK(sketchCounts.value(QStringLiteral("sketch.rectangle")) == 2 && sketchCounts.value(extrude) == 1);
+    CHECK(mitcad::search::recentCommandCounts() == counts);
     CHECK(!QSettings().contains(QStringLiteral("recentCommands")));
     CHECK(!QSettings().contains(QStringLiteral("commands/recent")));
   }

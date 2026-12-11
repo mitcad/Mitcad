@@ -921,10 +921,10 @@ of its own, group `"CREATE"`, pinned, no shortcut; mitcad#1545),
 Rectangles (default 2-Point Rectangle; also the rounded ones, below), Circles (default Center
 Diameter Circle), Arcs (default 3-Point Arc), Other Geometry (Ellipse, the
 polygons, the slots, the splines; no default), Text, Patterns
-(Rectangular Pattern, Circular Pattern, Mirror; no default), Project / Include
-(Project, Project with Options… (mitcad#3836), Intersect, Clean Up
-Projections, Clean Up Stale Projections, Project Again, Trace Image
-(mitcad#2674));
+(Rectangular Pattern, Circular Pattern, Mirror; no default), Project / Intersect
+(Project, Project with Options… (mitcad#3836), Intersect, Intersect with
+Options… (mitcad#4128), Clean Up Projections, Clean Up Stale Projections,
+Project Again, Trace Image (mitcad#2674));
 Sketch Dimension follows on its own. Offset, Edit Pattern, Edit
 Offset and Edit Text are in MODIFY. The toolbar row has the Lines split
 button, the Point button, the other three split buttons (Rectangles,
@@ -3089,7 +3089,7 @@ arcs with Curvature, check the previews and the constraints added in the
 log, then change a line's length dimension and see the blend still
 joined.
 
-**Project** (`sketch.project`, CREATE's Project / Include (its key References, mitcad#1975), **P**, icon
+**Project** (`sketch.project`, CREATE's Project / Intersect (its key References, mitcad#1975), **P**, icon
 `sketch-project`, mitcad#3342; keywords include, reference) is a panel of Geometry (one or
 more) and Projection Link (checked: the projection follows its source).
 Geometry takes edges, faces (their edges) and vertices of the bodies, and
@@ -3138,10 +3138,12 @@ stays its own choice. A change of the mode while Project runs
 (`MainWindow`). Tests: `core/model-tests/sketch-refs`
 (`project_construction_2786_tests.rs`).
 
-**Intersect** (`sketch.intersect`, CREATE's Project / Include after Project,
+**Intersect** (`sketch.intersect`, CREATE's Project / Intersect after Project,
 icon `sketch-intersect`, keywords section, cut, reference, project; no
-shortcut: I is Measure; mitcad#736) is such a panel: Geometry (bodies,
-faces and edges, one or more) and Projection Link (checked). `build`
+shortcut: I is Measure; mitcad#736) was such a panel (since mitcad#4128 it
+applies each pick at once, and this panel is Intersect with Options…,
+`sketch.intersect_with_options`: "Intersect's picks applied at once" in
+COMMANDS.md): Geometry (bodies, faces and edges, one or more) and Projection Link (checked). `build`
 sends one `sketch.project` with `"section": true` per pick, its `body`,
 `occurrence` and `linked` as Project's; a face or an edge has its
 `source`, a body none (the model cuts every face of it, a linked section
@@ -3171,7 +3173,7 @@ a sketch on XY picked whole in the browser, whose circle crosses a
 sketch on XZ at two linked points), the matching parts of `tools/ui-windows-projections-test.ps1`.
 
 **Clean Up Projections** (`sketch.clean_up_projections`, CREATE's
-Project / Include, mitcad#232) is such a panel with one input, Merge Overlapping
+Project / Intersect, mitcad#232) is such a panel with one input, Merge Overlapping
 Lines (checked): its preview runs the command, whose warnings list what it
 removes and merges, the links merged curves lose and the regions later
 features use that change their names; OK keeps it as one undo step, Cancel
@@ -3193,7 +3195,7 @@ pans to them, keeping its zoom unless they do not fit
 (`view/ViewReveal.hpp`). Warnings without entities stay plain text.
 
 **Clean Up Stale Projections** (`sketch.clean_up_stale_projections`,
-CREATE's Project / Include, mitcad#252) is such a panel without inputs: its
+CREATE's Project / Intersect, mitcad#252) is such a panel without inputs: its
 preview runs the command and shows the sketch tidied (stale projected
 curves that nothing uses gone, stale lines trimmed to the regions later
 features use), and its warnings list the curves it removes, trims and keeps
@@ -3213,7 +3215,7 @@ the command under its warnings while a linked projection does not follow
 Clean Up Stale Projections button (`paletteCleanUpStale`, a capsule in the
 Floating layout), whose click starts it as the menu does.
 
-**Project Again** (`sketch.project_again`, CREATE's Project / Include after Clean
+**Project Again** (`sketch.project_again`, CREATE's Project / Intersect after Clean
 Up Stale Projections, mitcad#1303) is a panel without inputs as well: its
 preview runs the command for every linked projection of the sketch that
 does not follow and whose source is there, showing the projections made
@@ -4059,8 +4061,11 @@ the face.
   `faces` query; `sketch::developedAngle` counts it as the model does,
   from the design's X axis across the axis, else its Y axis, about the
   axis counted towards +Z), 0 without a click's place. The origin lies on
-  the face's low end along its axis. A 3D sketch takes planes only. Other
-  curved faces (spherical, toroidal, free-form, a mesh's) are refused in
+  the face's low end along its axis. A 3D sketch takes planes only. A
+  free-form face goes to the model, which develops a general cone or
+  cylinder and refuses other faces in words ("Sketches on general cones
+  and cylinders" in app/COMMANDS.md, mitcad#4290). Other curved faces
+  (spherical, toroidal, a mesh's) are refused in
   words (`The face is neither planar nor cylindrical or conical (a
   spherical surface); pick a plane or a planar, cylindrical or conical
   face, or make a plane with Construct.`).
@@ -7081,7 +7086,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   nothing), and the tool offers what was made once the window closes
   (`Appearances closed`; [Material and Appearance
   tools](COMMANDS.md#material-and-appearance-tools)). The list logs only the rows in sight in the body, which
-  scrolls on a low screen. The texture (mitcad#53): Image (typed, or Choose... with a file
+  scrolls on a low screen. The texture (mitcad#53): Image (one row per map since mitcad#4093, "An image row per map in Edit Appearances" in COMMANDS.md; typed, or Choose... with a file
   dialog; made relative to the design's folder when it is saved), Size,
   Rotation (degrees), Projection (Box, Planar, Texture coordinates: `uv`,
   mitcad#1862, the body's own, as an imported glTF mesh's), Embed the image in the
@@ -9453,13 +9458,26 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   open; every other edge between two converted faces is a rip anyway),
   **Miter** (Bisect, Earlier Face Runs Past, Later Face Runs Past; the
   model's `miter`, written when not Bisect), **Own Corner Gap** with
-  **Corner Gap** (`corner_gap`; off: the sheet's thickness), **Rules**
+  **Corner Gap** (`corner_gap`; off: the sheet's thickness),
+  **Countersinks** (mitcad#4088; Smallest Diameter, Largest Diameter: the
+  diameter a countersunk hole through the sheet is cut at; the model's
+  `countersinks`, written when Largest Diameter; hidden with
+  Approximate), **Rules**
   (New Rules with the rule fields, as Face, or the design's rules; the
-  newest at the start) and **Own Bend Radius** (`radius`). The preview
+  newest at the start) and **Own Bend Radius** (`radius`). Without Bend
+  Edges, across the bends the body has formed (mitcad#4088), walls that
+  meet without a bend between them (closed corners, a wall resting on a
+  flange) are ripped there by the Corner Gap with the Miter, picked Rip
+  Edges must be such places, hardware and formed features on the sheet
+  are set aside (the sheet keeping the holes they leave: a fused nut's
+  mounting hole where the body has its wall, else its bore with a
+  warning, mitcad#4189) and countersunk
+  holes developed at the Countersinks diameter, each with a warning in
+  words whose places show on hover. The preview
   shows the sheet as it is picked; a refusal (a face cut away whole at a
   rip, faces that leave no room for a bend) says so in words, its edges
   and faces painted on hover. An edit loads the face, the edges, the
-  miter, the gap and the radius. A tray modeled as a solid (a base, its
+  miter, the gap, the countersinks and the radius. A tray modeled as a solid (a base, its
   four walls, the base inclined for drainage) converts from its base and
   the four edges around it, its corners ripped. Tests:
   `tools/ui-sheet-convert-test.sh` and the ctests
@@ -9776,7 +9794,7 @@ layout file's tabs and the native macOS ribbon's list.
   pre-selection does; other edge inputs, Flex and the annotations' picks
   do not take free edges, and the idle card names it without
   measurements.
-- **Whole Opening** (`whole_opening`, on at first, mitcad#1955): a check
+- **Whole Opening** (`whole_opening`, on at first, Blend Surface's off at first since mitcad#4096; mitcad#1955): a check
   of Patch, Ruled Surface, Extend, Blend Surface (both ends), Boundary
   Surface and Match Surface, named in their `withOpenings(kWholeOpening)`.
   On, the input keeps a picked free edge as its whole opening (the loop
@@ -13072,7 +13090,19 @@ settings in the user's settings (`ViewSettings`, group `view`);
   submenus; Alt+F and Alt+H open File and Help there, Alt+E, Alt+V, Alt+T
   and Alt+W the ☰ menu with that menu open beside it, Alt alone the ☰
   menu (not an Alt held through a click, a scroll or the view's pointer
-  move gesture, mitcad#2985), each with its first entry active (`TitleBar::openMenuByKeys`; the
+  move gesture, mitcad#2985; nor one pressed or released while a mouse
+  button is held, held through a move with a button held, held while a
+  sketch tool, a sketch drag or the drawing sheet's tools and drags take
+  the pointer, where Alt places freely (`SketchController`'s and
+  `DrawingSheetView`'s moves call `MenuBarReveal::altUsedByGesture`), or
+  pressed while a popup is open, which Alt closes: mitcad#4101, GitHub
+  mitcad/Mitcad#1407), each with its first entry active and its submenu
+  closed (`activateFirstEntry` highlights it as the Down key does: one popup
+  at a time; Alt+E's submenu opens in the same call as the ☰ menu on
+  every platform: on native Wayland a submenu opened a turn later asks for
+  its grab with a key the compositor no longer takes, after the keyboard
+  went to the ☰ menu, and GNOME closes it at once, mitcad#4208; an open ☰ menu is closed, its submenus
+  first, and opened again rather than moved while shown) (`TitleBar::openMenuByKeys`; the
   key goes no further, and Alt does not take the hidden bar to the
   keyboard: `SH_MenuBar_AltKeyNavigation` off on it). Preferences does not
   offer Show the menu bar in this layout; the menus' own log lines (`File
@@ -14356,7 +14386,9 @@ Its **Bodies** row offers **Selected bodies (n)**, chosen at the start,
 when the selection stands for bodies (mitcad#2298,
 `MainWindow::exportBodies`): bodies, the bodies of faces, edges and
 vertices, and a component's bodies where its occurrence places them (the
-root's: every body); logged `Export dialog bodies: Selected bodies (n)`,
+root's: every body), each written only at the occurrences it was picked
+in (mitcad#4107, `export`'s `occurrences`: [Export…](COMMANDS.md#the-views-context-menu));
+logged `Export dialog bodies: Selected bodies (n)`,
 `Visible bodies (n)` (STL and 3MF without plates with nothing selected,
 mitcad#3191: [Export: Visible bodies](COMMANDS.md#export-visible-bodies-for-stl-and-3mf-mitcad3191))
 or `All bodies`. A body's or a component's context menu opens the dialog
@@ -15109,7 +15141,9 @@ beside it, referred to by percent-encoded URIs.
   (`pageBodies`: `instances`, meshed once each on a copy within the
   refinement's deviation, appearances and faces' appearances, texture
   images found as the view finds them), only the selected uids with
-  *Selected bodies*; the component tree of the `components` query. The
+  *Selected bodies*, each at the occurrences it was picked in
+  (`GltfOptions::occurrences`, mitcad#4107); the component tree of the
+  `components` query. The
   files beside a `.gltf` are written first, the file last (`QSaveFile`
   each). The log says `Exported <path>: glb, <n> body(ies), <t>
   triangles, <f> file(s), <bytes> bytes` (`gltf`; bodies and triangles of
@@ -18633,7 +18667,14 @@ more than a click may is a drag as before (an orbit, a window selection,
 a component dragged), and a press with nothing under it clicks on nothing
 when it goes up. Once the list is open, the press's moves and release are
 the list's. The pointer over a row highlights that item in the view in
-the hover's look; a click on a row reports it as a click on the item
+the hover's look, the whole item through the bodies (mitcad#4237, GitHub
+mitcad/Mitcad#1460): an item behind a body is why the list is opened, so
+the hidden part of an edge, face, vertex or sketch item shows too, in the
+hover's color, a face's fill fainter there and its boundary opaque, as the
+Browser's hover draws a row's bodies (`OcctViewer::hoverThroughStyle`: a
+copy of the hover style in the Browser hover's layer, without a depth
+test, no depth written, nothing pickable; the highlight goes when the
+pointer leaves the row and when the list closes); a click on a row reports it as a click on the item
 would (`clickedAt`, `picked`), with the keys held as the row was clicked,
 so Ctrl or Shift adds or removes as usual, a command's active input takes
 it, and in a sketch the sketch's rules apply. While Create Sketch or
@@ -18673,6 +18714,12 @@ sketches on the top face in front as before; XY and Plane1 chosen behind
 the top face, the face's own row, XY through the body made Transparent,
 and Create 3D Sketch's XY row, each starting one sketch), also in both
 layouts (Windows: `app.ui-windows-pick-list-sketch-plane`);
+`tools/ui-pick-list-through-test.sh`, input script
+`tools/ui-scripts/pick-list-through.mitcad-ui` on `pick-list-through.json`
+(mitcad#4237: a block joined on a plate in the isometric view, a press held
+on the block's top over its hidden back vertical edge; the Edge row hovered
+draws that edge solid in the hover color all along, the plate's top face's
+row its outline behind the block, checked with `expect-view-line-solid`);
 unit test `selectionEntryTests` in `tests/test_app.cpp` (the rows' words).
 
 In sketch editing (mitcad#2957, GitHub mitcad/Mitcad#966) a plain left

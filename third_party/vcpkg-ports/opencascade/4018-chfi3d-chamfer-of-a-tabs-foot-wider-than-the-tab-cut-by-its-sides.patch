@@ -1,0 +1,139 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: an analytic blend whose contact on one face runs on
+past the spine's end to an arc across which that face goes on tangentially
+into a face that does not reach the spine's end keeps its end on that arc:
+the face at the end cuts the blend before it gets there (mitcad#4018).
+
+The case: a square tube's inner wall between two rounded inside corners
+(radius 3), tabs on the wall (a strip 1 deep and 2 wide ending in an arrow
+tip 3 deep), the concave edge of each tab's foot with the wall (2 long)
+chamfered 2.99 both ways (the design of the report). The bevel's contact on
+the tab's bottom leaves the bottom across its slanted sides; the contact on
+the wall, extended to the end of its domain, runs along the wall past the
+tab to the wall's tangent edges with the corner roundings, 7 mm past the
+edge's ends. SplitKPart took the rounding beyond for the blend's
+continuation (SearchFace) and cut that contact back to where the contact on
+the bottom left the bottom: an invalid solid with two faces more. The same
+tab on a wall without the rounded corners built, cut by the tab's four
+sides carried down (the end made by the intersection with the tab's side at
+each end).
+
+- SplitKPart: at an end of the spine where one contact ends on an arc and
+  the other, extended to the end of its domain, ends on an arc of its face
+  across which the face goes on tangentially, that contact keeps its end on
+  the arc as where no face goes on tangentially, when the arc lies past the
+  spine's end (more than tolesp), the face beyond it does not reach the
+  spine's end vertex (ChFi3d_Builder's vertex-face map) and the blend fills
+  a concave edge (the spine's type of concavity): such a blend adds
+  material in the corner between its faces, the face at the end closes
+  that corner and cuts the blend first, and the end is made by the
+  intersection with it.
+
+Elsewhere nothing changes: a tangent face beyond that reaches the end
+vertex (the blend's continuation round a tangent edge at the end), an arc
+within the spine's range, and every blend of a convex edge keep OCCT's
+handling. A convex blend takes material away and runs on past its end
+across a step or a recess into the tangent face beyond (patches 0026 and
+0291, the second rounding across a step of geometry.fillet_step_end); the
+first version of this patch, without the concavity condition, stopped
+those at their ends and broke them.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4018.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index c78fe02a..bd419422 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -1709,6 +1709,51 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+   }
+   TopoDS_Face FBID;
+ 
++  // (At an end of the spine where one contact ends on an arc of its face
++  // and the other, extended to the end of its domain, ends on an arc of
++  // face F (side s) across which F goes on tangentially: true where that
++  // arc lies past the spine's end, the face beyond it does not reach the
++  // spine's end vertex and the blend fills a concave edge. Such a blend
++  // adds material in the corner between its faces, and the face at the end
++  // closes that corner: it cuts the blend before its contact gets there,
++  // and the tangent face beyond is no continuation of the blend: the
++  // contact keeps its end on the arc, as where no face goes on
++  // tangentially, and the end is made by the intersection with the face at
++  // the end. A tab's foot on a wall chamfered wider than the tab, the wall
++  // going on along the contact past the tab to its tangent edge with a
++  // rounded inside corner, mitcad#4018. A blend of a convex edge takes
++  // material away and runs on past its end across a step or a recess into
++  // the tangent face beyond as before: patches 0026, 0291 and the second
++  // rounding across a step, where the face at the end does not close it.)
++  const auto tangentOnlyPastEnd = [&](const occ::handle<ChFiDS_SurfData>& D,
++                                      const int                           s,
++                                      const TopoDS_Face&                  F,
++                                      const bool                          isFirst) {
++    if (Spine->GetTypeOfConcavity() != ChFiDS_Concave)
++    {
++      return false;
++    }
++    const ChFiDS_CommonPoint& CP   = D->Vertex(isFirst, s);
++    const TopoDS_Vertex&      Vend = isFirst ? bout1 : bout2;
++    TopoDS_Face               Fbeyond;
++    if (!CP.IsOnArc() || CP.IsVertex() || Vend.IsNull() || !myVFMap.Contains(Vend)
++        || !SearchFace(Spine, CP, F, Fbeyond) || Fbeyond.IsNull())
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator It(myVFMap(Vend)); It.More(); It.Next())
++    {
++      if (It.Value().IsSame(Fbeyond))
++      {
++        return false;
++      }
++    }
++    const BRepAdaptor_Curve& ed   = Spine->CurrentElementarySpine(Iedge);
++    const double             aLen = Spine->LastParameter(Iedge) - Spine->FirstParameter(Iedge);
++    const double             aAbs = ComputeAbscissa(ed, D->Interference(s).Parameter(isFirst));
++    return isFirst ? aAbs < -tolesp : aAbs > aLen + tolesp;
++  };
++
+   // Restriction of SurfDatas by cut lines.
+   TopOpeBRepDS_DataStructure&  DStr = myDS->ChangeDS();
+   occ::handle<ChFiDS_SurfData> CD   = Data;
+@@ -2010,7 +2055,7 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+                  snap2);
+           if (!CP2.IsOnArc()
+               || (CP2.IsOnArc() && SearchFace(Spine, CP2, F2, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID)))
++                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD2, 2, F2, true)))
+           {
+             CP2 = sov;
+             if (Spine->FirstStatus() != ChFiDS_OnSame)
+@@ -2042,7 +2087,7 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+                  snap1);
+           if (!CP1.IsOnArc()
+               || (CP1.IsOnArc() && SearchFace(Spine, CP1, F1, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID)))
++                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD2, 1, F1, true)))
+           {
+             CP1 = sov;
+             if (Spine->FirstStatus() != ChFiDS_OnSame)
+@@ -2162,7 +2207,7 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+                  snap2);
+           if (!CP2.IsOnArc()
+               || (CP2.IsOnArc() && SearchFace(Spine, CP2, F2, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID)))
++                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD4, 2, F2, false)))
+           {
+             CP2 = sov;
+             if (Spine->LastStatus() != ChFiDS_OnSame)
+@@ -2194,7 +2239,7 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+                  snap1);
+           if (!CP1.IsOnArc()
+               || (CP1.IsOnArc() && SearchFace(Spine, CP1, F1, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID)))
++                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD4, 1, F1, false)))
+           {
+             CP1 = sov;
+             if (Spine->LastStatus() != ChFiDS_OnSame)

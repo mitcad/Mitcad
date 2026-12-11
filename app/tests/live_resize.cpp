@@ -27,9 +27,9 @@ int liveResizeTests() {
   using namespace mitcad;
   failures = 0;
 
-  // The samples while it lasts: none on Windows, the configured ones
-  // elsewhere (no change on Linux and macOS).
-  CHECK(liveResizeSamples(4, true) == 0, "Windows draws a live resize without multisampling");
+  // The samples while it lasts: none when asked for (no platform asks
+  // since mitcad#2874), else the configured ones.
+  CHECK(liveResizeSamples(4, true) == 0, "a live resize asked to draw without multisampling has none");
   CHECK(liveResizeSamples(4, false) == 4, "elsewhere a live resize keeps its four samples");
   CHECK(liveResizeSamples(0, false) == 0, "a view without samples keeps none");
 

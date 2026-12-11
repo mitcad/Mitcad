@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# A frame of three bodies (4 items, mitcad#4045, the eleventh link of
+# the other chain): a base feature of the first body and two cuts and
+# pastes of bodies cut from another design (#2, #3), whose bodies to cut
+# this design never had. The history adds the body cut beside the body
+# pasted in each item's state, and the design keeps the pasted one; both
+# fell back ("a body to cut was not found"), the design ending with five
+# bodies. The base feature of the bodies pasted, as the file stores them,
+# is their translation now, the bodies cut left out of the states. The
+# empty base feature at the start (#0) brings no body and is skipped.
+parametric: #1,#2,#3
+volume tolerance: 1e-6

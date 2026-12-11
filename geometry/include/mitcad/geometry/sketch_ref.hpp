@@ -85,7 +85,9 @@ std::vector<NamedBoundaryCurve> named_edge_curves(const Shape& shape);
 // on (the first name of each). Pieces of B-spline curves that meet end to
 // end where no other piece meets are joined into one B-spline, exactly
 // (continuous in position where they meet), as are the pieces of a closed
-// loop of them; lines and conics stay pieces of their own.
+// loop of them; lines and conics stay pieces of their own. A cancel request
+// of the thread (cancel.hpp) stops it between the faces and inside a face's
+// section, throwing Cancelled (mitcad#4098).
 struct SectionCurve {
   ModelCurve curve;
   std::vector<std::string> faces;

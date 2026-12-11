@@ -685,6 +685,67 @@ void shortcutContextTests() {
       CHECK(modelAction->shortcuts() == QList<QKeySequence>{f3});
     }
   }
+  {
+    // Alternates of some contexts only (mitcad#4127): Recent Commands'
+    // Ctrl+R everywhere and its R in the 3D view and over a panel, beside
+    // 2-Point Rectangle's R in a sketch; no conflict, and R is off while
+    // alternatesActive says no (a sketch command's panel).
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+    const QKeySequence ctrlR(Qt::CTRL | Qt::Key_R);
+    const QKeySequence r(Qt::Key_R);
+    bool rWanted = true;
+    CommandRegistry registry;
+    CommandDef recentDef = command("tools.recent", CommandDef::Mode::Any, ctrlR, true);
+    recentDef.icon = QStringLiteral("recent-commands");
+    recentDef.shortcutContexts = AllShortcutContexts;
+    recentDef.alternates = {r};
+    recentDef.alternateContexts = ModelShortcutContext | CommandShortcutContext;
+    recentDef.alternatesActive = [&rWanted] { return rWanted; };
+    registry.add(recentDef);
+    CommandDef rectangleDef = command("sketch.rectangle", CommandDef::Mode::Sketch, r, false);
+    rectangleDef.icon = QStringLiteral("recent-commands");
+    registry.add(rectangleDef);
+    QWidget owner;
+    registry.createActions(&owner, [](const QString&) {});
+    const QString recent = QStringLiteral("tools.recent");
+    const QAction* recentAction = registry.action(recent);
+    CHECK(recentAction != nullptr);
+    CHECK(registry.defaultShortcutConflicts().isEmpty());
+    CHECK(registry.shortcutConflicts().isEmpty());
+    CHECK(registry.shortcuts(recent).size() == 3);
+    for (const unsigned context : shortcutContextList(AllShortcutContexts)) {
+      CHECK(registry.shortcut(recent, context) == ctrlR);
+    }
+    if (recentAction != nullptr) {
+      CHECK(recentAction->shortcuts() == (QList<QKeySequence>{ctrlR, r}));
+      CHECK(registry.shortcutHint(recent).contains(ctrlR.toString(QKeySequence::NativeText)));
+      registry.setShortcutContext(SketchShortcutContext);
+      CHECK(recentAction->shortcuts() == QList<QKeySequence>{ctrlR});
+      registry.setShortcutContext(CommandShortcutContext);
+      CHECK(recentAction->shortcuts() == (QList<QKeySequence>{ctrlR, r}));
+      // Over a sketch command's panel: R is off, Ctrl+R stays.
+      rWanted = false;
+      registry.updateEnabled([](const CommandDef&) { return true; });
+      CHECK(recentAction->shortcuts() == QList<QKeySequence>{ctrlR});
+      registry.setShortcutContext(ModelShortcutContext);
+      CHECK(recentAction->shortcuts() == QList<QKeySequence>{ctrlR});
+      rWanted = true;
+      registry.updateEnabled([](const CommandDef&) { return true; });
+      CHECK(recentAction->shortcuts() == (QList<QKeySequence>{ctrlR, r}));
+    }
+    // R in a sketch too would clash with 2-Point Rectangle there.
+    CommandRegistry everywhere;
+    recentDef.alternateContexts = 0;
+    everywhere.add(recentDef);
+    everywhere.add(rectangleDef);
+    const QList<ShortcutConflict> clash = everywhere.defaultShortcutConflicts();
+    CHECK(clash.size() == 1);
+    CHECK(!clash.isEmpty() && clash.front().contexts == SketchShortcutContext);
+    settings.clear();
+    settings.sync();
+  }
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);
   QSettings::setDefaultFormat(format);
@@ -745,9 +806,15 @@ void sketchConstraintShortcutTests() {
         make(QStringLiteral("solid.model.") + QLatin1Char(letter), ModelShortcutContext, QKeySequence(key)));
   }
   bindings.append(make(QStringLiteral("tools.search"), AllShortcutContexts, QKeySequence(Qt::Key_S)));
-  // Recent Commands' R outside sketches, beside the sketch's R (mitcad#3492).
-  bindings.append(make(QStringLiteral("tools.recent"), ModelShortcutContext | CommandShortcutContext,
-                       QKeySequence(Qt::Key_R)));
+  // Recent Commands' Ctrl+R everywhere and its R outside sketches only,
+  // beside the sketch's R (mitcad#3492, mitcad#4127).
+  bindings.append(make(QStringLiteral("tools.recent"), SketchShortcutContext, QKeySequence(Qt::CTRL | Qt::Key_R)));
+  {
+    ShortcutBinding outside = make(QStringLiteral("tools.recent"), ModelShortcutContext | CommandShortcutContext,
+                                   QKeySequence(Qt::CTRL | Qt::Key_R));
+    outside.alternates = {QKeySequence(Qt::Key_R)};
+    bindings.append(outside);
+  }
   bindings.append(make(QStringLiteral("sketch.create"), ModelShortcutContext, QKeySequence(Qt::ALT | Qt::Key_S)));
   bindings.append(make(QStringLiteral("comment.add"), ModelShortcutContext, QKeySequence(Qt::SHIFT | Qt::Key_N)));
   CHECK(shortcutConflicts(bindings).isEmpty());

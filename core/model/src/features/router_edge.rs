@@ -1894,6 +1894,7 @@ fn build<K: Kernel>(
                 binormal: Some(plane.u),
                 end_scale: 1.0,
                 path_frame: None,
+                tips: [None, None],
             })
             .map_err(kernel_error)?;
         solids.push(solid);

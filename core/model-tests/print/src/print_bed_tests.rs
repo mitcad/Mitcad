@@ -905,9 +905,11 @@ fn the_occurrences_to_write_are_checked() {
     let dir = folder("nuts-checked");
     let three = dir.join("nuts.3mf").to_str().unwrap().to_owned();
     let stl = dir.join("nuts.stl").to_str().unwrap().to_owned();
+    // Every format takes the occurrences picked since mitcad#4107
+    // (export_picked_occurrences_4107_tests); only 3MF keeps components whole.
     let error = refused(
         &mut doc,
-        json!({"cmd": "export", "path": stl, "on_bed": true, "occurrences": {"F2.b0": ["O1/O3"]}}),
+        json!({"cmd": "export", "path": stl, "on_bed": true, "whole": ["O1/O3"]}),
     );
     assert!(error.contains("only 3MF files"), "{error}");
     let error = refused(

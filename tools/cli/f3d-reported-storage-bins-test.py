@@ -33,7 +33,11 @@ every feature recomputing without an error, the bin's volume changed:
   the next whole number);
 
 and in the label bin the tag follows the bin's width (Square,
-Columns_Width: the tag's volume changes too).
+Columns_Width: the tag's volume changes too). The label bin's magnet holes
+are placed 13 mm from their cell's middle, their patterns spaced as if 8 mm
+from its edge: with Square 50.4 the far holes' copies cross the end of the
+cell's floor, their rims in pieces, and the patterns repeat the holes'
+chamfer where their rims are whole only, with a warning (mitcad#4080).
 
 Skipped when the folder or a design is not there.
 

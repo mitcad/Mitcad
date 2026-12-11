@@ -919,8 +919,10 @@ int runUpdateTest() {
 // along the image's u turned by half a turn renders as one tilted the
 // other way (the tangent frame follows the texture's rotation). A base
 // colour image of one sRGB colour renders as that colour as a plain base
-// colour (read as sRGB once, not washed out: mitcad#386). Prints a line
-// per comparison; 0 when all hold.
+// colour (read as sRGB once, not washed out: mitcad#386). A displacement
+// map (mitcad#4093) of one grey, or of any heights with amount 0, changes
+// nothing; ridges 2.5 mm high do, also without a base colour image. Prints
+// a line per comparison; 0 when all hold.
 int runMapsTest(const QString& folderPath) {
   QDir folder(folderPath);
   if (!folder.mkpath(QStringLiteral("."))) {
@@ -968,8 +970,15 @@ int runMapsTest(const QString& folderPath) {
   static constexpr int kBrown[3] = {84, 74, 66};
   const std::string brown =
       write(QStringLiteral("base-brown.png"), [](int, int) { return qRgb(kBrown[0], kBrown[1], kBrown[2]); });
+  // Heights (mitcad#4093): one grey all over (no relief), and smooth
+  // ridges across u, four per image (5 mm apart on the block).
+  const std::string heightFlat = write(QStringLiteral("displacement-flat.png"), grey(128));
+  const std::string heightRidges = write(QStringLiteral("displacement-ridges.png"), [](int x, int) {
+    const int level = static_cast<int>(std::lround(127.5 + 127.5 * std::cos(2.0 * kPi * 4.0 * (x + 0.5) / kSize)));
+    return qRgb(level, level, level);
+  });
   for (const std::string* file : {&base, &flat, &ridges, &tiltPlus, &tiltMinus, &roughMid, &roughLow, &metal, &white,
-                                  &checker, &brown}) {
+                                  &checker, &brown, &heightFlat, &heightRidges}) {
     if (file->empty()) {
       std::fprintf(stderr, "render-failed cannot write the test images into %s\n", qPrintable(folderPath));
       return 3;
@@ -1097,6 +1106,28 @@ int runMapsTest(const QString& folderPath) {
   rendered = rendered && renderAs("occlusion-white", m);
   m.occlusionMap = checker;
   rendered = rendered && renderAs("occlusion-checker", m);
+  // Displacement (mitcad#4093): one height all over changes nothing,
+  // ridges 2.5 mm high do, and so does a base colour image left out (the
+  // relief alone); amount 0 is no relief. Sent to the worker with its
+  // amount. Ridges 2.5 mm high and 5 mm apart tilt the surface by up to
+  // 57 degrees, as the normal map's ridges above (56 degrees) do; 1 mm
+  // ridges (32 degrees) changed the image by 1.5 only.
+  m = plain;
+  m.displacementMap = heightFlat;
+  m.displacementAmount = 2.5f;
+  rendered = rendered && renderAs("displacement-flat", m);
+  m.displacementMap = heightRidges;
+  rendered = rendered && renderAs("displacement-ridges", m);
+  const render::MaterialData relief = render::materialOf(render::materialJson(m));
+  const bool reliefSent = relief.displacementMap == heightRidges && relief.displacementAmount == 2.5f;
+  m.displacementAmount = 0.0f;
+  rendered = rendered && renderAs("displacement-ridges-0", m);
+  m = plain;
+  m.texture.clear();
+  rendered = rendered && renderAs("no-base-image", m);
+  m.displacementMap = heightRidges;
+  m.displacementAmount = 2.5f;
+  rendered = rendered && renderAs("displacement-ridges-no-base-image", m);
   // A map that cannot be read: a warning, the rest renders as without it.
   m = plain;
   m.normalMap = missing;
@@ -1153,6 +1184,12 @@ int runMapsTest(const QString& folderPath) {
   compare("metalness-map-1", "metal", false);
   compare("occlusion-white", "none", false);
   compare("occlusion-checker", "none", true);
+  compare("displacement-flat", "none", false);
+  compare("displacement-ridges", "none", true);
+  compare("displacement-ridges-0", "none", false);
+  compare("displacement-ridges-no-base-image", "no-base-image", true);
+  failures += reliefSent ? 0 : 1;
+  std::printf("render-maps displacement sent to the worker: %s\n", reliefSent ? "kept" : "lost FAILED");
   compare("normal-missing", "none", false);
   failures += warned ? 0 : 1;
   std::printf("render-maps normal-missing: %s\n", warned ? "warned" : "no warning that the map is left out FAILED");

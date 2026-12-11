@@ -11,6 +11,7 @@ namespace {
 constexpr const char* kColorKey = "view/selectionColor";
 constexpr const char* kWidthKey = "view/selectedLineWidth";
 constexpr const char* kHoverKey = "view/hoverColor";
+constexpr const char* kFaceKey = "view/selectedFaceColor"; // mitcad#4295
 
 // The application's choice as read or last saved (savedSelectionLook).
 std::optional<SelectionLook>& cachedLook() {
@@ -81,16 +82,30 @@ SelectionLook SelectionLook::load(const QSettings& settings) {
   }
   look.width = selectedLineWidthFromId(settings.value(QLatin1String(kWidthKey)).toString())
                    .value_or(SelectedLineWidth::Normal);
+  const QColor faces(settings.value(QLatin1String(kFaceKey)).toString());
+  if (faces.isValid()) {
+    look.faceColor = QColor(faces.rgb()); // opaque
+  }
   return look;
 }
 
 void SelectionLook::save(QSettings& settings) const {
   settings.setValue(QLatin1String(kColorKey), color.name());
   settings.setValue(QLatin1String(kWidthKey), selectedLineWidthId(width));
+  if (faceColor && faceColor->isValid()) {
+    settings.setValue(QLatin1String(kFaceKey), QColor(faceColor->rgb()).name());
+  } else {
+    settings.remove(QLatin1String(kFaceKey)); // follows Selection color
+  }
 }
 
 QString SelectionLook::describe() const {
   return QStringLiteral("color %1, line width %2").arg(color.name(), selectedLineWidthId(width));
+}
+
+QString SelectionLook::describeFaces() const {
+  return faceColor ? QStringLiteral("faces %1").arg(QColor(faceColor->rgb()).name())
+                   : QStringLiteral("faces = selection");
 }
 
 SelectionLook savedSelectionLook() {
@@ -115,6 +130,8 @@ bool saveSelectionLook(const SelectionLook& look) {
 }
 
 QColor selectionColor() { return savedSelectionLook().color; }
+
+QColor selectedFaceColor() { return savedSelectionLook().faceFill(); }
 
 QColor defaultHoverColor() { return viewColor(ColorRole::Hover, false); }
 

@@ -80,8 +80,15 @@ use crate::VcsError;
 use crate::remote::{Control, ErrorClass, GitCli, RemoteError, check_url, https, redact};
 use manifest::{LIBRARY_MANIFEST, MAX_COMPONENT, MAX_MANIFEST, Manifest, read_json};
 
-/// The largest library a fetch keeps (its bare clone on disk).
-pub const MAX_LIBRARY_SIZE: u64 = 200 << 20;
+/// The largest library a fetch keeps (its bare clone on disk, every
+/// version's history). It stops a fetch of a repository that is no
+/// library-sized one (an address given by mistake, a history of gigabytes)
+/// before it fills the cache's disk. 500 MB since mitcad#4270: the parts
+/// library's history was 181 MB at 2.13.0 (of the 200 MB before), and a
+/// version that changes every part's picture adds about 35 MB; the
+/// generator reports the packed size against this value
+/// (`tools/libraries/library_size.py` reads it from here).
+pub const MAX_LIBRARY_SIZE: u64 = 500 << 20;
 
 /// What a repository is by its root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

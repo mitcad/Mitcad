@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "CommandSearchPlace.hpp"
 
+#include <algorithm>
 #include <limits>
 
 #include "WindowPlace.hpp"
@@ -65,6 +66,28 @@ CommandSearchDrag commandSearchDrag(const QString& platformName, bool ownWindow)
 
 bool commandSearchPlacesItself(const QString& platformName, bool ownWindow) {
   return !(ownWindow && waylandPlatform(platformName));
+}
+
+int fitCommandSearchWidth(int wanted, int left, const QRect& area) {
+  int width = std::max(wanted, kCommandSearchMinWidth);
+  if (area.isEmpty()) {
+    return width;
+  }
+  // Within the area from the popup's left edge; a left edge outside the
+  // area (a popup still being placed) counts from the area's left.
+  const int from = std::clamp(left, area.left(), area.right());
+  const int room = area.right() + 1 - from;
+  width = std::min(width, std::max(room, std::min(kCommandSearchMinWidth, area.width())));
+  return std::min(width, area.width());
+}
+
+CommandSearchColumns commandSearchColumns(int room, int name, int shortcut) {
+  CommandSearchColumns columns;
+  room = std::max(room, 0);
+  columns.shortcut = std::clamp(shortcut, 0, room);
+  columns.name = std::clamp(name, 0, room - columns.shortcut);
+  columns.place = room - columns.shortcut - columns.name;
+  return columns;
 }
 
 } // namespace mitcad

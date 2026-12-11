@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A furniture foot (20 items, mitcad#4232, the fourteenth link of the
+# sketch-dims chain): a sketch (#2) on a plane across the foot holds a
+# linked line along the top of a face, drawn from right to left, and a
+# line of its own 30° below it from its left end. The projection turns
+# the linked line to run as its edge, and the angle's side, read on the
+# file's line, measured the supplement (150°): the sketch came in
+# partly, the angle inactive. The side turns with the line now. Two
+# roundings (#14, #18) left the body as it was in the file and are
+# skipped; a base feature brings the body to the file's state at the
+# first of them (a rounding before it, #12, 0.047 mm off at a corner),
+# and the last rounding's (#19) edges are inferred from the history.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#19
+inferred: #19
+volume tolerance: 1e-4

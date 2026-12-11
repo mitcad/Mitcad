@@ -372,7 +372,8 @@ std::optional<SelectionScope> commandSelectionScope(const QString& commandId) {
   if (commandId == QStringLiteral("sketch.project") || commandId == QStringLiteral("sketch.project_with_options")) {
     return SelectionScope::project();
   }
-  if (commandId == QStringLiteral("sketch.intersect")) {
+  // Intersect with Options… picks as Intersect does (mitcad#4128).
+  if (commandId == QStringLiteral("sketch.intersect") || commandId == QStringLiteral("sketch.intersect_with_options")) {
     return SelectionScope::intersect();
   }
   return std::nullopt;

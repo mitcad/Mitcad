@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Point at Body Center of Mass (mitcad#4148) through the real UI, on
+# construct-body-center.json: Body1 (F1.b0), a 60 x 40 x 20 box at the
+# origin, and Body2 (F3.b0), a surface body.
+#   1. Solid › Construct › Point at Body Center of Mass, Body1 picked in the
+#      Browser: the preview, then OK adds the point at (30, 20, 10) as one
+#      undo step.
+#   2. The command again on the surface body: the panel says that a solid
+#      body is needed; Escape adds nothing.
+#   3. Undo takes the point away, Redo brings it back where it was.
+# Run by tools/ui-construct-body-center-test.sh in the Docked and the
+# Floating layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+capture-undo-depth start
+expect-ever '^Browser Root/Bodies/Body1 at ' 30
+
+# 1. Body1: its center of mass.
+mark
+command construct.point_body_center
+wait-log '^Command Point at Body Center of Mass started' 30
+wait-log '^Panel Point at Body Center of Mass OK at ' 30
+wait-idle
+expect-widget-property commandOk enabled false
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Point at Body Center of Mass Body: 1 body [[]body F1[.]b0[]]' 30
+wait-log '^Preview Point at Body Center of Mass: ok' 30
+wait-idle 30
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Point at Body Center of Mass OK at '
+wait-log '^Added Point at Body Center of Mass as F[0-9]+$' 30
+capture p1 '^Added Point at Body Center of Mass as (F[0-9]+)$'
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x '{"query":"datum","uid":"${p1}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${p1}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${p1}"}' point.2
+expect-near ${x} 30
+expect-near ${y} 20
+expect-near ${z} 10
+
+# 2. The surface body: refused in words, nothing added.
+mark
+command construct.point_body_center
+wait-log '^Command Point at Body Center of Mass started' 30
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Point at Body Center of Mass Body: 1 body [[]body F3[.]b0[]]' 30
+wait-log '^Preview Point at Body Center of Mass: (not built|failed): ' 30
+wait-log '^Panel Point at Body Center of Mass error: .*needs a solid body' 30
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Point at Body Center of Mass cancelled' 30
+wait-idle 30
+expect-no-log '^Added '
+expect-undo-depth ${start} 1
+
+# 3. Undo and Redo.
+mark
+command edit.undo
+wait-log '^Undo: ' 30
+wait-idle 30
+expect-undo-depth ${start} 0
+mark
+command edit.redo
+wait-log '^Redo: ' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x2 '{"query":"datum","uid":"${p1}"}' point.0
+capture-model-number z2 '{"query":"datum","uid":"${p1}"}' point.2
+expect-near ${x2} 30
+expect-near ${z2} 10
+expect-never 'Recompute failed|TestDriver: FAIL'

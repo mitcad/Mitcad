@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A hook (24 items, mitcad#4069, the ninth link of the sketch-dims
+# chain; the same file is also in an assembly's reference folder): its
+# two combines (#3, #4) cut with tools whose making items the design no
+# longer has, which the file keeps in its `.smb` blob (base features of
+# those copies and cuts that consume them). Its first sketch (#1) stays
+# partial: it holds a line tangent to an arc by a double root, and its
+# full solve, 4 µm off the file's numbers, leaves that line crossing the
+# arc (mitcad#4168; the circle the sizes put on a line is now held there
+# by a tangency of its own, but the solved curves still bound other
+# regions near the double root). The empty base feature (#0) is skipped;
+# Plane1's (#8) plane is inferred.
+parametric: #2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23
+inferred: #8
+volume tolerance: 1e-4

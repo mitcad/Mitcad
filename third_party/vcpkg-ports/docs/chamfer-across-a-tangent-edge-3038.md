@@ -13,6 +13,10 @@ mitcad#3038, follow-up of mitcad#2970. Back to the
   walked tangents give, where the straight line between two points of the
   walk lies nearer the distance equation's second solution than the
   chamfer's own contact.
+- **3038b** puts the first section's guess of such a chamfer on each face:
+  across a tangent edge the sign that oriented it was rounding noise, and a
+  sphere cap's rim rounded with the exact torus (since 4174) was guessed
+  outward on the flat and not chamfered (0.87.0's Windows release gate).
 
 ## 3038-chfi3d-rounds-and-chamfers-left-by-2970
 
@@ -87,3 +91,21 @@ round z: torus inner rim 7.902219 (exact 7.902284), outer 7.917094
 10932706 (10932693), past it 30113464 (30113447). `chamf` (without the
 option) still takes no tangent edge. Before, the inner rim and every
 tangent edge failed.
+
+## 3038b-chfi3d-tangent-edge-chamfer-start-into-each-face
+
+ChFi3d_ChBuilder::PerformFirstSection guesses the first section a
+distance along TgF on the first face and along TgL on the second, oriented
+by the sign of (TgF ^ guide) . TgL. Across a tangent edge TgF and TgL are
+parallel and the sign is noise (1e-14 either way). With port patch 4174
+the sphere cap's rounded rim of geometry.port.3038 is the exact torus; in
+the Windows build of 0.87.0-rc1 the sign came out +3.5e-14 for it (the
+cylinder's and the cone's rims -6e-17), the guess on the flat went 192
+outward past the face, every start failed and both sphere chamfers were
+not done. Now, for a builder taking tangent edges with the two directions
+parallel within 1e-9, each is turned so that a step of a hundredth of its
+distance from the guide's point projects inside its own face, for the
+three kinds of chamfer (the distance and angle one with its second leg the
+first's). In the Windows VM the two sphere chamfers then take 10932693.02
+(exact 10932692.97) and 30113447.24 (30113447.03); the other cases are
+unchanged.

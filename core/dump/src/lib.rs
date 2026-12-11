@@ -1210,6 +1210,24 @@ record! {
         /// names (mitcad#1802): through it the import finds the stored body
         /// where neither the producer nor the names find it.
         "body_entity" => body_entity: u64,
+        /// A body the history state before the item does not hold that a
+        /// `.smb` blob of the document keeps under every name of the recipe
+        /// (mitcad#4069: a combine's tool whose making items the design no
+        /// longer has; the file keeps the tool the combine cut with): the
+        /// blob and the body's ASM record (`BREP.<guid>.smb#<record>`), as
+        /// the import names its stored bodies. A face no history state
+        /// holds (mitcad#4225: a selection older than the edits that took
+        /// the face away, which the file goes on using from its cache): the
+        /// `.smb` body that is that one face under its names, the same way.
+        "stored_copy" => stored_copy: String,
+        /// A face, edge or vertex of another document without history whose
+        /// names fit entities of several of its stored bodies (each body
+        /// numbers its entities from its own start), where the reference
+        /// says which occurrence it is in (`context`): the geometry each of
+        /// those bodies gives it (cm, in its own coordinates; mitcad#4212).
+        /// The import takes the one that lies on the bodies of that
+        /// occurrence's component.
+        "candidates" => candidates: Vec<Fingerprint>,
     }
 }
 

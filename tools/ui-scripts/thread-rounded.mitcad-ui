@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# The Thread panel's Rounded Crests and Roots (mitcad#4186), on
+# thread-rounded.json: a pin threaded 1/4-20 BSW Medium by Thread1 (F3),
+# modeled with rounded crests and roots.
+#   1. Thread1 edited: the box is shown and checked, the Extra clearance
+#      fields hidden; the class changed to Close, OK: the thread keeps
+#      `rounded` with the new class.
+#   2. Edited again: Modeled cleared hides the box, Modeled checked shows
+#      it checked again; Thread Type ISO Metric profile hides it; Cancel.
+#   3. Edited again: the box cleared shows the clearance fields; OK, and
+#      the thread has no `rounded`.
+# Run by tools/ui-thread-rounded-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The rounded thread edited keeps its rounding.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F3 with Thread'
+wait-idle 60
+expect-widget-property input_rounded visible true
+expect-widget-property input_rounded checked true
+expect-widget-property input_radial_clearance visible false
+expect-widget-property input_flank_clearance visible false
+mark
+qt-choice input_class 'Close'
+wait-log '^Thread: Class = Close$'
+wait-log '^Preview Thread: ok' 120
+wait-idle 60
+expect-no-log '^Panel Thread error: '
+mark
+button '^OK$'
+wait-log '^Edited F3' 120
+wait-idle 60
+expect-model-text '{"query": "feature", "uid": "F3"}' status '^(ok|warning)$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.thread.class '^Close$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rounded '^true$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.radial_clearance '^null$'
+
+# 2. Where the panel cannot offer it, the box is hidden.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F3 with Thread'
+wait-idle 60
+expect-widget-property input_rounded checked true
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = off'
+wait-idle 60
+expect-widget-property input_rounded visible false
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = on'
+wait-idle 60
+expect-widget-property input_rounded visible true
+expect-widget-property input_rounded checked true
+mark
+qt-choice input_standard 'ISO Metric profile'
+wait-log '^Thread: Thread Type = ISO Metric profile'
+wait-idle 60
+expect-widget-property input_rounded visible false
+expect-widget-property input_radial_clearance visible true
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 60
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rounded '^true$'
+
+# 3. The box cleared: flat crests and roots.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F3 with Thread'
+wait-idle 60
+mark
+click-logged '^Panel Thread input rounded at '
+wait-log '^Thread: Rounded Crests and Roots = off'
+wait-idle 60
+expect-widget-property input_rounded checked false
+expect-widget-property input_radial_clearance visible true
+expect-widget-property input_flank_clearance visible true
+wait-log '^Preview Thread: ok' 120
+mark
+button '^OK$'
+wait-log '^Edited F3' 120
+wait-idle 60
+expect-model-text '{"query": "feature", "uid": "F3"}' status '^(ok|warning)$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rounded '^null$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.thread.class '^Close$'
+expect-never 'TestDriver: FAIL'

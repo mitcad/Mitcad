@@ -58,6 +58,11 @@ struct MaterialData {
   std::string roughnessMap;
   std::string metalnessMap;
   std::string occlusionMap;
+  // A grey height map (mitcad#4093): white stands displacementAmount mm
+  // above black, shaded as a bump of the surface (the mesh is not moved),
+  // with the same projection, size and rotation.
+  std::string displacementMap;
+  float displacementAmount = 0.5f;
   // The colour channel a grey map's values are in (mitcad#1862: an image
   // that packs several, as glTF's metalness in blue, roughness in green
   // and occlusion in red): 0 red, 1 green, 2 blue; -1 the grey value.
@@ -82,7 +87,8 @@ struct MaterialData {
   std::string name;
 
   bool hasMaps() const {
-    return !normalMap.empty() || !roughnessMap.empty() || !metalnessMap.empty() || !occlusionMap.empty();
+    return !normalMap.empty() || !roughnessMap.empty() || !metalnessMap.empty() || !occlusionMap.empty() ||
+           !displacementMap.empty();
   }
 };
 

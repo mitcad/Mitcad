@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The hover reveal of a curve takes what holds its own end points
+# (mitcad#4297, GitHub mitcad/Mitcad#1457), on sketch-hover-reveal-ends.json
+# (Sketch1: the origin p3, the circle c4 about it, the construction line
+# c7 whose top end p5 is held on c4 by Coincident k8 and level with the
+# origin by Vertical k9, and c7's length k10; two fixed points' Fix symbols
+# frame the fit):
+#   1. A rest on c7 reveals k8 and k9, which refer to its end p5, and its
+#      own length k10; leaving it ends that.
+#   2. A rest on the circle c4 reveals k8, which holds a point on it, and
+#      not k9: the circle's centre is the origin, whose relations with other
+#      curves are not the circle's.
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS). The pointer stays within x -40..40 mm,
+# y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-hover-reveal-ends-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+
+# 1. The line: the two constraints of its end, and its own length.
+mark
+sketch-move 0 -23
+wait-log '^Sketch hover reveals c7: constraints k8 k9; dimensions k10; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for c7: [0-9]+ dimension\(s\), [0-9]+ constraint symbol\(s\); highlighted k8 k9 k10$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-hover-reveal-ends-c7.png'
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c7 ended \(the pointer left\)$' 10
+wait-log '^Sketch hover reveal drawn: none$' 10
+wait-idle
+
+# 2. The circle about the origin: the Coincident on it, not the origin's
+# Vertical.
+mark
+sketch-move 10 0
+wait-log '^Sketch hover reveals c4: constraints k8; dimensions none; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for c4: [0-9]+ dimension\(s\), [0-9]+ constraint symbol\(s\); highlighted k8$' 10
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c4 ended \(the pointer left\)$' 10
+wait-idle
+
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

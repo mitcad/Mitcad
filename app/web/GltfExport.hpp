@@ -9,6 +9,7 @@
 // placements as matrices, metres, Y up, the appearances as materials and
 // textures.
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
@@ -34,6 +35,11 @@ struct GltfOptions {
   // Only these bodies (uids), every placement of each; empty: every
   // visible body.
   QStringList bodies;
+  // Of those bodies, per body uid, the placements written: their
+  // occurrence paths ("O1/O4", empty for the root), as the `export`
+  // command's `occurrences` (mitcad#4107: Selected bodies writes only the
+  // occurrences picked); a body not listed at every placement.
+  QHash<QString, QStringList> occurrences;
   // Text glTF: confirm all existing outputs together before writing.
   std::function<bool(const QStringList&)> confirmOverwrite;
 };

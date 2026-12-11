@@ -121,7 +121,8 @@ development build 12 of 12 falling back, and that build with OCCT's
 TKFillet library of the same port chain less one patch 4 of 4 parametric.
 That patch (3916, a tighter C2 approximation of a chamfer's guide below
 1 mm) made the chamfer's walk fail at its size; it was taken out of the
-chain. The check slots' kernel is rebuilt with each bundle's port chain,
+chain (its replacement, port patch 4140, keeps that chamfer building,
+mitcad#4140). The check slots' kernel is rebuilt with each bundle's port chain,
 so the runs of a check alone do not show which build gave which outcome.
 Replay one binary several times (the import lab's `batch` with a list
 that names the design several times) before calling an outcome load

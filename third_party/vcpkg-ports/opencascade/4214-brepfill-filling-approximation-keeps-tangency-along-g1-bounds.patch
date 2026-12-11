@@ -1,0 +1,343 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Filling: the approximation of the plate kept tangent along the bounds of
+order G1 or more, on request (mitcad#4214).
+
+BRepFill_Filling::Build approximates the plate (GeomPlate_MakeApprox) by
+at most MaxSegments patches of degree MaxDeg, the grid refined evenly, with
+GeomPlate_PlateG0Criterion: the distance from the boundaries' points only.
+Where a G1 boundary turns sharply, the plate bends sharply next to it and a
+patch across the turn follows the plate's points but not its normal. Two
+faces whose edges are arcs of radius 5 meeting in line at a joint and
+bending opposite ways, a filling G1 to both (degree 3, 15 points, 2
+iterations, 9 patches of degree 8): the plate is tangent to both faces
+within 0.0013 rad, the approximation turned the normal by up to 0.0232 rad
+within 2.4 mm of the joint. A boundary surface over the free edges of two
+swept surfaces meeting so turned up to 0.05 rad within about 3 mm of their
+joint.
+
+SetApproxG1Tolerance (BRepFill_Filling, BRepOffsetAPI_MakeFilling; DRAW:
+fillingparam -g angle): after the approximation as before, the plate's
+normal is taken at 65 points along each bound of order G1 or more, closer
+together towards its ends, and compared with the approximation's. When none
+turns by more than the angle the approximation is kept as it is. Otherwise
+the plate is approximated again with the G0 criterion and
+GeomPlate_PlateG1Criterion at those points together (each over its limit),
+the failing patches cut one at a time, up to 16 times MaxSegments patches,
+and that surface is kept when it turns the normal less. 0, the default,
+leaves the approximation as it is: OCCT's other users of the filling are
+not changed.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4214.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FillingCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FillingCommands.cxx
+index 547243e9..15265197 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FillingCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FillingCommands.cxx
+@@ -97,6 +97,9 @@ double TolAng      = defTolAng;
+ double TolCurv     = defTolCurv;
+ int    MaxDeg      = defMaxDeg;
+ int    MaxSegments = defMaxSegments;
++// The angle the approximation keeps the tangency along G1 boundaries within
++// (BRepOffsetAPI_MakeFilling::SetApproxG1Tolerance), fillingparam -g; 0: off.
++double ApproxG1Tolerance = 0.0;
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+ //  commande plate : resultat face sur surface plate
+@@ -518,6 +521,7 @@ static int filling(Draw_Interpretor& di, int n, const char** a)
+                                         TolCurv,
+                                         MaxDeg,
+                                         MaxSegments);
++  MakeFilling.SetApproxG1Tolerance(ApproxG1Tolerance);
+   TopoDS_Face               InitFace = TopoDS::Face(DBRep::Get(a[5], TopAbs_FACE));
+   if (!InitFace.IsNull())
+   {
+@@ -672,6 +676,7 @@ static int fillingparam(Draw_Interpretor& di, int n, const char** a)
+     di << "-r deg nbPonC nbIt anis : to set filling options\n";
+     di << "-c t2d t3d tang tcur : to set tolerances\n";
+     di << "-a maxdeg maxseg : Approximation option\n";
++    di << "-g angle : approximation keeps the tangency along G1 boundaries within angle (0: off)\n";
+   }
+   else if (n > 1)
+   {
+@@ -741,6 +746,10 @@ static int fillingparam(Draw_Interpretor& di, int n, const char** a)
+       MaxDeg      = Draw::Atoi(a[2]);
+       MaxSegments = Draw::Atoi(a[3]);
+     }
++    else if (strcmp(flag, "-g") == 0 && n == 3)
++    {
++      ApproxG1Tolerance = Draw::Atof(a[2]);
++    }
+     else
+     {
+       // std::cout<<"Wrong parameters"<<std::endl;
+diff --git a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.cxx b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.cxx
+index 6aa79572..96988059 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.cxx
+@@ -42,6 +42,19 @@
+ #include <GeomPlate_CurveConstraint.hxx>
+ #include <GeomPlate_MakeApprox.hxx>
+ #include <GeomPlate_PlateG0Criterion.hxx>
++#include <GeomPlate_PlateG1Criterion.hxx>
++#include <AdvApp2Var_Context.hxx>
++#include <AdvApp2Var_Criterion.hxx>
++#include <AdvApp2Var_Patch.hxx>
++#include <Standard_ErrorHandler.hxx>
++#include <Standard_Failure.hxx>
++#include <gp.hxx>
++#include <gp_Vec.hxx>
++#include <gp_XYZ.hxx>
++#include <GeomPlate_Surface.hxx>
++#include <algorithm>
++#include <cmath>
++#include <vector>
+ #include <GeomPlate_PointConstraint.hxx>
+ #include <gp_Pnt.hxx>
+ #include <Precision.hxx>
+@@ -568,6 +581,164 @@ void BRepFill_Filling::FindExtremitiesOfHoles(const NCollection_List<TopoDS_Shap
+ 
+ //=================================================================================================
+ 
++namespace
++{
++// Distance and angle at once (BRepFill_Filling::SetApproxG1Tolerance): a
++// patch of the approximation is satisfied when it meets both criteria, its
++// value the larger of the two, each over its own limit; a patch that fails is
++// cut, one at a time.
++class FillingG0G1Criterion : public AdvApp2Var_Criterion
++{
++public:
++  FillingG0G1Criterion(const GeomPlate_PlateG0Criterion& theG0,
++                       const double                      theG0Max,
++                       const GeomPlate_PlateG1Criterion& theG1,
++                       const double                      theG1Max)
++      : myG0(theG0),
++        myG0Max(theG0Max),
++        myG1(theG1),
++        myG1Max(theG1Max)
++  {
++    myMaxValue    = 1.0;
++    myType        = AdvApp2Var_Absolute;
++    myRepartition = AdvApp2Var_Incremental;
++  }
++
++  void Value(AdvApp2Var_Patch& thePatch, const AdvApp2Var_Context& theContext) const override
++  {
++    myG0.Value(thePatch, theContext);
++    const double aDistance = thePatch.CritValue();
++    myG1.Value(thePatch, theContext);
++    const double anAngle = thePatch.CritValue();
++    thePatch.SetCritValue(std::max(aDistance / myG0Max, anAngle / myG1Max));
++  }
++
++  bool IsSatisfied(const AdvApp2Var_Patch& thePatch) const override
++  {
++    return thePatch.CritValue() < myMaxValue;
++  }
++
++private:
++  const GeomPlate_PlateG0Criterion& myG0;
++  double                            myG0Max;
++  const GeomPlate_PlateG1Criterion& myG1;
++  double                            myG1Max;
++};
++
++// A bound of order G1 or more: its curve on the plate and its edge's range.
++struct TangentBound
++{
++  occ::handle<Geom2d_Curve> Curve;
++  double                    First;
++  double                    Last;
++};
++
++// Points along each bound of order G1 or more, closer together towards its
++// ends (where two bounds meet), with the plate's normal at each.
++void tangencyPoints(const std::vector<TangentBound>&      theBounds,
++                    const occ::handle<GeomPlate_Surface>& thePlate,
++                    NCollection_Sequence<gp_XY>&          thePoints,
++                    NCollection_Sequence<gp_XYZ>&         theNormals)
++{
++  constexpr int aNbIntervals = 64;
++  for (const TangentBound& aBound : theBounds)
++  {
++    const occ::handle<Geom2d_Curve>& aCurve = aBound.Curve;
++    const double aFirst = std::max(aBound.First, aCurve->FirstParameter());
++    const double aLast  = std::min(aBound.Last, aCurve->LastParameter());
++    for (int k = 0; k <= aNbIntervals; ++k)
++    {
++      const double aT = aFirst + (aLast - aFirst) * (1.0 - std::cos(M_PI * k / aNbIntervals)) / 2.0;
++      const gp_Pnt2d anUV = aCurve->Value(aT);
++      gp_Pnt         aP;
++      gp_Vec         aDU, aDV;
++      thePlate->D1(anUV.X(), anUV.Y(), aP, aDU, aDV);
++      const gp_Vec aNormal = aDU ^ aDV;
++      if (aNormal.Magnitude() > gp::Resolution())
++      {
++        thePoints.Append(anUV.XY());
++        theNormals.Append(aNormal.XYZ());
++      }
++    }
++  }
++}
++
++// The largest angle between the surface's normal and the given ones at the
++// points (either way round); a point where the surface has no normal counts
++// as a right angle.
++double worstTurn(const occ::handle<Geom_BSplineSurface>& theSurface,
++                 const NCollection_Sequence<gp_XY>&      thePoints,
++                 const NCollection_Sequence<gp_XYZ>&     theNormals)
++{
++  double aWorst = 0.0;
++  for (int i = 1; i <= thePoints.Length(); ++i)
++  {
++    gp_Pnt aP;
++    gp_Vec aDU, aDV;
++    theSurface->D1(thePoints(i).X(), thePoints(i).Y(), aP, aDU, aDV);
++    const gp_Vec aNormal = aDU ^ aDV;
++    if (aNormal.Magnitude() <= gp::Resolution())
++    {
++      aWorst = std::max(aWorst, M_PI / 2.0);
++      continue;
++    }
++    const double anAngle = aNormal.Angle(gp_Vec(theNormals(i)));
++    aWorst               = std::max(aWorst, std::min(anAngle, M_PI - anAngle));
++  }
++  return aWorst;
++}
++
++// The approximation of the plate kept tangent along the bounds of order G1
++// or more (BRepFill_Filling::SetApproxG1Tolerance): theSurface when it turns
++// the plate's normal there by theAngle at most; otherwise the plate
++// approximated again with the distance and the angle as criteria, when that
++// turns it less.
++occ::handle<Geom_BSplineSurface> keepTangency(
++  const occ::handle<GeomPlate_Surface>&                              thePlate,
++  const occ::handle<Geom_BSplineSurface>&                            theSurface,
++  const NCollection_Sequence<gp_XY>&                                 theS2d,
++  const NCollection_Sequence<gp_XYZ>&                                theS3d,
++  const double                                                       theG0Max,
++  const std::vector<TangentBound>&                                   theBounds,
++  const double                                                       theTol3d,
++  const int                                                          theMaxSegments,
++  const int                                                          theMaxDeg,
++  const double                                                       theAngle)
++{
++  NCollection_Sequence<gp_XY>  aPoints;
++  NCollection_Sequence<gp_XYZ> aNormals;
++  tangencyPoints(theBounds, thePlate, aPoints, aNormals);
++  if (aPoints.IsEmpty())
++  {
++    return theSurface;
++  }
++  const double aTurn = worstTurn(theSurface, aPoints, aNormals);
++  if (aTurn <= theAngle)
++  {
++    return theSurface;
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    GeomPlate_PlateG0Criterion aG0(theS2d, theS3d, theG0Max);
++    GeomPlate_PlateG1Criterion aG1(aPoints, aNormals, theAngle);
++    FillingG0G1Criterion       aCriterion(aG0, theG0Max, aG1, theAngle);
++    GeomPlate_MakeApprox anApprox(thePlate, aCriterion, theTol3d, 16 * theMaxSegments, theMaxDeg);
++    const occ::handle<Geom_BSplineSurface> aFiner = anApprox.Surface();
++    if (!aFiner.IsNull() && worstTurn(aFiner, aPoints, aNormals) < aTurn)
++    {
++      return aFiner;
++    }
++  }
++  catch (const Standard_Failure&)
++  {
++  }
++  return theSurface;
++}
++} // namespace
++
++//=================================================================================================
++
+ void BRepFill_Filling::Build()
+ {
+   myBuilder.reset(new GeomPlate_BuildPlateSurface(myDegree,
+@@ -704,6 +875,31 @@ void BRepFill_Filling::Build()
+     GeomPlate_PlateG0Criterion Criterion(S2d, S3d, seuil);
+     GeomPlate_MakeApprox       Approx(GPlate, Criterion, myTol3d, myMaxSegments, myMaxDeg);
+     Surface = Approx.Surface();
++    if (myApproxG1Tolerance > 0.0 && !Surface.IsNull())
++    {
++      std::vector<TangentBound> aBounds;
++      const occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>> aCurves =
++        myBuilder->Curves2d();
++      for (i = 1; i <= myBoundary.Length() && i <= aCurves->Upper(); i++)
++      {
++        if (myBoundary(i).myOrder != GeomAbs_C0 && !aCurves->Value(i).IsNull())
++        {
++          double aFirst = 0.0, aLast = 0.0;
++          BRep_Tool::Range(myBoundary(i).myEdge, aFirst, aLast);
++          aBounds.push_back({aCurves->Value(i), aFirst, aLast});
++        }
++      }
++      Surface = keepTangency(GPlate,
++                             Surface,
++                             S2d,
++                             S3d,
++                             seuil,
++                             aBounds,
++                             myTol3d,
++                             myMaxSegments,
++                             myMaxDeg,
++                             myApproxG1Tolerance);
++    }
+   }
+   else
+   {
+diff --git a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.hxx b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.hxx
+index d0302ec5..77cd01e5 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.hxx
++++ b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_Filling.hxx
+@@ -116,6 +116,16 @@ public:
+   //! Sets the parameters used for approximation of the surface
+   Standard_EXPORT void SetApproxParam(const int MaxDeg = 8, const int MaxSegments = 9);
+ 
++  //! Keeps the tangency of the filling along its bounds of order G1 or
++  //! more within theAngle (radians) in the approximation of the plate: when
++  //! the approximation made with the approximation parameters turns the
++  //! plate's normal by more than theAngle at points along those bounds, it
++  //! is made again with a criterion of both distance and angle, its patches
++  //! cut one by one where they fail (up to 16 times MaxSegments patches),
++  //! and kept when it turns the normal less. 0 (the default) leaves the
++  //! approximation as it is.
++  void SetApproxG1Tolerance(const double theAngle) { myApproxG1Tolerance = theAngle; }
++
+   //! Loads the initial Surface
+   //! The initial surface must have orthogonal local coordinates,
+   //! i.e. partial derivatives dS/du and dS/dv must be orthogonal
+@@ -228,6 +238,7 @@ private:
+   bool                                                                     myAnisotropie;
+   bool                                                                     myIsInitFaceGiven;
+   bool                                                                     myIsDone;
++  double myApproxG1Tolerance = 0.0;
+ };
+ 
+ #endif // _BRepFill_Filling_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeFilling.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeFilling.hxx
+index 45fca455..51a42e92 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeFilling.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeFilling.hxx
+@@ -135,6 +135,13 @@ public:
+   //! which the filling surface can have.
+   Standard_EXPORT void SetApproxParam(const int MaxDeg = 8, const int MaxSegments = 9);
+ 
++  //! Keeps the tangency along the boundaries of order G1 or more within
++  //! theAngle (radians) when the plate is approximated: an approximation
++  //! that turns the plate's normal more there is made again with patches cut
++  //! where it does (BRepFill_Filling::SetApproxG1Tolerance). 0, the
++  //! default, leaves the approximation as it is.
++  void SetApproxG1Tolerance(const double theAngle) { myFilling.SetApproxG1Tolerance(theAngle); }
++
+   //! Loads the initial surface Surf to
+   //! begin the construction of the surface.
+   //! This optional function is useful if the surface resulting from

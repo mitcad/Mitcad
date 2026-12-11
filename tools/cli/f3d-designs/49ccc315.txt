@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A ring with fins at eight mouths (45 items). Its outer rim's rounding
+# (#35) runs over the mouths, the fins' crests touching the top (port
+# patch 1210, mitcad#1204); the inner rim's (#36) rolls on the top's far
+# edges before #35's blend, over slivers of a few micrometres at the
+# crests (port patch 1230, mitcad#1215). Since the faces on one surface
+# are joined after each feature (mitcad#1261), the inner cylinder is one
+# face whose seam lies under a crest, and #36's turn over the sliver
+# there carries its contact past the seam (port patch 1370, mitcad#1370).
+# A rounding of three edges (#30) and the circular pattern after it (#31)
+# fell back until the port patches of mitcad#2038 and mitcad#2031 (1805
+# rounds corners, so most likely 1805): both are parametric now.
+parametric: #30,#31,#34,#35,#36

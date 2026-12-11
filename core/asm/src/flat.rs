@@ -56,6 +56,8 @@ pub const SURFACE_ARC_SWEEP: i32 = 8;
 pub const SURFACE_ROLLING_BALL: i32 = 9;
 pub const SURFACE_OFFSET: i32 = 10;
 pub const SURFACE_UNKNOWN: i32 = 11;
+/// No data: made from the face's edges by the builder (mitcad#3992).
+pub const SURFACE_VERTEX_BLEND: i32 = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FlatGeometry {
@@ -221,6 +223,7 @@ fn encode_surface(s: &Surface, ints: &mut Vec<i32>, reals: &mut Vec<f64>) -> i32
             SURFACE_OFFSET
         }
         Surface::Unknown(_) => SURFACE_UNKNOWN,
+        Surface::VertexBlend => SURFACE_VERTEX_BLEND,
         Surface::Plane {
             origin,
             normal,
@@ -713,5 +716,68 @@ mod tests {
         assert_eq!(s.real_count, 1 + 9);
         assert_eq!(f.surfaces[1].kind, SURFACE_UNKNOWN);
         assert!(!f.shells[0].closed);
+    }
+
+    #[test]
+    fn encodes_vertex_blends_without_data() {
+        // A vertex blend stored without its surface (mitcad#3992): its kind
+        // only; the builder makes it from the face's edges. Its face counts
+        // in a closed shell, unlike one on an unknown surface.
+        let face = |surface: usize| Face {
+            surface,
+            reversed: true,
+            double_sided: false,
+            loops: vec![vec![
+                Coedge {
+                    edge: 0,
+                    forward: true,
+                },
+                Coedge {
+                    edge: 0,
+                    forward: false,
+                },
+            ]],
+            point_loops: vec![],
+        };
+        let body = Body {
+            lumps: vec![Lump {
+                shells: vec![Shell {
+                    faces: vec![0, 1],
+                    wire_edges: vec![],
+                }],
+            }],
+            faces: vec![face(0), face(1)],
+            edges: vec![Edge {
+                curve: 0,
+                t: [0.0, 1.0],
+                vertices: [0, 0],
+                tolerance: 0.0,
+            }],
+            vertices: vec![Vertex {
+                point: [0.0; 3],
+                tolerance: 0.0,
+            }],
+            curves: vec![Curve::Line {
+                origin: [0.0; 3],
+                dir: [1.0, 0.0, 0.0],
+            }],
+            surfaces: vec![
+                Surface::Plane {
+                    origin: [0.0; 3],
+                    normal: [0.0, 0.0, 1.0],
+                    u_dir: [1.0, 0.0, 0.0],
+                },
+                Surface::VertexBlend,
+            ],
+            transform: None,
+        };
+        assert!(body.is_solid());
+        assert_eq!(Surface::VertexBlend.kind(), "vertex blend");
+        let f = FlatBody::from_body(&body);
+        let s = f.surfaces[1];
+        assert_eq!(s.kind, SURFACE_VERTEX_BLEND);
+        assert_eq!((s.int_count, s.real_count), (0, 0));
+        assert!(f.faces[1].reversed);
+        assert!(f.shells[0].closed);
     }
 }

@@ -633,22 +633,24 @@ pub(super) fn relief_tool(
     upper: bool,
     outside: f64,
 ) -> Result<MaterialRegion, String> {
-    if [relief.width, relief.depth]
-        .iter()
-        .any(|v| !v.is_finite() || *v <= TOLERANCE)
-    {
-        return Err("sheet endpoint relief requires positive width and depth".into());
+    if let Some(refusal) = relief.size_refusal() {
+        return Err(refusal);
     }
+    // A Tear (mitcad#4052) is the smallest slot a sound body holds: its
+    // clearance wide, from its clearance behind the bend's start line out
+    // past the material, so that the material beside the bend's end does
+    // not touch the bend's end over a face.
+    let (width, depth) = (relief.cut_width(), relief.cut_depth());
     let (v0, v1) = if upper {
-        (end, end + relief.width)
+        (end, end + width)
     } else {
-        (end - relief.width, end)
+        (end - width, end)
     };
-    let back = tangent - relief.depth;
+    let back = tangent - depth;
     match relief.kind {
         // Saved Tear bend reliefs retain their original contour and curve
-        // identities. New Tear bend reliefs are refused when authored.
-        ReliefKind::Rectangular | ReliefKind::Tear => {
+        // identities. New ones are the type `slit` (mitcad#4052).
+        ReliefKind::Rectangular | ReliefKind::Tear | ReliefKind::Slit => {
             rectangle(feature, slot, [back, v0], [outside, v1])
         }
         ReliefKind::Round => {
@@ -1423,8 +1425,9 @@ fn beside_ends(
     relief: &Relief<f64>,
 ) -> (bool, bool) {
     let none = (false, false);
+    // (A Tear's slit is its clearance wide, mitcad#4052.)
     if tangent > -TOLERANCE
-        || [relief.width, relief.depth]
+        || [relief.cut_width(), relief.cut_depth()]
             .iter()
             .any(|v| !v.is_finite() || *v <= TOLERANCE)
     {
@@ -1444,7 +1447,7 @@ fn beside_ends(
             .iter()
             .any(|region| crate::sheet::flat::contains(region, p))
     };
-    let half = relief.width / 2.0;
+    let half = relief.cut_width() / 2.0;
     (
         whole.0 && reach.0 <= TOLERANCE && !concave_start && inside(-half),
         whole.1 && reach.1 <= TOLERANCE && !concave_end && inside(frame.width + half),
@@ -1684,7 +1687,7 @@ fn flange_built<K: Kernel>(
         // relief inside the span (mitcad#2117).
         None if d.relieve_ends && d.offsets.is_none() && d.width.is_none() => {
             let (lo, hi) = flange_span(d, frame.width)?;
-            let w = d.relief.as_ref().unwrap_or(&rules.bend_relief).width;
+            let w = d.relief.as_ref().unwrap_or(&rules.bend_relief).cut_width();
             let (at_start, at_end) = concave_ends(&state, &d.boundary, &frame, d.run)?;
             let span = (if at_start { w } else { lo }, if at_end { w } else { hi });
             if span.0 + span.1 >= frame.width - TOLERANCE {
@@ -1759,10 +1762,12 @@ fn flange_built<K: Kernel>(
             }
             *r
         }
-        _ => relief.depth,
+        _ => relief.cut_depth(),
     };
     let uid = ctx.uid;
-    // Where the bend reliefs are cut (below), for the flange's sizes.
+    // Where the bend reliefs are cut (below), for the flange's sizes. (A
+    // Tear at the edge, mitcad#4052, is the clearance's square behind the
+    // edge: it ends the boundary's port where the bend ends.)
     let relief_ends = (
         (start, start > TOLERANCE || beside.0),
         (end, end > TOLERANCE || beside.1),
@@ -1778,10 +1783,10 @@ fn flange_built<K: Kernel>(
         (start - reach.0, end - reach.1),
         |far| {
             let mut tools = Vec::new();
-            if start > TOLERANCE || beside.0 {
+            if relief_ends.0.1 {
                 tools.push(relief_tool(uid, 20, relief, tangent, start, false, far)?);
             }
-            if end > TOLERANCE || beside.1 {
+            if relief_ends.1.1 {
                 tools.push(relief_tool(
                     uid,
                     30,
@@ -1812,26 +1817,31 @@ fn flange_built<K: Kernel>(
     if width <= TOLERANCE {
         return Err("the flange's setback line leaves no material along its boundary".into());
     }
-    // Where its panel draws its sizes (mitcad#3717): a flange of its own
-    // angle and length on one edge (not a cross-section's or a hem's
-    // bends, not on a lofted flange's sheet); the Length's wall only
-    // without a profile.
-    if own_steps && d.hem.is_none() && lofted.is_none() {
-        ctx.flange_sizes = Some(super::flange_sizes::flange_sizes(
+    // Where its panel draws its sizes (mitcad#3717): a flange on one edge
+    // (not a hem's bends, not on a lofted flange's sheet); the Length's
+    // wall only without a profile. A cross-section's first bend (a Contour
+    // Flange's, mitcad#4052) has its offsets and relief only: its angles
+    // and lengths are the section sketch's dimensions.
+    if d.hem.is_none() && lofted.is_none() {
+        let mut sizes = super::flange_sizes::flange_sizes(
             d,
             &super::flange_sizes::FlangePlace {
                 frame: &frame,
                 metrics: &metrics,
                 tangent,
                 span: (start, end),
-                wall: (profile.is_none() && steps.len() == 1).then_some(first.wall),
+                wall: (own_steps && profile.is_none() && steps.len() == 1).then_some(first.wall),
                 relief: Some(super::flange_sizes::ReliefPlace {
                     relief,
                     start: relief_ends.0,
                     end: relief_ends.1,
                 }),
             },
-        ));
+        );
+        if !own_steps {
+            sizes.angle = None;
+        }
+        ctx.flange_sizes = Some(sizes);
     }
     let mut axial = frame.to_operation;
     axial.origin[1] -= start;
@@ -2793,12 +2803,11 @@ fn fold_panel<K: Kernel>(
     } else {
         frame.width
     };
+    // A line ending inside material needs a relief with a size, or a Tear
+    // (mitcad#4052), before anything is trimmed.
     if ends.contains(&FoldEnd::Inside) {
-        if !relief.depth.is_finite() || relief.depth <= TOLERANCE {
-            return Err("sheet endpoint relief must extend behind the tangent".into());
-        }
-        if !relief.width.is_finite() || relief.width <= TOLERANCE {
-            return Err("sheet endpoint relief requires a positive explicit clearance".into());
+        if let Some(refusal) = relief.size_refusal() {
+            return Err(refusal);
         }
         if relief.kind == ReliefKind::Round && relief.depth < relief.width / 2.0 + TOLERANCE {
             return Err("round sheet relief depth must include its semicircular tip".into());
@@ -2904,12 +2913,12 @@ fn fold_panel<K: Kernel>(
     // inside end's relief past it.
     let reach = [
         if ends[0] == FoldEnd::Inside {
-            low - relief.width
+            low - relief.cut_width()
         } else {
             low
         },
         if ends[1] == FoldEnd::Inside {
-            high + relief.width
+            high + relief.cut_width()
         } else {
             high
         },

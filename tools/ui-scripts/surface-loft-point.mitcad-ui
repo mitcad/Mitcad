@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Surface Loft from sketch curves to a vertex (mitcad#4290), on
+# surface-loft-point.json (Sketch1 F1: an open half circle of radius 20
+# through (0, 20, 0); Box1 F2: a 10 mm square post about the origin, 30 mm
+# high):
+#   1. Surface Loft: the arc picked, then the post's top corner at
+#      (5, -5, 30); the point's End Condition shows Point Sharp (a point
+#      has no Free), the preview builds and the surface is added (Loft1,
+#      F3): one face, its second section the point, no end condition
+#      stored (a sharp tip is left out of the definition, as Free is).
+#   2. The loft opens in its panel again from the timeline with both
+#      picks and Point Sharp; End Condition Point Tangent, saved.
+#   3. Opened again with Point Tangent: back to Point Sharp, saved.
+# Run by tools/ui-surface-loft-point-test.sh (Linux) in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The arc (its middle at (0, 20, 0)), then the post's top corner at
+#    its largest x and smallest y.
+mark
+command surface.loft
+wait-log '^Command Surface Loft started'
+wait-idle
+click-view-point 0,20,0
+wait-log '^Surface Loft Sections: 1 sketch curve' 20
+expect-no-log ' not taken: '
+wait-idle
+mark
+click-pick 'vertex F2[.]b0/V[{](?=[^ ]*F2:side0[|}])(?=[^ ]*F2:side1[|}])(?=[^ ]*F2:top[|}])[^ ]*[}] at '
+wait-log '^Surface Loft Sections: .*vert' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Loft error: '
+expect-choice-text end_condition '^Point Sharp$'
+mark
+key Return
+wait-log '^Added surface loft through 2 sections' 60
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+capture-model-number faces '{"query":"properties","bodies":["F3.b0"]}' total.faces
+expect-near ${faces} 1 0 0
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.type '^curves$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.1.type '^point$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.end_condition '^null$'
+
+# 2. Opened from the timeline with both picks and Point Sharp: Point
+#    Tangent at the point.
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F3 with Surface Loft$'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+expect-choice-text end_condition '^Point Sharp$'
+mark
+qt-choice input_end_condition 'Point Tangent'
+wait-log '^Surface Loft: End Condition = Point Tangent$' 20
+wait-idle
+expect-choice-text end_condition '^Point Tangent$'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F3$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F3"}' def.end_condition.type '^point_tangent$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.1.type '^point$'
+capture-model-number faces '{"query":"properties","bodies":["F3.b0"]}' total.faces
+expect-near ${faces} 1 0 0
+
+# 3. Opened again with Point Tangent: back to Point Sharp.
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F3 with Surface Loft$'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-choice-text end_condition '^Point Tangent$'
+mark
+qt-choice input_end_condition 'Point Sharp'
+wait-log '^Surface Loft: End Condition = Point Sharp$' 20
+wait-idle
+expect-choice-text end_condition '^Point Sharp$'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F3$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F3"}' def.end_condition '^null$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.type '^curves$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

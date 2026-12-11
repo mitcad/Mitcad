@@ -85,7 +85,9 @@
 //   key-down <key>          the key pressed and held: its shortcut offer and
 //                           its press for the widget with the focus, no
 //                           shortcut, no release (ctrl: Ctrl held alone,
-//                           which hides a command's preview, mitcad#1421)
+//                           which hides a command's preview, mitcad#1421;
+//                           alt: Alt held, delivered as the platforms do,
+//                           mitcad#4101)
 //   key-up <key>            its release
 //   key-chord <key> <key2>  <key> pressed, then at once (in the same turn of
 //   key-chord <key> wheel <x%> <y%> <notches>
@@ -467,6 +469,7 @@
 //                           fixes navigation in this test process only
 //   click-pick <regex>      like click-logged, among the "Pick <kind> <name>
 //                           at x,y" lines after the last "Pick places:"
+//   dblclick-pick <regex>   a double-click there (mitcad#4143)
 //   native-viewport-click-pick <regex> the same newest pick-place batch,
 //                           clicked through AppKit's actual hit-test/event
 //                           path, rejecting native chrome covering the point
@@ -555,11 +558,18 @@
 //                           value drawn on its arc instead, placed: drawn
 //                           where it was placed (mitcad#2809)
 //   sketch-drag <x1> <y1> <x2> <y2>
+//   sketch-move <x> <y> [mods]  the pointer moved there with no button held;
+//                           mods (alt, shift, ...) on that move only, e.g.
+//                           Alt while a tool places a point (mitcad#4101)
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
 //                           only, e.g. Shift during a drag (mitcad#1538)
 //   drawing-sheet-pointer press|move|release <x> <y> [mods]  the same
 //                           left-drag events at drawing sheet millimetres
+//   drawing-sheet-move <x> <y> [mods]  the pointer moved to a drawing sheet
+//                           point (mm) with no button held, mods on that
+//                           move only, as sketch-move: Alt while a sheet
+//                           tool follows the pointer (mitcad#4184)
 //   drawing-sheet-drag <x1> <y1> <x2> <y2> [button] [mods]  a drag between
 //                           drawing sheet points (mm) with drag's moves
 //                           between; middle: the sheet's pan (mitcad#3390)

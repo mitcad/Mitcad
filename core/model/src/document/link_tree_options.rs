@@ -18,7 +18,10 @@
 //! it, so that its uids stay (a flexible occurrence keeps its own values
 //! within the new limits, and a joint of the parent on one of its parts
 //! holds). A change of this design's parameters that changes a value does
-//! the same in its undo step ([`Document::follow_tree_options`]); a value
+//! the same in its undo step ([`Document::follow_tree_options`]); the
+//! lines reading it again writes (a placement's own value of a joint the
+//! new options leave out dropped) are the command's, as Update Link's are
+//! (mitcad#4253, [`Document::take_link_messages`]); a value
 //! the source's rules or closed table do not allow keeps the tree as it
 //! was and gives the options an `error`, the change itself goes through
 //! (decision 11). A file read again (Update Link, opening) becomes the
@@ -1066,8 +1069,11 @@ impl<K: Kernel> Document<K> {
             }),
         };
         let undo = format!("Change Options of {name}");
-        self.apply(|state| {
-            let mut messages = Vec::new();
+        // The lines Update Link would give for the same change (a flexible
+        // placement's own value of a joint the options leave out dropped):
+        // the command's, once the step is taken (mitcad#4253).
+        let mut messages = Vec::new();
+        let changed = self.apply(|state| {
             state.update_link_tree(update, &mut messages)?;
             if let Some(wanted) = &renamed {
                 let free = state.free_component_name(wanted);
@@ -1100,7 +1106,9 @@ impl<K: Kernel> Document<K> {
                 removed: None,
             };
             Ok((undo, changed))
-        })
+        })?;
+        self.link_messages.extend(messages);
+        Ok(changed)
     }
 
     /// A design linked with its components and options read again from
@@ -1170,8 +1178,13 @@ impl<K: Kernel> Document<K> {
     /// one whose values the source's rules do not allow, or that cannot be
     /// read in them, keeps what it was with the options' `error`
     /// (decision 11: the change itself goes through). Whether anything
-    /// changed.
-    pub(super) fn follow_tree_options(&self, next: &mut DocState) -> Result<bool, ModelError> {
+    /// changed; the lines reading them again wrote, as Update Link gives
+    /// them, go to `messages` (mitcad#4253).
+    pub(super) fn follow_tree_options(
+        &self,
+        next: &mut DocState,
+        messages: &mut Vec<String>,
+    ) -> Result<bool, ModelError> {
         let linked: Vec<ComponentUid> = next
             .assembly
             .components
@@ -1285,8 +1298,8 @@ impl<K: Kernel> Document<K> {
                         options: now,
                     }),
                 };
-                let mut messages = Vec::new();
-                trial.update_link_tree(update, &mut messages)?;
+                let mut lines = Vec::new();
+                trial.update_link_tree(update, &mut lines)?;
                 // A library part's record follows its designation
                 // (mitcad#2948).
                 super::component_options::refresh_library_record(
@@ -1297,12 +1310,15 @@ impl<K: Kernel> Document<K> {
                     state,
                     &old_per,
                 );
-                Ok(())
+                Ok(lines)
             });
             match outcome {
-                Ok(()) => {
+                Ok(lines) => {
                     *next = trial;
                     changed = true;
+                    // Only a refresh that was taken: one that failed
+                    // keeps the tree as it was.
+                    messages.extend(lines);
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => changed |= failed(next, e.to_string(), made.values),

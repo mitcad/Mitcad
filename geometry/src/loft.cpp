@@ -359,13 +359,16 @@ ShapePtr loft(const LoftSpec& spec) {
     throw std::invalid_argument("a smooth closed loft needs three or more sections");
   }
   // Chains of curves (mitcad#2345): a surface through chains only, all
-  // open or all closed (checked once they are wires).
+  // open or all closed (checked once they are wires), and points first or
+  // last (mitcad#4290; checked above): the sheet ends in the point, an open
+  // chain's ends running to it along the side edges.
   const bool chains = std::any_of(spec.sections.begin(), spec.sections.end(),
                                   [](const LoftSection& s) { return s.kind == LoftSection::Kind::Chain; });
   if (chains) {
-    if (!std::all_of(spec.sections.begin(), spec.sections.end(),
-                     [](const LoftSection& s) { return s.kind == LoftSection::Kind::Chain; })) {
-      throw std::invalid_argument("a loft of curve sections has only curve sections");
+    if (!std::all_of(spec.sections.begin(), spec.sections.end(), [](const LoftSection& s) {
+          return s.kind == LoftSection::Kind::Chain || s.kind == LoftSection::Kind::Point;
+        })) {
+      throw std::invalid_argument("a loft of curve sections has only curve sections, and points first or last");
     }
     if (spec.solid) {
       throw std::invalid_argument("a loft of curve sections is a surface");
@@ -429,9 +432,10 @@ ShapePtr loft(const LoftSpec& spec) {
       throw std::invalid_argument("a loft needs a section that is not a point");
     }
     if (chains) {
-      const bool open = !BRep_Tool::IsClosed(sections.front().shape);
+      // A point section is neither (mitcad#4290).
+      const bool open = !BRep_Tool::IsClosed(named->shape);
       for (const Prepared& section : sections) {
-        if (BRep_Tool::IsClosed(section.shape) == open) {
+        if (!section.point && BRep_Tool::IsClosed(section.shape) == open) {
           throw std::invalid_argument("the curve sections must be all open or all closed");
         }
       }

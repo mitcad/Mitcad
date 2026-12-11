@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Sketch1 on XY for tools/ui-scripts/sketch-alt-drag-menu.mitcad-ui (mitcad#4101): two free points that frame the view's fit, at (-40, -30) and (40, 30), and one inside at (20, -10) (the top right corner is under the orientation cube); the test drags (-40, -30) and (20, -10) and places a Printable Circle at (-20, 10)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-40, -30]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [40, 30]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [20, -10]}
+]

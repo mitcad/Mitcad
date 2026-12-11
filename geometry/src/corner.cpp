@@ -45,6 +45,7 @@
 
 #include "mitcad/geometry/user_error.hpp"
 
+#include "corner_filling.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
 #include "util.hpp"
@@ -54,10 +55,8 @@ namespace {
 
 using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
 
-// How closely the patch must meet the faces around it: position (mm) and
-// the angle between the normals (radians).
-constexpr double kPatchGap = 1.0e-4;
-constexpr double kPatchAngle = 1.0e-2;
+// (How closely the patch must meet the faces around it, kPatchGap and
+// kPatchAngle: corner_filling.hpp.)
 constexpr double kHalfTurn = 3.14159265358979323846;
 
 // A length for an error's detail ("8 mm").
@@ -65,6 +64,26 @@ std::string mm(double value) {
   char text[64];
   std::snprintf(text, sizeof text, "%.9g mm", value);
   return text;
+}
+
+// A failure of a step common to all the corners (the cuts across the
+// roundings, the closed body): with setbacks asked for at listed corners
+// (mitcad#3952) it is painted at those corners, so that the command that
+// listed them is refused with nothing changed (mitcad#4000); plain words
+// otherwise, as before.
+std::string corners_error(const std::string& message, const std::vector<Setback>& corners) {
+  std::vector<ErrorPlace> places;
+  std::string listed;
+  for (const Setback& corner : corners) {
+    if (corner.asked) {
+      places.push_back(vertex_place(corner.vertex));
+      listed += (listed.empty() ? "" : ", ") + corner.vertex;
+    }
+  }
+  if (places.empty()) {
+    return message;
+  }
+  return placed_error(message, message + " (setbacks listed at vertices " + listed + ")", places);
 }
 
 // The images of a face of the input in the split shape: its pieces, or
@@ -379,7 +398,7 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
   }
   detail::build(split);
   if (!split.IsDone()) {
-    throw std::runtime_error("the roundings could not be cut for a setback corner");
+    throw std::runtime_error(corners_error("the roundings could not be cut for a setback corner", corners));
   }
   const TopoDS_Shape cut = split.Shape();
   Ancestors faces_of_edge;
@@ -447,8 +466,9 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
     }
     // Tangent to the faces outside where what it replaces was (the
     // roundings and their corner) when `tangent`, through the edges
-    // elsewhere (a bevel meets its faces at an angle).
-    BRepOffsetAPI_MakeFilling filling(3, 15, 2, false, 1.0e-5, kPatchGap, kPatchAngle, 0.1, 8, 9);
+    // elsewhere (a bevel meets its faces at an angle). The approximation
+    // keeps the tangency (corner_filling.hpp, mitcad#4222).
+    CornerFilling filling;
     int bounds = 0;
     NCollection_List<TopoDS_Shape> boundary;
     for (int h = 1; h <= hole.Extent(); ++h) {
@@ -515,7 +535,7 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
     shell = TopoDS::Shell(it.Current());
   }
   if (shells != 1 || !BRep_Tool::IsClosed(shell)) {
-    throw std::runtime_error("the setback corners do not close the body");
+    throw std::runtime_error(corners_error("the setback corners do not close the body", corners));
   }
   BRepBuilderAPI_MakeSolid make(shell);
   TopoDS_Solid solid = make.Solid();

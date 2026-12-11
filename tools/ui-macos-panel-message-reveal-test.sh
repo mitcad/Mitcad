@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp app/framework/TestDriver.cpp
-# check-all sources: tools/cli tools/ui-scripts/panel-message-reveal.mitcad-ui tools/ui-scripts/panel-message-top.json
+# check-all sources: tools/cli tools/ui-scripts/panel-message-reveal.mitcad-ui tools/ui-scripts/panel-message-cut.json
 # A panel's new error scrolled into view by the panel itself (mitcad#1884)
 # on macOS, through the test driver (tools/ui-scripts/panel-message-reveal.mitcad-ui,
-# the same script as the Linux and Windows tests'): a cube's Extrude edited
-# in a 1280 x 660 window, Docked and then Floating, its Distance typed -5 (Symmetric)
-# fails the preview, and the panel's error box and the Distance field typed
+# the same script as the Linux and Windows tests'): a symmetric cut from a
+# plane 30 mm off a cube edited in a 1280 x 940 window, Docked and then
+# Floating, its Distance typed 10 reaches no body and fails the preview,
+# and the panel's error box and the Distance field typed
 # in lie within the page's view ("Panel Extrude view y A to B") without the
 # test scrolling to the box; Docked, the page scrolled to it by itself.
 # Usage: tools/ui-macos-panel-message-reveal-test.sh <app> <mitcad-cli> [output directory]
@@ -21,7 +22,7 @@ ui_init "$1" "${3:-ui-macos-panel-message-reveal}"
 UI_TIMEOUT=180
 mkdir -p "$UI_OUT/files"
 design=$UI_OUT/files/panel-message-reveal.mitcad
-"$2" run "$here/ui-scripts/panel-message-top.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 || {
+"$2" run "$here/ui-scripts/panel-message-cut.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 || {
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
@@ -62,7 +63,7 @@ for layout in docked floating; do
     if [ "${scrolled:-0}" -gt 0 ]; then
       ui_pass "docked: the page scrolled $scrolled px to the error by itself"
     else
-      ui_fail "docked: the page did not scroll for the error (the panel is no longer higher than its page at 1280 x 660)"
+      ui_fail "docked: the page did not scroll for the error (the panel is no longer higher than its page at 1280 x 940)"
     fi
   fi
 done

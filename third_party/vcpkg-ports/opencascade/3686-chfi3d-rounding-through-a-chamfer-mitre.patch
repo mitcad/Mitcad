@@ -1,0 +1,705 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose edge ends at a chamfer's mitre runs on through it
+as a cone (mitcad#3686, six designs of the .sldprt import).
+
+The case: a square block whose outline at one end is chamfered (0.5 at 45
+degrees), its upright edges then rounded with 15. Each rounding ends at a
+vertex of four edges, its two faces ending there at the two chamfer planes
+that meet in the mitre. OCCT cut the rounding by the faces at the end
+(PerformIntersectionAtEnd) and filled the corner with a surface whose
+boundary crossed itself: an invalid solid. The bodies the designs store
+carry the chamfer round the rounding as a cone on its axis.
+
+- ChFi3d_Builder::PerformRoundingThroughMitre, tried first for a lone
+  stripe ending at a vertex of more than three edges
+  (PerformFilletOnVertex): where the stripe is a cylinder of its constant
+  radius between two planes, the vertex has four edges, both faces' edges
+  at the vertex are lines square to the spine bordering chamfer planes as
+  steep to the axis as each other, and the mitre's other end is a vertex of
+  three edges on a plane square to the spine, the stripe ends at the
+  section through the vertex and a corner stripe on the cone of its axis
+  tangent to both chamfer planes runs from that section to the cone's
+  circle in the end plane. The end plane keeps the side of that circle
+  away from the mitre's far vertex, read in its own parameters whichever
+  way it lies in the solid. Other ends are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3686.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 1087d751..4ee08680 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -11090,7 +11090,13 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+ #endif
+           // (A blend rolled on past its edge's vertex on a face at the end:
+           // an OnSame end.)
+-          if (!PerformRolledPastEnd(Index))
++          // (A rounding ending at a chamfer's mitre runs on through it as
++          // a cone, mitcad#3686.)
++          if (PerformRoundingThroughMitre(Index))
++          {
++            myCorner = Corner_End;
++          }
++          else if (!PerformRolledPastEnd(Index))
+           {
+             PerformIntersectionAtEnd(Index);
+           }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index bf38c816..81eb373e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1446,6 +1446,18 @@ private:
+   //! Returns false, changing nothing, where the end is not such.
+   Standard_EXPORT bool PerformPivotAtStepEnd(const int Index);
+ 
++  //! The end of a lone stripe of constant radius, a cylinder between two
++  //! planes, at a vertex of four edges where both faces end at a chamfer:
++  //! each face's edge at the vertex (square to the spine) borders a plane,
++  //! the two planes meet in the mitre edge, as steep to the spine as each
++  //! other, and the mitre's other end is a vertex of three edges on a
++  //! plane square to the spine. The rounding runs on through the mitre as
++  //! the cone of its axis tangent to both chamfer planes (a corner stripe
++  //! between them, from the section through the vertex up to the plane);
++  //! the mitre vanishes. Returns false, changing nothing, where the end is
++  //! not such.
++  Standard_EXPORT bool PerformRoundingThroughMitre(const int Index);
++
+   //! The end of a lone stripe at a vertex where its end piece ends at the
+   //! section through a point P of an edge L of one of its faces (Fs), both
+   //! contacts inside their faces: L a line square to the other face, a
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index fb8ae963..80626379 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -48,6 +48,7 @@
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <Geom_Circle.hxx>
++#include <Geom_ConicalSurface.hxx>
+ #include <Geom_Ellipse.hxx>
+ #include <Geom_ToroidalSurface.hxx>
+ #include <gp_Cylinder.hxx>
+@@ -4306,6 +4307,618 @@ bool ChFi3d_Builder::PerformPivotAtStepEnd(const int Index)
+   return false;
+ }
+ 
++//=======================================================================
++// function : PerformRoundingThroughMitre
++// purpose  : See the header (mitcad#3686). A square block whose end's
++//            outline is chamfered, its upright edges then rounded: each
++//            rounding ends at a vertex of four edges, its two faces there
++//            ending at the two chamfer planes that meet in the mitre. OCCT
++//            cut the rounding by the faces at the end and filled the
++//            corner with a surface whose boundary crossed itself. The
++//            rounding's axis and both chamfer planes, as steep to it as
++//            each other, give the cone that carries the chamfer round the
++//            rounding: tangent to each chamfer plane along the line from
++//            the rounding's contact at the section through the vertex, cut
++//            by the plane of the mitre's other end in a circle.
++//=======================================================================
++
++bool ChFi3d_Builder::PerformRoundingThroughMitre(const int Index)
++{
++  if (myVDataMap(Index).Extent() != 1)
++  {
++    return false;
++  }
++  TopOpeBRepDS_DataStructure&      DStr   = myDS->ChangeDS();
++  const TopoDS_Vertex&             Vtx    = myVDataMap.FindKey(Index);
++  const occ::handle<ChFiDS_Stripe> stripe = myVDataMap(Index).First();
++  if (stripe.IsNull() || stripe->SetOfSurfData().IsNull() || stripe->SetOfSurfData()->IsEmpty())
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_Spine>    spine = stripe->Spine();
++  const occ::handle<ChFiDS_FilSpine> fsp   = occ::down_cast<ChFiDS_FilSpine>(spine);
++  if (fsp.IsNull() || !fsp->IsConstant() || spine->IsPeriodic())
++  {
++    return false;
++  }
++  const double R       = fsp->Radius();
++  int          sens    = 0;
++  const int    num     = ChFi3d_IndexOfSurfData(Vtx, stripe, sens);
++  const bool   isfirst = (sens == 1);
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqFil =
++    stripe->ChangeSetOfSurfData()->ChangeSequence();
++  const int nbsd = SeqFil.Length();
++  const int step = isfirst ? 1 : -1;
++  int       iend = num;
++  while (iend >= 1 && iend <= nbsd && (SeqFil(iend)->IndexOfS1() <= 0 || SeqFil(iend)->IndexOfS2() <= 0))
++  {
++    iend += step;
++  }
++  if (iend < 1 || iend > nbsd)
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_SurfData> Fd = SeqFil(iend);
++  if (Fd->IsOnCurve(1) || Fd->IsOnCurve(2))
++  {
++    return false;
++  }
++  // The blend: a cylinder of radius R.
++  const occ::handle<Geom_Surface>& Sb = DStr.Surface(Fd->Surf()).Surface();
++  if (Sb.IsNull())
++  {
++    return false;
++  }
++  const GeomAdaptor_Surface aSb(Sb);
++  if (aSb.GetType() != GeomAbs_Cylinder || std::abs(aSb.Cylinder().Radius() - R) > tolapp3d)
++  {
++    return false;
++  }
++  const gp_Lin anAxis(aSb.Cylinder().Axis());
++
++  // The topology: the spine's edge Es between FA and FB, their edges e1 and
++  // e2 at the vertex to the chamfer planes F1 and F2, which meet in the
++  // mitre M; at M's other end Vt the edges t1 (of F1) and t2 (of F2) on the
++  // face at the end FT.
++  const auto uniqueEdgesAt = [&](const TopoDS_Vertex& V, NCollection_Sequence<TopoDS_Edge>& theEdges) {
++    if (!myVEMap.Contains(V))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(myVEMap(V)); it.More(); it.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(it.Value());
++      if (BRep_Tool::Degenerated(E))
++      {
++        continue;
++      }
++      bool aKnown = false;
++      for (int i = 1; i <= theEdges.Length() && !aKnown; i++)
++      {
++        aKnown = theEdges(i).IsSame(E);
++      }
++      if (!aKnown)
++      {
++        theEdges.Append(E);
++      }
++    }
++    return true;
++  };
++  const auto facesOf = [&](const TopoDS_Edge& E, TopoDS_Face& F1, TopoDS_Face& F2) {
++    F1.Nullify();
++    F2.Nullify();
++    if (!myEFMap.Contains(E))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(myEFMap(E)); it.More(); it.Next())
++    {
++      const TopoDS_Face& F = TopoDS::Face(it.Value());
++      if (F1.IsNull())
++      {
++        F1 = F;
++      }
++      else if (!F.IsSame(F1))
++      {
++        if (!F2.IsNull())
++        {
++          return false;
++        }
++        F2 = F;
++      }
++    }
++    return !F2.IsNull();
++  };
++  const auto otherFace = [&](const TopoDS_Edge& E, const TopoDS_Face& F) {
++    TopoDS_Face F1, F2;
++    if (!facesOf(E, F1, F2))
++    {
++      return TopoDS_Face();
++    }
++    return F1.IsSame(F) ? F2 : F2.IsSame(F) ? F1 : TopoDS_Face();
++  };
++  const auto hasFace = [&](const TopoDS_Edge& E, const TopoDS_Face& F) {
++    TopoDS_Face F1, F2;
++    return facesOf(E, F1, F2) && (F1.IsSame(F) || F2.IsSame(F));
++  };
++  const TopoDS_Edge& Es = isfirst ? spine->Edges(1) : spine->Edges(spine->NbEdges());
++  TopoDS_Face        FA, FB;
++  if (!facesOf(Es, FA, FB))
++  {
++    return false;
++  }
++  if (FA.IsSame(DStr.Shape(Fd->IndexOfS2())))
++  {
++    std::swap(FA, FB);
++  }
++  if (!FA.IsSame(DStr.Shape(Fd->IndexOfS1())) || !FB.IsSame(DStr.Shape(Fd->IndexOfS2())))
++  {
++    return false;
++  }
++  NCollection_Sequence<TopoDS_Edge> anAtV;
++  if (!uniqueEdgesAt(Vtx, anAtV) || anAtV.Length() != 4)
++  {
++    return false;
++  }
++  TopoDS_Edge e1, e2, M;
++  for (int i = 1; i <= anAtV.Length(); i++)
++  {
++    const TopoDS_Edge& E = anAtV(i);
++    if (E.IsSame(Es))
++    {
++      continue;
++    }
++    if (hasFace(E, FA))
++    {
++      e1 = E;
++    }
++    else if (hasFace(E, FB))
++    {
++      e2 = E;
++    }
++    else
++    {
++      M = E;
++    }
++  }
++  if (e1.IsNull() || e2.IsNull() || M.IsNull())
++  {
++    return false;
++  }
++  const TopoDS_Face F1 = otherFace(e1, FA), F2 = otherFace(e2, FB);
++  if (F1.IsNull() || F2.IsNull() || F1.IsSame(F2) || F1.IsSame(FB) || F2.IsSame(FA) || !hasFace(M, F1)
++      || !hasFace(M, F2))
++  {
++    return false;
++  }
++  TopoDS_Vertex Vt;
++  {
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(M, v1, v2);
++    Vt = v1.IsSame(Vtx) ? v2 : v2.IsSame(Vtx) ? v1 : TopoDS_Vertex();
++  }
++  NCollection_Sequence<TopoDS_Edge> anAtVt;
++  if (Vt.IsNull() || !uniqueEdgesAt(Vt, anAtVt) || anAtVt.Length() != 3)
++  {
++    return false;
++  }
++  TopoDS_Edge t1, t2;
++  for (int i = 1; i <= anAtVt.Length(); i++)
++  {
++    const TopoDS_Edge& E = anAtVt(i);
++    if (E.IsSame(M))
++    {
++      continue;
++    }
++    if (hasFace(E, F1))
++    {
++      t1 = E;
++    }
++    else if (hasFace(E, F2))
++    {
++      t2 = E;
++    }
++  }
++  if (t1.IsNull() || t2.IsNull())
++  {
++    return false;
++  }
++  const TopoDS_Face FT = otherFace(t1, F1);
++  if (FT.IsNull() || !hasFace(t2, FT) || FT.IsSame(FA) || FT.IsSame(FB))
++  {
++    return false;
++  }
++
++  // The geometry: planes all; the spine's direction Ds at the end, dEnd
++  // past the vertex.
++  gp_Pln       PlA, PlB, Pl1, Pl2, PlT;
++  gp_Dir       nA, nB, n1, n2, nT;
++  const double angTol = 1.e-6;
++  if (!ChFi3d_PlaneOf(FA, PlA, nA) || !ChFi3d_PlaneOf(FB, PlB, nB) || !ChFi3d_PlaneOf(F1, Pl1, n1)
++      || !ChFi3d_PlaneOf(F2, Pl2, n2) || !ChFi3d_PlaneOf(FT, PlT, nT))
++  {
++    return false;
++  }
++  const double spineAt = isfirst ? spine->FirstParameter(1) : spine->LastParameter(spine->NbEdges());
++  gp_Pnt       aPV;
++  gp_Vec       aTV;
++  spine->D1(spineAt, aPV, aTV);
++  if (aTV.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  const gp_Dir Ds(aTV);
++  const gp_Dir dEnd = isfirst ? Ds.Reversed() : Ds;
++  if (!anAxis.Direction().IsParallel(Ds, angTol) || !nT.IsParallel(Ds, angTol))
++  {
++    return false;
++  }
++  const gp_Pnt PV  = BRep_Tool::Pnt(Vtx);
++  const gp_Pnt PVt = BRep_Tool::Pnt(Vt);
++  const double tol = 10. * tolapp3d;
++  // The section through the vertex: its centre O0 on the axis, the contacts
++  // pA on e1 and pB on e2.
++  const gp_Pnt O0 = ElCLib::Value(ElCLib::Parameter(anAxis, PV), anAxis);
++  const auto   foot = [](const gp_Pln& Pl, const gp_Pnt& P) {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(Pl, P, u, v);
++    return ElSLib::Value(u, v, Pl);
++  };
++  const gp_Pnt pA = foot(PlA, O0), pB = foot(PlB, O0);
++  if (std::abs(O0.Distance(pA) - R) > tol || std::abs(O0.Distance(pB) - R) > tol)
++  {
++    return false;
++  }
++  const gp_Dir rA(gp_Vec(O0, pA)), rB(gp_Vec(O0, pB));
++  const double Ang = rA.Angle(rB);
++  if (Ang < 1.e-3 || Ang > M_PI - 1.e-3)
++  {
++    return false;
++  }
++  // A point X inside edge E (not at its vertices): its parameter.
++  const auto insideEdge = [&](const TopoDS_Edge& E, const gp_Pnt& X, double& wX) {
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++    if (C.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aPr(X, C, f, l);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > tol)
++    {
++      return false;
++    }
++    wX = aPr.LowerDistanceParameter();
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    return BRep_Tool::Pnt(v1).Distance(X) > tol && BRep_Tool::Pnt(v2).Distance(X) > tol;
++  };
++  // Edges e1 and e2: lines square to the spine; their chamfer planes'
++  // lines g1 and g2 square to them, from the section towards the end.
++  gp_Vec g[2];
++  double k[2];
++  for (int s = 0; s < 2; s++)
++  {
++    const TopoDS_Edge& Ee = s == 0 ? e1 : e2;
++    BRepAdaptor_Curve  aCe(Ee);
++    if (aCe.GetType() != GeomAbs_Line || std::abs(aCe.Line().Direction().Dot(Ds)) > angTol)
++    {
++      return false;
++    }
++    g[s] = gp_Vec(s == 0 ? n1 : n2).Crossed(gp_Vec(aCe.Line().Direction()));
++    if (g[s].Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    g[s].Normalize();
++    if (g[s].Dot(gp_Vec(dEnd)) < 0.)
++    {
++      g[s].Reverse();
++    }
++    const double b = g[s].Dot(gp_Vec(dEnd));
++    if (b < 1.e-3)
++    {
++      return false;
++    }
++    // (The radius's change along the axis towards the end.)
++    k[s] = g[s].Dot(gp_Vec(s == 0 ? rA : rB)) / b;
++  }
++  if (std::abs(std::atan(k[0]) - std::atan(k[1])) > angTol || std::abs(std::atan(k[0])) < 1.e-3)
++  {
++    return false;
++  }
++  const double kk = 0.5 * (k[0] + k[1]);
++  double       w1 = 0., w2 = 0.;
++  if (!insideEdge(e1, pA, w1) || !insideEdge(e2, pB, w2))
++  {
++    return false;
++  }
++  // The end plane, h past the section; the cone's circle there (radius Rt)
++  // and its points q1 on t1 and q2 on t2.
++  const double h = gp_Vec(O0, PVt).Dot(gp_Vec(dEnd));
++  if (h < tol || std::abs(PlT.Distance(O0) - h) > tol)
++  {
++    return false;
++  }
++  const double Rt = R + kk * h;
++  const gp_Pnt OT(O0.XYZ() + h * dEnd.XYZ());
++  const gp_Pnt q1(OT.XYZ() + Rt * rA.XYZ()), q2(OT.XYZ() + Rt * rB.XYZ());
++  double       wq1 = 0., wq2 = 0.;
++  if (Rt < tol || q1.Distance(pA.XYZ() + (h / g[0].Dot(gp_Vec(dEnd))) * g[0].XYZ()) > tol
++      || q2.Distance(pB.XYZ() + (h / g[1].Dot(gp_Vec(dEnd))) * g[1].XYZ()) > tol || !insideEdge(t1, q1, wq1)
++      || !insideEdge(t2, q2, wq2))
++  {
++    return false;
++  }
++
++  // The cone: about the axis, its circle of radius R at the section, v
++  // along the spine; u from FA's side, the way the blend's normal goes.
++  const double sigma = gp_Vec(Ds).Dot(gp_Vec(dEnd)); // (1 or -1)
++  const double alpha = std::atan(kk * sigma);
++  if (std::abs(alpha) > 0.5 * M_PI - 1.e-3)
++  {
++    return false;
++  }
++  const double vT = sigma * h / std::cos(alpha);
++  const ChFiDS_FaceInterference& FiA = Fd->Interference(1);
++  if (FiA.PCurveOnSurf().IsNull() || Fd->Interference(2).PCurveOnSurf().IsNull())
++  {
++    return false;
++  }
++  // The parameter of a point X on an interference's contact curve.
++  const auto onContact = [&](const ChFiDS_FaceInterference& Fi, const gp_Pnt& X, double& tX) {
++    const occ::handle<Geom_Curve>& C = DStr.Curve(Fi.LineIndex()).Curve();
++    if (C.IsNull())
++    {
++      return false;
++    }
++    occ::handle<Geom_Curve>              aBasis = C;
++    const occ::handle<Geom_TrimmedCurve> aTr    = occ::down_cast<Geom_TrimmedCurve>(C);
++    if (!aTr.IsNull())
++    {
++      aBasis = aTr->BasisCurve();
++    }
++    const occ::handle<Geom_Line> aLine = occ::down_cast<Geom_Line>(aBasis);
++    if (!aLine.IsNull())
++    {
++      tX = ElCLib::Parameter(aLine->Lin(), X);
++      return aLine->Lin().Distance(X) <= tol;
++    }
++    GeomAPI_ProjectPointOnCurve aPr(X, C);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > tol)
++    {
++      return false;
++    }
++    tX = aPr.LowerDistanceParameter();
++    return true;
++  };
++  double tA = 0., tB = 0.;
++  if (!onContact(FiA, pA, tA) || !onContact(Fd->Interference(2), pB, tB))
++  {
++    return false;
++  }
++  const gp_Pnt2d uvP = FiA.PCurveOnSurf()->Value(tA);
++  gp_Vec         nb;
++  {
++    gp_Pnt p;
++    gp_Vec du, dv;
++    Sb->D1(uvP.X(), uvP.Y(), p, du, dv);
++    nb = du.Crossed(dv);
++    if (p.Distance(pA) > tol || nb.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++  }
++  // (Its frame direct or not, whichever makes its normal the blend's at
++  // pA; u runs to pB the way the frame's y goes, from 0 or from 2 pi.)
++  gp_Ax3                           aCx(O0, Ds, rA);
++  occ::handle<Geom_ConicalSurface> aCone = new Geom_ConicalSurface(aCx, alpha, R);
++  {
++    gp_Pnt p;
++    gp_Vec du, dv;
++    aCone->D1(0., 0., p, du, dv);
++    if (du.Crossed(dv).Dot(nb) < 0.)
++    {
++      aCx.YReverse();
++      aCone = new Geom_ConicalSurface(aCx, alpha, R);
++    }
++  }
++  const double su = gp_Vec(aCx.YDirection()).Dot(gp_Vec(rB)) > 0. ? 1. : -1.;
++  const double uA = su > 0. ? 0. : 2. * M_PI;
++  const double uB = uA + su * Ang;
++  if (aCone->Value(uB, 0.).Distance(pB) > tol || aCone->Value(uA, vT).Distance(q1) > tol
++      || aCone->Value(uB, vT).Distance(q2) > tol)
++  {
++    return false;
++  }
++
++  // The curves: the section (Icut, on the blend and the cone) and the
++  // cone's circle on FT, both from side 1 to side 2; the cone's lines on F1
++  // and F2 along the spine.
++  const gp_Dir                  aN(gp_Vec(rA).Crossed(gp_Vec(rB)));
++  const occ::handle<Geom_Curve> Ccut =
++    new Geom_TrimmedCurve(new Geom_Circle(gp_Ax2(O0, aN, rA), R), 0., Ang);
++  const occ::handle<Geom_Curve> Ctop =
++    new Geom_TrimmedCurve(new Geom_Circle(gp_Ax2(OT, aN, rA), Rt), 0., Ang);
++  const occ::handle<Geom2d_Curve> PcS = ChFi3d_PCurveNear(Ccut, 0., Ang, Sb, uvP);
++  const occ::handle<Geom2d_Curve> PcCutC =
++    new Geom2d_TrimmedCurve(new Geom2d_Line(gp_Pnt2d(uA, 0.), gp_Dir2d(su, 0.)), 0., Ang);
++  const occ::handle<Geom2d_Curve> PcTopC =
++    new Geom2d_TrimmedCurve(new Geom2d_Line(gp_Pnt2d(uA, vT), gp_Dir2d(su, 0.)), 0., Ang);
++  const occ::handle<Geom_Surface> ST = BRep_Tool::Surface(FT);
++  gp_Pnt2d                        uvT;
++  {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(PlT, q1, u, v);
++    uvT.SetCoord(u, v);
++  }
++  const occ::handle<Geom2d_Curve> PcTopT = ChFi3d_PCurveNear(Ctop, 0., Ang, ST, uvT);
++  occ::handle<Geom_Curve>         Cg[2];
++  occ::handle<Geom2d_Curve>       PcgF[2], PcgC[2];
++  double                          Lg[2] = {0., 0.};
++  for (int s = 0; s < 2; s++)
++  {
++    const gp_Pnt& P = s == 0 ? pA : pB;
++    const gp_Pnt& Q = s == 0 ? q1 : q2;
++    const gp_Pnt& S = isfirst ? Q : P;
++    const gp_Pnt& E = isfirst ? P : Q;
++    Lg[s]           = S.Distance(E);
++    if (Lg[s] < tol)
++    {
++      return false;
++    }
++    Cg[s] = new Geom_TrimmedCurve(new Geom_Line(S, gp_Dir(gp_Vec(S, E))), 0., Lg[s]);
++    const TopoDS_Face&               Fs = s == 0 ? F1 : F2;
++    const occ::handle<Geom_Surface> SF = BRep_Tool::Surface(Fs);
++    double                           u = 0., v = 0.;
++    ElSLib::Parameters(s == 0 ? Pl1 : Pl2, S, u, v);
++    PcgF[s] = ChFi3d_PCurveNear(Cg[s], 0., Lg[s], SF, gp_Pnt2d(u, v));
++    PcgC[s] = new Geom2d_TrimmedCurve(
++      new Geom2d_Line(gp_Pnt2d(s == 0 ? uA : uB, isfirst ? vT : 0.), gp_Dir2d(0., 1.)), 0., Lg[s]);
++    // (The cone's line is the generator: its parameter is the cone's v.)
++    if (aCone->Value(s == 0 ? uA : uB, (isfirst ? vT : 0.) + Lg[s]).Distance(E) > tol)
++    {
++      return false;
++    }
++  }
++  if (PcS.IsNull() || PcTopT.IsNull() || PcgF[0].IsNull() || PcgF[1].IsNull())
++  {
++    return false;
++  }
++  // A face F keeps the side of a new edge C away from the point X of the
++  // part the end takes (FORWARD where that side lies to C's left seen
++  // along the normal of F's surface), as in PerformPivotAtStepEnd.
++  const auto keptSide =
++    [](const occ::handle<Geom_Curve>& C, const TopoDS_Face& F, const gp_Dir& Nout, const gp_Pnt& X) {
++      gp_Pnt aM;
++      gp_Vec aT;
++      C->D1(0.5 * (C->FirstParameter() + C->LastParameter()), aM, aT);
++      const gp_Vec aNs = F.Orientation() == TopAbs_REVERSED ? -gp_Vec(Nout) : gp_Vec(Nout);
++      return aNs.Crossed(aT).Dot(gp_Vec(X, aM)) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    };
++  // On FT the cut keeps the side away from Vt: FORWARD where that side lies
++  // to the cut's left in FT's own parameters, whichever way FT lies in the
++  // solid (an end face at either end of the spine, mitcad#3686).
++  TopAbs_Orientation EtT = TopAbs_FORWARD;
++  {
++    const gp_Pnt2d aUV = BRep_Tool::Parameters(Vt, FT);
++    gp_Pnt2d       aMid;
++    gp_Vec2d       aTan;
++    PcTopT->D1(0.5 * Ang, aMid, aTan);
++    const double aCross = aTan.X() * (aUV.Y() - aMid.Y()) - aTan.Y() * (aUV.X() - aMid.X());
++    if (aTan.Magnitude() <= gp::Resolution() || std::abs(aCross) <= gp::Resolution())
++    {
++      return false;
++    }
++    const bool aKeptLeft = aCross < 0.;
++    EtT = aKeptLeft ? TopAbs_FORWARD : TopAbs_REVERSED;
++  }
++  // Each edge keeps its part away from the vertex near the point on it.
++  const auto keepAwayFrom = [](const TopoDS_Edge& E, const gp_Pnt& Pnear) {
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    return BRep_Tool::Pnt(v2).Distance(Pnear) < BRep_Tool::Pnt(v1).Distance(Pnear) ? TopAbs_REVERSED
++                                                                                   : TopAbs_FORWARD;
++  };
++  const auto onArc = [&](const gp_Pnt& P, const TopoDS_Edge& E, const double w, const gp_Pnt& Pnear) {
++    ChFiDS_CommonPoint CP;
++    CP.Reset();
++    CP.SetPoint(P);
++    CP.SetTolerance(std::max(tolapp3d, 10. * Precision::Confusion()));
++    CP.SetArc(std::max(tolapp3d, 10. * Precision::Confusion()), E, w, keepAwayFrom(E, Pnear));
++    CP.SetParameter(spineAt);
++    return CP;
++  };
++  const ChFiDS_CommonPoint CPA = onArc(pA, e1, w1, PV), CPB = onArc(pB, e2, w2, PV);
++  const ChFiDS_CommonPoint CPq1 = onArc(q1, t1, wq1, PVt), CPq2 = onArc(q2, t2, wq2, PVt);
++
++  // The data are complete: the stripe ends at the section, the cone (a
++  // corner stripe) runs on from it to FT.
++  if (isfirst)
++  {
++    if (iend > 1)
++    {
++      SeqFil.Remove(1, iend - 1);
++    }
++  }
++  else if (iend < nbsd)
++  {
++    SeqFil.Remove(iend + 1, nbsd);
++  }
++  Fd->ChangeVertex(isfirst, 1) = CPA;
++  Fd->ChangeVertex(isfirst, 2) = CPB;
++  Fd->ChangeInterference(1).SetParameter(tA, isfirst);
++  Fd->ChangeInterference(2).SetParameter(tB, isfirst);
++  const int Icut = DStr.AddCurve(TopOpeBRepDS_Curve(Ccut, tolapp3d));
++  const int Itop = DStr.AddCurve(TopOpeBRepDS_Curve(Ctop, tolapp3d));
++  const int IA   = ChFi3d_IndexPointInDS(CPA, DStr);
++  const int IB   = ChFi3d_IndexPointInDS(CPB, DStr);
++  const int Iq1  = ChFi3d_IndexPointInDS(CPq1, DStr);
++  const int Iq2  = ChFi3d_IndexPointInDS(CPq2, DStr);
++  stripe->SetCurve(Icut, isfirst);
++  stripe->SetParameters(isfirst, 0., Ang);
++  stripe->SetIndexPoint(IA, isfirst, 1);
++  stripe->SetIndexPoint(IB, isfirst, 2);
++  stripe->ChangePCurve(isfirst) = PcS;
++  stripe->SetOrientation(TopAbs_FORWARD, isfirst);
++  spine->SetStatus(ChFiDS_FreeBoundary, isfirst);
++
++  occ::handle<ChFiDS_Stripe> corner = new ChFiDS_Stripe();
++  corner->ChangeSetOfSurfData()     = new NCollection_HSequence<occ::handle<ChFiDS_SurfData>>();
++  occ::handle<ChFiDS_SurfData> cone = new ChFiDS_SurfData();
++  corner->ChangeSetOfSurfData()->Append(cone);
++  cone->ChangeSurf(DStr.AddSurface(TopOpeBRepDS_Surface(aCone, tolapp3d)));
++  cone->ChangeIndexOfS1(DStr.AddShape(F1));
++  cone->ChangeIndexOfS2(DStr.AddShape(F2));
++  cone->ChangeOrientation() = Fd->Orientation();
++  for (int s = 1; s <= 2; s++)
++  {
++    const int                Ig = DStr.AddCurve(TopOpeBRepDS_Curve(Cg[s - 1], tolapp3d));
++    ChFiDS_FaceInterference& FI = cone->ChangeInterference(s);
++    FI.SetInterference(Ig,
++                       keptSide(Cg[s - 1], s == 1 ? F1 : F2, s == 1 ? n1 : n2, PV),
++                       PcgF[s - 1],
++                       PcgC[s - 1]);
++    FI.SetFirstParameter(0.);
++    FI.SetLastParameter(Lg[s - 1]);
++  }
++  cone->ChangeVertex(!isfirst, 1) = CPA;
++  cone->ChangeVertex(!isfirst, 2) = CPB;
++  cone->ChangeVertex(isfirst, 1)  = CPq1;
++  cone->ChangeVertex(isfirst, 2)  = CPq2;
++  const auto setEnd = [&](const bool theFirst,
++                          const int  theCurve,
++                          const occ::handle<Geom2d_Curve>& thePc,
++                          const int  theI1,
++                          const int  theI2) {
++    if (theFirst)
++    {
++      corner->ChangeFirstCurve(theCurve);
++      corner->ChangeFirstParameters(0., Ang);
++      corner->ChangeFirstPCurve() = thePc;
++      corner->FirstPCurveOrientation(TopAbs_FORWARD);
++      corner->ChangeIndexFirstPointOnS1(theI1);
++      corner->ChangeIndexFirstPointOnS2(theI2);
++    }
++    else
++    {
++      corner->ChangeLastCurve(theCurve);
++      corner->ChangeLastParameters(0., Ang);
++      corner->ChangeLastPCurve() = thePc;
++      corner->LastPCurveOrientation(TopAbs_FORWARD);
++      corner->ChangeIndexLastPointOnS1(theI1);
++      corner->ChangeIndexLastPointOnS2(theI2);
++    }
++  };
++  setEnd(!isfirst, Icut, PcCutC, IA, IB);
++  setEnd(isfirst, Itop, PcTopC, Iq1, Iq2);
++  corner->SetSolidIndex(stripe->SolidIndex());
++  myListStripe.Append(corner);
++  const int IT = DStr.AddShape(FT);
++  DStr.ChangeShapeInterferences(IT).Append(ChFi3d_FilCurveInDS(Itop, IT, PcTopT, EtT));
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_OutwardNormalAt
+ // purpose  : The normal of face F out of the material at its point X (the

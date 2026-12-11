@@ -1224,3 +1224,224 @@ fn variable_fillet_tapers_to_zero_at_its_ends() {
         assert!(message.contains(expected), "{message}");
     }
 }
+
+/// A sketch on the xy plane of the lines `(a, b)`, each starting where the
+/// one before ended when they meet there; `construction` lines are
+/// construction geometry. Returns the sketch and the lines.
+fn line_sketch(
+    b: &mut Block,
+    lines: &[([f64; 2], [f64; 2])],
+    construction: bool,
+) -> (FeatureUid, Vec<crate::ids::EntityUid>) {
+    use crate::sketch::EntityKind;
+    use crate::sketch::edit::PointInput;
+    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let lines = lines.to_vec();
+    let (ids, _) = b
+        .doc
+        .edit_sketch(sketch, "Add Line", |e| {
+            let mut ids = Vec::new();
+            let mut last: Option<([f64; 2], crate::ids::EntityUid)> = None;
+            for (start, end) in &lines {
+                let from = match last {
+                    Some((at, point)) if at == *start => PointInput::Existing(point),
+                    _ => PointInput::At(*start),
+                };
+                let id = e.add_line(from, PointInput::At(*end), construction, false)?;
+                let point = match e.def.entity(id).map(|x| &x.kind) {
+                    Some(EntityKind::Line { end, .. }) => *end,
+                    _ => return Err("a line".to_owned()),
+                };
+                last = Some((*end, point));
+                ids.push(id);
+            }
+            Ok(ids)
+        })
+        .unwrap();
+    (sketch, ids)
+}
+
+/// The last surface extrusion the mock kernel made for `feature`.
+fn sheet_spec(b: &Block, feature: FeatureUid) -> Option<String> {
+    let start = format!("extrude_sheet({feature}: ");
+    b.doc
+        .kernel()
+        .specs
+        .borrow()
+        .iter()
+        .rev()
+        .find(|s| s.starts_with(&start))
+        .cloned()
+}
+
+#[test]
+fn an_open_line_splits_the_body_and_its_face_swept_through_them() {
+    // GitHub mitcad/Mitcad#1450: a line across the 60 x 40 x 20 block bounds
+    // no region, and once failed with "has none of the curves".
+    let mut b = block();
+    let (sketch, lines) = line_sketch(&mut b, &[([-5.0, 20.0], [65.0, 20.0])], false);
+    let line = lines[0].curve_name();
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body],
+               "tool": {"sketch": sketch, "curves": [line]}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    assert_eq!(b.doc.bodies().len(), 2);
+    // The line swept along the sketch normal both ways, past the block's
+    // top 20 mm up by a quarter and a millimetre.
+    assert_eq!(
+        sheet_spec(&b, split).as_deref(),
+        Some(format!("extrude_sheet({split}: {line} along [0, 0, 1] 26 back 26)").as_str())
+    );
+    assert!(
+        b.doc
+            .body_shape(b.body)
+            .unwrap()
+            .faces
+            .contains(&FaceName::new(split, "split", None))
+    );
+    b.doc.undo();
+
+    // With no curves listed: every curve of the sketch, which has no region.
+    b.doc.kernel().specs.borrow_mut().clear();
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body], "tool": {"sketch": sketch}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    assert!(sheet_spec(&b, split).is_some());
+    b.doc.undo();
+
+    // Split Face: the top in two along the line; a direction of its own
+    // sweeps it that way.
+    b.doc.kernel().specs.borrow_mut().clear();
+    let split = add!(
+        b,
+        json!({"type": "split_face", "body": b.body, "faces": [top(&b)],
+               "tool": {"sketch": sketch, "curves": [line]}, "direction": [0.0, 0.0, -2.0]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    let shape = b.doc.body_shape(b.body).unwrap();
+    assert!(shape.faces.contains(&top(&b).piece(0)));
+    assert!(shape.faces.contains(&top(&b).piece(1)));
+    assert_eq!(
+        sheet_spec(&b, split).as_deref(),
+        Some(format!("extrude_sheet({split}: {line} along [0, 0, -1] 26 back 26)").as_str())
+    );
+}
+
+#[test]
+fn an_open_chain_splits_the_body_as_one_sheet() {
+    // Two lines cutting a corner off the block.
+    let mut b = block();
+    let (sketch, lines) = line_sketch(
+        &mut b,
+        &[([50.0, -5.0], [50.0, 10.0]), ([50.0, 10.0], [65.0, 10.0])],
+        false,
+    );
+    let names: Vec<String> = lines.iter().map(|l| l.curve_name()).collect();
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body],
+               "tool": {"sketch": sketch, "curves": names}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    assert_eq!(b.doc.bodies().len(), 2);
+    let spec = sheet_spec(&b, split).expect("a sheet of the chain");
+    // One chain of both lines.
+    assert!(
+        spec.contains(&format!("{}>{}", names[0], names[1]))
+            || spec.contains(&format!("{}>{}", names[1], names[0])),
+        "{spec}"
+    );
+}
+
+#[test]
+fn closed_curves_split_by_their_regions_and_missing_curves_fail_in_words() {
+    let mut b = block();
+    // A closed rectangle inside the block: its region, no sheet.
+    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    b.doc
+        .add_rectangle(sketch, [10.0, 10.0], &num(20.0), &num(10.0))
+        .unwrap();
+    for tool in [
+        json!({"sketch": sketch}),
+        json!({"sketch": sketch, "curves": ["c1", "c2", "c3", "c4"]}),
+    ] {
+        let split = add!(
+            b,
+            json!({"type": "split_body", "bodies": [b.body], "tool": tool}),
+        )
+        .unwrap();
+        assert_eq!(status(&b, split), FeatureStatus::Ok);
+        assert_eq!(sheet_spec(&b, split), None);
+        b.doc.undo();
+    }
+    // An open line beside the rectangle: the whole sketch still splits by
+    // its region; the line chosen with the rectangle sweeps them all.
+    let (line, _) = b
+        .doc
+        .edit_sketch(sketch, "Add Line", |e| {
+            e.add_line(
+                crate::sketch::edit::PointInput::At([-5.0, 30.0]),
+                crate::sketch::edit::PointInput::At([65.0, 30.0]),
+                false,
+                false,
+            )
+        })
+        .unwrap();
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body], "tool": {"sketch": sketch}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    assert_eq!(sheet_spec(&b, split), None);
+    b.doc.undo();
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body],
+               "tool": {"sketch": sketch, "curves": ["c1", "c2", "c3", "c4", line.curve_name()]}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, split), FeatureStatus::Ok);
+    let spec = sheet_spec(&b, split).expect("a sheet of the curves");
+    assert!(spec.contains(&line.curve_name()), "{spec}");
+    b.doc.undo();
+
+    // A sketch of construction lines only has none of the curves.
+    let (construction, lines) = line_sketch(&mut b, &[([-5.0, 20.0], [65.0, 20.0])], true);
+    let split = add!(
+        b,
+        json!({"type": "split_body", "bodies": [b.body], "tool": {"sketch": construction}}),
+    )
+    .unwrap();
+    let FeatureStatus::Failed(error) = status(&b, split) else {
+        panic!("the split builds");
+    };
+    let error = crate::notice::FeatureError::from_text(&error)
+        .agent_text()
+        .to_owned();
+    assert!(error.contains("has none of the curves"), "{error}");
+    b.doc.undo();
+    // A construction line chosen, or a curve the sketch lacks: no such curve.
+    for curve in [lines[0].curve_name(), "c99".to_owned()] {
+        let error = crate::notice::FeatureError::from_text(
+            &add!(
+                b,
+                json!({"type": "split_face", "body": b.body, "faces": [top(&b)],
+                       "tool": {"sketch": construction, "curves": [curve]}}),
+            )
+            .unwrap_err()
+            .to_string(),
+        )
+        .agent_text()
+        .to_owned();
+        assert!(error.contains(&format!("has no curve {curve}")), "{error}");
+    }
+}

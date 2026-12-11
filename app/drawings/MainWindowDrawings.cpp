@@ -277,6 +277,14 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
       }
 #endif
     });
+    // The open drawing's Snap to Grid shows checked on the ribbon
+    // (mitcad#4137).
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::snapGridChanged, this, [this](bool on) {
+      if (QAction* action = m_registry->action(QStringLiteral("drawing.snap_grid"))) {
+        action->setCheckable(true);
+        action->setChecked(on);
+      }
+    });
     if (m_cutLabelsAction != nullptr) {
       m_drawingWorkspace->setCutLabels(m_cutLabelsAction->isChecked());
     }
@@ -286,7 +294,9 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     // The tools are the ribbon's (mitcad#1008), the AppKit frontend's too
     // (mitcad#1073): its ribbon shows the retained ribbon's DRAWING tab
     // (MainWindow::refreshNativeActions).
-    if (m_ribbon != nullptr) {
+    // MITCAD_TEST_DRAWING_BAR=1 (UI tests, mitcad#4276): the drawing keeps
+    // its own bar's tools and buttons, as in a window without the ribbon.
+    if (m_ribbon != nullptr && !qEnvironmentVariableIsSet("MITCAD_TEST_DRAWING_BAR")) {
       m_drawingWorkspace->setRibbonTools([this](const QString& name) { return m_ribbon->placeOf(name); });
       connect(m_ribbon, &Ribbon::placesLogged, m_drawingWorkspace, &drawings::DrawingWorkspace::logPlaces);
     }
@@ -532,6 +542,15 @@ void MainWindow::registerDrawingCommands() {
         if (QAction* action = m_registry->action(QStringLiteral("drawing.include_view_warnings"))) {
           action->setCheckable(true);
           action->setChecked(on);
+        }
+      });
+  // Snap to Grid (mitcad#4137), the open drawing's setting, on the DRAWING
+  // tab's Sheet group: checked while on.
+  add(QStringLiteral("drawing.snap_grid"), tr("Snap to Grid"), QStringLiteral("snap-grid"),
+      tr("Views snap to the sheet's grid, annotations to their view's grid; Alt places freely"),
+      QStringLiteral("drawing"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->setSnapGrid(!m_drawingWorkspace->snapGrid());
         }
       });
   // A cut sheet's Add Parts… (mitcad#853), on its CUT SHEET tab.

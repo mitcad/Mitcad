@@ -269,7 +269,8 @@ pub(crate) fn writes(
         | D::EquationCurve(_)
         | D::CurveOnFace(_)
         | D::OffsetCurve(_)
-        | D::CompositeCurve(_) => Writes::Nothing,
+        | D::CompositeCurve(_)
+        | D::CurveThroughPoints(_) => Writes::Nothing,
         _ if entry.def.active_cut_scope().is_some() => Writes::All,
         D::Extrude(e) => by_operation(e.operation, &e.participants),
         D::Revolve(r) => by_operation(r.operation, &r.participants),

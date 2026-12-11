@@ -1477,3 +1477,203 @@ fn straight_edges_against_their_run_keep_the_loop_s_turn() {
     });
     assert!(found.is_empty(), "{found:?}");
 }
+
+// Repair Mesh, then Convert Mesh (mitcad#4291).
+
+/// Repair Mesh's options of the tests below: a fine weld, every hole filled.
+const REPAIR: crate::mesh_tools::repair::RepairOptions = crate::mesh_tools::repair::RepairOptions {
+    tolerance: 0.001,
+    max_hole: Some(1000.0),
+};
+
+/// Edges of one triangle and of more than two once vertices at one point
+/// are one (as Faceted solid and a second Repair Mesh weld them).
+fn open_and_crowded_when_welded(mesh: &TriangleMesh) -> (usize, usize) {
+    let stats = crate::mesh_tools::mesh_stats(&crate::mesh_tools::joined(mesh));
+    (stats.open_edges, stats.non_manifold_edges)
+}
+
+/// Two cubes that touch along an edge: Repair Mesh keeps the first cube's
+/// two triangles on the edge, separates the corners at its ends and fills
+/// the hole the second cube's two left. The fill makes no triangle on the
+/// edge, not even between the separated copies of its corners, so that
+/// the repaired mesh converts to a solid of both cubes, and so does the
+/// mesh repaired a second time (before, the fill lay on the edge: Faceted
+/// solid found it on four triangles and refused the mesh as not manifold,
+/// and a second Repair Mesh had to take two of them out again).
+#[test]
+fn cubes_touching_along_an_edge_repaired_once_or_twice_convert() {
+    use crate::mesh_tools::repair::repair;
+    let mut second = cuboid([10.0, 10.0, 0.0], [20.0, 20.0, 10.0]);
+    // Its first triangle at a corner away from the first cube (the shells'
+    // nesting test starts from a shell's first corner).
+    second.triangles.rotate_left(10);
+    let touching = joined(&[cuboid([0.0; 3], [10.0; 3]), second]);
+
+    let (once, report) = repair(&touching, &REPAIR).unwrap();
+    assert_eq!(report.non_manifold, 2, "{report:?}");
+    assert_eq!(report.split, 2, "{report:?}");
+    assert_eq!(report.holes_filled, 1, "{report:?}");
+    assert_eq!(report.holes_left, 0, "{report:?}");
+    assert_eq!(report.unorientable, 0, "{report:?}");
+    assert_eq!(report.one_sided, 0, "{report:?}");
+    assert_eq!(open_and_crowded_when_welded(&once), (0, 0));
+    let faceted = faceted_solid(&once, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.shells, 2);
+    assert_eq!(faceted.cavities, 0);
+    // The first cube and the second less what its filled corner took.
+    assert!(
+        faceted.volume > 1800.0 && faceted.volume < 2000.0,
+        "{}",
+        faceted.volume
+    );
+
+    let (twice, again) = repair(&once, &REPAIR).unwrap();
+    assert_eq!(again.non_manifold, 0, "{again:?}");
+    assert_eq!(again.unorientable, 0, "{again:?}");
+    assert_eq!(again.one_sided, 0, "{again:?}");
+    assert_eq!(again.holes_filled, 0, "{again:?}");
+    assert_eq!(open_and_crowded_when_welded(&twice), (0, 0));
+    let converted = faceted_solid(&twice, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(converted.shells, 2);
+    assert!(
+        (converted.volume - faceted.volume).abs() < 1e-6,
+        "{} {}",
+        converted.volume,
+        faceted.volume
+    );
+}
+
+/// A closed tube of square section round a ring of 12 segments whose last
+/// segment joins the first section mirrored (a Klein bottle): every edge is
+/// on two triangles, but the surface has one side only.
+fn one_sided_tube() -> TriangleMesh {
+    let (sections, ring, half) = (12usize, 30.0, 5.0);
+    let square = [[-half, -half], [half, -half], [half, half], [-half, half]];
+    let mut vertices = Vec::new();
+    for i in 0..sections {
+        let angle = 2.0 * std::f64::consts::PI * i as f64 / sections as f64;
+        for [radial, z] in square {
+            vertices.push([
+                (ring + radial) * angle.cos(),
+                (ring + radial) * angle.sin(),
+                z,
+            ]);
+        }
+    }
+    // Corner k of section i; past the last, the first section mirrored.
+    let corner = |i: usize, k: usize| -> u32 {
+        let k = k % 4;
+        if i < sections {
+            (4 * i + k) as u32
+        } else {
+            (3 - k) as u32
+        }
+    };
+    let mut triangles = Vec::new();
+    for i in 0..sections {
+        for k in 0..4 {
+            let (a, b) = (corner(i, k), corner(i, k + 1));
+            let (c, d) = (corner(i + 1, k + 1), corner(i + 1, k));
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+        }
+    }
+    TriangleMesh {
+        vertices,
+        triangles,
+    }
+}
+
+/// A one-sided surface: Convert Mesh refuses it saying across how many
+/// edges it turns over and that Repair Mesh mends it; Repair Mesh takes out
+/// the triangles along that line, orients the rest and fills the holes, so
+/// that the mesh is closed, every edge on two triangles agreeing on a side
+/// and every closed shell facing out, with no warning left.
+#[test]
+fn a_one_sided_surface_is_refused_in_words_and_repair_mesh_gives_it_two_sides() {
+    use crate::mesh_tools::repair::{orient, repair};
+    let tube = one_sided_tube();
+    assert_eq!(open_and_crowded_when_welded(&tube), (0, 0));
+    let error = faceted_solid(&tube, 0.01, DEFAULT_ANGLE).unwrap_err();
+    assert!(
+        error.starts_with("the mesh cannot be oriented: across "),
+        "{error}"
+    );
+    assert!(error.contains("(a surface with one side only)"), "{error}");
+    assert!(
+        error.contains("Repair Mesh removes the triangles"),
+        "{error}"
+    );
+
+    let (fixed, report) = repair(&tube, &REPAIR).unwrap();
+    assert!(report.one_sided > 0, "{report:?}");
+    assert!(report.one_sided < tube.triangles.len() / 2, "{report:?}");
+    assert_eq!(report.unorientable, 0, "{report:?}");
+    assert!(report.holes_filled > 0, "{report:?}");
+    assert_eq!(report.holes_left, 0, "{report:?}");
+    let stats = crate::mesh_tools::mesh_stats(&fixed);
+    assert_eq!((stats.open_edges, stats.non_manifold_edges), (0, 0));
+    let (flips, unorientable, seam) = orient(&fixed);
+    assert!(flips.iter().all(|f| !f));
+    assert_eq!(unorientable, 0);
+    assert!(seam.is_empty());
+    let line = report
+        .describe()
+        .into_iter()
+        .find(|l| l.contains("turned over onto its other side"))
+        .unwrap();
+    assert!(line.starts_with("Removed "), "{line}");
+}
+
+/// The feature on the mock kernel: Repair Mesh of a one-sided mesh body
+/// says in its information how many triangles it took out and has no
+/// warning; Convert Mesh of the mesh body as it is fails saying why.
+#[test]
+fn repair_mesh_mends_a_one_sided_mesh_body_and_convert_mesh_says_why_it_cannot() {
+    let (mut doc, mesh) = block_and_mesh();
+    let history = doc.body_shape(mesh).unwrap().history.clone();
+    doc.kernel()
+        .shape_meshes
+        .borrow_mut()
+        .insert(history, one_sided_tube());
+    let repaired = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_repair", "body": "F3.b0", "tolerance": 0.001,
+                        "max_hole": 1000}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert!(
+        matches!(doc.status(repaired), Some(FeatureStatus::Ok)),
+        "{:?}",
+        doc.status(repaired)
+    );
+    assert!(
+        doc.warnings(repaired).is_empty(),
+        "{:?}",
+        doc.warnings(repaired)
+    );
+    assert!(
+        doc.infos(repaired).iter().any(|l| l.starts_with("Removed ")
+            && l.ends_with("where the surface turned over onto its other side")),
+        "{:?}",
+        doc.infos(repaired)
+    );
+
+    let error = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_convert", "body": "F3.b0", "tolerance": 0.01,
+                        "mode": "faceted"}),
+            ),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("the mesh cannot be oriented"), "{error}");
+    assert!(error.contains("Repair Mesh"), "{error}");
+}

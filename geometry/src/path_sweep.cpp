@@ -310,6 +310,10 @@ struct Variation {
   const Spine* path = nullptr; // the whole path, for the rail's fractions
   double from = 0.0;           // where the part starts on it
   double swept = 0.0;          // the whole swept length the twist runs over (0: the part's)
+  // (mitcad#4115) A point at the far end of the part from the profile, which
+  // lies at one end of it: the profile shrinks to it in proportion to the
+  // length run, and the last section is the point. One loop only.
+  std::optional<gp_Pnt> tip;
 };
 
 // The rail's points at the stations by the plane rule (mitcad#469; see
@@ -467,10 +471,14 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
   }
   // The end scale (mitcad#464): from 1 at the profile to `scale` at each end
   // of the swept part, in proportion to the length run.
+  // (mitcad#4115) To a point: from 1 to 0 at the far end, the point's station.
+  const double target = variation.tip ? 0.0 : variation.scale;
+  const std::size_t tip_station = k0 == 0 ? stations.size() - 1 : 0;
+  const auto at_tip = [&](std::size_t i) { return variation.tip.has_value() && i == tip_station && i != k0; };
   const auto end_scale = [&](std::size_t i) {
     const double run = stations[i] - s0;
     const double side = run >= 0.0 ? length - s0 : s0;
-    return side > 0.0 ? 1.0 + (variation.scale - 1.0) * std::abs(run) / side : 1.0;
+    return side > 0.0 ? 1.0 + (target - 1.0) * std::abs(run) / side : 1.0;
   };
   const auto angle_of = [&](std::size_t i) {
     const gp_Vec n(frames[i].XDirection());
@@ -507,7 +515,8 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
       center = anchors[i];
     }
     gp_GTrsf placement(rigid);
-    if (std::abs(scale - 1.0) > 1e-12) {
+    // (The point's station has no copy of the profile: mitcad#4115.)
+    if (std::abs(scale - 1.0) > 1e-12 && !at_tip(i)) {
       if (variation.rail && variation.scaling == ProfileScaling::Stretch) {
         gp_GTrsf stretch;
         stretch.SetAffinity(gp_Ax2(center, gp_Dir(towards[i])), scale);
@@ -538,14 +547,24 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
         at_station[i].push_back(i == k0 ? loop : moved(loop, placements[i], affine));
       }
     }
+    if (variation.tip && loops.size() != 1) {
+      throw std::invalid_argument("a sweep to a point takes a profile without holes");
+    }
     std::vector<ShapePtr> solids;
     for (std::size_t l = 0; l < loops.size(); ++l) {
       std::vector<TopoDS_Shape> sections;
       for (std::size_t i = 0; i < stations.size(); ++i) {
-        sections.push_back(at_station[i][l].wire);
+        // (mitcad#4115) The point at its station.
+        if (at_tip(i)) {
+          sections.push_back(BRepBuilderAPI_MakeVertex(*variation.tip).Vertex());
+        } else {
+          sections.push_back(at_station[i][l].wire);
+        }
       }
-      // The first section's own edges carry the names of the faces swept.
-      solids.push_back(detail::through_sections(sections, at_station.front()[l], l == 0 ? caps.first : NameList{},
+      // The first section's own edges carry the names of the faces swept;
+      // the profile's when a point is first (mitcad#4115).
+      const NamedWire& named = variation.tip ? at_station[k0][l] : at_station.front()[l];
+      solids.push_back(detail::through_sections(sections, named, l == 0 ? caps.first : NameList{},
                                                 l == 0 ? caps.second : NameList{}, false, false));
     }
     parts.push_back(detail::with_holes(solids.front(), {solids.begin() + 1, solids.end()}, "the sweep"));
@@ -1758,6 +1777,176 @@ detail::SweepFace profile_face_of(const SweepSpec& spec, Frame& frame) {
   return profile;
 }
 
+// Sweeps to points (mitcad#4115).
+
+// How far a point that is a profile may lie from its end of the path, mm
+// (the model's check, sweep.rs).
+constexpr double kTipReach = 0.01;
+
+// One side of a sweep to a point: the loop along `spine` from the profile,
+// at the spine's start (`at_start`) or at its end, to the point `tip` at its
+// other end, as a loft's point section along a centre line: OCCT's pipe
+// shell through the loop and the point, in `mode`. Sides named after the
+// loop's edges, the cap at the profile `cap`; none at the point.
+ShapePtr tipped_pipe(const NamedWire& loop, const TopoDS_Wire& spine, const PipeMode& mode, const gp_Pnt& tip,
+                     bool at_start, const NameList& cap, double tolerance) {
+  BRepOffsetAPI_MakePipeShell pipe(spine);
+  pipe.SetTolerance(tolerance, tolerance, 1.0e-2);
+  detail::set_mode(pipe, mode);
+  const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(tip).Vertex();
+  if (at_start) {
+    pipe.Add(loop.wire, false, false);
+    pipe.Add(point, false, false);
+  } else {
+    pipe.Add(point, false, false);
+    pipe.Add(loop.wire, false, false);
+  }
+  detail::build(pipe);
+  if (!pipe.IsDone()) {
+    throw std::runtime_error("the profile could not be swept to the point along the path");
+  }
+  if (!pipe.MakeSolid()) {
+    throw std::runtime_error("the profile swept to the point does not close into a solid");
+  }
+  detail::FaceNamer namer(detail::oriented_solid(pipe.Shape(), "the sweep"));
+  for (const auto& [edge, name] : loop.edges) {
+    namer.generated(pipe, edge, name);
+  }
+  detail::name_caps(namer, at_start ? pipe.FirstShape() : pipe.LastShape(), cap);
+  return namer.shape();
+}
+
+// A sweep with points as profiles (mitcad#4115, SweepSpec::start_tip and
+// end_tip): each side of the profile swept on its own, a side with a point
+// narrowed to it (tipped_pipe, or with a twist the profile's copies lofted
+// to it), the sides fused. `at` is the profile's arc length on `path`,
+// `range` the swept part.
+ShapePtr tipped_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace>& faces, const Spine& path,
+                      double at, const Range& range) {
+  if (!spec.rail.empty() || !spec.guide.empty() || spec.taper != 0.0 || spec.scale != 1.0) {
+    throw std::invalid_argument(
+        "a sweep to a point takes no taper, end scale, guide rail or guide surfaces: the point sizes the profile");
+  }
+  if (path.closed()) {
+    throw std::invalid_argument("a point can only be a profile at an end of the path, and a closed path has none");
+  }
+  const double length = path.length();
+  for (const auto& [tip, end] : {std::pair{spec.start_tip, 0.0}, std::pair{spec.end_tip, length}}) {
+    if (tip && tip->Distance(path.point(end)) > kTipReach) {
+      throw std::invalid_argument("a point can only be a profile at an end of the path");
+    }
+  }
+  if (faces.size() != 1 || detail::face_loops(faces.front().face, faces.front().edges).size() != 1) {
+    throw std::invalid_argument("a sweep to a point takes one profile without holes");
+  }
+  const double slack = 1e-9 * std::max(1.0, length);
+  const bool after = range.to - at > slack;
+  const bool before = at - range.from > slack;
+  if ((spec.end_tip && !after) || (spec.start_tip && !before)) {
+    throw std::invalid_argument("a point can only be a profile at the end of the path away from the profile");
+  }
+  if ((spec.end_tip && range.to < length - slack) || (spec.start_tip && range.from > slack)) {
+    throw std::invalid_argument("a sweep to a point covers the whole path on the point's side");
+  }
+  const bool twisted = spec.twist != 0.0;
+  const int frames = int(spec.frenet) + int(!spec.auxiliary.empty()) + int(spec.constant_binormal.has_value());
+  const bool framed = frames > 0;
+  if (frames > 1) {
+    throw std::invalid_argument(
+        "a sweep follows the Frenet frame, an auxiliary curve or a constant binormal, not both");
+  }
+  if (twisted && spec.orientation == SweepOrientation::Parallel) {
+    throw std::invalid_argument(
+        "unsupported: twists, tapers, end scales and guide rails with parallel orientation");
+  }
+  if (twisted && (framed || spec.binormal)) {
+    throw std::invalid_argument(
+        "unsupported: a Frenet or auxiliary frame or a fixed binormal with twists, tapers, guide rails or guide "
+        "surfaces");
+  }
+  if ((framed || spec.binormal) && spec.orientation == SweepOrientation::Parallel) {
+    throw std::invalid_argument(
+        "unsupported: a Frenet or auxiliary frame or a fixed binormal with parallel orientation");
+  }
+  const double tolerance = framed ? kFramedTolerance : kPipeTolerance;
+  // The frame of a side, as the sweep's own (sweep() below); `spine` the
+  // part, or along a fixed binormal the part on its support.
+  const auto mode_of = [&](const TopoDS_Wire& part, TopoDS_Wire& spine) {
+    spine = part;
+    PipeMode mode;
+    if (spec.orientation == SweepOrientation::Parallel) {
+      mode.kind = PipeMode::Kind::Fixed;
+      mode.fixed = gp_Ax2(path.point(at), path.tangent(at));
+      return mode;
+    }
+    mode = detail::perpendicular_mode(path, spec.path);
+    if (spec.binormal) {
+      mode.kind = PipeMode::Kind::Support;
+      mode.support = binormal_support(part, *spec.binormal, spine);
+    } else if (spec.frenet) {
+      mode.kind = PipeMode::Kind::Frenet;
+    } else if (!spec.auxiliary.empty()) {
+      mode.kind = PipeMode::Kind::Auxiliary;
+      mode.auxiliary = detail::path_wire(spec.auxiliary);
+      mode.curvilinear = spec.curvilinear;
+    } else if (spec.constant_binormal) {
+      mode.kind = PipeMode::Kind::Binormal;
+      mode.binormal = *spec.constant_binormal;
+    } else if (mode.kind == PipeMode::Kind::CorrectedFrenet) {
+      if (const std::optional<PipeMode> carried = detail::carried_mode(Spine(part))) {
+        mode = *carried;
+      }
+    }
+    return mode;
+  };
+  const detail::SweepFace& face = faces.front();
+  const NamedWire loop = detail::face_loops(face.face, face.edges).front();
+  const NameList start_names = detail::cap_names(spec.feature, "start", face);
+  const NameList end_names = detail::cap_names(spec.feature, "end", face);
+  const bool both = after && before;
+  std::vector<ShapePtr> sides;
+  for (const bool onwards : {true, false}) {
+    if (onwards ? !after : !before) {
+      continue;
+    }
+    const double from = onwards ? at : range.from;
+    const double to = onwards ? range.to : at;
+    const std::optional<gp_Pnt>& tip = onwards ? spec.end_tip : spec.start_tip;
+    // The caps as a sweep's (cap_order): with the profile inside the swept
+    // part start ends side one and end side two; with one side, start at
+    // the profile.
+    const NameList& at_profile = both && onwards ? end_names : start_names;
+    const NameList far_cap = tip ? NameList{} : (both && onwards ? start_names : end_names);
+    const TopoDS_Wire part = path.part(from, to);
+    if (twisted) {
+      Variation variation;
+      variation.twist = spec.twist;
+      variation.path = &path;
+      variation.from = from;
+      variation.swept = range.to - range.from;
+      variation.tip = tip;
+      Range side;
+      side.from = from;
+      side.to = to;
+      side.at_start = onwards && !before;
+      sides.push_back(lofted_sweep(spec, faces, part, at, variation, side));
+      continue;
+    }
+    TopoDS_Wire spine;
+    const PipeMode mode = mode_of(part, spine);
+    if (tip) {
+      sides.push_back(tipped_pipe(loop, spine, mode, *tip, onwards, at_profile, tolerance));
+    } else {
+      sides.push_back(onwards ? detail::pipe_shell(loop, spine, mode, at_profile, far_cap, tolerance)
+                              : detail::pipe_shell(loop, spine, mode, far_cap, at_profile, tolerance));
+    }
+  }
+  if (sides.empty()) {
+    throw std::invalid_argument("the sweep covers none of the path");
+  }
+  return sides.size() == 1 ? sides.front() : detail::fused(sides, "the sweep");
+}
+
 } // namespace
 
 ShapePtr sweep(const SweepSpec& requested) {
@@ -1796,6 +1985,11 @@ ShapePtr sweep(const SweepSpec& requested) {
       at = path.length();
     }
     const Range range = swept_range(path, at, spec.extent1, spec.extent2);
+    // Points as profiles (mitcad#4115): the sides of the profile on their
+    // own, narrowed to the points.
+    if (spec.start_tip || spec.end_tip) {
+      return detail::finished(*tipped_sweep(spec, faces, path, at, range), "the sweep");
+    }
     const TopoDS_Wire part = path.part(range.from, range.to);
     const bool guided = !spec.rail.empty();
     const bool on_surface = !spec.guide.empty();

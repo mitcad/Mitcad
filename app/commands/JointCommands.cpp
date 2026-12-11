@@ -28,6 +28,7 @@
 #include <QtLogging>
 
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -752,7 +753,12 @@ std::optional<gp_Trsf> pickMovedInPreview(const SelectionItem& item, const Comma
 // by ground or by other joints), origin A's as Flip turns it, its Z axis
 // reversed: the offset's arrow then reaches where B's origin goes, and the
 // angle's ring turns as B turns.
-std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandContext& context) {
+// `onA` (when given) tells whether it is origin A's frame.
+std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandContext& context,
+                                      bool* onA = nullptr) {
+  if (onA != nullptr) {
+    *onA = false;
+  }
   const Selection& a = state.items(QStringLiteral("a"));
   const Selection& b = state.items(QStringLiteral("b"));
   if (!a.isEmpty() && !b.isEmpty() && movedInPreview(b.first(), state) && !movedInPreview(a.first(), state)) {
@@ -763,10 +769,40 @@ std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandCo
         frame->z.Reverse();
         frame->y.Reverse();
       }
+      if (onA != nullptr) {
+        *onA = true;
+      }
       return frame;
     }
   }
   return pickedFrame(state, context, {QStringLiteral("b"), QStringLiteral("a")});
+}
+
+// X Offset's and Y Offset's arrows (mitcad#4298): the offsets go along the
+// joint's X and Y axes as Angle turns them, so on origin B's frame the
+// arrows are its X and Y axes turned by Angle about Z. On origin A's frame
+// (the preview moves B's side) Angle has turned it already, and its Y axis
+// is reversed with Z (jointHandleFrame): the arrows reach where B's origin
+// goes, Y along the frame's Y and X against the frame's X.
+HandleMaker jointSideOffsetHandle(bool alongY) {
+  return [alongY](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
+    bool onA = false;
+    const auto frame = jointHandleFrame(state, context, &onA);
+    if (!frame) {
+      return std::nullopt;
+    }
+    if (onA) {
+      return arrow(frame->origin, alongY ? frame->y : frame->x.Reversed());
+    }
+    double angle = state.value(QStringLiteral("angle"));
+    if (!std::isfinite(angle)) {
+      angle = 0.0;
+    }
+    const gp_Vec x(frame->x);
+    const gp_Vec y(frame->y);
+    const gp_Vec way = alongY ? x * -std::sin(angle) + y * std::cos(angle) : x * std::cos(angle) + y * std::sin(angle);
+    return arrow(frame->origin, gp_Dir(way));
+  };
 }
 
 std::optional<Manipulator> jointOffsetHandle(const CommandState& state, const CommandContext& context) {
@@ -1280,6 +1316,13 @@ CommandDef jointCommand(const CommandContext& context) {
                                 QObject::tr("An edge or axis of origin B's component that its Z axis points along"));
   def.inputs += kindInputs();
   def.inputs += {
+      // Across the joint's Z axis (mitcad#4298), above Offset along it.
+      valueInput(QStringLiteral("x_offset"), QObject::tr("X Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Along the joint's X axis as Angle turns it"))
+          .withManipulator(jointSideOffsetHandle(false)),
+      valueInput(QStringLiteral("y_offset"), QObject::tr("Y Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Along the joint's Y axis as Angle turns it"))
+          .withManipulator(jointSideOffsetHandle(true)),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the joint's Z axis"))
           .withManipulator(jointOffsetHandle),
@@ -1316,8 +1359,10 @@ CommandDef jointCommand(const CommandContext& context) {
     if (!start.isEmpty()) {
       joint.insert(kStart, start);
     }
-    if (nonZero(state, QStringLiteral("offset"))) {
-      joint.insert(QStringLiteral("offset"), state.expression(QStringLiteral("offset")));
+    for (const QString& field : {QStringLiteral("x_offset"), QStringLiteral("y_offset"), QStringLiteral("offset")}) {
+      if (nonZero(state, field)) {
+        joint.insert(field, state.expression(field));
+      }
     }
     if (nonZero(state, QStringLiteral("angle"))) {
       joint.insert(QStringLiteral("angle"), state.expression(QStringLiteral("angle")));
@@ -1341,7 +1386,9 @@ CommandDef jointCommand(const CommandContext& context) {
     }
     loadMotions(feature, state, context);
     loadStart(feature, state, jointsOf(context));
-    loadValue(state, QStringLiteral("offset"), feature.value(QStringLiteral("offset")), feature, context);
+    for (const QString& field : {QStringLiteral("x_offset"), QStringLiteral("y_offset"), QStringLiteral("offset")}) {
+      loadValue(state, field, feature.value(field), feature, context);
+    }
     loadValue(state, QStringLiteral("angle"), feature.value(QStringLiteral("angle")), feature, context);
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
   };

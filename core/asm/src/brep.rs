@@ -675,6 +675,12 @@ pub enum Surface {
     /// is kept with its loops so that the body's topology stays closed,
     /// the builder leaves it out (mitcad_private#198).
     Unknown(String),
+    /// A vertex blend stored without its approximation (mitcad#3992): the
+    /// builder makes the face's surface as a plate through the face's
+    /// edges, with its normal turned the way the normals of the faces on
+    /// their other sides run (the face's `reversed` is then the file's sense
+    /// of the blend's normal).
+    VertexBlend,
 }
 
 /// What a rolling ball touches on one side.
@@ -700,6 +706,7 @@ impl Surface {
             Surface::Revolution { .. } => "revolution",
             Surface::Offset { .. } => "offset",
             Surface::Unknown(_) => "unknown",
+            Surface::VertexBlend => "vertex blend",
         }
     }
 

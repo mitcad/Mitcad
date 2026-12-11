@@ -12,8 +12,11 @@
 namespace mitcad {
 
 // One icon grid of Recent Commands' popup (R, mitcad#3803): Pinned or
-// Recent, five icons per row (search::kGridColumns), at most two rows shown
-// (search::gridRowsShown), the others reached by scrolling. Each icon is a
+// Recent, five icons per row (search::kGridColumns), always the room of two
+// rows (search::kGridRowsShown, mitcad#4104), the others reached by
+// scrolling; empty, its placeholder line says how it fills. The current
+// icon shows only as the focus frame around its cell while the grid has
+// the keyboard, never as a selection bar under the icon. Each icon is a
 // command: its tooltip and accessible description the command's name and
 // place, a command that cannot run now drawn grayed with the reason. A
 // click or Enter runs an icon that can run (run()); the right-click, the
@@ -40,8 +43,12 @@ public:
   // The command ids shown, in order.
   QStringList ids() const;
   // Lays the icons out `width` wide, five to a row, as tall as
-  // gridRowsShown rows; a scroll bar only when there are more rows.
+  // kGridRowsShown rows; a scroll bar only when there are more rows.
   void fitWidth(int width);
+  // The line shown while the grid has no icons ("No … yet." and how to
+  // fill it), in the placeholder text color at its top left.
+  void setPlaceholder(const QString& text);
+  QString placeholder() const { return m_placeholder; }
 
   // The row height of the grid (an icon and its padding).
   static int cellHeight();
@@ -58,6 +65,7 @@ protected:
   void mousePressEvent(QMouseEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
   void mouseReleaseEvent(QMouseEvent* event) override;
+  void paintEvent(QPaintEvent* event) override;
 
 private:
   void runItem(const QListWidgetItem* item);
@@ -67,6 +75,7 @@ private:
   QListWidgetItem* m_pressed = nullptr;
   QPoint m_pressAt;
   bool m_dragging = false;
+  QString m_placeholder;
 };
 
 } // namespace mitcad

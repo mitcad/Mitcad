@@ -2,12 +2,18 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowJoints.cpp app/OcctViewer.cpp
 # check-all sources: core/model/src/joints.rs core/model/src/document/joints.rs core/solver/src/rigid.rs core/solver/src/solve.rs tools/cli
+# check-all sources: tools/cli/tests/joint_drag_follow.json tools/cli/tests/joint_drag_follow_check.json
 # A joint drag keeps the grabbed point under the pointer where the joints
-# let it (mitcad#4053), on the reported case rebuilt by mitcad-cli: a plate
-# (Component1:1, 200 x 150 x 10, grounded) and a box (Component2:1, 40 x 40
-# x 30) on it with a planar joint (Joint1: the box's bottom on the plate's
-# top), seen in the isometric view, where the plate's top is not square to
-# the view.
+# let it (mitcad#4053), on the reported case: a plate (Component1:1, 200 x
+# 150 x 10, grounded) and a box (Component2:1, 40 x 40 x 30) on it with a
+# planar joint (Joint1: the box's bottom on the plate's top), seen in the
+# isometric view, where the plate's top is not square to the view.
+#   - The design: the stored one of the private test files
+#     (MITCAD_MITCAD_REPORTED/joint-drag-follow/follow.mitcad, never
+#     committed; saved by tools/cli/joint-drag-follow-design.sh, mitcad#4150)
+#     when it is there, checked first by mitcad-cli to open with Joint1
+#     satisfied; else the same case rebuilt by mitcad-cli from
+#     tools/cli/tests/joint_drag_follow.json. The log says which.
 #   - The pointer over the box: the hint "Drag to move Component2:1
 #     (Joint1: tx, ty, rz)".
 #   - A drag along the plate: at each move whose preview is shown, the
@@ -24,31 +30,21 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-joint-drag-follow.XXXXXX)
 FILE=$WORK/follow.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
-RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)/cli/tests
+STORED=${MITCAD_MITCAD_REPORTED:-/nonexistent}/joint-drag-follow/follow.mitcad
 
 # Component1 (O1): F1, F2 (Body1); Component2 (O2): F3, F4 (Body2); Joint1 F5.
-sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
-[
-  {"cmd": "create_component", "name": "Component1"},
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 200, "height": 150},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "RECT"}],
-    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
-  {"cmd": "activate_component", "component": "Root"},
-  {"cmd": "create_component", "name": "Component2", "transform": {"translation": [80, 55, 10]}},
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 0], "width": 40, "height": 40},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "RECT"}],
-    "extent": {"type": "distance", "distance": 30}, "operation": "new_body"}},
-  {"cmd": "activate_component", "component": "Root"},
-  {"cmd": "ground_occurrence", "occurrence": "Component1:1"},
-  {"cmd": "add_joint", "kind": "planar", "flip": true,
-    "a": {"occurrence": "Component2:1", "geometry": {"body": "F4.b0", "face": "F4:start(RECT)"}},
-    "b": {"occurrence": "Component1:1", "geometry": {"body": "F2.b0", "face": "F2:end(RECT)"}}},
-  {"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "state": "satisfied"}]}}}
-]
-EOF
-"$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+if [ -f "$STORED" ]; then
+  # A copy, so that the stored design is never written.
+  cp "$STORED" "$FILE"
+  "$CLI" run "$SCRIPTS/joint_drag_follow_check.json" --open "$FILE" > "$WORK/cli.log" 2>&1 ||
+    { cat "$WORK/cli.log"; ui_fail "the stored design does not open with Joint1 satisfied"; }
+  echo "--- The stored design (MITCAD_MITCAD_REPORTED/joint-drag-follow/follow.mitcad)"
+else
+  "$CLI" run "$SCRIPTS/joint_drag_follow.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
+    { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+  echo "--- The case rebuilt by mitcad-cli (the stored design MITCAD_MITCAD_REPORTED/joint-drag-follow/follow.mitcad is not here)"
+fi
 
 # since pattern: the lines since the mark that hold the pattern.
 since() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F -- "$1"; }

@@ -84,7 +84,7 @@ Ui-ExpectLog 'Sketch finished' 'sketch finished'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the new profile'
-Ui-Step 'type the distance 20'           { Ui-Type '20' }
+Ui-Step 'type the distance 20'           { Ui-TypeIn 'Panel Extrude input distance' '20' }
 Ui-Step 'confirm (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance 20' 'the extrusion built in Component1'
 
@@ -140,13 +140,15 @@ Ui-Step 'name it Part2'                  { Ui-TypeIn 'Panel New Component input 
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Browser Root/Part2:1 at' 'Part2 in the browser'
 Ui-ExpectNew 'Browser radio Root at' 'Part2 is active, not the root'
-# Part2's first sketch may lie on Component1's face.
+# Part2's first sketch may lie on Component1's face. Its top face: the
+# origin planes, drawn over the bodies while Create Sketch waits for a plane
+# (mitcad#4299), cover the side faces at the body's corner on the origin.
 Ui-Mark
 Ui-Step 'create sketch (F7)'             { Ui-Key 'F7' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick face F2.b0/F2:side(c1[c4,c2]) in O1 at' "Component1's faces can be picked for Part2's first sketch"
+Ui-ExpectNew 'Pick face F2.b0/F2:end(' "Component1's faces can be picked for Part2's first sketch"
 Ui-ExpectNone 'Create Sketch: policy leaves out' 'nothing left out'
-Ui-Step "pick a side face of Component1's body" { Ui-ClickPick 'face F2.b0/F2:side(c1[c4,c2])' }
+Ui-Step "pick the top face of Component1's body" { Ui-ClickPick 'face F2.b0/F2:end(' }
 Ui-ExpectNew 'Sketch Sketch2 is in Part2' 'the first sketch went into Part2'
 Ui-ExpectNew ' in O1, origin ' 'on the face where Component1:1 shows it'
 # Something in it: Finish Sketch takes an empty sketch back, and Part2
@@ -164,7 +166,7 @@ Ui-ExpectNew 'Sketch finished' 'sketch finished'
 Ui-Mark
 Ui-Step 'create sketch (F7)'             { Ui-Key 'F7' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick face F2.b0/F2:side(c1[c4,c2]) in O1 at' "Component1's faces can be picked for Part2's next sketch"
+Ui-ExpectNew 'Pick face F2.b0/F2:end(' "Component1's faces can be picked for Part2's next sketch"
 Ui-ExpectNone 'Create Sketch: policy leaves out' 'nothing left out'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 
@@ -242,9 +244,9 @@ Set-Policy 'Part2' @('alt+o') 'custom'
 Ui-Mark
 Ui-Step 'create sketch (F7)'             { Ui-Key 'F7' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick face F2.b0/F2:side(c1[c4,c2]) in O1 at' "Component1's faces can be picked"
+Ui-ExpectNew 'Pick face F2.b0/F2:end(' "Component1's faces can be picked"
 Ui-ExpectNone 'Create Sketch: policy leaves out' 'nothing left out'
-Ui-Step "pick a side face of Component1's body" { Ui-ClickPick 'face F2.b0/F2:side(c1[c4,c2])' }
+Ui-Step "pick the top face of Component1's body" { Ui-ClickPick 'face F2.b0/F2:end(' }
 Ui-ExpectNew 'Sketch Sketch3 is in Part2' 'the sketch went into Part2'
 Ui-ExpectNew ' in O1, origin ' 'on the face where Component1:1 shows it'
 

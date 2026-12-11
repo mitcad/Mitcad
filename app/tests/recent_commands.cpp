@@ -119,6 +119,17 @@ int recentCommandsTests() {
     CHECK(!recordsRecentStart(QStringLiteral("tools.search"), false));
     CHECK(!recordsRecentStart(QStringLiteral("tools.recent"), false));
     CHECK(!recordsRecentStart(QString(), false));
+    // The sketch's list (mitcad#4127): the starts in sketch editing only,
+    // not the dialogs themselves.
+    using mitcad::search::recordsRecentSketchStart;
+    CHECK(recordsRecentSketchStart(rectangle, true));
+    CHECK(recordsRecentSketchStart(extrude, true));
+    CHECK(!recordsRecentSketchStart(rectangle, false));
+    CHECK(!recordsRecentSketchStart(QStringLiteral("tools.search"), true));
+    CHECK(!recordsRecentSketchStart(QStringLiteral("tools.recent"), true));
+    CHECK(!recordsRecentSketchStart(QString(), true));
+    CHECK(!recordsRecentSketchStart(QStringLiteral("sketch.finish"), true));
+    CHECK(recordsRecentStart(QStringLiteral("sketch.create"), false));
   }
   const std::vector<Candidate> all = commands();
   {
@@ -219,6 +230,21 @@ int recentCommandsTests() {
     CHECK(read.size() == kRecentCommandList);
     CHECK(read.front() == fillet);
     CHECK(read.count(fillet) == 1);
+    // The sketch's own list (mitcad#4127): apart from the model's, which
+    // stays as it is; the newest first, each once, at most the limit.
+    CHECK(mitcad::search::recentSketchCommandList().isEmpty());
+    const QStringList model = mitcad::search::recentCommandList();
+    mitcad::search::rememberRecentSketchCommand(rectangle);
+    mitcad::search::rememberRecentSketchCommand(QStringLiteral("sketch.circle"));
+    mitcad::search::rememberRecentSketchCommand(rectangle);
+    CHECK(mitcad::search::recentSketchCommandList() == (QStringList{rectangle, QStringLiteral("sketch.circle")}));
+    CHECK(QSettings().value(QStringLiteral("recentSketchCommands")).toStringList() ==
+          (QStringList{rectangle, QStringLiteral("sketch.circle")}));
+    CHECK(mitcad::search::recentCommandList() == model);
+    mitcad::search::rememberRecentListCommand(extrude);
+    CHECK(mitcad::search::recentSketchCommandList().front() == rectangle);
+    QSettings().setValue(QStringLiteral("recentSketchCommands"), edited);
+    CHECK(mitcad::search::recentSketchCommandList().size() == kRecentCommandList);
     QCoreApplication::setOrganizationName(organization);
     QCoreApplication::setApplicationName(application);
     QSettings::setDefaultFormat(format);

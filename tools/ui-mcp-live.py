@@ -66,6 +66,8 @@ LIVE_TOOLS = {"document_list", "model_query", "model_command", "document_save", 
               "feedback_refine",
               # A circuit board from its file in an allowed folder (mitcad#2648).
               "model_insert_board",
+              # The message band's close button (mitcad#4286).
+              "ui_close_message",
               # The input tools of a run started with --mcp-folder, as these tests
               # start it (mitcad#1735).
               "ui_click", "ui_type", "ui_dialog"}

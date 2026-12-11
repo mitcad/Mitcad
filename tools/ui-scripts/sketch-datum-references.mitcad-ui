@@ -7,11 +7,12 @@
 #      added.
 #   2. Project of Axis1 clicked on its Browser row: previewed, then added
 #      (a construction guide line).
-#   3. Intersect of Plane1 clicked on its Browser row: previewed, then
-#      added (a guide line where it crosses the sketch's plane).
-#   4. Intersect of Plane2: the panel says in words, no names or
-#      coordinates, that it does not cross the plane in a line; Esc
-#      cancels.
+#   3. Intersect with Options… (mitcad#4128) of Plane1 clicked on its
+#      Browser row: previewed, then added (a guide line where it crosses
+#      the sketch's plane).
+#   4. Intersect with Options… of Plane2: the panel says in words, no
+#      names or coordinates, that it does not cross the plane in a line;
+#      Esc cancels.
 # Run by tools/ui-sketch-datum-references-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -52,15 +53,15 @@ wait-idle
 
 # 3. Intersect of the crossing plane picked on its Browser row.
 mark
-command sketch.intersect
-wait-log '^Command Intersect started' 10
+command sketch.intersect_with_options
+wait-log '^Command Intersect with Options… started' 10
 wait-idle
 expect-ever '^Browser Root/Construction/Plane1 at ' 30
 click-logged '^Browser Root/Construction/Plane1 at '
-wait-log '^Intersect Geometry: 1 plane' 10
-wait-log '^Preview Intersect: ok' 30
+wait-log '^Intersect with Options… Geometry: 1 plane' 10
+wait-log '^Preview Intersect with Options…: ok' 30
 wait-idle
-expect-no-log '^Panel Intersect error: '
+expect-no-log '^Panel Intersect with Options… error: '
 mark
 key Return
 wait-log '^Intersected 1 item\(s\): .*F3' 30
@@ -68,17 +69,17 @@ wait-idle
 
 # 4. The parallel plane: refused in words.
 mark
-command sketch.intersect
-wait-log '^Command Intersect started' 10
+command sketch.intersect_with_options
+wait-log '^Command Intersect with Options… started' 10
 wait-idle
 expect-ever '^Browser Root/Construction/Plane2 at ' 30
 click-logged '^Browser Root/Construction/Plane2 at '
-wait-log '^Intersect Geometry: 1 plane' 10
-wait-log '^Panel Intersect error: .*construction plane is parallel to the sketch.s plane' 30
+wait-log '^Intersect with Options… Geometry: 1 plane' 10
+wait-log '^Panel Intersect with Options… error: .*construction plane is parallel to the sketch.s plane' 30
 wait-idle
-expect-never '^Panel Intersect error: .*(F[0-9]|/datum|[(]-?[0-9.]+, )'
+expect-never '^Panel Intersect with Options… error: .*(F[0-9]|/datum|[(]-?[0-9.]+, )'
 mark
 key Escape
-wait-log '^Command Intersect cancelled'
+wait-log '^Command Intersect with Options… cancelled'
 wait-idle
 expect-never 'OCCT view event failed|Recompute failed'

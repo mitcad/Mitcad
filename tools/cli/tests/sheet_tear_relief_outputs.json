@@ -1,0 +1,36 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. A Tear bend relief's slit as one cut line in the Flat Pattern's cut sheet output and in a drawing view of it (mitcad#4188). The Flange of sheet_tear_relief_flange.json: rules t = 2, r = 3, K = 0.3, a 60 x 20 Face, a 90 degree Flange at Inside on its edge y = 20 with Start and End Offset 10 and Tangent Length 15, a Tear at both ends (a slit c = 0.00001 mm wide from c behind the setback line y = 15 out to the edge, 5.00001 long). On a cut sheet the Flat Pattern's outline is closed across each slit's mouth: one outer loop of 8 pieces (the face's bottom, its two sides, its edge y = 20 on each side of the flange, the flange's two ends and its far end), none of the slit's 4 pieces of 0.00001 mm, and one open cut line 5.00001 long per tear; a plasma torch cannot cut a Tear's slit, which the cutting check says in words. A Flat Pattern view draws each slit as one line 5.00001 long. Rectangular reliefs have no cut lines and no tears; the Flat Pattern's area and tears are those of sheet_tear_relief_flange.json."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","flange_corner_relief":false,"thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":60,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":15},"position":"inside","offsets":{"start":10,"end":10},"relief":{"type":"slit","width":0,"depth":0}}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1}},
+  {"expect":{"body":"F3.b0","volume":3702.654624573967,"tolerance":1e-9}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1826.1945710582651,"regions":[{}],"tears":[{"length":5.00001},{"length":5.00001}]},"tolerance":1e-9}},
+
+  {"comment":"A drawing view of the Flat Pattern: each slit one line, as long as the tear."},
+  {"cmd":"add_drawing","size":"A3"},
+  {"cmd":"add_drawing_view","drawing":"D1","type":"base","direction":"front","subject":{"type":"flat_pattern","body":"F3.b0"},"at":[150,150],"scale":"1:1"},
+  {"expect":{"query":{"query":"drawing","drawing":"D1","geometry":false},"tolerance":1e-9,"result":{"sheets":[{"views":[{"id":1,"type":"base","subject":{"type":"flat_pattern","body":"F3.b0"},
+    "flat_pattern":{"body":"F3.b0","bends":1,"tears":[{"length":5.00001},{"length":5.00001}]}}]}]}}},
+
+  {"comment":"The cut sheet: one outer loop of 8 pieces, no hole, two open cut lines; the plasma check names the Tear's slits."},
+  {"cmd":"add_cut_sheet","flat":true,"width":300,"height":200,"kerf":1.5,"bodies":[{"body":"F3.b0","count":1}]},
+  {"expect":{"query":{"query":"cut_sheet","drawing":"CutSheet1"},"tolerance":1e-9,"result":{
+    "parts":[{"id":1,"flat":true,"outer":1,"inner":0,"bends":1,
+      "loops":[{"outer":true,"pieces":[{},{},{},{},{},{},{},{}]}],
+      "cut_lines":[{"length":5.00001},{"length":5.00001}]}]}}},
+  {"expect":{"query":{"query":"cut_sheet_cutting","drawing":"CutSheet1","geometry":false},"result":{
+    "ready":false,
+    "problems":[{"message":"A component has a Tear bend relief's slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.","parts":[1]}]}}},
+
+  {"comment":"Rectangular reliefs: no cut lines on the cut sheet, no tears in the view, no Tear problem."},
+  {"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":15},"position":"inside","offsets":{"start":10,"end":10},"relief":{"type":"rectangular","width":2,"depth":3}}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","tears":[]}}},
+  {"expect":{"query":{"query":"cut_sheet","drawing":"CutSheet1"},"result":{
+    "parts":[{"id":1,"flat":true,"outer":1,"inner":0,"bends":1,"cut_lines":[]}]}}},
+  {"expect":{"query":{"query":"drawing","drawing":"D1","geometry":false},"result":{"sheets":[{"views":[{"id":1,"flat_pattern":{"bends":1,"tears":[]}}]}]}}}
+]

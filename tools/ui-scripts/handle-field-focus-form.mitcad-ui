@@ -6,8 +6,8 @@
 # layout.
 #   1. A face of the cage's top picked, Edit Scale: the Scale Factor arrow
 #      dragged gives its field the keyboard, its text selected (1.5 typed
-#      replaces it); the arrow clicked opens the value editor with 1.5, its
-#      label highlighted; 2 and Enter keep 2 (no unit added), the field has
+#      opens the editor at the arrow, mitcad#4142, and replaces it); the
+#      arrow clicked opens the value editor with 1.5, its label highlighted; 2 and Enter keep 2 (no unit added), the field has
 #      the keyboard, nothing applied.
 #   2. Insert Edge Loop, an edge picked: the Position arrow likewise (0.25
 #      typed after the drag; 0.75 in the editor).
@@ -46,7 +46,9 @@ wait-log '^Manipulator Edit Form factor dragged to ' 30
 wait-log '^Panel Edit Form: the drag of factor gives its field the keyboard: ' 30
 wait-idle
 type 1.5
-wait-log '^Panel field factor: 1[.]5$' 10
+wait-log '^Value box Edit Form factor opened by typing: 1$' 10
+key Return
+wait-log '^Value box Edit Form factor closed: 1[.]5$' 30
 wait-idle
 mark
 click-logged '^Manipulator Edit Form factor at '
@@ -78,7 +80,9 @@ wait-log '^Manipulator Edit Form at dragged to ' 30
 wait-log '^Panel Edit Form: the drag of at gives its field the keyboard: ' 30
 wait-idle
 type 0.25
-wait-log '^Panel field at: 0[.]25$' 10
+wait-log '^Value box Edit Form at opened by typing: 0$' 10
+key Return
+wait-log '^Value box Edit Form at closed: 0[.]25( mm)?$' 30
 wait-idle
 mark
 click-logged '^Manipulator Edit Form at at '

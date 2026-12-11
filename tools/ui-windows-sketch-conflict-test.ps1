@@ -9,7 +9,7 @@
 # A Sketch Fillet refused for conflicting constraints (mitcad#1566) on
 # Windows, the shared input script tools/ui-scripts/sketch-conflict.mitcad-ui
 # as tools/ui-sketch-conflict-test.sh runs it on Linux: Sketch Fillet R 2
-# at the corner of the upper line and the left arc fails, the panel says
+# at the corner of the upper line and the fixed line fails, the panel says
 # in one whole message, without ids, that the fillet can't hold with
 # another constraint of the sketch (the log names the Equal), and the
 # Equal's symbol and lines are painted in the view, in the hover's colour

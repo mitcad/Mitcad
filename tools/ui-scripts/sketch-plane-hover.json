@@ -1,9 +1,9 @@
 [
   {"comment":"SPDX-License-Identifier: MIT"},
-  {"comment":"Create Sketch's plane under the pointer marked (mitcad#3231), tools/ui-sketch-plane-hover-test.sh: Box1 (F1.b0), 20 mm a side from (30, 30, -10), which the XY plane runs through, its faces planar (a sketch takes them); Sphere1 (F2.b0), 16 mm across about (30, 0, 30), which the XZ plane runs through (a sketch refuses its face). Both lie away from the origin, so that the origin's planes at their size on the screen are clear of them, and inside the planes at 60 mm, which then reach them."},
+  {"comment":"Create Sketch's plane under the pointer marked (mitcad#3231), tools/ui-sketch-plane-hover-test.sh: Box1 (F1.b0), 40 mm a side from (50, 50, -10), 20 mm high, which the XY plane runs through, its faces planar (a sketch takes them); Sphere1 (F2.b0), 16 mm across about (30, 0, -30), which the XZ plane runs through (a sketch refuses its face). Both lie away from the origin, so that the origin's planes at their size on the screen are clear of them; at 60 mm in the isometric view, which draws the planes over the bodies while the pick lasts (mitcad#4299), the planes' squares cover a part of the box and none of the ball, so that the box's right face and the ball are clicked beside them."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
-    "corner": [30, 30], "length": 20, "width": 20, "height": 20, "symmetric": true,
+    "corner": [50, 50], "length": 40, "width": 40, "height": 20, "symmetric": true,
     "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xz", "center": [30, -30],
+  {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xz", "center": [30, 30],
     "diameter": 16, "operation": "new_body"}}
 ]

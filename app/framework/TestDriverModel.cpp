@@ -175,7 +175,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     const QJsonDocument query = QJsonDocument::fromJson(a.at(1).toUtf8());
     if (!window || !query.isObject()) { fail(line, QStringLiteral("capture-model-number requires a document and JSON query")); return; }
-    QJsonValue value = window->query(query.object());
+    QJsonValue value = window->queryOrError(query.object());
     // A number in the path indexes an array (`parts.0.length`, mitcad#1814).
     for (const QString& part : a.at(2).split(QLatin1Char('.'))) {
       bool isPathIndex = false;
@@ -193,7 +193,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     const QJsonDocument query = QJsonDocument::fromJson(a.at(1).toUtf8());
     if (!window || !query.isObject()) { fail(line, QStringLiteral("capture-model-text requires a document and JSON query")); return; }
-    QJsonValue value = window->query(query.object());
+    QJsonValue value = window->queryOrError(query.object());
     for (const QString& part : a.at(2).split(QLatin1Char('.'))) {
       const qsizetype equals = part.indexOf(QLatin1Char('='));
       bool isPathIndex = false;
@@ -227,7 +227,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       double sum = 0;
       for (MainWindow* window : windows) {
         if (window->modelBusy()) return false;
-        const double budget = window->query(QJsonObject{{QStringLiteral("query"), QStringLiteral("cache")}})
+        const double budget = window->queryOrError(QJsonObject{{QStringLiteral("query"), QStringLiteral("cache")}})
             .toObject().value(QStringLiteral("memory")).toObject().value(QStringLiteral("budget")).toDouble(-1);
         if (budget <= 0 || budget > total || (windows.size() > 1 && budget >= total)) return false;
         sum += budget;
@@ -438,7 +438,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
   } else if (name == QLatin1String("capture-undo-depth")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     if (!window || window->modelBusy()) { fail(line, QStringLiteral("capture-undo-depth requires an idle document")); return; }
-    const QJsonValue depth = window->query({{QStringLiteral("query"), QStringLiteral("document")}})
+    const QJsonValue depth = window->queryOrError({{QStringLiteral("query"), QStringLiteral("document")}})
                                  .toObject().value(QStringLiteral("undo_depth"));
     if (!depth.isDouble() || !std::isfinite(depth.toDouble()) || depth.toDouble() < 0 ||
         depth.toDouble() != std::floor(depth.toDouble())) {
@@ -455,7 +455,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     whenReady([this, base, delta] {
       auto* window = qobject_cast<MainWindow*>(m_main.data());
       if (!window || window->modelBusy()) return false;
-      const int depth = window->query({{QStringLiteral("query"), QStringLiteral("document")}})
+      const int depth = window->queryOrError({{QStringLiteral("query"), QStringLiteral("document")}})
                             .toObject().value(QStringLiteral("undo_depth")).toInt(-1);
       m_waitDetail = QStringLiteral("actual undo depth %1").arg(depth);
       return depth == base + delta;
@@ -465,7 +465,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     if (!window || window->modelBusy()) {
       fail(line, QStringLiteral("capture-sketch requires an idle document")); return;
     }
-    const QJsonValue sketch = window->query({{QStringLiteral("query"), QStringLiteral("sketch")},
+    const QJsonValue sketch = window->queryOrError({{QStringLiteral("query"), QStringLiteral("sketch")},
                                              {QStringLiteral("uid"), a.at(0)}});
     if (!sketch.isObject() || !sketch.toObject().value(QStringLiteral("entities")).isArray()) {
       fail(line, QStringLiteral("the sketch query returned no entities")); return;
@@ -506,7 +506,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     whenReady([this, count, volume] {
       auto* window = qobject_cast<MainWindow*>(m_main.data());
       if (!window || window->modelBusy()) return false;
-      const QJsonValue result = window->query({{QStringLiteral("query"), QStringLiteral("bodies")},
+      const QJsonValue result = window->queryOrError({{QStringLiteral("query"), QStringLiteral("bodies")},
                                               {QStringLiteral("volumes"), true}});
       if (!result.isArray()) {
         m_waitDetail = QStringLiteral("the bodies query returned a non-array result");
@@ -535,7 +535,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       auto* window = qobject_cast<MainWindow*>(m_main.data());
       if (!window || window->modelBusy()) return false;
       // As the model marks it (MainWindow::isModified), and as the title shows it.
-      const bool model = window->query({{QStringLiteral("query"), QStringLiteral("document")}})
+      const bool model = window->queryOrError({{QStringLiteral("query"), QStringLiteral("document")}})
                              .toObject()
                              .value(QStringLiteral("modified"))
                              .toBool();
@@ -584,7 +584,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     whenReady([this, feature, wanted] {
       auto* window = qobject_cast<MainWindow*>(m_main.data());
       if (!window || window->modelBusy()) return false;
-      const QJsonArray features = window->query({{QStringLiteral("query"), QStringLiteral("timeline")}})
+      const QJsonArray features = window->queryOrError({{QStringLiteral("query"), QStringLiteral("timeline")}})
                                       .toObject()
                                       .value(QStringLiteral("features"))
                                       .toArray();
@@ -670,7 +670,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     if (!window || !query.isObject() || !re.isValid()) {
       fail(line, QStringLiteral("expect-model-text requires a document, a JSON query and a valid expression")); return;
     }
-    QJsonValue value = window->query(query.object());
+    QJsonValue value = window->queryOrError(query.object());
     for (const QString& part : a.at(1).split(QLatin1Char('.'))) {
       const qsizetype equals = part.indexOf(QLatin1Char('='));
       bool isPathIndex = false;

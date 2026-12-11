@@ -54,7 +54,9 @@ QStringList menuBarEntries(const QMenuBar& bar);
 QStringList menuEntries(const QMenu& menu);
 // The menu's first entry the keys can reach (shown, no separator, enabled)
 // made its active one, as a menu bar's menu opened by its keys has it: the
-// arrow keys and Enter go on from there.
+// arrow keys and Enter go on from there. A submenu under it stays closed
+// (Right or Enter opens it), as the Down key highlights it: Alt alone shows
+// the ☰ menu only (mitcad#4101).
 void activateFirstEntry(QMenu& menu);
 
 // The ☰ button of the title row (Floating) and the Docked toolbar, shown
@@ -74,8 +76,12 @@ public:
   // Whether the button is to show: the setting offered and cleared.
   static bool wanted();
   // Opens its menu under it, as a click does, with the first menu active
-  // (the keys go on from there); with `submenu` (one of the bar's menus)
-  // that one active and open beside it, as the keys open it.
+  // (the keys go on from there, its submenu closed); with `submenu` (one of
+  // the bar's menus) that one active and open beside it, as the keys open
+  // it, in the same call (on native Wayland a submenu opened later loses
+  // its grab: mitcad#4208). Already open,
+  // the menu closes first, its submenus before it, and opens again: a shown
+  // popup is never moved.
   void openMenu(QMenu* submenu = nullptr);
 
 protected:
@@ -88,6 +94,8 @@ private:
   void fillMenu();
   void schedulePlace();
   void logPlace();
+  // The menu and its open submenus closed, the innermost first.
+  void closeMenus();
 
   QPointer<QMenuBar> m_bar;
   QMenu* m_menu = nullptr;
@@ -130,9 +138,13 @@ private:
 // mnemonic> gives that menu (the key goes no further), Alt alone gives
 // none. Logged by the opener.
 //
-// Alt held with the mouse is no way to the menus: a press, a scroll or the
-// 3D view's Pointer move gesture with Alt among its keys
-// (altUsedByGesture) leaves its release without a menu.
+// Alt held with the mouse is no way to the menus: a press, a scroll, a
+// move with a button held, Alt pressed or released while a button is
+// held, the 3D view's Pointer move gesture with Alt among its keys, a
+// sketch tool or drag and the drawing sheet's tools and drags that take
+// the pointer with Alt held (altUsedByGesture, mitcad#4101) leave its
+// release without a menu. Alt pressed while a popup is open (a menu, which
+// Alt closes) opens none at its release either.
 class MenuBarReveal : public QObject {
   Q_OBJECT
 
@@ -158,8 +170,10 @@ public:
   static void keepShortcuts(QMenuBar* bar);
   // The Alt held now is part of a pointer gesture (the 3D view's Pointer
   // move navigation with Alt among its keys, mitcad#2985, GitHub
-  // mitcad/Mitcad#991): its release opens no menu, as after a click or a
-  // scroll with Alt held. The next Alt pressed alone opens the menus again.
+  // mitcad/Mitcad#991; a sketch tool's or drag's free placement and the
+  // drawing sheet's, mitcad#4101, GitHub mitcad/Mitcad#1407): its release
+  // opens no menu, as after a click or a scroll with Alt held. The next
+  // Alt pressed alone opens the menus again.
   void altUsedByGesture();
   // Alt is down and nothing else came since: its release opens the menus
   // (the UI tests read it).

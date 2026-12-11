@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Create Sketch marks the plane a click would take under the pointer
 # (mitcad#3231, GitHub mitcad/Mitcad#820) on sketch-plane-hover.json:
-# Box1 (F1.b0) from (30, 30, -10) to (50, 50, 10), which XY runs through,
-# and Sphere1 (F2.b0), 16 mm across about (30, 0, 30), which XZ runs
-# through. The mark is logged as "View plane hover cue: plane xy" and
+# Box1 (F1.b0) from (50, 50, -10) to (90, 90, 10), which XY runs through,
+# and Sphere1 (F2.b0), 16 mm across about (30, 0, -30), which XZ runs
+# through. While the pick lasts the origin planes are drawn over the bodies
+# and taken where they are drawn (mitcad#4299): at 60 mm their squares
+# cover a part of the box and none of the ball, so that the box's right
+# face and the ball are clicked beside them. The mark is logged as "View
+# plane hover cue: plane xy" and
 # "View plane hover cue: none"; what a click would take as "Create Sketch
 # hover: ...".
 #   1. Size Screen and the Corner style (a fresh profile's defaults, as
@@ -11,15 +15,16 @@
 #      YZ and XZ marks each in turn, the mark moving with it; a click where
 #      XZ is marked starts the sketch on XZ, and the mark goes with the
 #      pick.
-#   2. Preferences: Model, 60 mm, so that the planes reach the bodies; the
+#   2. Preferences: Model, 60 mm, so that the planes reach the box; the
 #      isometric view. The pointer over each plane marks it in the view's
 #      own frame: a point of the plane is drawn nearer the hover's colour
 #      than while another plane was hovered (points that the other plane's
 #      mark does not cover from the isometric corner).
-#   3. The pointer over a face of the box: the face is what a click takes,
-#      no plane is marked. Over the ball, where XZ runs through it: nothing
-#      is hovered or marked, and a click gives the ball's refusal; the pick
-#      goes on. XY marked again, Esc: the pick and the mark end.
+#   3. The pointer over a face of the box beside the planes' squares: the
+#      face is what a click takes, no plane is marked. Over the ball, which
+#      XZ runs through beside its square: nothing is hovered or marked, and
+#      a click gives the ball's refusal; the pick goes on. XY marked again,
+#      Esc: the pick and the mark end.
 #   4. Preferences: Screen again, as the next layout's run starts.
 # Run by tools/ui-sketch-plane-hover-test.sh (Linux, Floating and Docked).
 wait-idle
@@ -59,7 +64,7 @@ command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle
 
-# 2. Model size, 60 mm: the planes reach the bodies.
+# 2. Model size, 60 mm: the planes reach the box.
 mark
 command tools.preferences.display
 focus-dialog '^Preferences$'
@@ -107,7 +112,7 @@ wait-log '^Create Sketch hover: plane yz$' 20
 wait-log '^View plane hover cue: plane yz$' 20
 expect-view-point-pixel 0,15,15 nearer Hover ${yz_before}
 
-# 3. A face of the box takes the hover; the ball blocks XZ.
+# 3. A face of the box beside the squares takes the hover; the ball is refused.
 mark
 hover-logged '^Pick face F1\.b0/'
 wait-log '^Create Sketch hover: face .* of F1\.b0$' 20

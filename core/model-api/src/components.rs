@@ -453,13 +453,15 @@ named_enum! {
 /// What `replace_component` did (mitcad#2640): the replacement, the
 /// component replaced, the occurrences, and each reference to the replaced
 /// component's geometry with how it matched (`name`, `geometry`, or null:
-/// unmatched, the feature stays and is marked broken).
+/// unmatched, the feature stays and is marked broken); a drawing's row
+/// (mitcad#4178) has its `drawing` and a null `feature`.
 fn replaced_json(done: &mitcad_model::ReplacedComponent) -> Value {
     let references: Vec<Value> = done
         .references
         .iter()
         .map(|r| {
-            json!({"feature": r.feature, "feature_name": r.feature_name, "slot": r.slot,
+            json!({"feature": r.feature, "drawing": r.drawing,
+                   "feature_name": r.feature_name, "slot": r.slot,
                    "matched": r.matched.map(mitcad_model::ReplaceMatch::as_str),
                    "message": r.message})
         })
@@ -1621,21 +1623,38 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // A whole design linked with its components (mitcad#2209):
             // the linked component says so, and each of its components
             // names it.
+            // Read in options of its own (mitcad#2695): the row it starts
+            // from, its values as written, the row its values match,
+            // whether its rows are the only combinations (an open table's
+            // rows are presets, mitcad#2691) and what is wrong with them;
+            // null without.
+            let options_json = |o: mitcad_model::ComponentOptions| {
+                let closed = o
+                    .configured
+                    .as_ref()
+                    .is_some_and(|c| c.state.configurations.closed);
+                json!({"config": o.config, "parameters": o.parameters,
+                       "row": o.combination.row, "closed": closed, "error": o.error})
+            };
             if tree.is_some() {
                 value["link_tree"] = json!(true);
-                // Read in options of its own (mitcad#2695): the row it
-                // starts from, its values as written, the row its values
-                // match, whether its rows are the only combinations (an
-                // open table's rows are presets, mitcad#2691) and what is
-                // wrong with them; null without.
-                value["link_options"] = self.component_options(uid).map_or(Value::Null, |o| {
-                    let closed = o
-                        .configured
-                        .as_ref()
-                        .is_some_and(|c| c.state.configurations.closed);
-                    json!({"config": o.config, "parameters": o.parameters,
-                           "row": o.combination.row, "closed": closed, "error": o.error})
-                });
+                value["link_options"] = self
+                    .component_options(uid)
+                    .map_or(Value::Null, options_json);
+            } else if def
+                .is_some_and(|d| d.link.is_some() && d.library.is_none() && d.build.is_none())
+                && let Some(o) = self.component_options(uid).filter(|o| {
+                    o.config.is_some()
+                        || o.configured
+                            .as_ref()
+                            .is_some_and(|c| !c.state.configurations.rows.is_empty())
+                })
+            {
+                // A design file without components linked in one of its
+                // rows (a derived part of the file, mitcad#4254) says its
+                // row the same way; one with options but no rows says
+                // nothing here.
+                value["link_options"] = options_json(o);
             }
             // A circuit board linked from its file: its options
             // (mitcad#2847, Board Options…).

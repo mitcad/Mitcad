@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
 #include "bridge/profile.hpp"
@@ -166,6 +167,13 @@ std::shared_ptr<geometry::Shape> sweep_solid(rust::Str feature, const Frame& fra
     spec.profile_body = bodies.at(input.profile_body);
     spec.profile_face = std::string(input.profile_face);
     spec.profile_key = std::string(input.profile_key);
+  }
+  // Points as profiles (mitcad#4115).
+  if (input.has_start_tip) {
+    spec.start_tip = gp_Pnt(input.start_tip[0], input.start_tip[1], input.start_tip[2]);
+  }
+  if (input.has_end_tip) {
+    spec.end_tip = gp_Pnt(input.end_tip[0], input.end_tip[1], input.end_tip[2]);
   }
   return geometry::sweep(spec);
 }

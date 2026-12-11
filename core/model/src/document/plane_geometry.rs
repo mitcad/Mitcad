@@ -506,6 +506,21 @@ impl<K: Kernel> Document<K> {
             match face.surface {
                 DevelopedSurface::Cylinder { radius } => key.str("cylinder").f64(radius),
                 DevelopedSurface::Cone { half_angle } => key.str("cone").f64(half_angle),
+                // A general cone or cylinder (mitcad#4290): its size and its
+                // frame, which follow the face.
+                DevelopedSurface::Ruled(ref ruled) => {
+                    let frame = face.frame;
+                    let key = key.str("ruled").f64(ruled.size);
+                    for x in frame
+                        .origin
+                        .iter()
+                        .chain(&frame.x_axis)
+                        .chain(&frame.y_axis)
+                    {
+                        key.f64(*x);
+                    }
+                    key
+                }
             };
             for x in face.origin.iter().chain(&face.axis) {
                 key.f64(*x);

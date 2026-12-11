@@ -261,6 +261,11 @@ impl FeatureInfo for SpatialSketchDef {
                         }
                     }
                 }
+                // An open edge of a surface (mitcad#4138).
+                crate::sketch::ProjectionSource::FreeEdge(free) => {
+                    crate::document::free_edge_projection::check(ctx, projection, free)
+                        .map_err(what)?;
+                }
                 crate::sketch::ProjectionSource::Topo(_) => {}
             }
             if let Some(body) = projection.body {

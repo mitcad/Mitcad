@@ -160,7 +160,7 @@ service. It does not stop your own export or **Send to Slicer**. Insert
 from Library, the Build tab's pickers and the component's properties
 show "Not for print services" for such a part. The `print_service_check`
 query tells which bodies a print service may take
-([commands.md](../core/model-api/src/commands.md#print-service-check-mitcad2214),
+([commands.md](../core/model-api/src/commands-2.md#print-service-check-mitcad2214),
 [print-service.md](print-service.md)).
 
 ### Not sectioned in drawings
@@ -445,7 +445,7 @@ The design file keeps them in its top-level `purchased_items`:
 
 The commands `add_purchased_item`, `edit_purchased_item` and
 `remove_purchased_item` write them
-([commands.md](../core/model-api/src/commands.md#purchased-items-of-a-design-mitcad2913)).
+([commands.md](../core/model-api/src/commands-2.md#purchased-items-of-a-design-mitcad2913)).
 The quantity is a count per placement of the design (a unitless
 parameter or number); a quantity of 0 (a switch of the design turned
 off) leaves the item out. When the design is inserted with options, the
@@ -796,8 +796,8 @@ parts with Joint and give the joint its limits (a hinge from 0° to
 commands in a script (`mitcad-cli run`): `create_component` for each
 part, its features while it is active, `ground_occurrence` and
 `add_joint` with its `limits`
-([commands](../core/model-api/src/commands.md#joints-inside-a-library-design-mitcad2911),
-[with options and parts](../core/model-api/src/commands.md#joints-of-library-parts-with-options-and-between-parts-mitcad2948)).
+([commands](../core/model-api/src/commands-2.md#joints-inside-a-library-design-mitcad2911),
+[with options and parts](../core/model-api/src/commands-2.md#joints-of-library-parts-with-options-and-between-parts-mitcad2948)).
 To let an option set a limit, give the limit as the parameter's name
 (`"max": "Open"`).
 
@@ -1116,7 +1116,14 @@ A slot connector's hole frames (mitcad#3653):
   warning.
 - In the application and in `mitcad-cli library check`, each hole frame
   lies on a hole of the design, within 0.5 mm of the hole's centre. A
-  frame off its hole, or on material, is an error.
+  frame off its hole, or on material, is an error. The hole is measured
+  every half millimetre behind the face, up to 20 mm (as far as
+  `connector_holes.py` reads loops), until the opening widens past it.
+  Its centre is where it is narrowest across and, of those depths, the
+  shortest (mitcad#3734): a bore behind a deep recess on the face, or an
+  elongated hole whose end slopes into the bracket's corner, is
+  measured at its bore, as `connector_holes.py` takes its narrowest
+  loop.
 
 **Not expressible yet.** These components are in the library in the nearest
 form:
@@ -2104,9 +2111,11 @@ python tools\libraries\make-parts-library.py --cli build\dev\tools\cli\mitcad-cl
 ```
 
 It prints `preview <id>: rendered|kept|drawn (<finish>)` for every
-fastener. It ends with the library check. `--commit` records and tags
-the result; a version the clone has already tagged is refused before
-the build starts. To publish a version is the maintainers' step.
+fastener (`kept, the same picture as rendered` when a new render shows
+the library's picture). It ends with the library check and the size of
+the library's history. `--commit` records and tags the result; a version
+the clone has already tagged is refused before the build starts. To
+publish a version is the maintainers' step.
 
 **An application release does not publish the library.** The library is
 versioned on its own. When a feature of the application needs components
@@ -2116,12 +2125,86 @@ gets the previous version, and the new components are not available
 2.13.0, but only 2.12.0 had been published). The sequence is:
 
 1. Fetch the clone's tags, then run `make-parts-library.py` with
-   `--commit` (the default `--version`, the next one).
+   `--commit` (the default `--version`, the next one). Before the push,
+   check the result: `python3 tools/cli/profile-materials-test.py
+   --libraries tools/libraries --library <clone>` (every Build part of
+   the group files is in the manifest with its material, each row's too,
+   or none when the part says why; mitcad#3734), and the ctests
+   `build.profiles` and `build.timber` with `MITCAD_PROFILES_LIBRARY`
+   set to a packed copy of the clone (`git clone --no-local <clone>
+   <copy>`; their placed parts, among them the metal parts' materials on
+   a placed part). The tests fetch the folder they are given as a
+   library, and the clone itself holds the new commit's objects
+   unpacked: 2.13.0's clone measured 217 MB, while its packed history,
+   what a fetch from the repository gets, is 181 MB. The generator
+   reports the packed size itself before it records the version
+   ([the size of the library's history](#the-size-of-the-librarys-history)).
 2. Push the new commit and its tag to the components repository.
 3. Mirror the components repository to the address that the
    application fetches from.
 4. Check that the address has the new tag. Then do a **Fetch** in the
    application, from an earlier version's cache and from a new source.
+
+#### The size of the library's history
+
+A Fetch clones the library's whole history, and a file written in a
+version stays in every later Fetch, even when a later version changes it
+again (mitcad#4270). The parts library's packed history was 181 MB at
+2.13.0. Of that, 121 MB were previews, all versions' copies of about
+1000 pictures of 36 MB, and 68 MB were designs. Most of it came from
+files written again without a change:
+
+- 2.8.0 and 2.12.0 each wrote about 790 previews again, about 32 MB
+  packed each time, and showed the same pictures: the Build parts'
+  pictures are rendered on every run, and a render differs from the
+  earlier one by its sampling noise. A PNG of a render does not compress
+  against its earlier copy, so each such copy is stored whole.
+- 2.8.0 wrote 333 designs again, 30 MB packed: their bodies' stored data
+  differed in the last bits of some numbers (another build of the
+  importer), so the whole compressed data of each body changed.
+- 2.13.0 changed about 540 pictures and 590 designs for the parts'
+  materials and colours: 22 MB of pictures, real changes. Its designs
+  added only 1.7 MB, as a design whose bodies did not change is stored as
+  its difference to the earlier copy.
+
+So the generators keep the library's file when the new one holds or
+shows the same (`tools/libraries/library_keep.py`):
+
+- **A preview** whose new picture shows the same as the library's keeps
+  the library's bytes. Two pictures are the same when, of their squares
+  of 4 by 4 pixels, none differs in its mean colour by more than 8 levels
+  of 255 and at most 0.5 % by more than 2. Of the 1600 previews of
+  unchanged parts that 2.8.0 and 2.12.0 wrote again, all but 3 are the
+  same by this rule; of the 557 that 2.13.0 wrote again, the 537 whose
+  part's colour had changed are not (even a small part covering 0.3 % of
+  its picture, and plates whose shade moved by 6 levels over a fifth of
+  the picture), the 20 others were identical.
+- **A design** that is the library's apart from its bodies' stored data,
+  each body's data of the same size, and whose bodies have the same
+  properties (`mitcad-cli info --json --properties`: volume, centre,
+  bounds, mass and inertia within a relative 1e-7) keeps the library's
+  bytes; the generators print `design <id>: kept (the same design)`. A
+  fastener whose design is kept keeps its picture without a render (its
+  key is the design file's).
+
+`make-parts-library.py` measures, before it records anything, the pack a
+Fetch would get: the clone's branches and tags with the folder's files
+as they would be committed, and without them
+(`tools/libraries/library_size.py`; the folder's objects go into a
+temporary folder of `--work`, the clone is only read). It prints
+
+```
+packed history with 2.14.0: 182.0 MB of the 500.0 MB a fetched library may have (181.3 MB before it; 2.14.0 adds 0.7 MB)
+room left: 318.0 MB, 454 more versions of the same growth
+```
+
+and a warning when less than a tenth of the limit is left or less than
+three more versions of the same growth would fit. A version over the
+limit stops the generator before it records anything (without `--commit`
+the files are written, not recorded): a Fetch of it would be refused.
+The limit is read from `MAX_LIBRARY_SIZE` in the Rust source. A dry run
+(without `--commit`) on a clone reports the same, so the size can be
+checked before a version is recorded.
 
 ### The Build components
 
@@ -2460,7 +2543,11 @@ grain along the image's height), `strands` (OSB) or `particles`
 (chipboard). The texture repeats every `size` mm. It is projected as a
 box in the body's coordinates. Thus a board's grain goes along its
 length and a sheet's along its height. Every body of the design takes
-the appearance.
+the appearance. A design's own appearance has a name no library
+appearance has (the model refuses another `OSB`): the OSB, chipboard
+and MDF sheets take the built-in `panel_osb`, `panel_chipboard` and
+`panel_mdf` (mitcad#3734; they were left out of the library while their
+own appearances had those names).
 
 A `board` with a `grain` gets a second appearance of its own,
 `<id>-end`, on the two caps of its extrusion. It shows growth rings (a
@@ -2564,6 +2651,13 @@ The generator draws a section's preview as the section seen from end B.
 It renders a fastener's preview in the studio ([Previews](#previews)).
 It renders the other previews with `mitcad-cli render`. With
 `--no-render`, or when a render fails, it draws their bounds as a box.
+It checks every rendered preview's framing (mitcad#4275,
+`library_previews.framing_problem`). A part fitted in the iso view spans
+at least 39 % of the picture's width or height, a long, thin part along
+its length as much as a compact one. A part that spans less than 30 % was
+framed with something far beyond it. The generator then prints `warning
+<id>: the preview is framed wrongly: …`, and with `--strict` it fails.
+An empty picture gets the same warning.
 It renders a `board`'s rows each from beyond its end B, as a piece 1.2
 times its larger side long. Thus the tiles show the sections
 (`row_previews`). The component's picture is its default row's.
@@ -2855,14 +2949,29 @@ Preferences); without it they say so, and libraries over `https://`
 work all the same. Git itself is not shipped with MitCad: it is
 GPL-2.0-only ([licence policy](development.md#licence-policy)).
 
-A clone may have at most 200 MB, a new one and an updated one alike
+A clone may have at most 500 MB, a new one and an updated one alike
 (mitcad#938). An update fetches the branches and tags under
-`refs/incoming/` first. Only when the clone is 200 MB or less then do
+`refs/incoming/` first. Only when the clone is 500 MB or less then do
 they replace `refs/heads/` and `refs/tags/`. A larger clone gives the
 error `too_large` ("the versions fetched before stay"): the fetched
 references and the object files the fetch brought are removed again, so
 the clone has the versions it had before, and the next fetch (also an
 Auto-update at start-up) tries again.
+
+The limit is `MAX_LIBRARY_SIZE` (`core/vcs/src/library/mod.rs`, its one
+place). It protects the computer's disk: a fetch of a repository that is
+no library-sized one, an address given by mistake or a history of
+gigabytes, is stopped before it fills the cache. It was 200 MB until
+mitcad#4270 raised it to 500 MB: a clone holds every version's history,
+and the parts library's had grown to 181 MB at 2.13.0. Its growth was
+mostly copies of unchanged files (see
+[the size of the library's history](#the-size-of-the-librarys-history));
+but 2.13.0 alone changed the picture of some 500 parts (their materials),
+real changes of 22 MB, and a version that changes every picture adds
+about 35 MB. 500 MB leaves room for many such versions and still stops a
+repository of gigabytes. MitCad versions released before keep the 200 MB:
+a library version past it is not taken there (`too_large`, the versions
+fetched before stay), and the generator notes when a version passes it.
 
 A design whose library is not on the computer keeps the bodies saved
 with it, and says so. Components in This Design › Get Missing Libraries shows their

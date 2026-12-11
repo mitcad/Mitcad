@@ -7,6 +7,10 @@
 //! sharp on that edge. Every other edge between two of those faces is a
 //! rip (mitcad#1949): the faces are cut apart there, a corner gap between
 //! them, as the walls of a flange on several edges meet at a corner.
+//! Without bends, across the bends the body has formed, walls that meet
+//! without a bend are ripped the same way, hardware and formed features
+//! are set aside and countersunk holes developed at one diameter
+//! (mitcad#4088).
 
 use super::face_refs::add_faces;
 use super::mapping::map_params;
@@ -55,6 +59,24 @@ pub struct SheetConvertDef<P = ParamId> {
     /// to the one before it along a whole edge across the strip.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<FaceName>,
+    /// The diameter a countersunk hole through the sheet is developed at
+    /// (mitcad#4088); none: `smallest`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countersinks: Option<SheetCountersinks>,
+}
+
+/// The diameter Convert to Sheet Metal develops a countersunk hole at
+/// (mitcad#4088): a sheet's holes are cut square to it, so a hole whose
+/// wall is a cone (with or without a straight part) becomes a round hole of
+/// the cone's smallest or largest diameter within the sheet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetCountersinks {
+    /// The hole's smallest diameter within the sheet (the drilled hole).
+    #[default]
+    Smallest,
+    /// The cone's largest diameter, where it opens on the sheet's face.
+    Largest,
 }
 
 /// How Convert to Sheet Metal lays a curved face flat (mitcad#2442).
@@ -90,6 +112,7 @@ impl<P> SheetConvertDef<P> {
             development: copy,
             triangles: option,
             faces: clone,
+            countersinks: copy,
         }
     }
 }

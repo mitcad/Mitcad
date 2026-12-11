@@ -27,7 +27,7 @@ use mitcad_vec3::vec2::distance as dist;
 use mitcad_vec3::vec2::{dot, norm, sub};
 use serde_json::{Value, json};
 
-use super::{Group, Kind, P2, Sketch};
+use super::{Group, Kind, P2, Sketch, TOL};
 use crate::refs::geometric_tolerance;
 
 /// How many points of one curve are checked to lie on the other.
@@ -54,6 +54,50 @@ pub(super) fn is_derived(
     })
 }
 
+/// Whether an offset of lines and arcs with round corner arcs runs on at
+/// another outer corner (mitcad#4016: the offsets on either side run on to
+/// where they cross, and an arc closes only a corner whose offsets do not
+/// cross): MitCad's derived offset with round outer corners does not make
+/// the file's offset curves, the one with sharp corners does. Such an
+/// offset is then made as [`derived`] makes one.
+pub(super) fn runs_on(
+    s: &Sketch<'_>,
+    parents: &[(String, Kind)],
+    children: &[(String, Kind)],
+    distance: f64,
+) -> bool {
+    !makes(s, parents, children, distance, false) && makes(s, parents, children, distance, true)
+}
+
+/// Whether MitCad's derived offset of the source chain at `distance`, on
+/// either side, with sharp or round outer corners, makes the file's offset
+/// curves within the import's geometric tolerance.
+fn makes(
+    s: &Sketch<'_>,
+    parents: &[(String, Kind)],
+    children: &[(String, Kind)],
+    distance: f64,
+    sharp: bool,
+) -> bool {
+    let names: Vec<String> = parents.iter().map(|(n, _)| n.clone()).collect();
+    let Ok((chain, closed, _)) = chain_of(s, &names) else {
+        return false;
+    };
+    let Ok(sources) = chain
+        .iter()
+        .map(|(n, forward)| Ok((curve_of(s, n)?, *forward)))
+        .collect::<Result<Vec<_>, String>>()
+    else {
+        return false;
+    };
+    let name = |i: usize| chain[i].0.clone();
+    let tol = geometric_tolerance();
+    [-distance, distance].into_iter().any(|d| {
+        compute_derived(&sources, d, closed, None, sharp, &name)
+            .is_ok_and(|computed| matched(s, &computed, children, tol).is_some())
+    })
+}
+
 /// The offset of a chain with a spline, an ellipse or an elliptical arc as
 /// MitCad's derived offset: its record, the file's spline results made
 /// anew, the points those leave. `distance` in millimetres; `value` the
@@ -67,7 +111,33 @@ pub(super) fn derived(
     g: &mut Group,
 ) -> Result<(), String> {
     let names: Vec<String> = parents.iter().map(|(n, _)| n.clone()).collect();
-    let (chain, closed) = chain_of(s, &names)?;
+    let (chain, closed, joins) = match chain_of(s, &names) {
+        Ok(c) => c,
+        Err(e) => {
+            if crate::tracing() {
+                let ends = |n: &String| {
+                    ends_of(s, n).ok().flatten().map(|(a, b)| {
+                        let at = |p: &String| s.point(p).ok();
+                        (at(&a), a, at(&b), b)
+                    })
+                };
+                let kinds = |list: &[(String, Kind)]| {
+                    list.iter()
+                        .map(|(n, _)| {
+                            let kind = s.entity(n).ok().map(|e| e["type"].to_string());
+                            (n.clone(), kind, ends(n))
+                        })
+                        .collect::<Vec<_>>()
+                };
+                eprintln!(
+                    "import:   offset sources {:?}; results {:?}",
+                    kinds(parents),
+                    kinds(children)
+                );
+            }
+            return Err(e);
+        }
+    };
     let sources = chain
         .iter()
         .map(|(n, forward)| Ok((curve_of(s, n)?, *forward)))
@@ -242,6 +312,12 @@ pub(super) fn derived(
             d < 0.0
         );
     }
+    // Ends of the chain at one place with a point each: one end for the
+    // model's offset through a Coincident (mitcad#4134).
+    for (kept, joined) in joins {
+        g.constraints
+            .push(json!({"type": "coincident", "point": kept, "entity": joined}));
+    }
     g.offsets.push(record);
     Ok(())
 }
@@ -270,23 +346,41 @@ fn ends_of(s: &Sketch<'_>, name: &str) -> Result<Option<(String, String)>, Strin
     }
 }
 
+/// An offset's source chain ([`chain_of`]): the curves in chain order with
+/// their directions, whether it is closed, and the joins of ends that lie
+/// at one place with a point each.
+type Chain = (Vec<(String, bool)>, bool, Vec<PointPair>);
+
+/// Two points of a sketch by name: a curve's ends, or two ends joined.
+type PointPair = (String, String);
+
 /// The source curves in chain order with their directions (forward when a
 /// curve runs from its start to its end along the chain), joined by shared
 /// points as the model follows them: from a curve with a free end, else
 /// from the first; and whether the chain is closed. A whole ellipse is a
 /// chain of its own (mitcad#4014), not closed as a chain is.
-fn chain_of(s: &Sketch<'_>, names: &[String]) -> Result<(Vec<(String, bool)>, bool), String> {
+///
+/// Two ends of different curves that lie at one place with a point each,
+/// no other end of the chain there, are one join too (mitcad#4134: linked
+/// curves of two projections, an elliptical arc ending at a point of its
+/// own where the next starts at another, 2e-12 mm apart, which the file's
+/// offset follows as one chain). They are returned as (point, point) for
+/// a Coincident each, through which the model follows the chain
+/// (the sketch's `offset_joins`, mitcad#3832); the points keep
+/// their ids, as linked curves' and fixed points are not merged.
+fn chain_of(s: &Sketch<'_>, names: &[String]) -> Result<Chain, String> {
     let ends: Vec<Option<(String, String)>> = names
         .iter()
         .map(|n| ends_of(s, n))
         .collect::<Result<_, _>>()?;
     if let [None] = ends.as_slice() {
-        return Ok((vec![(names[0].clone(), true)], false));
+        return Ok((vec![(names[0].clone(), true)], false, Vec::new()));
     }
     let ends: Vec<(String, String)> = ends
         .into_iter()
         .collect::<Option<_>>()
         .ok_or("its source curves do not join into one chain")?;
+    let (ends, joins) = joined_at_one_place(s, ends);
     let n = ends.len();
     let degree = |q: &str| ends.iter().filter(|(a, b)| a == q || b == q).count();
     let free = (0..n).find(|&i| degree(&ends[i].0) == 1 || degree(&ends[i].1) == 1);
@@ -314,7 +408,53 @@ fn chain_of(s: &Sketch<'_>, names: &[String]) -> Result<(Vec<(String, bool)>, bo
             ends[i].0.clone()
         };
     }
-    Ok((order, closed))
+    Ok((order, closed, joins))
+}
+
+/// The curves' `ends` with each end that lies at one place with exactly
+/// one end of another curve, each with a point of its own that no other
+/// curve ends at, named by that other end's point; and those joins as
+/// (kept point, joined point). Places closer than [`TOL`] are one.
+fn joined_at_one_place(
+    s: &Sketch<'_>,
+    mut ends: Vec<PointPair>,
+) -> (Vec<PointPair>, Vec<PointPair>) {
+    // Every end: its curve and its point.
+    let all: Vec<(usize, String)> = ends
+        .iter()
+        .enumerate()
+        .flat_map(|(i, (a, b))| [(i, a.clone()), (i, b.clone())])
+        .collect();
+    let alone = |p: &str| all.iter().filter(|(_, q)| q == p).count() == 1;
+    let mut joins: Vec<(String, String)> = Vec::new();
+    for (x, (i, p)) in all.iter().enumerate() {
+        let Ok(at) = s.point(p) else { continue };
+        if !alone(p) {
+            continue;
+        }
+        // The other ends at this place.
+        let near: Vec<usize> = (0..all.len())
+            .filter(|&y| y != x)
+            .filter(|&y| s.point(&all[y].1).is_ok_and(|b| dist(at, b) <= TOL))
+            .collect();
+        let [y] = near[..] else { continue };
+        let (j, q) = &all[y];
+        // Once per pair, between two curves, each end a point of its own.
+        if y < x || j == i || q == p || !alone(q) {
+            continue;
+        }
+        joins.push((p.clone(), q.clone()));
+    }
+    for (kept, joined) in &joins {
+        for (a, b) in &mut ends {
+            for e in [a, b] {
+                if e == joined {
+                    *e = kept.clone();
+                }
+            }
+        }
+    }
+    (ends, joins)
 }
 
 /// A translated curve's geometry (sketch millimetres).

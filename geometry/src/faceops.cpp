@@ -8,6 +8,7 @@
 #include <array>
 #include <string>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <map>
 #include <new>
@@ -16,6 +17,7 @@
 #include <stdexcept>
 #include <typeinfo>
 #include <utility>
+#include <vector>
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
@@ -39,6 +41,7 @@
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffset_Analyse.hxx>
+#include <BRepOffset_Interval.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepOffset_Offset.hxx>
 #include <ChFiDS_TypeOfConcavity.hxx>
@@ -94,6 +97,7 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "canonical.hpp"
 #include "draft_cutouts.hpp"
 #include "draft_rounds.hpp"
 #include "face_join.hpp"
@@ -1163,6 +1167,17 @@ ShapePtr thick_wall(const std::string& feature, const Shape& body, const std::se
   }
   detail::shell_dump("thick-result", maker.Shape());
   const TopoDS_Shape result = single_solid(maker.Shape(), "the shell");
+  {
+    // Never a wall closed over a removed face's opening (mitcad#4257).
+    double thickness = std::abs(offset);
+    for (const auto& entry : own) {
+      thickness = std::max(thickness, std::abs(entry.second));
+    }
+    const std::string closed = detail::closed_opening_error(body, removed, thickness, result);
+    if (!closed.empty()) {
+      throw std::runtime_error(closed);
+    }
+  }
   detail::FaceNamer namer(result);
   for (int i = 0; i < body.face_count(); ++i) {
     if (removed.count(i) > 0 || apart.count(i) > 0) {
@@ -1356,8 +1371,21 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
                      double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
                      bool tangent_chain = true) {
   // OCCT's offset widens the tolerances of its input's sub-shapes.
-  const ShapePtr copy = detail::working_copy(input);
+  ShapePtr copy = detail::working_copy(input);
   cut_end_slivers(copy->occt());
+  // (mitcad#4048) A face on a spindle torus built as a surface of
+  // revolution (a profile swept along an arc tighter than the profile is
+  // deep) is offset as the torus it is: the kernel's sharp thick solid of a
+  // body with such a face joined smoothly to a torus and a sphere failed at
+  // any thickness, inside and outside, and builds with the torus (port
+  // patch 2457 offsets spindle tori). The faces keep their order and names.
+  std::string tori_refused;
+  if (const ShapePtr tori = detail::spindle_tori(*copy, &tori_refused)) {
+    detail::shell_trace("faces on a spindle torus built as a surface of revolution put on the torus");
+    copy = tori;
+  } else if (!tori_refused.empty()) {
+    detail::shell_trace("faces on a spindle torus left as surfaces of revolution: " + tori_refused);
+  }
   std::set<int> removed = removed_faces;
   FaceOffsets own = own_offsets;
   const ShapePtr split = split_at_creases(*copy, removed, &own);
@@ -4427,6 +4455,249 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
   });
 }
 
+namespace {
+
+// A delete of a wall of a closed channel through a body (mitcad#4226): a
+// thin tunnel inside the body whose walls meet each other at concave edges
+// all round it, such as the sliver a pipe's cut leaves where it passes
+// beside a corner of the body (a piece of its cylinder and two plane strips
+// round a curvilinear triangle 0.6 mm across, 44 mm long). The other walls
+// cannot close the gap the deleted one leaves: across the channel they
+// already meet each other, beyond the deleted wall they only part. The
+// delete fills the channel instead: its walls go together (the file's
+// delete of such a wall does the same), and the faces at its ends close it.
+
+// Faces meeting at an angle below this (radians) meet smoothly: their edge
+// is no corner of a channel.
+constexpr double kChannelSmoothAngle = 1.0e-3;
+// The most faces round a channel looked for, the deleted one among them.
+constexpr std::size_t kChannelWalls = 6;
+// The most rings tried, the smallest first.
+constexpr std::size_t kChannelTries = 4;
+
+// Whether the edge is concave all along in the kernel's analysis of the body
+// (the material round it on more than half a turn).
+bool concave_all_along(const BRepOffset_Analyse& analyse, const TopoDS_Edge& edge) {
+  const NCollection_List<BRepOffset_Interval>& kinds = analyse.Type(edge);
+  if (kinds.IsEmpty()) {
+    return false;
+  }
+  for (const BRepOffset_Interval& kind : kinds) {
+    if (kind.Type() != ChFiDS_Concave) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether two edges have no vertex in common.
+bool apart(const TopoDS_Edge& a, const TopoDS_Edge& b) {
+  TopoDS_Vertex a1;
+  TopoDS_Vertex a2;
+  TopoDS_Vertex b1;
+  TopoDS_Vertex b2;
+  TopExp::Vertices(a, a1, a2);
+  TopExp::Vertices(b, b1, b2);
+  for (const TopoDS_Vertex* v : {&a1, &a2}) {
+    for (const TopoDS_Vertex* w : {&b1, &b2}) {
+      if (!v->IsNull() && v->IsSame(*w)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The rings of faces round a closed channel that a chosen face is a wall of:
+// the face and two or more others, each meeting the next at an edge concave
+// all along, those edges apart from each other (faces round a corner meet
+// at its vertex: the end of a channel, not a ring round it), at most
+// kChannelWalls faces. Each ring once, as the faces besides the chosen ones,
+// sorted by their area, the smallest first.
+std::vector<std::vector<int>> channel_rings(const Shape& body, const std::vector<int>& chosen) {
+  const BRepOffset_Analyse analyse(body.occt(), kChannelSmoothAngle);
+  // The concave edges between two faces, and the faces each face meets so.
+  std::map<std::pair<int, int>, std::vector<int>> between;
+  std::map<int, std::vector<int>> meets;
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const std::array<int, 2> faces = body.edge_faces(e);
+    if (faces[0] < 0 || faces[1] < 0 || faces[0] == faces[1] || BRep_Tool::Degenerated(body.edge(e)) ||
+        !concave_all_along(analyse, body.edge(e))) {
+      continue;
+    }
+    std::vector<int>& edges = between[std::minmax(faces[0], faces[1])];
+    if (edges.empty()) {
+      meets[faces[0]].push_back(faces[1]);
+      meets[faces[1]].push_back(faces[0]);
+    }
+    edges.push_back(e);
+  }
+  const std::set<int> deleted(chosen.begin(), chosen.end());
+  std::set<std::set<int>> found;
+  std::vector<int> path;
+  std::vector<int> used;
+  // The edge between faces a and b apart from the edges taken so far, -1
+  // where there is none.
+  const auto edge_apart = [&](int a, int b) {
+    const auto it = between.find(std::minmax(a, b));
+    if (it == between.end()) {
+      return -1;
+    }
+    for (const int e : it->second) {
+      if (std::all_of(used.begin(), used.end(),
+                      [&](int u) { return apart(body.edge(e), body.edge(u)); })) {
+        return e;
+      }
+    }
+    return -1;
+  };
+  std::function<void(int)> walk = [&](int start) {
+    const int last = path.back();
+    for (const int next : meets[last]) {
+      if (next == start) {
+        if (path.size() >= 3 && edge_apart(last, start) >= 0) {
+          std::set<int> others;
+          for (const int f : path) {
+            if (deleted.count(f) == 0) {
+              others.insert(f);
+            }
+          }
+          if (!others.empty()) {
+            found.insert(others);
+          }
+        }
+        continue;
+      }
+      if (path.size() >= kChannelWalls || std::find(path.begin(), path.end(), next) != path.end()) {
+        continue;
+      }
+      const int e = edge_apart(last, next);
+      if (e < 0) {
+        continue;
+      }
+      path.push_back(next);
+      used.push_back(e);
+      walk(start);
+      path.pop_back();
+      used.pop_back();
+    }
+  };
+  for (const int f : chosen) {
+    path.assign(1, f);
+    used.clear();
+    walk(f);
+  }
+  std::vector<std::pair<double, std::vector<int>>> sized;
+  for (const std::set<int>& ring : found) {
+    double area = 0.0;
+    for (const int f : ring) {
+      GProp_GProps props;
+      BRepGProp::SurfaceProperties(body.face(f), props);
+      area += props.Mass();
+    }
+    sized.emplace_back(area, std::vector<int>(ring.begin(), ring.end()));
+  }
+  std::sort(sized.begin(), sized.end());
+  std::vector<std::vector<int>> rings;
+  for (auto& ring : sized) {
+    rings.push_back(std::move(ring.second));
+  }
+  return rings;
+}
+
+// The body with the closed channel a chosen face is a wall of filled: the
+// chosen faces deleted with the channel's other walls (and an end face only
+// the walls bound), the narrowest channel the kernel's defeaturing fills
+// first, the result a valid solid without any of those faces; null where
+// there is no such channel or none is filled. The faces round the gap are extended by half the
+// walls' extent at most: the faces at the channel's ends and beside it
+// close it, from each end to its middle at most; extended by its whole
+// length (the defeaturing's own reach, the walls' diagonal) a face at one
+// end reaches the faces at the other, and the rebuild took in a pocket they
+// closed off there (0.25 mm3 beyond the channel on the reported body).
+ShapePtr channel_filled(const Shape& body, const std::vector<int>& chosen) {
+  std::vector<std::vector<int>> rings;
+  try {
+    rings = channel_rings(body, chosen);
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    // The kernel's analysis of the edges failed: no channel is known.
+    return nullptr;
+  }
+  for (std::size_t r = 0; r < rings.size() && r < kChannelTries; ++r) {
+    std::vector<int> faces = chosen;
+    faces.insert(faces.end(), rings[r].begin(), rings[r].end());
+    // An end closed by a face of its own that only the walls bound (a
+    // blind channel's end): it goes with them. Left alone it has no edge
+    // the defeaturing could trim it by, and its whole extension would have
+    // to cut through the body.
+    const std::set<int> walls_of(faces.begin(), faces.end());
+    for (const int f : rings[r]) {
+      for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
+        const int edge = body.edge_index(e.Current());
+        if (edge < 0) {
+          continue;
+        }
+        for (const int end : body.edge_faces(edge)) {
+          if (end < 0 || walls_of.count(end) > 0 ||
+              std::find(faces.begin(), faces.end(), end) != faces.end()) {
+            continue;
+          }
+          bool bounded_by_walls = true;
+          for (TopExp_Explorer b(body.face(end), TopAbs_EDGE); b.More() && bounded_by_walls; b.Next()) {
+            const int bound = body.edge_index(b.Current());
+            if (bound < 0 || BRep_Tool::Degenerated(TopoDS::Edge(b.Current()))) {
+              continue;
+            }
+            for (const int beside : body.edge_faces(bound)) {
+              if (beside != end && walls_of.count(beside) == 0) {
+                bounded_by_walls = false;
+              }
+            }
+          }
+          if (bounded_by_walls) {
+            faces.push_back(end);
+          }
+        }
+      }
+    }
+    Bnd_Box walls;
+    for (const int f : faces) {
+      BRepBndLib::Add(body.face(f), walls);
+    }
+    try {
+      BRepAlgoAPI_Defeaturing maker;
+      maker.SetShape(body.occt());
+      for (const int f : faces) {
+        maker.AddFaceToRemove(body.face(f));
+      }
+      maker.SetRunParallel(false);
+      maker.SetToFillHistory(true);
+      maker.SetMaximumFaceExtension(0.5 * std::sqrt(walls.SquareExtent()));
+      detail::build(maker);
+      if (!maker.IsDone() || maker.HasErrors() ||
+          maker.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) ||
+          !std::all_of(faces.begin(), faces.end(),
+                       [&](int f) { return maker.IsDeleted(body.face(f)); }) ||
+          maker.Shape().IsNull() || !BRepCheck_Analyzer(maker.Shape()).IsValid()) {
+        continue;
+      }
+      detail::FaceNamer namer(maker.Shape());
+      namer.carry(maker, body);
+      namer.finish();
+      return namer.shape();
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const Standard_Failure&) {
+      // This ring's walls cannot be removed together; the next one.
+    }
+  }
+  return nullptr;
+}
+
+} // namespace
+
 ShapePtr delete_faces(const std::string& feature, const Shape& body,
                       const std::vector<std::string>& faces) {
   (void)feature;
@@ -4443,6 +4714,11 @@ ShapePtr delete_faces(const std::string& feature, const Shape& body,
     detail::build(maker);
     if (!maker.IsDone() || maker.HasErrors() ||
         maker.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature))) {
+      // A wall of a closed channel: the channel filled (mitcad#4226).
+      if (ShapePtr filled = channel_filled(body, chosen)) {
+        check_result(filled, "deleting faces");
+        return filled;
+      }
       throw std::runtime_error(
           "the faces cannot be deleted: the neighbouring faces do not close the gap");
     }

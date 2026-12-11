@@ -444,9 +444,12 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -459,6 +462,7 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -570,9 +574,12 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             meshes_before_moves: Vec::new(),
             translating: None,
             cut_sources: std::cell::OnceCell::new(),
+            pasted_from_elsewhere: Default::default(),
             unchanged: Default::default(),
             defined: Default::default(),
             at_final: false,
+            past_states: false,
+            cut_both_sides: false,
             started: std::time::Instant::now(),
             components: components::Components::default(),
             component: ComponentUid::ROOT,
@@ -585,6 +592,7 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             defer_guesses: false,
             own_state: None,
             untranslated: None,
+            missing_fonts: Vec::new(),
             kernel_failed: false,
             start_bases: HashMap::new(),
             deadline: None,
@@ -1475,6 +1483,134 @@ fn a_reference_after_a_siblings_removal_finds_its_body_by_its_record() {
     );
 }
 
+/// A reference to a piece of a split (mitcad#4135): a cut leaves a plate in
+/// two pieces, and the file gives the cut's new body to the piece the
+/// replay keeps the plate's id on (the replay gives it to the first piece
+/// in geometric order). A move names that piece by its body record and as
+/// the cut's first body: the cut's only body in the replay is the other
+/// piece, but the two are pieces of one split, so the record tells which
+/// one the move names, and the state after the move is the file's.
+#[test]
+fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
+    let boxes = || {
+        vec![
+            BoundingBox {
+                min: [0.0, 0.0, 0.0],
+                max: [20.0, 20.0, 10.0],
+            },
+            BoundingBox {
+                min: [20.0, 0.0, 0.0],
+                max: [40.0, 20.0, 10.0],
+            },
+        ]
+    };
+    let body = |producer: i64, entity: Option<u64>| {
+        let mut b = json!({"kind": "body", "objectType": "BRepBody",
+                           "_f3d": {"producer": producer, "body_index": 0}});
+        if let Some(entity) = entity {
+            b["_f3d"]["body_entity"] = json!(entity);
+        }
+        b
+    };
+    let mut cut = extrude(2, 0, "CutFeatureOperation", "d4");
+    cut["_f3d"]["extrude"]["operation_code"] = json!(2);
+    cut["detail"]["participantBodies"] = json!([body(1, None)]);
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut plate = Document::new(TestKernel::default());
+    import_design(
+        &mut plate,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let s_plate = shapes(&plate);
+    assert_eq!(s_plate.len(), 1);
+    let mut items = first;
+    items.push(cut);
+    let mut reference = Document::new(TestKernel::default());
+    reference.kernel().mock.piece_boxes.replace(Some(boxes()));
+    import_design(
+        &mut reference,
+        &timeline_dump(items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    // The plate keeps its id on the first piece, the cut's own body is the
+    // second.
+    let piece = |doc: &Document<TestKernel>, uid: &str| {
+        doc.body_shape(uid.parse().unwrap()).unwrap().clone()
+    };
+    let kept = piece(&reference, "F2.b0");
+    let other = piece(&reference, "F3.b0");
+    assert_eq!(kept.bounds, Some(boxes()[0]));
+    let s_cut = shapes(&reference);
+    assert_eq!(s_cut.len(), 2);
+    add(
+        &mut reference,
+        json!({"type": "move", "bodies": ["F2.b0"],
+               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 0.0],
+                                                        [0.0, 1.0, 0.0, 10.0],
+                                                        [0.0, 0.0, 1.0, 0.0]]}}),
+    );
+    let s_move = shapes(&reference);
+    // Stored bodies by their ids: the plate #0, the kept piece #1 (the
+    // file's new body of the cut), the other piece #2 (the file's plate).
+    let geometry = TestGeometry {
+        states: vec![Vec::new(), s_plate, s_cut, s_move],
+        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+        ids: true,
+        ..TestGeometry::default()
+    };
+    let id_of = |shape: &MockShape| {
+        geometry
+            .states
+            .iter()
+            .flatten()
+            .position(|s| s == shape)
+            .unwrap()
+    };
+    let (new_record, plate_record) = (id_of(&kept), id_of(&other));
+    items.push(
+        json!({"index": 3, "name": "Move1", "objectType": "MoveFeature",
+               "detail": {"inputEntities": [body(2, Some(301))],
+                          "definition": {"_type": "MoveFeatureFreeMoveDefinition"},
+                          "transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 1.0],
+                                        [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]}}),
+    );
+    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
+    source["_f3d"] = json!({"appearance": {"bodies": [
+        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": plate_record},
+        {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": new_record}
+    ]}});
+    let mut doc = Document::new(TestKernel::default());
+    doc.kernel().mock.piece_boxes.replace(Some(boxes()));
+    let report = import_design(
+        &mut doc,
+        &dump(source),
+        &mut RecordGeometry(geometry),
+        &Options::default(),
+    );
+    let text = report.text();
+    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
+    let moved = &report.items[3];
+    assert_eq!(moved.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(moved.verified, Some(true), "{text}");
+    assert_eq!(
+        moved.input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+    let def: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": moved.features[0]}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(def["def"]["bodies"], json!(["F2.b0"]), "{text}");
+}
+
 /// A cut pasted into the component it was cut from, whose body the file's
 /// design no longer holds (mitcad#3318): the history keeps the block and
 /// adds its copy in the item's state, but the stored design holds the copy
@@ -1677,4 +1813,225 @@ fn a_scale_of_bodies_is_a_scale_feature() {
                   "timeline_index": null},
         "scaleFactor": param("d7", "2", 2.0, ""), "isUniform": true}));
     assert_ne!(report.items[3].outcome, Outcome::Parametric);
+}
+
+/// A cut and paste whose body was cut from another design (mitcad#4045):
+/// the body it names to cut is no body of this design (or the file kept
+/// no reference to it), and the file's
+/// history adds two bodies in the item's state, the body cut as the
+/// history keeps it (no body record of the design names it) and the body
+/// pasted (a body record names it). The body cut leaves the states from
+/// the item's on, and the base feature of the body pasted, as the file
+/// stores it, is the item's translation: parametric, read, the block
+/// before it stays the extrusion's, and the replay ends with the stored
+/// design's two bodies.
+#[test]
+fn a_cut_from_another_design_is_the_body_pasted_as_stored() {
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference)[0].clone();
+    // The body pasted is the same solid as the body cut: the test geometry
+    // measures a solid by its history and faces, so they share them, and
+    // tells stored bodies apart by the whole shape, so the body cut lies
+    // elsewhere (other bounds) and stays a stored body of its own.
+    let pasted = MockShape::imported("body pasted", 6);
+    let mut cut = pasted.clone();
+    cut.bounds = Some(mitcad_model::BoundingBox {
+        min: [20.0; 3],
+        max: [30.0; 3],
+    });
+    // States: the block (Extrude1), then the block with the body cut and
+    // the body pasted (the cut and paste); the stored design keeps the body
+    // cut as a solid no body record names. Stored bodies by their ids: the
+    // block #0, the body cut #2, the body pasted #3.
+    let after = vec![block.clone(), cut, pasted];
+    // The body to cut is one of the other design's: no record of this
+    // design names it; or the file kept no reference to it at all.
+    let source = json!({"kind": "body", "objectType": "BRepBody",
+                        "_f3d": {"body_entity": 400}});
+    for sources in [json!([source]), json!([])] {
+        let geometry = TestGeometry {
+            states: vec![
+                Vec::new(),
+                vec![block.clone()],
+                after.clone(),
+                after.clone(),
+            ],
+            items: HashMap::from([(1, 1), (2, 2)]),
+            ids: true,
+            ..TestGeometry::default()
+        };
+        let mut items = first.clone();
+        items.push(json!({"index": 2, "name": "CutPasteBodies1",
+                          "objectType": "CopyPasteBodies",
+                          "detail": {"sourceBody": sources},
+                          "_f3d": {"base_name": "CutPasteBodies"}}));
+        let mut value = serde_json::to_value(timeline_dump(items)).unwrap();
+        value["_f3d"] = json!({"appearance": {"bodies": [
+            {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
+            {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 3}
+        ]}});
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &dump(value),
+            &mut RecordGeometry(geometry),
+            &Options::default(),
+        );
+        let text = report.text();
+        assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+        let paste = &report.items[2];
+        assert_eq!(paste.outcome, Outcome::Parametric, "{sources}: {text}");
+        assert_eq!(
+            paste.input_provenance,
+            Some(InputProvenance::Read),
+            "{text}"
+        );
+        assert!(
+            paste
+                .note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("bodies cut from another design")),
+            "{text}"
+        );
+        let uid: FeatureUid = paste.features[0].parse().unwrap();
+        assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base", "{text}");
+        assert_eq!(doc.import_note(uid), None, "{text}");
+        // The block and the body pasted; the body cut is not brought in.
+        assert_eq!(doc.bodies().len(), 2, "{text}");
+        assert!(
+            report.items.iter().all(|i| i.outcome != Outcome::Fallback),
+            "{text}"
+        );
+    }
+}
+
+/// A combine whose only tool the design no longer has (mitcad#4069): the
+/// items that made it are gone (its recipe names a body no history state
+/// holds), and the file keeps the tool it cut with in its `.smb` blob
+/// under the recipe's names (`_f3d.stored_copy`). The combine works with
+/// that copy, which a base feature brings in, and consumes it (the file's
+/// design holds no such body after it); without the copy it is not
+/// replayed.
+#[test]
+fn a_combine_cuts_with_the_stored_copy_of_a_tool_the_design_lost() {
+    /// No history; the `.smb` blob's copy of the tool.
+    struct StoredCopies(MockShape);
+    impl StoredGeometry<MockShape> for StoredCopies {
+        fn state_count(&mut self) -> usize {
+            0
+        }
+        fn state(&mut self, index: usize) -> Result<Vec<StoredBody<MockShape>>, String> {
+            Err(format!("there is no history state {index}"))
+        }
+        fn final_bodies(&mut self) -> Result<Vec<StoredBody<MockShape>>, String> {
+            Ok(Vec::new())
+        }
+        fn stored_copy(&mut self, source: &str) -> Option<StoredBody<MockShape>> {
+            (source == "BREP.test.smb#34").then(|| StoredBody {
+                shape: self.0.clone(),
+                name: None,
+                source: source.to_owned(),
+                component: None,
+                id: None,
+                lineage: None,
+            })
+        }
+    }
+    // The tool: the block moved 2 mm along X, half of it in the target.
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(vec![
+            rectangle_sketch(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        ]),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    add(
+        &mut reference,
+        json!({"type": "move", "bodies": ["F2.b0"],
+               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 2.0],
+                                                        [0.0, 1.0, 0.0, 0.0],
+                                                        [0.0, 0.0, 1.0, 0.0]]}}),
+    );
+    let tool = shapes(&reference).remove(0);
+    let run = |copy: &str| {
+        let mut lost = combine_lost_body("the body is not in the history state");
+        lost["_f3d"]["stored_copy"] = json!(copy);
+        let items = vec![
+            rectangle_sketch(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            json!({"index": 2, "name": "Combine1", "objectType": "CombineFeature",
+                   "detail": {"targetBody": combine_body_from(1), "toolBodies": [lost],
+                              "operation": "CutFeatureOperation", "isKeepToolBodies": true}}),
+        ];
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut StoredCopies(tool.clone()),
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    let (doc, report) = run("BREP.test.smb#34");
+    let text = report.text();
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("the items that made them are no longer in the design")),
+        "{text}"
+    );
+    let defs: Vec<Value> = item
+        .features
+        .iter()
+        .map(|uid| {
+            let v: Value = serde_json::from_str(
+                &doc.query(&json!({"query": "feature", "uid": uid}).to_string())
+                    .unwrap(),
+            )
+            .unwrap();
+            v["def"].clone()
+        })
+        .collect();
+    let base = defs
+        .iter()
+        .position(|d| d["type"] == "base")
+        .expect("a base feature brings the tool in");
+    let combine = defs
+        .iter()
+        .find(|d| d["type"] == "combine")
+        .expect("a combine");
+    assert_eq!(defs[base]["bodies"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        combine["tools"],
+        json!([format!("{}.b0", item.features[base])]),
+        "{text}"
+    );
+    assert_eq!(combine["operation"], "cut");
+    assert!(!combine["keep_tools"].as_bool().unwrap_or(false), "{text}");
+    // The target, cut; the tool consumed.
+    assert_eq!(doc.bodies().len(), 1, "{text}");
+    // Without the copy (the blob does not have it): not replayed.
+    let (_, report) = run("BREP.test.smb#35");
+    assert_ne!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
 }

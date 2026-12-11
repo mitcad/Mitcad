@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad {
 
 const MeasureHistory::Row* MeasureHistory::row(int number) const {
@@ -62,7 +64,11 @@ void MeasureHistory::clear() {
 
 QString MeasureHistory::tabSeparated(const Row& row) {
   QStringList cells{QString::number(row.number), row.picked};
-  cells << row.values;
+  // The design's unit only (mitcad#4288): "Distance 25.4 mm (1.000 in)"
+  // is shown, "Distance 25.4 mm" copied.
+  for (const QString& value : row.values) {
+    cells << withoutOtherUnit(value);
+  }
   return cells.join(QLatin1Char('\t'));
 }
 

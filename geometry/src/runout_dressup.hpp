@@ -96,7 +96,28 @@ struct PartialChain {
   bool closed = false;
   int set = -1;
   RunOutSize size;
+  // A chamfer's chain of selected edges only that the kernel ends at a
+  // vertex where a face beside its end edge narrows to nothing, and where
+  // an edge no set selects continues the end edge smoothly (mitcad#4087):
+  // that edge is the chain's last (or first), unselected.
+  bool vanishing = false;
+  // The kernel's chain runs on past the selected edges into edges no set
+  // selects (not one of selected edges only that ends where its face
+  // vanishes).
+  bool runs_on = false;
+  // Of a chain that runs on and is also `vanishing` (mitcad#4156: one
+  // selected edge of a line and an ellipse running tangentially into each
+  // other, the ellipse reaching a vertex where the face beside it
+  // vanishes): its first or last edge is the one partial_chains added past
+  // that vertex. without_vanishing_ends takes them off again.
+  bool added_first = false;
+  bool added_last = false;
 };
+
+// The chain as the kernel runs it: without the edges partial_chains added
+// past the vertices where a face vanishes to a chain that runs on
+// (mitcad#4156), no longer `vanishing`. Other chains as they are.
+PartialChain without_vanishing_ends(const PartialChain& chain);
 
 // How the dressup ends where a selected edge continues smoothly into an
 // unselected one (see above).
@@ -106,6 +127,24 @@ enum class ChainEnd { Face, RunOut, Flat };
 // set, -1 for none) that run past the edges of a set with `chain_off` set,
 // into edges no set selects; chains that hold edges of several sets are
 // left out. `chamfer` takes the chamfer's chains, else the fillet's.
+//
+// A chamfer's chain of selected edges only also counts where the kernel
+// ends it at a vertex at which a face beside the end edge narrows to
+// nothing (its two edges there meet tangentially, a cusp) and a sharp edge
+// no set selects continues the end edge smoothly, end to end in the same
+// direction (the dressups' tangent chain rule, EdgeContinuations), on the
+// faces beyond (mitcad#4087: a ramp running up into a top face, its side
+// edge an ellipse on a rounded wall that reaches the top tangentially). The
+// kernel stops there because the vanishing face is not tangent to the face
+// beyond it, and cannot end the bevel there either: no face at that vertex
+// crosses it. Such a chain is `vanishing`, that edge its unselected one.
+//
+// A chamfer's chain that runs on whose first or last edge (selected or
+// not) ends at such a vertex is `vanishing` too, the edge continuing it
+// there added as its first or last, unselected (`added_first`,
+// `added_last`; mitcad#4156: a line selected alone that runs on into an
+// ellipse, or the ellipse alone that runs on back into the line, the
+// ellipse reaching the vertex where the face beside it vanishes).
 std::vector<PartialChain> partial_chains(const Shape& body, const std::vector<int>& owner,
                                          const std::vector<char>& chain_off, bool chamfer);
 
@@ -147,8 +186,23 @@ using DressPiece =
 // built: a concave chain, no such corner, a plane that cuts a selected edge, the
 // selected edges not in one part, the dressup of the part failing, or the
 // parts not joining into one solid. The input is not changed.
+//
+// A `vanishing` chain (mitcad#4087) needs no tighter corner: past its
+// vertex the bevel has run onto the face beyond the vanishing face, and the
+// kernel can end it only against the plane there.
 ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std::vector<PartialChain>& chains,
                        const DressPiece& dress);
+
+// The flat end of dressed_alone's result `flat` where every chain is
+// `vanishing` (mitcad#4087): the bevel ends in the plane normal to the
+// chain at the vertex where its face vanishes, the face it leaves there in
+// that plane named <feature>:runout_end(<vertex>) as the flat end's
+// (ChainEnd::Flat). No face end: past that vertex the faces beyond carry
+// the bevel's own cross-section on (the next edge's bevel), so carrying it
+// on would bevel the edge not selected. Null where a face of the planes is
+// left anywhere but at such a vertex, or the result is not one valid solid.
+ShapePtr ended_flat(const std::string& feature, const Shape& body, const Shape& flat,
+                    const std::vector<PartialChain>& chains);
 
 // The rounding of the selected edges on `part` (a part of the body), as
 // their sets ask, at their full size: `edges` lists each selected edge's

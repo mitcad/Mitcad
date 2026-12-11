@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# A mount of a reference folder (11 items, mitcad#4185, the sixteenth
+# link of the other chain), drawn on a body derived (#0) from a part
+# placed in an early version of the design the folder was made for; the
+# folder holds a later version of that design, whose part is 10 mm
+# shorter (no state of the part's file is the derived body). The version
+# the derive took its body from is not at hand, so the bodies the file
+# stores for it are its translation (a base feature of them, parametric
+# and read); the sketches, extrusions, modelled thread, fillets and
+# chamfer after it are drawn on them. The thread (#5) has its faces
+# sized to its diameter by a tube (its inputs inferred).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
+inferred: #5
+reference folder: yes

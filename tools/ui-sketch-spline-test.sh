@@ -171,7 +171,7 @@ ui_expect_new "Sketch finished" "sketch finished"
 echo "--- One profile, one body"
 ui_mark
 ui_step "extrude (E)"                    ui_key e
-ui_step "type 10"                        xdotool type --delay 40 "10"
+ui_step "type 10"                        ui_type_in "Panel Extrude input distance" "10"
 ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "New body Body1 (F2.b0): volume" "the closed spline extruded as one profile"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

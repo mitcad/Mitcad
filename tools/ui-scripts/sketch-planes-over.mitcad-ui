@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MIT
+# The origin planes drawn over the bodies while Create Sketch waits for a
+# plane (mitcad#4299, GitHub mitcad/Mitcad#1376) on sketch-planes-over.json:
+# the reported 40 mm square tube, Body1 (F1.b0), centered on the origin, so
+# that XY, XZ and YZ at their size on the screen (a fresh profile's Screen
+# size and Corner style, as reported) lie inside its walls, hidden in the
+# Home view before.
+#   1. Home view, Create Sketch: the three planes are drawn in the layer over
+#      the bodies ("View origin planes over the bodies: xy, xz, yz"); the
+#      pointer over XY marks it, and the mark is drawn over the tube in the
+#      view's own frame (a point of XY's square nearer the hover's colour
+#      than the body's).
+#   2. A click inside XY's square, where the tube's walls lie in front of
+#      it: the sketch starts on XY, the plane taken before the nearer face;
+#      the planes go back to their own drawing.
+#   3. Create Sketch, a click on a face of the tube beside the squares: the
+#      sketch starts on that face, as before.
+#   4. Create Sketch, a press held inside XY's square: the pick list names
+#      the faces in front of XY and XY; a face's row starts the sketch on
+#      that face.
+#   5. Create Sketch, Esc: the pick ends and the planes are drawn as before.
+# Run by tools/ui-sketch-planes-over-test.sh (Linux) and
+# tools/ui-windows-sketch-planes-over-test.ps1 (Windows), in the Floating
+# and the Docked layout.
+wait-idle
+expect-ever '^Origin planes: screen size, corner style$'
+expect-model-bodies 1 12160
+command view.home
+wait-idle
+
+# 1. The planes over the tube.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-log '^View origin planes over the bodies: xy, xz, yz$' 20
+wait-idle
+sleep 500
+expect-ever '^Datum xy at '
+mark
+hover-logged '^Datum xy at '
+wait-log '^Create Sketch hover: plane xy$' 20
+wait-log '^View plane hover cue: plane xy$' 20
+wait-idle
+expect-view-point-pixel 2,2,0 nearer Hover Body
+
+# 2. A click inside XY's square takes XY through the tube's walls.
+mark
+click-logged '^Datum xy at '
+wait-log '^Pick priority: origin plane xy before a nearer item$' 20
+wait-log '^Create Sketch picked 1 plane$' 20
+wait-log '^Sketch started on xy, origin ' 20
+wait-log '^View origin planes over the bodies: off$' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+command view.home
+wait-idle
+
+# 3. A face of the tube beside the squares takes the sketch.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-log '^View origin planes over the bodies: xy, xz, yz$' 20
+wait-idle
+sleep 500
+expect-ever '^Pick face F1[.]b0/F1:[^ ]* at '
+mark
+click-logged '^Pick face F1[.]b0/F1:[^ ]* at '
+wait-log '^Create Sketch picked 1 face$' 20
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:' 20
+wait-log '^View origin planes over the bodies: off$' 20
+expect-no-log '^Pick priority: origin plane '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+command view.home
+wait-idle
+
+# 4. A face under XY's square from the pick list.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+expect-ever '^Datum xy at '
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: .*face [^ ]+ of F1[.]b0 .*plane xy \[Origin: XY\]'
+wait-log '^Pick list row [0-9]+ face [^ ]+ of F1[.]b0 '
+click-logged '^Pick list row [0-9]+ face [^ ]+ of F1[.]b0 '
+wait-log '^Pick list chose face [^ ]+ of F1[.]b0 '
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+command view.home
+wait-idle
+
+# 5. Esc: the planes as before.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-log '^View origin planes over the bodies: xy, xz, yz$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Create Sketch cancelled' 20
+wait-log '^View origin planes over the bodies: off$' 20
+wait-idle
+expect-model-bodies 1 12160
+expect-never 'Recompute failed|OCCT view event failed'

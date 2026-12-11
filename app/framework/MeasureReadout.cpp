@@ -8,6 +8,7 @@
 #include <limits>
 
 #include <QObject>
+#include <QSettings>
 
 namespace mitcad {
 
@@ -230,6 +231,16 @@ double distanceToSegment(const QPointF& at, const QPointF& a, const QPointF& b) 
   }
   const QPointF nearest = a + ab * t;
   return std::hypot(at.x() - nearest.x(), at.y() - nearest.y());
+}
+
+bool measureOtherUnitSetting() {
+  const QSettings settings;
+  return settings.value(QStringLiteral("measure/show_other_unit"), false).toBool();
+}
+
+void setMeasureOtherUnitSetting(bool shown) {
+  QSettings settings;
+  settings.setValue(QStringLiteral("measure/show_other_unit"), shown);
 }
 
 } // namespace mitcad

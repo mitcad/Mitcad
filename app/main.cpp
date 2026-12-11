@@ -81,6 +81,7 @@
 #include "platform/GpuPreference.hpp"
 #include "platform/MacChrome.hpp"
 #include "platform/MacTestApplication.hpp"
+#include "platform/PresentDiagnostics.hpp"
 #include "platform/WindowsTheme.hpp"
 #include "print/MaterialProperties.hpp"
 #include "sketch/SketchPreferences.hpp"
@@ -501,7 +502,7 @@ int runApplication(int argc, char* argv[]) {
       QStringLiteral("Open <file> at start-up: a MitCad design (.mitcad), an .f3d or .f3z design, "
                      "a FreeCAD document (.FCStd), an .ipt part, an .iam assembly, an IFC file (.ifc, .ifczip), an "
                      ".rvt project or .rfa family, a SolidCraft design (.sc, .solidcraft), a .dwg drawing's 3D content, "
-                     "a .3dm model, "
+                     "a .3dm model, a .sldprt part or .sldasm assembly, "
                      "STEP, IGES, BRep, STL, OBJ, glTF (.glb, .gltf) or DXF as a new document."),
       QStringLiteral("file"));
   const QCommandLineOption qtDialogsOption(
@@ -648,6 +649,11 @@ int runApplication(int argc, char* argv[]) {
   for (const QString& line : gpuLog) {
     qInfo().noquote() << line;
   }
+  // How the window's frames reach the screen, and the MITCAD_DIAG_*
+  // switches set (mitcad#2874).
+  for (const QString& line : mitcad::present::startLines()) {
+    qInfo().noquote() << line;
+  }
 #endif
 #ifdef __linux__
   qInfo().noquote() << QStringLiteral("Display platform: %1")
@@ -661,6 +667,13 @@ int runApplication(int argc, char* argv[]) {
   for (const QString& line : std::as_const(graphicsLog)) {
     qInfo().noquote() << line;
   }
+#ifdef __linux__
+  // NVIDIA's libraries updated while the running kernel keeps the older
+  // module (mitcad#3155): after the graphics check, which loaded them.
+  if (const QString mismatch = mitcad::currentNvidiaDriverMismatch(); !mismatch.isEmpty()) {
+    qWarning().noquote() << QStringLiteral("Graphics driver: %1").arg(mismatch);
+  }
+#endif
 
   // The layout (mitcad#419): --chrome for this run, else Preferences' Layout,
   // else the platform's. The native macOS frontend has a layout of its own.
@@ -880,9 +893,10 @@ int runApplication(int argc, char* argv[]) {
         {"sketch.toggle_annotations", "A"},
         // Cycle Bodies in the 3D view (mitcad#3251); End Cycle has no key.
         {"view.cycle_bodies", "N"},                           {"view.end_body_cycle", ""},
-        // Command Search and Recent Commands (mitcad#3492), R outside
-        // sketches only (2-Point Rectangle's there).
-        {"tools.search", "S"},                                {"tools.recent", "R"},
+        // Command Search and Recent Commands (mitcad#3492): Ctrl+R (Cmd+R)
+        // everywhere, sketches included (mitcad#4127), and R as its
+        // alternate outside sketches only (2-Point Rectangle's there).
+        {"tools.search", "S"},                                {"tools.recent", "Ctrl+R"},
         // Invert Visibility and the quick selection filters (mitcad#3857):
         // no key; the user binds them.
         {"view.invert_visibility", ""},                       {"view.selection_filter_unrestricted", ""},
@@ -909,16 +923,24 @@ int runApplication(int argc, char* argv[]) {
         qCritical().noquote() << QStringLiteral("%1 is not in the Sketch and Command Panel contexts").arg(id);
         expectedKeys = false;
       }
-      // In the 3D view and over a command's panel, never in a sketch.
-      if (id == QLatin1String("tools.recent") &&
-          registry->shortcutContexts(id) !=
-              unsigned(mitcad::ModelShortcutContext | mitcad::CommandShortcutContext)) {
-        qCritical().noquote() << QStringLiteral("%1 is not in the 3D View and Command Panel contexts only").arg(id);
-        expectedKeys = false;
+      // Ctrl+R in every context, R only in the 3D view and over a
+      // command's panel, never in a sketch (mitcad#4127).
+      if (id == QLatin1String("tools.recent")) {
+        const mitcad::CommandDef* recent = registry->find(id);
+        if (registry->shortcutContexts(id) != unsigned(mitcad::AllShortcutContexts)) {
+          qCritical().noquote() << QStringLiteral("%1 is not in every context").arg(id);
+          expectedKeys = false;
+        }
+        if (recent == nullptr || recent->alternates != QList<QKeySequence>{QKeySequence(Qt::Key_R)} ||
+            recent->alternateContexts != unsigned(mitcad::ModelShortcutContext | mitcad::CommandShortcutContext)) {
+          qCritical().noquote()
+              << QStringLiteral("%1 has not R as its alternate in the 3D View and Command Panel contexts only").arg(id);
+          expectedKeys = false;
+        }
       }
     }
     if (!expectedKeys) return 1;
-    qInfo().noquote() << QStringLiteral("Default keys: tools.search %1, tools.recent %2")
+    qInfo().noquote() << QStringLiteral("Default keys: tools.search %1, tools.recent %2 (R outside sketches)")
                              .arg(registry->defaultShortcut(QStringLiteral("tools.search")).toString(QKeySequence::PortableText),
                                   registry->defaultShortcut(QStringLiteral("tools.recent")).toString(QKeySequence::PortableText));
     qInfo() << "Registered default shortcuts have no conflicts";

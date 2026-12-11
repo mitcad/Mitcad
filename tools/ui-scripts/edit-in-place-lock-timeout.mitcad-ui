@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Edit in Place in a Cloud project with edit locks: a lock request that is
+# not answered (mitcad#4279), driven beside
+# tools/ui-edit-in-place-lock-timeout-test.sh. Ada's holder.mitcad links
+# part.mitcad (a 10 mm cube) on a plate of its own; the project's idle time
+# is 1 minute, and autosave is off.
+#   1. Edit in Place on the part (no tab: the mode takes its edit lock) and
+#      an edit, not saved.
+#   2. The test has Sam open the part and ask for its lock. The request is
+#      shown here and not answered: after the idle time the lock is handed
+#      over, the mode ended with its edits kept (not saved).
+#   3. The kept edits are saved to the part from the question asked before
+#      the part opens in a tab, and from the holder's Close, both with Save
+#      Source: Sam holds the lock, so each save is refused in words, nothing
+#      is written, and the edits stay pending.
+#   4. Sam quits, which releases the lock (the test writes sam-gone): Save
+#      Source from the same question saves the kept edits to the part, a
+#      version of it, and the part opens in its tab with them.
+# All geometry is synthetic.
+wait-idle
+capture-document-window holder
+expect-model-bodies 2 9000
+
+# 1. Edit in Place: the part's lock taken for the mode; an edit left pending.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit lock for Edit in Place: part[.]mitcad taken$' 60
+wait-log '^Edit in Place: part[.]mitcad is up to date$' 60
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+expect-model-bodies 3 10000
+expect-document-modified yes
+
+# 2. Sam's request is shown with the unsaved changes' buttons and is not
+# answered: after the idle time the mode ends with its edits kept, and the
+# lock goes to Sam.
+wait-log '^Edit lock request: Sam Other asks to edit part[.]mitcad, which you are editing in place[.] [[]Save, Finish and Release, Release Without Saving, Keep 15 More Minutes, Decline' 240
+expect-log '^Edit lock receipt: part[.]mitcad for Sam Other [(]edited in place[)]$'
+wait-log '^Edit lock request of Sam Other not answered within 1 min: handing it over$' 180
+wait-log '^Edit lock for Edit in Place: handing part[.]mitcad over to Sam Other [(]no answer[)]$' 30
+wait-log '^Edit in Place: ending for a lock request: part[.]mitcad [(]keep, unsaved changes[)]$' 30
+wait-log '^Finish Edit in Place C[0-9]+: [a-z]+, unsaved; ' 60
+wait-log '^Edit lock for Edit in Place: part[.]mitcad handed over to Sam Other$' 60
+wait-idle
+expect-no-log '^Edit lock for Edit in Place: part[.]mitcad released$'
+expect-no-log '^Edit in Place: saved '
+expect-no-log '^Version recorded: part[.]mitcad '
+expect-document-windows 1
+
+# 3a. Open Linked Design asks about the kept edits before the part opens in
+# a tab: Save Source is refused while Sam holds the lock, and the part does
+# not open.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-log '^Save question: part[.]mitcad [(]in place, before it opens in a tab[)]$' 30
+focus-dialog '^Save the changes made in place to part[.]mitcad before it opens[?]$'
+button '^Save Source part[.]mitcad$'
+wait-log '^Edit lock for writing: part[.]mitcad held by Sam Other: not written$' 60
+wait-log '^Message band: error part[.]mitcad is being edited by Sam Other [(]since [^)]*[)]: the changes made in place are not saved to it[.] ' 10
+wait-idle
+expect-no-log '^Edit in Place: saved '
+expect-no-log '^Version recorded: part[.]mitcad '
+expect-no-log '^Edit lock taken: part[.]mitcad'
+expect-document-windows 1
+focus-document-window holder
+
+# 3b. The holder's Close asks the same: Save Source is refused again, and
+# the holder stays open with the edits still pending.
+mark
+command file.close
+wait-log '^Save question: part[.]mitcad [(]in place, before it opens in a tab[)]$' 30
+focus-dialog '^Save the changes made in place to part[.]mitcad before it opens[?]$'
+button '^Save Source part[.]mitcad$'
+wait-log '^Edit lock for writing: part[.]mitcad held by Sam Other: not written$' 60
+wait-log '^Message band: error part[.]mitcad is being edited by Sam Other [(]since [^)]*[)]: the changes made in place are not saved to it[.] ' 10
+wait-idle
+expect-no-log '^Edit in Place: saved '
+expect-no-log '^Version recorded: part[.]mitcad '
+expect-document-windows 1
+focus-document-window holder
+
+# 4. The test checked the part's file, its versions and Sam's lock, and Sam
+# quit: the edits kept are still there, and Save Source writes them.
+expect-file '${MITCAD_TEST_WORK}/sam-gone' 300
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Save question: part[.]mitcad [(]in place, before it opens in a tab[)]$' 30
+focus-dialog '^Save the changes made in place to part[.]mitcad before it opens[?]$'
+button '^Save Source part[.]mitcad$'
+wait-log '^Edit lock for writing: part[.]mitcad taken$' 60
+wait-log '^Version recorded: part[.]mitcad [0-9a-f]+ v[0-9]+: ' 60
+wait-log '^Edit lock taken: part[.]mitcad' 60
+wait-idle
+expect-document-windows 2
+capture-document-window part
+expect-model-bodies 2 2000
+quit

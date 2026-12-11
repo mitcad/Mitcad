@@ -943,4 +943,62 @@ int serp_test_file(const std::vector<std::string>& args) {
   return 0;
 }
 
+// A .sldprt part's bodies or a .sldasm assembly's components (mitcad#2929).
+int import_sldprt(const std::vector<std::string>& args) {
+  Arguments a;
+  std::string problem;
+  if (!parse_arguments(args, {"--save", "--report", "--configuration", "--search", "--write-test"},
+                       {"--json", "--check", "--list-files", "--no-history"}, a, problem)) {
+    return usage(problem);
+  }
+  // The reader's test files, for the tests.
+  if (const std::string* dir = a.option("--write-test")) {
+    mitcad::sldprt_write_test_files(*dir);
+    return 0;
+  }
+  if (a.positional.size() != 1) {
+    return usage(a.positional.empty() ? "no .sldprt or .sldasm file" : "more than one file");
+  }
+  const bool json = a.flag("--json");
+  std::string options = R"({"text": false)";
+  if (const std::string* path = a.option("--report")) {
+    options += R"(, "report_path": )" + json_string(*path);
+  }
+  if (const std::string* configuration = a.option("--configuration")) {
+    options += R"(, "configuration": )" + json_string(*configuration);
+  }
+  if (const std::string* folder = a.option("--search")) {
+    options += R"(, "search_paths": [)" + json_string(*folder) + "]";
+  }
+  if (a.flag("--list-files")) {
+    options += R"(, "list_files": true)";
+  }
+  // The stored bodies only, without replaying the feature history (a
+  // geometry run over many files, mitcad#2929).
+  if (a.flag("--no-history")) {
+    options += R"(, "no_history": true)";
+  }
+  options += "}";
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  const std::string json_report(document->import_sldprt(a.positional[0], options));
+  if (a.flag("--list-files")) {
+    std::cout << json_report << "\n";
+    return 0;
+  }
+  const bool pass = mitcad::sldprt_report_passes(json_report);
+  // The text form of the same report, without importing again.
+  const std::string report = json ? json_report : std::string(mitcad::sldprt_report_text(json_report));
+  if (const std::string* save = a.option("--save")) {
+    save_document(*document, *save);
+  }
+  if (json) {
+    std::cout << R"({"import": )" << report << R"(, "document": )"
+              << std::string(document->query(R"({"query": "report"})")) << "}\n";
+  } else {
+    std::cout << report << std::string(document->report(false));
+  }
+  // --check: the exit status says whether the report's checks pass.
+  return a.flag("--check") && !pass ? 1 : 0;
+}
+
 } // namespace mitcad::cli

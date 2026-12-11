@@ -51,6 +51,7 @@ TextureSettings TextureSettings::load() {
     textures.resolution = resolution;
   }
   textures.allowNetwork = settings.value(QStringLiteral("textures/allowNetwork"), false).toBool();
+  textures.libraryAsked = settings.value(QStringLiteral("textures/libraryAsked"), false).toBool();
   return textures;
 }
 
@@ -59,6 +60,7 @@ void TextureSettings::save() const {
   settings.setValue(QStringLiteral("textures/folders"), folders);
   settings.setValue(QStringLiteral("textures/resolution"), resolution);
   settings.setValue(QStringLiteral("textures/allowNetwork"), allowNetwork);
+  settings.setValue(QStringLiteral("textures/libraryAsked"), libraryAsked);
 }
 
 const std::vector<TextureSourceEntry>& textureSourceRegistry() {

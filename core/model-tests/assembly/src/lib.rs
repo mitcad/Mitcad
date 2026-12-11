@@ -117,3 +117,7 @@ mod clone_body_3834_tests;
 // New content joins an active isolation in its command's undo step
 // (mitcad#4050).
 mod isolated_new_content_4050_tests;
+
+// Copy and Paste of bodies between designs, and Insert as a Copy of
+// chosen parts (mitcad#4094).
+mod body_paste_4094_tests;

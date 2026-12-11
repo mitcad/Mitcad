@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A post's cap (16 items, mitcad#3959, the sixth link of the fillet and
+# chamfer fallback chain): six patterned ribs on the post reach 1.75
+# from the cap's rim, the post's side 2.25; the rim rounded with 1.5
+# (#10, reaching 2.142 along the cap's underside) was refused as running
+# into material standing in its band and fell back. The ribs' parts past
+# the post's surface are taken away and joined again after the rounding
+# now, their sides grown up to it, as in the file. Every item parametric.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15
+volume tolerance: 1e-4

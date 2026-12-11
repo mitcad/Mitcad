@@ -372,10 +372,12 @@ void MeasureReadoutOverlay::copy(const MeasureReadoutRow& row, const QPoint& glo
   if (execMenu(&menu, global) != copied || self.isNull()) {
     return;
   }
+  // The design's unit only, as the panel's row copies it (mitcad#4288).
+  const QString value = withoutOtherUnit(row.value);
   if (QClipboard* clipboard = QGuiApplication::clipboard()) {
-    clipboard->setText(row.value);
+    clipboard->setText(value);
   }
-  qDebug().noquote() << QStringLiteral("Measure readout copied %1: %2").arg(row.key, row.value);
+  qDebug().noquote() << QStringLiteral("Measure readout copied %1: %2").arg(row.key, value);
 }
 
 bool MeasureReadoutOverlay::mouse(QEvent* event) {
@@ -551,6 +553,8 @@ void MeasureReadoutOverlay::logReadout() const {
   QString marks = QStringLiteral("no marks");
   if (m_readout.first && m_readout.second) {
     marks = QStringLiteral("marks 1 and 2");
+  } else if (m_readout.first) {
+    marks = QStringLiteral("mark 1"); // a first point on a face (mitcad#4114)
   }
   qDebug().noquote() << QStringLiteral("Measure readout: %1 lines (%2), %3 callouts (%4), %5, components %6")
                             .arg(lines.size())

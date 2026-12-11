@@ -132,7 +132,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"click-row", 2, 2, TestDriver::kInputOfTarget},
     {"expect-timeline-hover", 1, 1, TestDriver::kIdle},
     {"expect-timeline-tooltip", 1, 1, TestDriver::kIdle},
-    {"context-menu-logged", 2, 2, TestDriver::kInputOfMain},
+    // An optional third argument: a model command run while the menu is
+    // open, before its entry is chosen (mitcad#4158: the menu's item
+    // deleted under it).
+    {"context-menu-logged", 2, 3, TestDriver::kInputOfMain},
     {"view-context-menu", 3, 3, TestDriver::kInputOfMain},
     {"view-context-menu-logged", 2, 2, TestDriver::kInputOfMain},
     {"view-pointer", 4, 5, TestDriver::kInputOfMain},
@@ -284,6 +287,13 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       return QToolTip::isVisible() && expected.match(m_waitDetail).hasMatch();
     }, 2, QStringLiteral("timeline tooltip did not show expected feature details"));
   } else if (name == QLatin1String("context-menu-logged")) {
+    // A model command while the menu is open (mitcad#4158): run in the
+    // menu's own loop, as the choice is.
+    const QString during = a.size() > 2 ? a.at(2) : QString();
+    if (!during.isEmpty() && mac::test::active()) {
+      fail(line, QStringLiteral("context-menu-logged with a model command requires the Qt frontend"));
+      return;
+    }
     QRegularExpression re;
     if (!regex(a.at(0), re)) return;
     const auto at = std::make_shared<QPoint>();
@@ -305,7 +315,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() &&
           (*receiver)->visibleRegion().contains((*receiver)->mapFrom(*window, local));
     }, 6, QStringLiteral("no visible widget at the logged context-menu point '%1'").arg(a.at(0)),
-    [this, at, receiver, window, logged, choice = a.at(1), line] {
+    [this, at, receiver, window, logged, choice = a.at(1), during, line] {
       const auto open = [this, at, receiver, window, logged, line] {
         if (!*receiver || !*window || !m_main) {
           fail(line, QStringLiteral("the context-menu target was destroyed")); return;
@@ -346,6 +356,9 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         // execMenu owns a nested loop. Its following queued step chooses
         // the real visible QMenu in that loop, as ordinary popup input does.
         queue(open);
+        if (!during.isEmpty()) {
+          queue([this, during, line] { run(Step{line, {}, QStringLiteral("model-command"), {during}}); });
+        }
         queue([this, choice, line] {
           run(Step{line, {}, choice == QStringLiteral("cancel") ? QStringLiteral("key") : QStringLiteral("popup"),
                    {choice == QStringLiteral("cancel") ? QStringLiteral("Escape") : choice}});

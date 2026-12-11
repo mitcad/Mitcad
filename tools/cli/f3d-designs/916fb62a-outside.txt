@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The mount of 916fb62a from its copy outside the reference folder
+# (mitcad#4243): neither the part it derives (#0) a body of nor the
+# design the derive was made in is beside it, so the derived body has
+# no placement and its document is not found; the derive comes in as a
+# base feature of the bodies the file stores for it (parametric, read),
+# by another route than the folder's copy, and the items after it as
+# there.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
+inferred: #5

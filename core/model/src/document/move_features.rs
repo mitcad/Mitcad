@@ -1069,7 +1069,7 @@ fn follow_references(
             FeatureDef::Sweep(s) => !s.body_links.is_empty(),
             FeatureDef::IsoparametricCurve(i) => !i.links.is_empty(),
             FeatureDef::BlendCurve(b) => !b.links.is_empty(),
-            FeatureDef::CurveOnFace(c) => !c.links.is_empty(),
+            FeatureDef::CurveOnFace(c) => !c.links.is_empty() || !c.datum_links.is_empty(),
             FeatureDef::ShaftSpline(s) => s.mate_link.is_some(),
             FeatureDef::SplitBody(s) => !s.tool_links.is_empty(),
             FeatureDef::Extrude(x) => !x.object_links.is_empty(),
@@ -1137,6 +1137,10 @@ fn follow_references(
             FeatureDef::CurveOnFace(curve) => {
                 for (body, link) in &mut curve.links {
                     follow(link, &BTreeSet::from([body.feature]), own);
+                }
+                // Its ends at what other components hold (mitcad#4183).
+                for (datum, link) in &mut curve.datum_links {
+                    follow(link, &BTreeSet::from([*datum]), own);
                 }
             }
             // A Shaft Spline mating another component's spline

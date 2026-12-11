@@ -352,4 +352,97 @@ Preverite, ali je ime datoteke pravilno.</translation>
             <translation>Datoteka ali mapa ne obstaja</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>O %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Skrij %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Skrij druge</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Nastavitve ...</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Končaj %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Storitve</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Prikaži vse</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>O programu</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>O Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Konfiguracija</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Kopiraj</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Izreži</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Izhod</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Možnosti</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Prilepi</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Nastavitev</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Končaj</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Izberi vse</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Nastavitev</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Namestitev</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Ne shrani</translation>
+        </message>
+    </context>
 </TS>

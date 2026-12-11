@@ -70,6 +70,12 @@ pub mod ffi {
         profile_body: usize,
         profile_face: String,
         profile_key: String,
+        /// Points as profiles (mitcad#4115): a tip at the path's start
+        /// when `has_start_tip`, at its end when `has_end_tip`.
+        has_start_tip: bool,
+        start_tip: [f64; 3],
+        has_end_tip: bool,
+        end_tip: [f64; 3],
     }
 
     /// A loft section: `kind` 0 a region (`index` into the frames and
@@ -457,6 +463,11 @@ fn sweep_with(
             Some(PathFrame::ConstantBinormal(b)) => b,
             _ => [0.0, 0.0, 1.0],
         },
+        // Points as profiles (mitcad#4115).
+        has_start_tip: spec.tips[0].is_some(),
+        start_tip: spec.tips[0].unwrap_or_default(),
+        has_end_tip: spec.tips[1].is_some(),
+        end_tip: spec.tips[1].unwrap_or_default(),
     };
     // OCCT's pipe shell does not look at its progress range: a call that
     // does not return is given up (mitcad#1922).

@@ -5,7 +5,8 @@
 //!
 //! - `joint`: origin `a` on geometry of one occurrence joined to origin
 //!   `b` on another's, with a kind ([`JointKind`]: its free motions), an
-//!   offset along and an angle about the joint's z axis, a flip, limits
+//!   offset along and an angle about the joint's z axis, offsets along its
+//!   x and y axes (mitcad#4298), a flip, limits
 //!   of the free motions and the values they are driven to (its
 //!   position);
 //! - `as_built_joint`: two occurrences joined where they are: the relative
@@ -457,6 +458,14 @@ pub struct JointDef<P = ParamId> {
     pub slide_axis: SlideAxis,
     pub a: JointOrigin,
     pub b: JointOrigin,
+    /// Along the joint's x axis as `angle` turned it, mm (X Offset,
+    /// mitcad#4298); 0 without it, as in designs saved before it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub x_offset: Option<P>,
+    /// Along the joint's y axis as `angle` turned it, mm (Y Offset,
+    /// mitcad#4298); 0 without it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub y_offset: Option<P>,
     /// Along the joint's z axis, mm.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub offset: Option<P>,
@@ -492,6 +501,8 @@ impl<P> JointDef<P> {
             slide_axis: copy,
             a: clone,
             b: clone,
+            x_offset: option,
+            y_offset: option,
             offset: option,
             angle: option,
             flip: copy,
@@ -555,7 +566,14 @@ impl FeatureInfo for JointDef {
 
 impl<K: Kernel> Evaluate<K> for JointDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let params: Vec<ParamId> = self.offset.iter().chain(&self.angle).copied().collect();
+        let params: Vec<ParamId> = self
+            .x_offset
+            .iter()
+            .chain(&self.y_offset)
+            .chain(&self.offset)
+            .chain(&self.angle)
+            .copied()
+            .collect();
         read_values(ctx, &params, &self.limits, &self.position)?;
         Ok(FeatureOutput::default())
     }

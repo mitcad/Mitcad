@@ -33,6 +33,9 @@
 #    their frames; a square tube on another's face. The ASTM A500 inch
 #    tubes in the same way (mitcad#1328), and the tubes of a typed size in
 #    a preset row and in sizes typed, their masses by their exact areas.
+# 6. The metal parts' materials (mitcad#3660, mitcad#3675, mitcad#3734):
+#    slot profiles placed are Aluminum, the stainless tube Stainless
+#    Steel, a steel tube Steel.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P build-profiles-test.cmake
 
@@ -257,6 +260,10 @@ file(WRITE "${WORK}/frame.json" "[
   {\"comment\": \"A revolute mate is placed with its turn free, where the solver leaves it (the pulley a quarter turn off its frame's alignment): the pulley and the gear are driven to 0 first, so that the quarter turn below is measured from there.\"},
   {\"cmd\": \"drive_joint\", \"joint\": \"F17\", \"values\": {\"rz\": 0}},
   {\"cmd\": \"drive_joint\", \"joint\": \"F19\", \"values\": {\"rz\": 0}},
+  {\"comment\": \"The carriage, the bearing and the nut have travel limits from where they are flush with their target's end A (mitcad#2088, mitcad#2317), so they are placed there, not at 0: each is driven to a start within its limits first, so that the travel below is measured from a known value.\"},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F7\", \"values\": {\"tx\": 50}},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F11\", \"values\": {\"tz\": 40}},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F15\", \"values\": {\"tz\": 40}},
   {\"expect\": {\"query\": {\"query\": \"build_parts\"}, \"result\": {\"parts\": [${parts_expected}]}}},
   {\"comment\": \"P2 runs along +X from x = 15 to 415, centred on y = 0, z = 400; its y+ slot faces -Y on y = -15 (the profile turned onto P1's x+ slot). The 15 x 15 rail lies flat on that face along all of P2.\"},
   {\"expect\": {\"occurrence\": \"O3\", \"body\": \"F4.b0\",
@@ -271,13 +278,14 @@ file(WRITE "${WORK}/frame.json" "[
 cli(run "${WORK}/frame.json" --save "${WORK}/frame.mitcad" --json)
 set(before "${out}")
 
-# Each mate's joint driven: the carriage 120 mm along the rail, the
-# bearing 80 mm along the bar, the nut 30 mm along the screw, the pulley
-# and the gear a quarter turn from 0 (where the build left them).
+# Each mate's joint driven from its start: the carriage 120 mm along the
+# rail (50 to 170), the bearing 80 mm along the bar (40 to 120), the nut
+# 30 mm along the screw (40 to 70), the pulley and the gear a quarter turn
+# from 0 (where the build left them).
 file(WRITE "${WORK}/drive.json" "[
-  {\"cmd\": \"drive_joint\", \"joint\": \"F7\", \"values\": {\"tx\": 120}},
-  {\"cmd\": \"drive_joint\", \"joint\": \"F11\", \"values\": {\"tz\": 80}},
-  {\"cmd\": \"drive_joint\", \"joint\": \"F15\", \"values\": {\"tz\": 30}},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F7\", \"values\": {\"tx\": 170}},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F11\", \"values\": {\"tz\": 120}},
+  {\"cmd\": \"drive_joint\", \"joint\": \"F15\", \"values\": {\"tz\": 70}},
   {\"cmd\": \"drive_joint\", \"joint\": \"F17\", \"values\": {\"rz\": 1.5707963267948966}},
   {\"cmd\": \"drive_joint\", \"joint\": \"F19\", \"values\": {\"rz\": 1.5707963267948966}},
   {\"expect\": {\"feature\": \"F7\", \"status\": \"ok\"}},
@@ -569,3 +577,27 @@ file(WRITE "${WORK}/shs-on-shs.json" "[
 ")
 cli(run "${WORK}/shs-on-shs.json")
 message("an SHS 40x40x3 placed on another's face")
+
+# 6. The materials of the metal parts (mitcad#3660, mitcad#3675): a part
+#    placed from the library is made of its build block's material, the
+#    built-in one of that density. A slot profile is Aluminum (2.70 g/cm3),
+#    the stainless tube Stainless Steel (8.0 g/cm3, its cut-list mass
+#    staying at the standard's 7.97 kg/dm3), a steel tube Steel (7.85
+#    g/cm3), each with its density and so not left without a material.
+foreach(entry IN ITEMS "p30x30-b8|aluminum|2.7" "p40x40-b10|aluminum|2.7"
+                       "stainless-tube-iso1127|stainless_steel|8.0" "shs-en10219|steel|7.85")
+  string(REPLACE "|" ";" fields "${entry}")
+  list(GET fields 0 id)
+  list(GET fields 1 material)
+  list(GET fields 2 density)
+  part("${id}" spec)
+  file(WRITE "${WORK}/${id}-material.json" "[
+  {\"cmd\": \"build_place\", \"part\": ${spec}, \"at\": {\"point\": [0, 0, 0]}, \"length\": 500},
+  {\"expect\": {\"feature\": \"F1\", \"status\": \"ok\"}},
+  {\"expect\": {\"query\": {\"query\": \"properties\"},
+               \"result\": {\"bodies\": [{\"material\": \"${material}\", \"density\": ${density}}]}}}
+]
+")
+  cli(run "${WORK}/${id}-material.json")
+  message("${id}: placed of ${material}")
+endforeach()

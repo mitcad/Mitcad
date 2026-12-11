@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "CommandSearch.hpp"
 
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
 #include <algorithm>
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -21,8 +23,11 @@
 #include <QMouseEvent>
 #include <QPalette>
 #include <QPointer>
+#include <QResizeEvent>
 #include <QScreen>
+#include <QSettings>
 #include <QSignalBlocker>
+#include <QSizePolicy>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
@@ -41,6 +46,7 @@
 #include "PanelTree.hpp"
 #include "QuickAccess.hpp"
 #include "Ribbon.hpp"
+#include "WindowStyle.hpp"
 #include "../platform/MacCommandSearch.hpp"
 
 namespace mitcad {
@@ -58,9 +64,32 @@ ChosenText& chosenText() {
   return chosen;
 }
 
-// The popup's width, and its list's height when the list is shown.
-constexpr int kPopupWidth = 520;
-constexpr int kListHeight = 240;
+// The least height of Recent Commands' list (about three rows; it is as
+// high as Pinned and Recent together, mitcad#4104); the popup's width is
+// kCommandSearchDefaultWidth until the user drags its edge (mitcad#4112).
+constexpr int kMinListHeight = 72;
+// The strip along the right edge that drags the width: the layout's right
+// margin, so that it covers no control.
+constexpr int kEdgeGrip = 6;
+
+// The width the user dragged the popup to, kept for the next opening
+// (mitcad#4112); logged for the UI tests.
+void saveCommandSearchWidth(int width) {
+  QSettings().setValue(QLatin1String(kCommandSearchWidthKey), width);
+  qDebug().noquote() << QStringLiteral("Command search width: %1 px").arg(width);
+}
+
+// The available area of `screen`; empty without one.
+QRect areaOf(const QScreen* screen) {
+  return screen != nullptr ? screen->availableGeometry() : QRect();
+}
+
+// The widest cell of `column` over the listed rows, as the view sizes a
+// column to its contents (a row spanning the columns counts for none); -1
+// without rows. Public through QAbstractItemView, protected in QTreeView.
+int widestCell(const QTreeWidget* list, int column) {
+  return static_cast<const QAbstractItemView*>(list)->sizeHintForColumn(column);
+}
 
 } // namespace
 
@@ -93,24 +122,43 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   m_list->setHeaderHidden(true);
   m_list->setRootIsDecorated(false);
   m_list->setFocusPolicy(Qt::NoFocus);
+  // The name gets its width first, the shortcut stays whole and the place
+  // takes the rest, elided at its end (mitcad#4112, fitColumns): sized to
+  // the contents, the place's long lines of several tabs left the names a
+  // few letters.
   m_list->header()->setStretchLastSection(false);
-  m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-  m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-  m_list->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+  m_list->header()->setMinimumSectionSize(0);
+  m_list->header()->setSectionResizeMode(0, QHeaderView::Fixed);
+  m_list->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+  m_list->header()->setSectionResizeMode(2, QHeaderView::Fixed);
+  m_list->setTextElideMode(Qt::ElideRight);
+  m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  // The columns fitted again when the list's width changes (the popup's
+  // edge dragged, its scroll bar shown or hidden).
+  m_list->viewport()->installEventFilter(this);
   // Recent Commands with nothing recorded yet (mitcad#3492): plain text.
   m_note = new QLabel(tr("No recent commands yet. Type to search all commands."));
   m_note->setObjectName(QStringLiteral("commandSearchNote"));
   m_note->setWordWrap(true);
+  // In the list's place (mitcad#4104): its whole height, the text at the
+  // top left as an empty list's line.
+  m_note->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  m_note->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
   m_note->hide();
   // Recent Commands' Pinned and Recent grids above the field (mitcad#3803),
-  // each with its heading; hidden in Command Search and when empty.
+  // each with its heading; hidden in Command Search. Each heading is as high
+  // as its text, never more (mitcad#4104).
   m_pinnedLabel = new QLabel(tr("Pinned"));
   m_pinnedLabel->setObjectName(QStringLiteral("recentCommandsPinnedLabel"));
+  m_pinnedLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   m_pinned = new CommandIconGrid(true);
   m_pinned->setObjectName(QStringLiteral("recentCommandsPinned"));
   m_pinned->setAccessibleName(tr("Pinned commands"));
+  m_pinned->setPlaceholder(tr("No pinned commands yet. Right-click a command to pin it here."));
   m_pinnedLabel->setBuddy(m_pinned);
   m_recentHeader = new QWidget;
+  m_recentHeader->setObjectName(QStringLiteral("recentCommandsRecentHeader"));
+  m_recentHeader->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   auto* header = new QHBoxLayout(m_recentHeader);
   header->setContentsMargins(0, 0, 0, 0);
   header->setSpacing(4);
@@ -129,6 +177,7 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   m_recentGrid = new CommandIconGrid(false);
   m_recentGrid->setObjectName(QStringLiteral("recentCommandsRecent"));
   m_recentGrid->setAccessibleName(tr("Recent commands"));
+  m_recentGrid->setPlaceholder(tr("No recent commands yet. The commands you start are listed here."));
   recentLabel->setBuddy(m_recentGrid);
   for (QWidget* widget : {static_cast<QWidget*>(m_pinnedLabel), static_cast<QWidget*>(m_pinned), m_recentHeader,
                           static_cast<QWidget*>(m_recentGrid)}) {
@@ -136,11 +185,15 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
     layout->addWidget(widget);
   }
   // Recent Commands' header (mitcad#3849): the handle that moves the
-  // window, at the left as the toolbar panel's is, and Keep visible.
+  // window, at the left as the toolbar panel's is, and Keep visible; as a
+  // panel's title row (mitcad#4104) with the title after the handle and
+  // Close at the right end.
   m_header = new QWidget;
   m_header->setObjectName(QStringLiteral("commandSearchHeader"));
+  m_header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   auto* headerRow = new QHBoxLayout(m_header);
   headerRow->setContentsMargins(0, 0, 0, 0);
+  headerRow->setSpacing(4);
   m_handle = new QToolButton;
   m_handle->setObjectName(QStringLiteral("commandSearchHandle"));
   m_handle->setAccessibleName(tr("Move Recent Commands"));
@@ -156,9 +209,25 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   m_keep->setObjectName(QStringLiteral("commandSearchKeepVisible"));
   m_keep->setToolTip(tr("Keep Recent Commands open while you work in the design"));
   m_keep->setFocusPolicy(Qt::TabFocus);
-  headerRow->addWidget(m_handle);
+  // The title as a panel's (SectionTitle: the panels' title font and
+  // color); a drag on it moves the window as one on the handle does.
+  auto* title = new SectionTitle(tr("Recent Commands"));
+  title->setObjectName(QStringLiteral("commandSearchTitle"));
+  title->installEventFilter(this);
+  m_title = title;
+  m_close = newPanelCloseButton();
+  m_close->setObjectName(QStringLiteral("commandSearchClose"));
+  m_close->setAccessibleName(tr("Close"));
+  m_close->setToolTip(tr("Close Recent Commands"));
+  connect(m_close, &QAbstractButton::clicked, this, [this] {
+    qDebug() << "Recent commands closed by its Close button";
+    hide();
+  });
+  headerRow->addWidget(m_handle, 0, Qt::AlignVCenter);
+  headerRow->addWidget(m_title, 0, Qt::AlignVCenter);
   headerRow->addStretch(1);
-  headerRow->addWidget(m_keep);
+  headerRow->addWidget(m_keep, 0, Qt::AlignVCenter);
+  headerRow->addWidget(m_close, 0, Qt::AlignVCenter);
   m_header->hide();
   // Queued: the window's flags change after the click is over.
   connect(m_keep, &QCheckBox::toggled, this, &CommandSearch::setKeepVisible, Qt::QueuedConnection);
@@ -171,8 +240,20 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   setTabOrder(m_edit, m_pinned);
   setTabOrder(m_pinned, m_recentGrid);
   setTabOrder(m_recentGrid, m_order);
-  resize(kPopupWidth, 300);
+  resize(m_width, 300);
+  // Explicit, so that Recent Commands' height is the sum of its sections
+  // (mitcad#4104); the macOS presentation sets its own.
+  layout->setSpacing(6);
   mac::styleCommandSearch(this, m_edit, m_list, layout);
+  // The strip along the right edge that drags the popup's width
+  // (mitcad#4112), over the layout's right margin, beside the list's
+  // scroll bar; placed by resizeEvent.
+  m_edge = new QWidget(this);
+  m_edge->setObjectName(QStringLiteral("commandSearchEdge"));
+  m_edge->setAccessibleName(tr("Command Search width"));
+  m_edge->setToolTip(tr("Drag to change the width. Double-click for the default width."));
+  m_edge->setCursor(Qt::SizeHorCursor);
+  m_edge->installEventFilter(this);
   connect(m_edit, &QLineEdit::textChanged, this, &CommandSearch::fill);
   connect(m_list, &QTreeWidget::itemActivated, this, &CommandSearch::choose);
   connect(m_list, &QTreeWidget::itemClicked, this, &CommandSearch::choose);
@@ -259,7 +340,7 @@ bool CommandSearch::wholeOnScreen() const {
 void CommandSearch::placeAt(const QRect& frame, const char* how) {
   const QRect fitted = fitCommandSearchFrame(frame, availableAreas(), ownerCenter());
   if (fitted.size() != size()) {
-    resize(fitted.size());
+    setPopupSize(fitted.size());
   }
   move(fitted.topLeft());
   m_moved = true;
@@ -287,7 +368,7 @@ void CommandSearch::refitToScreens() {
   }
   const QRect fitted = fitCommandSearchFrame(frameGeometry(), areas, ownerCenter());
   if (fitted != frameGeometry()) {
-    resize(fitted.size());
+    setPopupSize(fitted.size());
     move(fitted.topLeft());
     qDebug().noquote() << QStringLiteral("Recent commands fitted to the screens at %1").arg(placeText(fitted));
   }
@@ -665,7 +746,26 @@ std::vector<CommandIconGrid::Entry> CommandSearch::gridEntries(const QStringList
   return entries;
 }
 
+QStringList CommandSearch::recentUsed() const {
+  return m_sketchList ? search::recentSketchCommandList() : search::recentCommandList();
+}
+
+void CommandSearch::followSketchList() {
+  if (m_recent && m_keepVisible && isVisible() && (m_inSketch && m_inSketch()) != m_sketchList) {
+    refreshKept();
+  }
+}
+
 void CommandSearch::fillGrids() {
+  // In a sketch the sketch's own list (mitcad#4127), read on each filling.
+  const bool sketch = m_recent && m_inSketch && m_inSketch();
+  if (sketch != m_sketchList) {
+    m_sketchList = sketch;
+    if (m_recent) {
+      qDebug().noquote() << QStringLiteral("Recent commands list: %1")
+                                .arg(sketch ? QStringLiteral("sketch") : QStringLiteral("model"));
+    }
+  }
   if (!m_recent) {
     m_pinned->setEntries({});
     m_recentGrid->setEntries({});
@@ -676,44 +776,60 @@ void CommandSearch::fillGrids() {
   m_order->blockSignals(true);
   m_order->setCurrentIndex(order == search::RecentOrder::MostUsed ? 1 : 0);
   m_order->blockSignals(false);
-  m_recentGrid->setEntries(gridEntries(search::recentGrid(search::recentCommandList(), m_pins.pins(),
-                                                          search::recentCommandCounts(), order)));
+  m_recentGrid->setEntries(gridEntries(
+      search::recentGrid(recentUsed(), m_pins.pins(),
+                         m_sketchList ? search::recentSketchCommandCounts() : search::recentCommandCounts(), order)));
 }
 
 void CommandSearch::layoutPopup(const QPoint* center) {
   auto* box = static_cast<QVBoxLayout*>(layout());
   const QMargins margins = box->contentsMargins();
-  const int inner = kPopupWidth - margins.left() - margins.right();
+  const int inner = m_width - margins.left() - margins.right();
   const bool typed = !m_edit->text().isEmpty();
-  const bool pins = m_recent && m_pinned->count() > 0;
-  const bool recents = m_recent && m_recentGrid->count() > 0;
-  m_pinnedLabel->setVisible(pins);
-  m_pinned->setVisible(pins);
-  m_recentHeader->setVisible(recents);
-  m_recentGrid->setVisible(recents);
+  // Recent Commands (mitcad#4104): both grids always, each with the room
+  // of two rows (empty, its placeholder line), so that the window keeps its
+  // size as icons come and go.
+  for (QWidget* widget : {static_cast<QWidget*>(m_pinnedLabel), static_cast<QWidget*>(m_pinned), m_recentHeader,
+                          static_cast<QWidget*>(m_recentGrid)}) {
+    widget->setVisible(m_recent);
+  }
   m_pinned->fitWidth(inner);
   m_recentGrid->fitWidth(inner);
-  // Nothing recorded and nothing pinned yet: said in plain text.
-  m_note->setVisible(m_recent && !typed && !pins && !recents && m_list->topLevelItemCount() == 0);
-  // Recent Commands shows its list only for a text typed (mitcad#3803).
-  m_list->setVisible(!m_recent || typed);
+  // The list always under the field (mitcad#4104: the recent rows with
+  // nothing typed); nothing recorded yet, the note in its place says so.
+  const bool note = m_recent && !typed && m_list->topLevelItemCount() == 0;
+  m_note->setVisible(note);
+  m_list->setVisible(!note);
   if (!m_recent) {
-    resize(kPopupWidth, 300);
+    setPopupSize(QSize(m_width, 300));
   } else {
-    int height = margins.top() + margins.bottom();
-    int shown = 0;
-    for (int i = 0; i < box->count(); ++i) {
-      QWidget* widget = box->itemAt(i)->widget();
-      if (widget == nullptr || widget->isHidden()) {
-        continue;
+    // Every part but the list (or the note) has a fixed height, so the
+    // layout gives the list what is left: the window exactly as high as
+    // its sections, no heading stretched (mitcad#4104).
+    const int spacing = std::max(0, box->spacing());
+    // Each part as high as the layout makes it: its layout item's size (the
+    // size hint grown to the minimum size hint and the minimum size), not
+    // the bare size hint; with the bare hints the list came out 2 px short.
+    const auto partHeight = [box, inner](QWidget* part) {
+      QLayoutItem* item = box->itemAt(box->indexOf(part));
+      if (item == nullptr) {
+        return part->sizeHint().height();
       }
-      height += widget == m_list ? kListHeight
-                                 : (widget->hasHeightForWidth() ? widget->heightForWidth(inner)
-                                                                : widget->sizeHint().height());
-      ++shown;
-    }
-    height += std::max(0, shown - 1) * box->spacing();
-    resize(kPopupWidth, height);
+      return item->hasHeightForWidth() ? item->heightForWidth(inner) : item->sizeHint().height();
+    };
+    const int header = partHeight(m_header);
+    const int pinned = partHeight(m_pinnedLabel) + spacing + partHeight(m_pinned);
+    const int recent = partHeight(m_recentHeader) + spacing + partHeight(m_recentGrid);
+    const int field = partHeight(m_edit);
+    // Pinned and Recent each about a quarter, the field with its results
+    // the other half.
+    m_listHeight = std::max(kMinListHeight, pinned + spacing + recent - field - spacing);
+    // The frame's width (StyledPanel, in the widget's contents margins)
+    // around the layout's margins: the layout gets the contents rectangle.
+    const QMargins frame = contentsMargins();
+    m_sectionsHeight = frame.top() + margins.top() + header + spacing + pinned + spacing + recent + spacing + field +
+                       spacing + m_listHeight + margins.bottom() + frame.bottom();
+    setPopupSize(QSize(m_width, m_sectionsHeight));
   }
   QPoint topLeft = center != nullptr ? *center - QPoint(width() / 2, height() / 3) : pos();
   // Kept in the work area of the screen it opens on: a small display
@@ -723,10 +839,66 @@ void CommandSearch::layoutPopup(const QPoint* center) {
     const QRect placed = search::placeInArea(QRect(topLeft, size()), screen->availableGeometry());
     topLeft = placed.topLeft();
     if (placed.size() != size()) {
-      resize(placed.size());
+      setPopupSize(placed.size());
     }
   }
   move(topLeft);
+}
+
+void CommandSearch::setPopupSize(const QSize& size) {
+  if (m_recent) {
+    // Fixed (mitcad#4104): a layout minimum left from rows shown before
+    // cannot keep the window taller than its sections, and the system
+    // cannot stretch it.
+    setFixedSize(size);
+    return;
+  }
+  setMinimumSize(0, 0);
+  setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+  resize(size);
+}
+
+QString CommandSearch::sizeCheck() const {
+  if (!m_recent) {
+    return QStringLiteral("ok");
+  }
+  QStringList differs;
+  if (height() != m_sectionsHeight) {
+    differs.append(QStringLiteral("the window is %1 px high, its sections %2 px").arg(height()).arg(m_sectionsHeight));
+  }
+  const std::initializer_list<const QWidget*> headings = {m_header, m_pinnedLabel, m_recentHeader};
+  for (const QWidget* heading : headings) {
+    if (heading->isVisible() && heading->height() != heading->sizeHint().height()) {
+      differs.append(QStringLiteral("%1 is %2 px high, its text %3 px")
+                         .arg(heading->objectName().isEmpty() ? QStringLiteral("a heading") : heading->objectName())
+                         .arg(heading->height())
+                         .arg(heading->sizeHint().height()));
+    }
+  }
+  // Every fixed part as high as it was counted, so that a difference names
+  // the part that takes the list's room.
+  const auto* box = static_cast<const QVBoxLayout*>(layout());
+  const std::initializer_list<QWidget*> parts = {m_header, m_pinnedLabel, m_pinned, m_recentHeader, m_recentGrid, m_edit};
+  for (QWidget* part : parts) {
+    QLayoutItem* item = box->itemAt(box->indexOf(part));
+    if (!part->isVisible() || item == nullptr || item->hasHeightForWidth()) {
+      continue;
+    }
+    if (part->height() != item->sizeHint().height()) {
+      differs.append(QStringLiteral("%1 is %2 px high, counted %3 px")
+                         .arg(part->objectName())
+                         .arg(part->height())
+                         .arg(item->sizeHint().height()));
+    }
+  }
+  const QWidget* below = m_note->isVisible() ? static_cast<const QWidget*>(m_note) : m_list;
+  if (below->height() != m_listHeight) {
+    differs.append(QStringLiteral("%1 is %2 px high, wanted %3 px")
+                       .arg(below->objectName())
+                       .arg(below->height())
+                       .arg(m_listHeight));
+  }
+  return differs.isEmpty() ? QStringLiteral("ok") : differs.join(QStringLiteral("; "));
 }
 
 void CommandSearch::runFromGrid(const QString& id) {
@@ -778,6 +950,12 @@ void CommandSearch::open(const QPoint& globalCenter, bool recent) {
   // The handle and Keep visible are Recent Commands' (mitcad#3849).
   m_header->setVisible(recent);
   m_edit->clear();
+  // The width the user dragged it to (mitcad#4112), read on each opening as
+  // the pins are; within the screen it opens on.
+  const QRect openArea = areaOf(QGuiApplication::screenAt(globalCenter));
+  m_width = fitCommandSearchWidth(
+      QSettings().value(QLatin1String(kCommandSearchWidthKey), kCommandSearchDefaultWidth).toInt(), openArea.left(),
+      openArea);
   if (recent) {
     // Read again on each opening: the settings may have been imported.
     m_pins = RecentCommandPins::load([this](const QString& id) {
@@ -794,7 +972,7 @@ void CommandSearch::open(const QPoint& globalCenter, bool recent) {
     layoutPopup(&globalCenter);
     const QRect frame = m_moved ? QRect(m_place, size()) : defaultCommandSearchFrame(globalCenter, size());
     const QRect fitted = fitCommandSearchFrame(frame, availableAreas(), ownerCenter());
-    resize(fitted.size());
+    setPopupSize(fitted.size());
     move(fitted.topLeft());
     if (m_moved) {
       m_place = fitted.topLeft();
@@ -805,7 +983,7 @@ void CommandSearch::open(const QPoint& globalCenter, bool recent) {
       widget->hide();
     }
     m_list->show();
-    resize(kPopupWidth, 300);
+    setPopupSize(QSize(m_width, 300));
     move(globalCenter - QPoint(width() / 2, height() / 3));
   }
   // Shown as Qt shows its own popups (menus, drop-down lists): without
@@ -849,6 +1027,7 @@ void CommandSearch::hideEvent(QHideEvent* event) {
     return;
   }
   m_dragging = false;
+  m_resizing = false;
   // Gone with its design window: nothing to give the keyboard back to.
   if (m_hiddenWithOwner) {
     qDebug() << "Command search closed";
@@ -862,8 +1041,9 @@ void CommandSearch::hideEvent(QHideEvent* event) {
 
 void CommandSearch::fill(const QString& rawText) {
   const QString text = search::normalizedText(rawText);
-  // Recent Commands' list, the newest first (mitcad#3492).
-  const QStringList used = m_recent ? search::recentCommandList() : QStringList();
+  // Recent Commands' list, the newest first (mitcad#3492); in a sketch the
+  // sketch's (mitcad#4127).
+  const QStringList used = m_recent ? recentUsed() : QStringList();
   std::vector<const CommandDef*> defs;
   std::vector<search::Candidate> candidates;
   for (const auto& def : m_registry.commands()) {
@@ -934,8 +1114,10 @@ void CommandSearch::fill(const QString& rawText) {
     const int row = listing.current + (listing.hint.isEmpty() ? 0 : 1);
     m_list->setCurrentItem(m_list->topLevelItem(row));
   }
-  // Recent Commands: the note, and the list shown only for a text typed
-  // (mitcad#3803); the popup grows downwards, kept on the screen.
+  // The listed names whole, the places elided in what is left (mitcad#4112).
+  fitColumns();
+  // Recent Commands: the note in the list's place while nothing is
+  // recorded; its size stays (mitcad#4104), kept on the screen.
   if (m_recent) {
     layoutPopup(nullptr);
   } else {
@@ -975,7 +1157,123 @@ void CommandSearch::choose() {
   emit chosen(id);
 }
 
+void CommandSearch::fitColumns() {
+  // The widest name and shortcut of all the listed rows (the hint's row,
+  // spanning the columns, counts for none).
+  const CommandSearchColumns columns =
+      commandSearchColumns(m_list->viewport()->width(), widestCell(m_list, 0), widestCell(m_list, 2));
+  QHeaderView* header = m_list->header();
+  if (header->sectionSize(2) != columns.shortcut) {
+    header->resizeSection(2, columns.shortcut);
+  }
+  if (header->sectionSize(0) != columns.name) {
+    header->resizeSection(0, columns.name);
+  }
+}
+
+bool CommandSearch::namesWhole() const {
+  return m_list->header()->sectionSize(0) >= widestCell(m_list, 0);
+}
+
+bool CommandSearch::placesWhole() const {
+  const QHeaderView* header = m_list->header();
+  const int room = m_list->viewport()->width() - header->sectionSize(0) - header->sectionSize(2);
+  return room >= widestCell(m_list, 1);
+}
+
+void CommandSearch::resizeEvent(QResizeEvent* event) {
+  QFrame::resizeEvent(event);
+  if (m_edge != nullptr) {
+    m_edge->setGeometry(width() - kEdgeGrip, 0, kEdgeGrip, height());
+    m_edge->raise();
+  }
+}
+
+void CommandSearch::applyWidth(int wanted) {
+  const int fitted = fitCommandSearchWidth(wanted, geometry().left(), areaOf(screen()));
+  if (fitted == m_width && fitted == width()) {
+    return;
+  }
+  m_width = fitted;
+  // The grids, the note and the list laid out for the width, its top left
+  // kept, on the screen.
+  layoutPopup(nullptr);
+  if (m_moved) {
+    m_place = pos();
+  }
+}
+
+bool CommandSearch::edgeEvent(QEvent* event) {
+  switch (event->type()) {
+  case QEvent::MouseButtonPress: {
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (mouse->button() != Qt::LeftButton) {
+      return false;
+    }
+    m_resizing = true;
+    m_resizeStart = width();
+    m_resizeGrab = mouse->globalPosition().toPoint().x() - width();
+    return true;
+  }
+  case QEvent::MouseMove:
+    if (!m_resizing) {
+      return false;
+    }
+    applyWidth(static_cast<QMouseEvent*>(event)->globalPosition().toPoint().x() - m_resizeGrab);
+    return true;
+  case QEvent::MouseButtonRelease:
+    if (!m_resizing || static_cast<QMouseEvent*>(event)->button() != Qt::LeftButton) {
+      return false;
+    }
+    m_resizing = false;
+    if (width() != m_resizeStart) {
+      saveCommandSearchWidth(width());
+    }
+    m_edit->setFocus();
+    return true;
+  case QEvent::MouseButtonDblClick:
+    // The default width back, kept as a dragged one is.
+    m_resizing = false;
+    applyWidth(kCommandSearchDefaultWidth);
+    saveCommandSearchWidth(width());
+    m_edit->setFocus();
+    return true;
+  default:
+    return false;
+  }
+}
+
+void CommandSearch::dragRightEdgeBy(const QString& offset) {
+  bool read = false;
+  const int dx = offset.trimmed().toInt(&read);
+  if (!read || !m_edge->isVisible()) {
+    qWarning().noquote() << QStringLiteral("Command search: no drag of its edge by '%1'").arg(offset);
+    return;
+  }
+  const QPoint local = m_edge->rect().center();
+  const QPoint global = m_edge->mapToGlobal(local);
+  const QPointF movedLocal = QPointF(local + QPoint(dx, 0));
+  const QPointF movedGlobal = QPointF(global + QPoint(dx, 0));
+  QMouseEvent press(QEvent::MouseButtonPress, QPointF(local), QPointF(local), QPointF(global), Qt::LeftButton,
+                    Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(m_edge, &press);
+  QMouseEvent move(QEvent::MouseMove, movedLocal, movedLocal, movedGlobal, Qt::NoButton, Qt::LeftButton,
+                   Qt::NoModifier);
+  QCoreApplication::sendEvent(m_edge, &move);
+  QMouseEvent release(QEvent::MouseButtonRelease, movedLocal, movedLocal, movedGlobal, Qt::LeftButton,
+                      Qt::NoButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(m_edge, &release);
+}
+
 bool CommandSearch::eventFilter(QObject* watched, QEvent* event) {
+  // The list's width changed (mitcad#4112): its columns fitted again.
+  if (event->type() == QEvent::Resize && m_list != nullptr && watched == m_list->viewport()) {
+    fitColumns();
+  }
+  // The right edge drags the width (mitcad#4112).
+  if (m_edge != nullptr && watched == m_edge) {
+    return edgeEvent(event) || QFrame::eventFilter(watched, event);
+  }
   // Kept visible, the field's own keys are not its design window's
   // shortcuts (see event(), mitcad#3849).
   if (watched == m_edit && event->type() == QEvent::ShortcutOverride && m_recent && m_keepVisible) {
@@ -1029,7 +1327,9 @@ bool CommandSearch::eventFilter(QObject* watched, QEvent* event) {
       break;
     }
   }
-  if (watched == m_handle) {
+  // The title moves the window as the handle does (mitcad#4104); it takes no
+  // keys, so only the mouse's events reach it.
+  if (watched == m_handle || watched == m_title) {
     return handleEvent(event) || QFrame::eventFilter(watched, event);
   }
   // Its design window hidden or shown again (mitcad#3849): the kept window

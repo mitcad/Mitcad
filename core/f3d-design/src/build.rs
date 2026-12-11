@@ -647,11 +647,15 @@ fn rigid_matrix(d: &[u8]) -> Option<Mat4> {
 /// that [`super::inputs`] turns into the face's edges), 9 a face that the
 /// next group's edges repeat (left out). A group without holders goes with
 /// the next group that has some (`B e.. B f.. H H`: edges and a face of one
-/// set; `H B f.. B f.. H`).
+/// set; `H B f.. B f.. H`). Holders before every group, where no group has
+/// holders after it (`H H B e.. B f..`, mitcad#3992), are the holders of
+/// all the groups as one set.
 fn edge_groups(seg: &Segment, inputs: &[Option<u64>]) -> Vec<(Option<Vec<Reference>>, Vec<u64>)> {
     // (Edges, holders, what the set input selects.)
     type Group = (Option<Vec<Reference>>, Vec<u64>, Option<u32>);
     let mut groups: Vec<Group> = Vec::new();
+    // Holders before the first set input (`H H B e.. B f..`, mitcad#3992).
+    let mut leading: Vec<u64> = Vec::new();
     for &i in inputs.iter().flatten() {
         match seg.guid_of(i) {
             Some(BODY_INPUT) => groups.push((Some(Vec::new()), Vec::new(), set_selects(seg, i))),
@@ -670,13 +674,21 @@ fn edge_groups(seg: &Segment, inputs: &[Option<u64>]) -> Vec<(Option<Vec<Referen
                     };
                 }
             }
-            Some(PARAMETER_HOLDER) => {
-                if let Some(g) = groups.last_mut() {
-                    g.1.push(i);
-                }
-            }
+            Some(PARAMETER_HOLDER) => match groups.last_mut() {
+                Some(g) => g.1.push(i),
+                None => leading.push(i),
+            },
             _ => {}
         }
+    }
+    // Holders that come before every group, where no group has holders of
+    // its own: the holders of the groups' one set (the last group's, which
+    // the others join below).
+    if !leading.is_empty()
+        && groups.iter().all(|g| g.1.is_empty())
+        && let Some(last) = groups.last_mut()
+    {
+        last.1 = leading;
     }
     // Groups without holders joined to the next one with holders.
     let mut out: Vec<(Option<Vec<Reference>>, Vec<u64>)> = Vec::new();
@@ -1383,6 +1395,9 @@ struct Builder<'a> {
     point_feature: HashMap<u64, u64>,
     /// Sketch entities by the ids inputs name them with (mitcad#34).
     tags: sweeps::EntityTags,
+    /// The open curves of each sketch with their ends, for the profile
+    /// loop records whose ids no curve carries (mitcad#4210).
+    curve_ends: HashMap<u64, Vec<profiles::CurveEnds>>,
     /// Occurrences and components by their GUIDs (mitcad#66).
     guids: joints::Guids,
     /// Component names by object id.
@@ -1680,6 +1695,27 @@ impl Builder<'_> {
         }))
     }
 
+    /// A profile source whose sketch the file no longer has (mitcad#4227:
+    /// a sketch deleted after a mid plane was made between a face and the
+    /// plane of one of its profiles). The source keeps the sketch's object
+    /// id, which names no object of the stream: a profile of no sketch,
+    /// whose plane the import finds where the item's own stored plane puts
+    /// it.
+    fn deleted_profile_source(&self, src: u64) -> Option<Reference> {
+        let id: u64 = str16s(self.seg.data_of(src))
+            .into_iter()
+            .find(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))?
+            .parse()
+            .ok()?;
+        self.seg.object(id).is_none().then(|| {
+            Reference::Profile(ProfileRef {
+                sketch: Some(None),
+                sketch_timeline_index: Some(None),
+                ..ProfileRef::default()
+            })
+        })
+    }
+
     /// The selected profiles of a sketch (see [`Self::profiles`]), less
     /// `faces` entries.
     fn sketch_profiles(&self, fid: u64, faces: usize) -> Option<Vec<Reference>> {
@@ -1958,8 +1994,11 @@ impl Builder<'_> {
                     .or_else(|| vertex_input(self.seg, i)),
                 Some(ENTITY_REF) => self.entity_target(i),
                 // A profile as the plane it lies in (API reference dumps:
-                // two planes offset from a profile).
-                Some(PROFILE_SOURCE) => self.profile_of_source(i),
+                // two planes offset from a profile), also of a sketch the
+                // file no longer has (mitcad#4227).
+                Some(PROFILE_SOURCE) => self
+                    .profile_of_source(i)
+                    .or_else(|| self.deleted_profile_source(i)),
                 _ => None,
             };
             match r {
@@ -2443,8 +2482,20 @@ impl Builder<'_> {
                         }
                     }
                 }
-                if sd.reference_plane.is_none() && !inputs_of(seg, fid, FACE_REF).is_empty() {
-                    sd.reference_plane = Some(Reference::Face(Box::default()));
+                // A sketch on a face: the face by its names, found in the
+                // history ([`super::inputs`], mitcad#4081: of a face split
+                // in two, the one the sketch is drawn on); a face input
+                // whose recipe is not read stays a face without them.
+                if sd.reference_plane.is_none() {
+                    let faces = inputs_of(seg, fid, FACE_REF);
+                    if !faces.is_empty() {
+                        sd.reference_plane = Some(
+                            faces
+                                .into_iter()
+                                .find_map(|i| face_input(seg, i))
+                                .unwrap_or_else(|| Reference::Face(Box::default())),
+                        );
+                    }
                 }
                 Detail::Sketch(Box::new(sd))
             }
@@ -3697,6 +3748,7 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
         axis_feature: HashMap::new(),
         point_feature: HashMap::new(),
         tags: sweeps::EntityTags::default(),
+        curve_ends: HashMap::new(),
         guids: joints::Guids::new(seg),
         component_names: dec
             .components
@@ -3793,6 +3845,7 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
     let (mut sketch_infos, local_ids) = sketch::sketch_details(seg);
     b.tags = sweeps::EntityTags::new(seg, &local_ids);
     b.local_ids = local_ids;
+    b.curve_ends = profiles::curve_ends(&sketch_infos);
     for s in &sketch_infos {
         for c in s.detail.curves.iter().flatten() {
             if let (Some(id), Some(t)) = (&c.id, &c.curve_type) {

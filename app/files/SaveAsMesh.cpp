@@ -14,9 +14,11 @@ namespace mitcad {
 namespace {
 
 // The items once each (two faces of a body are the body); `add` gets every
-// body they stand for with the occurrence of the item it came from.
+// body they stand for with the occurrence of the item it came from, the
+// path of the placement it stands for ("O1/O3"; a picked body's is its
+// item's) and whether that placement is shown.
 template <typename Add>
-QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add) {
+QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add) {
   QVector<MeshItem> distinct;
   for (const MeshItem& item : items) {
     const bool seen = std::any_of(distinct.begin(), distinct.end(), [&item](const MeshItem& other) {
@@ -27,7 +29,7 @@ QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray
     }
     distinct << item;
     if (item.kind == MeshItem::Kind::Body) {
-      add(item.uid, item.occurrence);
+      add(item.uid, item.occurrence, item.occurrence, true);
       continue;
     }
     // A component's bodies: those placed in its occurrence and in the
@@ -41,11 +43,20 @@ QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray
       const QString placed = path.join(QLatin1Char('/'));
       if (item.occurrence.isEmpty() || placed == item.occurrence ||
           placed.startsWith(item.occurrence + QLatin1Char('/'))) {
-        add(instance.value(QStringLiteral("body")).toString(), item.occurrence);
+        add(instance.value(QStringLiteral("body")).toString(), item.occurrence, placed,
+            instance.value(QStringLiteral("visible")).toBool(true));
       }
     }
   }
   return distinct;
+}
+
+// walkPlacedItems for the bodies and the items' occurrences alone.
+template <typename Add>
+QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add) {
+  return walkPlacedItems(items, instances,
+                         [&add](const QString& body, const QString& occurrence, const QString& /*placed*/,
+                                bool /*shown*/) { add(body, occurrence); });
 }
 
 } // namespace
@@ -58,6 +69,83 @@ QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& in
     }
   });
   return found;
+}
+
+QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArray& instances) {
+  // Each body's picks by the item's occurrence: the placements they stand
+  // for, the shown ones and all of them.
+  struct Pick {
+    QString occurrence;
+    QStringList shown;
+    QStringList all;
+  };
+  QStringList order;
+  QHash<QString, QVector<Pick>> picks;
+  walkPlacedItems(items, instances,
+                  [&order, &picks](const QString& body, const QString& occurrence, const QString& placed, bool shown) {
+                    if (body.isEmpty()) {
+                      return;
+                    }
+                    if (!order.contains(body)) {
+                      order << body;
+                    }
+                    QVector<Pick>& mine = picks[body];
+                    auto pick = std::find_if(mine.begin(), mine.end(),
+                                             [&occurrence](const Pick& p) { return p.occurrence == occurrence; });
+                    if (pick == mine.end()) {
+                      mine.append(Pick{occurrence, QStringList(), QStringList()});
+                      pick = mine.end() - 1;
+                    }
+                    if (!pick->all.contains(placed)) {
+                      pick->all << placed;
+                    }
+                    if (shown && !pick->shown.contains(placed)) {
+                      pick->shown << placed;
+                    }
+                  });
+  QJsonObject out;
+  for (const QString& body : std::as_const(order)) {
+    QStringList paths;
+    bool root = false;
+    for (const Pick& pick : picks.value(body)) {
+      if (pick.occurrence.isEmpty()) {
+        root = true;
+        break;
+      }
+      const QStringList& written = pick.shown.isEmpty() ? pick.all : pick.shown;
+      for (const QString& path : written) {
+        if (!paths.contains(path)) {
+          paths << path;
+        }
+      }
+    }
+    if (!root && !paths.isEmpty()) {
+      out.insert(body, QJsonArray::fromStringList(paths));
+    }
+  }
+  return out;
+}
+
+void insertSelectedBodies(QJsonObject& command, const QStringList& bodies, const QJsonObject& occurrences,
+                          const QStringList& components) {
+  command.insert(QStringLiteral("bodies"), QJsonArray::fromStringList(bodies));
+  const bool component = command.value(QStringLiteral("coordinates")).toString() == QStringLiteral("component");
+  const bool plates = command.contains(QStringLiteral("plates")) || command.contains(QStringLiteral("plate"));
+  if (occurrences.isEmpty() || component || plates) {
+    return;
+  }
+  command.insert(QStringLiteral("occurrences"), occurrences);
+  const bool onBed = command.value(QStringLiteral("on_bed")).toBool() &&
+                     command.value(QStringLiteral("format")).toString() == QStringLiteral("3mf");
+  QStringList whole;
+  for (const QString& path : components) {
+    if (!path.isEmpty() && !whole.contains(path)) {
+      whole << path;
+    }
+  }
+  if (onBed && !whole.isEmpty()) {
+    command.insert(QStringLiteral("whole"), QJsonArray::fromStringList(whole));
+  }
 }
 
 MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instances,

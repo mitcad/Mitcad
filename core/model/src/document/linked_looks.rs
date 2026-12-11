@@ -207,7 +207,7 @@ pub(super) fn add_face_looks<K: Kernel>(
 
 /// The face of a linked base feature `feature` whose number is `face`
 /// (`<feature>:import(<face>)`), as body attributes name it.
-fn linked_face(feature: FeatureUid, face: u32) -> String {
+pub(super) fn linked_face(feature: FeatureUid, face: u32) -> String {
     FaceName::new(feature, "import", Some(RoleKey::Index(face))).to_string()
 }
 
@@ -404,7 +404,7 @@ impl DocState {
     /// library's as it is, else one of the design's equal to it but for
     /// its id and a numbered name (brought before), else a copy with a
     /// free id and name.
-    fn take_look(&mut self, look: &Appearance) -> String {
+    pub(super) fn take_look(&mut self, look: &Appearance) -> String {
         if library_appearance(&look.id) == Some(look) {
             return look.id.clone();
         }
@@ -505,7 +505,10 @@ impl DocState {
 
     /// The ids of this design's material and appearance for what a linked
     /// design gives a body, brought in as they are needed.
-    fn take_source_look(&mut self, given: &SourceLook) -> (Option<String>, Option<String>) {
+    pub(super) fn take_source_look(
+        &mut self,
+        given: &SourceLook,
+    ) -> (Option<String>, Option<String>) {
         let material = given.material.as_ref().map(|m| {
             let look = given.material_look.as_ref().map(|a| self.take_look(a));
             self.take_material(m, look)

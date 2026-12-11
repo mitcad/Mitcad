@@ -361,7 +361,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"1980 mm","stock":["1980 mm","1500 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"1980 mm","stock":["1980 mm","1500 mm"],"default":"1500 mm"},
       "section": {"width":"80 mm","height":"40 mm"},
       "slot": {"depth":"12.25 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "2.23 kg",

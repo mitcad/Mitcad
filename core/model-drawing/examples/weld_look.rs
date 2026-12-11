@@ -197,7 +197,15 @@ fn main() {
                 ([x0 + 8.0, y0 + 6.0], [x0 + 14.0, y0 + 16.0])
             };
             let mut symbol = Group::new("weld-symbol");
-            weld_symbol(&mut symbol, tip, knee, weld, standard, DIMENSION_TEXT);
+            weld_symbol(
+                &mut symbol,
+                tip,
+                knee,
+                weld,
+                standard,
+                mitcad_model_drawing::DecimalSeparator::Point,
+                DIMENSION_TEXT,
+            );
             groups.push(symbol);
             let mut label = Group::new("note");
             label.text(

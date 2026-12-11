@@ -45,19 +45,29 @@ struct AppearanceMap {
   // The map's values multiplied by it (mitcad#1874, the model's `factor`:
   // glTF's roughness and metalness factors); 1 when it has none.
   double factor = 1.0;
+  // How far the displacement map's white stands above its black, mm
+  // (mitcad#4093, the model's `amount`); kDefaultDisplacementAmount when
+  // it has none. The displacement map only.
+  double amount = 0.5;
 
   bool operator==(const AppearanceMap& o) const {
     return present == o.present && path == o.path && embedded == o.embedded && imageSha256 == o.imageSha256 &&
-           file == o.file && channel == o.channel && factor == o.factor;
+           file == o.file && channel == o.channel && factor == o.factor && amount == o.amount;
   }
   bool operator!=(const AppearanceMap& o) const { return !(*this == o); }
 };
 
 // The maps of a texture's set besides the base colour, in the order of
 // AppearanceTexture::maps: the names the model uses ("normal",
-// "roughness", "metalness", "occlusion"; commands.md "Texture map sets").
-constexpr int kTextureMapCount = 4;
+// "roughness", "metalness", "occlusion"; commands.md "Texture map sets";
+// "displacement", mitcad#4093).
+constexpr int kTextureMapCount = 5;
 const std::array<const char*, kTextureMapCount>& textureMapNames();
+// The index of the displacement map in AppearanceTexture::maps, and its
+// amount when the model lists none (mm; the model's
+// DEFAULT_DISPLACEMENT_AMOUNT).
+constexpr std::size_t kDisplacementMap = 4;
+constexpr double kDefaultDisplacementAmount = 0.5;
 
 // An appearance's texture as the `appearances` query lists it (mitcad#53):
 // an image for the base colour, projected onto the body, and the other
@@ -77,8 +87,13 @@ struct AppearanceTexture {
   // when there is none, with the reason in `missing`.
   QString file = QString();
   QString missing = QString();
-  // normal, roughness, metalness, occlusion (textureMapNames()).
+  // normal, roughness, metalness, occlusion, displacement
+  // (textureMapNames()).
   std::array<AppearanceMap, kTextureMapCount> maps = {};
+
+  // Whether the set has a base colour image (mitcad#4093: a set may have
+  // only other maps).
+  bool hasBase() const { return !path.isEmpty() || embedded; }
   // The colour the base colour image is multiplied by (mitcad#3712, the
   // model's `tint`), sRGB; white when it has none.
   QColor tint = QColor(Qt::white);
@@ -122,6 +137,10 @@ struct Appearance {
   // Bodies that use it, and faces (body uid, face name as assigned).
   QStringList bodies;
   QVector<QPair<QString, QString>> faces = {};
+  // A library look's CC0 texture set on the internet as the query lists it
+  // (mitcad#4092, `online_texture`: source, asset, url, bytes, embedded,
+  // ...); empty when it names none.
+  QJsonObject onlineTexture = QJsonObject();
 
   // The same look: every parameter equal (not the name or the users).
   bool sameLook(const Appearance& other) const;

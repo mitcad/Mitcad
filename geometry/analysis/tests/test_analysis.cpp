@@ -1002,6 +1002,42 @@ void test_boundary_lengths() {
   CHECK(throws([&] { boundary_length(circular_edge(cylinder)); }));
 }
 
+// A planar face's boundary split into its outline and its holes
+// (mitcad#4132, Measure's Outer and Inner): a 30 x 20 plate's top face with
+// holes of radius 2 and 4 has the outline's 100 mm and the holes' 12π mm,
+// together its total; a face without holes and a curved face have none.
+void test_boundary_split() {
+  using mitcad::analysis::boundary_length;
+  using mitcad::analysis::boundary_split;
+  const TopoDS_Shape plain = box(0, 0, 0, 30, 20, 10);
+  const TopoDS_Shape small = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(22, 10, -1), gp::DZ()), 2.0, 12.0).Shape();
+  const TopoDS_Shape large = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(8, 10, -1), gp::DZ()), 4.0, 12.0).Shape();
+  const TopoDS_Shape drilled = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(plain, large).Shape(), small).Shape();
+  const TopoDS_Face top = face_with_normal(drilled, 0, 0, 1);
+  const auto split = boundary_split(top);
+  CHECK(split && near(split->outer, 100.0, 1e-6));
+  CHECK(split && near(split->inner, 12.0 * kPi, 1e-6));
+  CHECK(split && near(split->outer + split->inner, boundary_length(top), 1e-9));
+  CHECK(near(boundary_length(top), 100.0 + 12.0 * kPi, 1e-6));
+  // The same face as a flat spline (an imported face): planar, the same
+  // split.
+  const TopoDS_Shape spline = BRepBuilderAPI_NurbsConvert(top).Shape();
+  TopExp_Explorer spline_faces(spline, TopAbs_FACE);
+  CHECK(spline_faces.More());
+  if (spline_faces.More()) {
+    const TopoDS_Face& flat = TopoDS::Face(spline_faces.Current());
+    CHECK(BRepAdaptor_Surface(flat).GetType() != GeomAbs_Plane);
+    const auto spline_split = boundary_split(flat);
+    CHECK(spline_split && near(spline_split->outer, 100.0, 1e-5));
+    CHECK(spline_split && near(spline_split->inner, 12.0 * kPi, 1e-5));
+  }
+  // No holes: the total alone.
+  CHECK(!boundary_split(face_with_normal(plain, 0, 0, 1)));
+  // A cylinder's wall has two boundaries but is not planar.
+  CHECK(!boundary_split(face_of_type(BRepPrimAPI_MakeCylinder(5.0, 20.0).Shape(), GeomAbs_Cylinder)));
+  CHECK(throws([&] { boundary_split(circular_edge(small)); }));
+}
+
 void test_interference() {
   const std::vector<TopoDS_Shape> bodies = {
       box(0, 0, 0, 10, 10, 10),  // 0
@@ -1495,6 +1531,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_compare();
     test_surface_distances();
     test_boundary_lengths();
+    test_boundary_split();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

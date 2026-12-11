@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include <QClipboard>
 #include <QColor>
 #include <QColorDialog>
 #include <QComboBox>
@@ -22,6 +23,7 @@
 #include <QEvent>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHash>
 #include <QInputDialog>
 #include <QJsonArray>
@@ -32,10 +34,12 @@
 #include <QMap>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPair>
 #include <QPushButton>
 #include <QSet>
 #include <QToolButton>
+#include <QUuid>
 #include <QWidget>
 #include <QtLogging>
 
@@ -91,6 +95,11 @@ QJsonObject cmd(const char* name, QJsonObject fields = {}) {
   fields.insert(QStringLiteral("cmd"), QString::fromLatin1(name));
   return fields;
 }
+
+// The system clipboard's format of copied bodies (mitcad#4094): the
+// `copy_bodies` answer with the design (DocumentHost::designId) and the
+// copy (an id of its own) it came from.
+QString bodiesMime() { return QStringLiteral("application/x-mitcad-bodies"); }
 
 // A context menu whose entries are logged ("Context menu: A | B") for the
 // UI tests, which choose entries by their place; those that cannot be
@@ -3570,6 +3579,11 @@ void BrowserController::copySketch(const QString& uid) {
   m_sketchClipboardName = sketch->name;
   m_clipboard.clear();
   m_clipboardName.clear();
+  // Nor bodies this window copied before (mitcad#4094).
+  if (!m_ownCopy.isEmpty() && bodyClip().value(QStringLiteral("copy")).toString() == m_ownCopy) {
+    QGuiApplication::clipboard()->clear();
+  }
+  m_ownCopy.clear();
   qDebug().noquote() << QStringLiteral("Copied %1").arg(sketch->name);
 }
 
@@ -3600,6 +3614,218 @@ void BrowserController::pasteSketch() {
   if (!reveal(uid)) {
     m_host.whenIdle(this, [this, uid] { reveal(uid); });
   }
+}
+
+// Copy and Paste of bodies between designs (mitcad#4094: a hardware
+// library's screw and nut pasted into another design). Copy puts the bodies, placed as they are now, on the
+// system clipboard (`copy_bodies`); any design window of the application
+// pastes them into its active component (`paste_bodies`) and opens
+// Move/Copy on them, as Paste of an occurrence does.
+bool BrowserController::offersCopy(const Selection& items) {
+  return std::any_of(items.begin(), items.end(), [](const SelectionItem& item) {
+    return (item.kind == SelectKind::Body && !item.owner.isEmpty()) ||
+           (item.kind == SelectKind::Component && !item.occurrence.isEmpty());
+  });
+}
+
+void BrowserController::copyItems(const Selection& items) {
+  QJsonArray bodies;
+  QJsonArray occurrences;
+  QStringList shown;
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Body && !item.owner.isEmpty()) {
+      const QJsonObject body{{QStringLiteral("body"), item.owner}, {QStringLiteral("occurrence"), item.occurrence}};
+      if (!bodies.contains(body)) {
+        bodies.append(body);
+      }
+    } else if (item.kind == SelectKind::Component && !item.occurrence.isEmpty() &&
+               !occurrences.contains(item.occurrence)) {
+      occurrences.append(item.occurrence);
+    }
+  }
+  if (bodies.isEmpty() && occurrences.isEmpty()) {
+    return;
+  }
+  // One occurrence alone: Paste and Paste New in this design place it
+  // again as before (mitcad#3658), also one that shows no bodies (nothing
+  // for another design then); one thing copied at a time, so a sketch
+  // copied before is not pasted any more (mitcad#2904).
+  const bool single = bodies.isEmpty() && occurrences.size() == 1;
+  QJsonObject copied;
+  try {
+    copied = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("copy_bodies")},
+                                         {QStringLiteral("bodies"), bodies},
+                                         {QStringLiteral("occurrences"), occurrences}});
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Copy of bodies refused: %1").arg(QString::fromUtf8(e.what()));
+    if (!single) {
+      m_host.showStatus(tr("Could not copy: %1").arg(modelMessage(QString::fromUtf8(e.what()))),
+                        NoticeLevel::Error);
+      return;
+    }
+  }
+  m_clipboard = single ? occurrences.first().toString() : QString();
+  m_clipboardName.clear();
+  if (single) {
+    const std::function<QString(const QVector<DocumentSnapshot::Occurrence>&)> nameOf =
+        [&](const QVector<DocumentSnapshot::Occurrence>& level) -> QString {
+      for (const DocumentSnapshot::Occurrence& placed : level) {
+        if (placed.path == m_clipboard) {
+          return placed.name;
+        }
+        if (const QString inside = nameOf(placed.children); !inside.isEmpty()) {
+          return inside;
+        }
+      }
+      return QString();
+    };
+    m_clipboardName = nameOf(m_snapshot.occurrences);
+  }
+  m_sketchClipboard.clear();
+  m_sketchClipboardName.clear();
+  m_ownCopy = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  QJsonObject clip = copied;
+  clip.insert(QStringLiteral("copy"), m_ownCopy);
+  clip.insert(QStringLiteral("design"), m_host.designId());
+  clip.insert(QStringLiteral("occurrence"), m_clipboard);
+  auto* data = new QMimeData;
+  data->setData(bodiesMime(), QJsonDocument(clip).toJson(QJsonDocument::Compact));
+  QGuiApplication::clipboard()->setMimeData(data);
+  for (const QJsonValue& name : copied.value(QStringLiteral("names")).toArray()) {
+    shown << name.toString();
+  }
+  const int count = copied.value(QStringLiteral("count")).toInt();
+  if (single) {
+    qDebug().noquote() << QStringLiteral("Copied %1").arg(m_clipboardName);
+  }
+  qDebug().noquote() << QStringLiteral("Copied bodies for a paste: %1 (%2)")
+                            .arg(count)
+                            .arg(shown.join(QStringLiteral(", ")));
+  if (count == 0) {
+    return;
+  }
+  m_host.showStatus(count == 1 ? tr("Copied 1 body: Paste puts it into this design or another open design.")
+                               : tr("Copied %1 bodies: Paste puts them into this design or another open design.")
+                                     .arg(count),
+                    NoticeLevel::Information);
+}
+
+QJsonObject BrowserController::bodyClip() {
+  const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+  if (data == nullptr || !data->hasFormat(bodiesMime())) {
+    return {};
+  }
+  return QJsonDocument::fromJson(data->data(bodiesMime())).object();
+}
+
+BrowserController::PasteKind BrowserController::pasteKind() const {
+  const QJsonObject clip = bodyClip();
+  if (clip.isEmpty()) {
+    // Nothing of ours there (text copied since): the occurrence copied
+    // here, as before.
+    return m_clipboard.isEmpty() ? PasteKind::None : PasteKind::Occurrence;
+  }
+  // This window's own copy of one occurrence: placed again as before.
+  if (!m_clipboard.isEmpty() && clip.value(QStringLiteral("copy")).toString() == m_ownCopy &&
+      clip.value(QStringLiteral("occurrence")).toString() == m_clipboard) {
+    return PasteKind::Occurrence;
+  }
+  return clip.value(QStringLiteral("bodies")).toArray().isEmpty() ? PasteKind::None : PasteKind::Bodies;
+}
+
+void BrowserController::pasteHere() {
+  const QString active = m_snapshot.activeComponent;
+  const QString name = m_snapshot.componentName(active);
+  switch (pasteKind()) {
+  case PasteKind::Occurrence:
+    paste(false, active, name);
+    break;
+  case PasteKind::Bodies:
+    pasteBodies(active, name);
+    break;
+  case PasteKind::None:
+    break;
+  }
+}
+
+QString BrowserController::activeOccurrencePath() const {
+  const QString active = m_snapshot.activeComponent;
+  if (m_snapshot.components.isEmpty() || active == m_snapshot.components.first().uid) {
+    return QString();
+  }
+  // The row it was activated on, else its first placement.
+  const QString& row = m_activationFollow.activeOccurrence();
+  if (!row.isEmpty() && m_snapshot.occurrenceComponent(row) == active) {
+    return row;
+  }
+  return m_snapshot.firstOccurrence(active);
+}
+
+void BrowserController::pasteBodies(const QString& target, const QString& targetName) {
+  const QJsonObject clip = bodyClip();
+  const QJsonArray copied = clip.value(QStringLiteral("bodies")).toArray();
+  if (copied.isEmpty() || !canChange()) {
+    return;
+  }
+  // Into the active component, as Paste of an occurrence (mitcad#3658).
+  if (!target.isEmpty() && target != m_snapshot.activeComponent) {
+    const QString shown = targetName.isEmpty() ? m_snapshot.componentName(target) : targetName;
+    m_host.showStatus(tr("Could not paste into %1: it is not the active component. Choose Activate "
+                         "Component on its row first, then Paste again.")
+                          .arg(shown),
+                      NoticeLevel::Error);
+    qDebug().noquote() << QStringLiteral("Paste of copied bodies into %1 refused: not the active component").arg(shown);
+    return;
+  }
+  const auto undoDepth = [this] {
+    return m_host.model()
+        .queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+        .value(QStringLiteral("undo_depth"))
+        .toInt();
+  };
+  const int depth = undoDepth();
+  const bool otherDesign = clip.value(QStringLiteral("design")).toString() != m_host.designId();
+  const QString source = clip.value(QStringLiteral("source")).toString();
+  QJsonObject result;
+  if (!m_host.runModelCommand(
+          cmd("paste_bodies", {{QStringLiteral("bodies"), copied}, {QStringLiteral("source"), source}}), &result)) {
+    qDebug().noquote() << QStringLiteral("Paste of copied bodies refused: %1").arg(m_host.lastError());
+    return;
+  }
+  const QJsonArray pasted = result.value(QStringLiteral("bodies")).toArray();
+  QStringList names;
+  for (const QJsonValue& name : result.value(QStringLiteral("names")).toArray()) {
+    names << name.toString();
+  }
+  const auto count = static_cast<int>(pasted.size());
+  const QString label = count == 1 ? tr("Paste %1").arg(names.value(0)) : tr("Paste %1 Bodies").arg(count);
+  qDebug().noquote() << QStringLiteral("Pasted %1 bodies %2 from %3 (%4) as %5")
+                            .arg(count)
+                            .arg(names.join(QStringLiteral(", ")),
+                                 source.isEmpty() ? QStringLiteral("a design") : source,
+                                 otherDesign ? QStringLiteral("another design") : QStringLiteral("this design"),
+                                 result.value(QStringLiteral("feature_name")).toString());
+  // Move/Copy on them where the active component is shown (P9): OK keeps
+  // where they were moved to, Cancel takes the paste back; one undo step.
+  const QString path = activeOccurrencePath();
+  Selection items;
+  for (const QJsonValue& uid : pasted) {
+    SelectionItem item;
+    item.kind = SelectKind::Body;
+    item.owner = uid.toString();
+    item.occurrence = path;
+    items.append(item);
+  }
+  m_host.startCommand(QStringLiteral("solid.move"), items, [this, depth, label, count, undoDepth](bool committed) {
+    if (!committed) {
+      while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
+      }
+      qDebug().noquote() << QStringLiteral("Paste of %1 copied bodies cancelled").arg(count);
+      return;
+    }
+    m_host.runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}));
+    qDebug().noquote() << QStringLiteral("Placed %1 pasted bodies (%2)").arg(count).arg(label);
+  });
 }
 
 void BrowserController::changeUnits() {
@@ -4075,25 +4301,31 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       }
     }
     if (!root) {
-      menu.add(QStringLiteral("copy"), tr("Copy"), [this, node] {
-        m_clipboard = node.occurrence;
-        m_clipboardName = node.name;
-        // One thing copied at a time: a sketch copied before is not pasted
-        // any more (mitcad#2904).
-        m_sketchClipboard.clear();
-        m_sketchClipboardName.clear();
-        qDebug().noquote() << QStringLiteral("Copied %1").arg(node.name);
-      });
+      // The occurrence, with the bodies and components selected with it
+      // when its row is one of them (mitcad#4094): onto the clipboard, for
+      // a Paste here or in another design. One occurrence alone is also
+      // this design's Paste and Paste New as before.
+      const Selection copied = rowTargets();
+      menu.add(QStringLiteral("copy"), tr("Copy"), [this, copied] { copyItems(copied); });
     }
-    if (!m_clipboard.isEmpty()) {
-      // Offered on every component row; the row's component is checked
-      // against the active one when chosen (mitcad#3658).
-      const QString target = node.uid;
-      const QString targetName = node.name;
+    // Offered on every component row; the row's component is checked
+    // against the active one when chosen (mitcad#3658).
+    const QString target = node.uid;
+    const QString targetName = node.name;
+    switch (pasteKind()) {
+    case PasteKind::Occurrence:
       menu.add(QStringLiteral("paste"), tr("Paste"),
                [this, target, targetName] { paste(false, target, targetName); });
       menu.add(QStringLiteral("paste"), tr("Paste New"),
                [this, target, targetName] { paste(true, target, targetName); });
+      break;
+    case PasteKind::Bodies:
+      // Copied bodies, of this design or another (mitcad#4094).
+      menu.add(QStringLiteral("paste"), tr("Paste"),
+               [this, target, targetName] { pasteBodies(target, targetName); });
+      break;
+    case PasteKind::None:
+      break;
     }
     // Another parent for the occurrence, with what is in it (mitcad#219),
     // named as the body's structure move so that it is not taken for
@@ -4484,6 +4716,13 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     isolate();
     selectableEntry();
+    // The body, with the bodies and components selected with it when its
+    // row is one of them, onto the clipboard for a Paste in this design or
+    // another (mitcad#4094).
+    {
+      const Selection copied = rowTargets();
+      menu.add(QStringLiteral("copy"), tr("Copy"), [this, copied] { copyItems(copied); });
+    }
     menu.add(QStringLiteral("component"), tr("Create Components from Bodies"),
              [this, node] { componentsFromBodies(node); });
     // The copies among an imported base feature's bodies as occurrences of

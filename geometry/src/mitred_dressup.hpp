@@ -42,4 +42,25 @@ struct MitredEdge {
 // solid.
 ShapePtr mitred_fillet(const std::string& feature, const Shape& body, const std::vector<MitredEdge>& edges);
 
+// Roundings that take narrow strips away whole, each ball rolling on its
+// strip's far edge where the face beyond rises from that edge (mitcad#4196:
+// a 0.2 wide ledge along a plate's top edge, a hinge's knuckle rising from
+// its far edge, rounded with 26.5). Each strip is a plane bounded by its far
+// edge (a line) and selected edges only: one straight edge between the
+// strip and a plane, along the far edge, and the edges at its ends that
+// curve from it to the far edge's ends (a tangent chain round earlier
+// roundings of the plate's corners). The rounding of the straight edge is a
+// cylinder from its contact on the plane to the far edge, as in a mitred
+// rounding; its section is swept along the whole far edge, so that it runs
+// on past the straight edge's ends over the end edges' faces as far as the
+// strip reaches, and is cut from the body. The face beyond must rise from
+// the far edge back over the strip (a concave edge), its plane there not
+// closing in on the plane the ball rolls along below (where it does, the
+// ball rests on it, mitcad#2352), and the ball stay behind it. The
+// rounding's face is named <feature>:fillet(<straight edge>), the body's
+// faces keep their names. Null unless every selected edge belongs to one
+// such strip, all of a strip's edges with one radius, nothing but the
+// strips is taken away and the result is one valid solid.
+ShapePtr rolled_on_far_edges(const std::string& feature, const Shape& body, const std::vector<MitredEdge>& edges);
+
 } // namespace mitcad::geometry::detail

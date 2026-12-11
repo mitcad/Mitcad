@@ -48,6 +48,8 @@
 
 #include <Adaptor3d_CurveOnSurface.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepLib_ValidateEdge.hxx>
@@ -55,7 +57,9 @@
 #include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAdaptor_Surface.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -74,6 +78,7 @@
 #include <gp_Vec.hxx>
 
 #include "check.hpp"
+#include "../src/dressup_check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/surface_sweeps.hpp"
 #include "mitcad/geometry/surfaces.hpp"
@@ -343,6 +348,108 @@ void report_occt_fillet(const g::Shape& thick, const std::string& edge_name) {
   }
 }
 
+// Where a warning that the rounding hangs past a face lies (mitcad#3986),
+// printed: its places; the faces of Thicken2 and of the result within 2 mm
+// of its point, each with how far the point lies out of its surface along
+// the outward normal at its foot (and how straight over the foot it lies,
+// 1 straight); and the edges of the face beside it by their distance from
+// the point's foot on its surface.
+void print_hang(const g::Shape& thick, const g::Shape& rounded, double radius) {
+  const g::detail::DressupFinding found =
+      g::detail::dressup_check(thick, rounded, "F92", "fillet", g::detail::DressupSide::Outside, radius);
+  std::printf("  the warning: %s\n", found.text.c_str());
+  std::string beside;
+  gp_Pnt at;
+  bool has_point = false;
+  int named = 0;
+  for (const g::Shape::NotePlace& place : found.places) {
+    if (place.kind == g::Shape::NotePlace::Kind::Point) {
+      at = gp_Pnt(place.point[0], place.point[1], place.point[2]);
+      has_point = true;
+      std::printf("    at %.4f %.4f %.4f\n", at.X(), at.Y(), at.Z());
+      continue;
+    }
+    std::printf("    %s\n", place.name.c_str());
+    if (++named == 2) {
+      beside = place.name;
+    }
+  }
+  if (!has_point) {
+    return;
+  }
+  const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(at).Vertex();
+  const g::Shape* shapes[] = {&thick, &rounded};
+  const char* labels[] = {"Thicken2", "Fillet1"};
+  for (int s = 0; s < 2; ++s) {
+    const g::Shape& shape = *shapes[s];
+    for (int f = 0; f < shape.face_count(); ++f) {
+      const TopoDS_Face& face = shape.face(f);
+      BRepExtrema_DistShapeShape to_face(vertex, face);
+      if (!to_face.IsDone() || to_face.Value() > 2.0) {
+        continue;
+      }
+      const std::string name = shape.face_names(f).empty() ? "(unnamed)" : shape.face_names(f).front();
+      // (A trimmed surface taken whole, as the check takes it.)
+      occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+      for (occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+               occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+           !trimmed.IsNull(); trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+        surface = trimmed->BasisSurface();
+      }
+      double out = 0.0;
+      double straight = 0.0;
+      int type = -1;
+      if (!surface.IsNull()) {
+        type = static_cast<int>(GeomAdaptor_Surface(surface).GetType());
+        GeomAPI_ProjectPointOnSurf projected(at, surface);
+        if (projected.NbPoints() == 0) {
+          std::printf("    %s face %s: no foot on its surface\n", labels[s],
+                      shape.face_names(f).empty() ? "(unnamed)" : shape.face_names(f).front().c_str());
+        } else {
+          double u = 0.0;
+          double v = 0.0;
+          projected.LowerDistanceParameters(u, v);
+          gp_Pnt p;
+          gp_Vec du;
+          gp_Vec dv;
+          surface->D1(u, v, p, du, dv);
+          gp_Vec normal = du.Crossed(dv);
+          const gp_Vec off(projected.NearestPoint(), at);
+          if (normal.Magnitude() > 1.0e-12 && off.Magnitude() > 1.0e-12) {
+            normal.Normalize();
+            if (face.Orientation() == TopAbs_REVERSED) {
+              normal.Reverse();
+            }
+            out = off.Dot(normal);
+            straight = std::abs(out) / off.Magnitude();
+          }
+        }
+      }
+      std::printf("    %s face %s (surface type %d): %.4f mm away, %.4f mm out of its surface (straight %.3f)\n",
+                  labels[s], name.c_str(), type, to_face.Value(), out, straight);
+    }
+  }
+  for (const int b : thick.matching_faces(beside)) {
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(thick.face(b));
+    if (surface.IsNull()) {
+      continue;
+    }
+    GeomAPI_ProjectPointOnSurf projected(at, surface);
+    if (projected.NbPoints() == 0) {
+      continue;
+    }
+    const gp_Pnt foot = projected.NearestPoint();
+    std::printf("    the foot on %s: %.4f %.4f %.4f\n", beside.c_str(), foot.X(), foot.Y(), foot.Z());
+    const TopoDS_Vertex foot_vertex = BRepBuilderAPI_MakeVertex(foot).Vertex();
+    for (TopExp_Explorer e(thick.face(b), TopAbs_EDGE); e.More(); e.Next()) {
+      const int edge = thick.edge_index(e.Current());
+      BRepExtrema_DistShapeShape to_edge(foot_vertex, e.Current());
+      std::printf("      edge %s: %.4f mm from the foot\n", edge >= 0 ? thick.edge_name(edge).c_str() : "(none)",
+                  to_edge.IsDone() ? to_edge.Value() : -1.0);
+    }
+  }
+}
+
 // The chain along `path`, thickened by `thickness`, then each wall corner
 // rounded 6 on its own.
 void check_chain(const char* label, const g::Path& path, double thickness) {
@@ -370,6 +477,18 @@ void check_chain(const char* label, const g::Path& path, double thickness) {
       CHECK(largest <= kGap);
       CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
       CHECK(solids_in(rounded->occt()) == 1);
+      // No warning that the rounding hangs past the flat wall beside it:
+      // its end follows the swept skin the kernel grew over it, which lies
+      // farther out than the wall reaches (mitcad#3986).
+      for (const std::string& note : rounded->notes()) {
+        std::printf("  Fillet1's note: %s\n", note.c_str());
+      }
+      const bool hangs = std::any_of(rounded->notes().begin(), rounded->notes().end(),
+                                     [](const std::string& note) { return note.find("hangs") != std::string::npos; });
+      if (hangs) {
+        print_hang(*thick, *rounded, 6.0);
+      }
+      CHECK(!hangs);
     } catch (const std::exception& error) {
       std::fprintf(stderr, "%s, thickened %g, Fillet1 on %s failed: %s\n", label, thickness, corner.c_str(),
                    error.what());

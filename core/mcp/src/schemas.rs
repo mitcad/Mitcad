@@ -71,6 +71,8 @@ mod assembly_positions;
 mod discard_history;
 // Clone Body (mitcad#3834).
 mod body_clone;
+// Paste of copied bodies (mitcad#4094).
+mod body_paste;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -106,6 +108,7 @@ const FAMILIES: &[Family] = &[
     (assembly_positions::COMMANDS, assembly_positions::spec),
     (discard_history::COMMANDS, discard_history::spec),
     (body_clone::COMMANDS, body_clone::spec),
+    (body_paste::COMMANDS, body_paste::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

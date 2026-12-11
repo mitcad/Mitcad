@@ -152,8 +152,9 @@ struct SheetAnnotation {
   QPointF handle;
   // A datum label's triangle or a feature control frame's arrow (its
   // first fill; mitcad#1295), a note's or a balloon's arrowhead
-  // (mitcad#3186): a drag that starts on it slides the tip along its
-  // edge. Empty for the others.
+  // (mitcad#3186), a weld symbol's arrow or a surface finish symbol's
+  // leader arrow, else a small square about its root (mitcad#4170): a drag
+  // that starts on it slides the tip along its edge. Empty for the others.
   QPolygonF tip;
   // A hole callout's arrow (its first fill, its point first; mitcad#2212),
   // logged on the sheet. Empty for the others.
@@ -287,8 +288,10 @@ public:
   // What the placed annotation writes, as the model's `drawing_snap` says
   // (mitcad#1691: a dimension's value, in its own words and precision),
   // written on the preview; empty: nothing. Logged "Drawing preview value:
-  // 1449.2".
-  void setPlacingLabel(const QString& label);
+  // 1449.2". `at`: where a linear dimension's text goes along its line
+  // while the place snaps to the grid (mitcad#4276, sheet mm); none: over
+  // the middle of its line.
+  void setPlacingLabel(const QString& label, std::optional<QPointF> at = std::nullopt);
   QString placingLabel() const { return m_previewLabel; }
   // What is under the pointer in words ("Corner of Tube 2", mitcad#1691),
   // in a pill at the foot of the sheet (the tool's hint is at its top);
@@ -325,6 +328,17 @@ public:
   // dimension dragged alone shows only itself where it goes (the model's
   // preview), without its whole box.
   void setDragBox(bool shown) { m_dragBox = shown; }
+  // Snap to Grid, the drawing's setting (mitcad#4137): its grid's points
+  // drawn on the sheet while it is on, where they are far enough apart to
+  // see; `step` in sheet mm. Only on the screen: prints and the exported
+  // files are the model's drawing, without them.
+  void setGrid(bool shown, double step);
+  bool gridShown() const { return m_gridShown; }
+  // A view dragged alone snaps its place to the sheet's grid (mitcad#4137),
+  // several selected items dragged together by the snap of the one the
+  // drag was started on: the outlines move by `delta` (sheet mm) instead of
+  // the pointer's drag; `snapped` false: by the pointer's drag.
+  void setViewDragSnap(bool snapped, const QPointF& delta);
   // The section letter the last context menu was opened on (mitcad#3466:
   // Reset Label Position): 0 at the cutting line's start, 1 at its end, -1
   // for none.
@@ -484,8 +498,13 @@ signals:
   void hoverRequested(int view, QPointF at);
   // The selection changed by Ctrl+click (several items, or one again).
   void selectionChanged();
-  // Several selected items dragged together, by this on the sheet.
-  void selectionMoved(QPointF delta);
+  // Several selected items dragged together, by this on the sheet; the
+  // view or the annotation the drag was started on (the other 0), whose
+  // snap the selection takes while Snap to Grid is on (mitcad#4137).
+  void selectionMoved(QPointF delta, int grabbedView, int grabbedAnnotation);
+  // Several selected items being dragged while the grid is shown
+  // (mitcad#4137): the one the drag was started on, the drag, Alt held.
+  void selectionDragged(int grabbedView, int grabbedAnnotation, QPointF delta, bool freely);
   // Delete with several items selected.
   void deleteSelectionRequested();
   // Copy and Paste of drawing items (mitcad#3651), the standard keys with
@@ -505,6 +524,10 @@ signals:
   // An annotation dragged alone, by this so far (or Alt pressed or
   // released meanwhile).
   void annotationDragged(int id, QPointF delta, bool freely);
+  // A view dragged alone, by this so far (or Alt pressed or released
+  // meanwhile): the workspace asks where it snaps to the grid
+  // (mitcad#4137).
+  void viewDragged(int id, QPointF delta, bool freely);
   // A click or a drag of the title block editor changed it or its
   // selection (mitcad#1625).
   void titleBlockEdited();
@@ -535,6 +558,9 @@ private:
   void askSnap(bool freely);
   // Whether an annotation is dragged alone (its drag snaps).
   bool draggedAlone() const;
+  // Whether several selected items are dragged while the grid is shown
+  // (their drag snaps, mitcad#4137).
+  bool draggedTogether() const;
   // Where a section's line's or a break's side's click at `at` goes
   // (mitcad#1362): to `snap` (the point a click there snaps to, none when
   // nothing is near), else a section's second click turned onto a
@@ -694,7 +720,8 @@ private:
   QVector<QPointF> m_previewPoints;
   QPointF m_previewDirection; // a dimension's, mitcad#1272; null: H or V
   QString m_previewLabel;     // what it writes, mitcad#1691
-  QString m_hoverWords;       // what is under the pointer, mitcad#1691
+  std::optional<QPointF> m_previewLabelAt; // where, on the grid (mitcad#4276)
+  QString m_hoverWords;    // what is under the pointer, mitcad#1691
   bool m_picksWhilePlacing = false;
   std::function<std::optional<QPointF>(int, const QPointF&)> m_pointSnap;
   QString m_loggedPreview;
@@ -774,6 +801,12 @@ private:
   QPointF m_snapAt;
   bool m_dragSnapped = false;
   QPointF m_dragSnap;
+  // Snap to Grid (mitcad#4137): the grid shown and its step, and where a
+  // view dragged alone snaps.
+  bool m_gridShown = false;
+  double m_gridStep = 5.0;
+  bool m_viewDragSnapped = false;
+  QPointF m_viewDragSnap;
   QJsonObject m_draggedCallout; // model's group and box in sheet millimetres
   QString m_snapHint;
   Qt::KeyboardModifiers m_releaseModifiers;

@@ -613,6 +613,10 @@ QString snapHint(const QJsonObject& answer) {
   if (answer.contains(QStringLiteral("angle"))) {
     return QObject::tr("%1°").arg(QString::number(answer.value(QStringLiteral("angle")).toDouble(), 'g', 4));
   }
+  // On the grid (mitcad#4137): the grid's points show where; no hint.
+  if (answer.contains(QStringLiteral("grid"))) {
+    return {};
+  }
   return QObject::tr("%1 mm × %2")
       .arg(QString::number(answer.value(QStringLiteral("spacing")).toDouble(), 'g', 4))
       .arg(answer.value(QStringLiteral("multiple")).toInt());
@@ -706,7 +710,10 @@ QString placedText(const QJsonObject& answer, bool freely) {
   if (beyond.isDouble()) {
     parts << QStringLiteral("beyond %1 mm").arg(millimetres(beyond.toDouble()));
   }
-  if (answer.value(QStringLiteral("snapped")).toBool()) {
+  if (answer.value(QStringLiteral("snapped")).toBool() && answer.contains(QStringLiteral("grid"))) {
+    // Snap to Grid (mitcad#4137).
+    parts << QStringLiteral("on the %1 mm grid").arg(millimetres(answer.value(QStringLiteral("grid")).toDouble()));
+  } else if (answer.value(QStringLiteral("snapped")).toBool()) {
     parts << QStringLiteral("snapped to %1 mm x%2 of annotation %3")
                  .arg(millimetres(answer.value(QStringLiteral("spacing")).toDouble()))
                  .arg(answer.value(QStringLiteral("multiple")).toInt())
@@ -783,12 +790,10 @@ QString timesText(const RepeatedText& warning) {
 
 // Why a view of the `drawing` query draws no hidden edges whatever its
 // style's Hidden Edges (its `no_hidden_lines`, mitcad#2447), for the
-// switch's tooltip; empty when its style decides.
+// switch's tooltip; empty when its style decides, as for an isometric view
+// since mitcad#4116.
 QString noHiddenLinesReason(const QJsonObject& view) {
   const QString why = view.value(QStringLiteral("no_hidden_lines")).toString();
-  if (why == QStringLiteral("isometric")) {
-    return QCoreApplication::translate("DrawingWorkspace", "An isometric view shows no hidden edges");
-  }
   if (why == QStringLiteral("section")) {
     return QCoreApplication::translate("DrawingWorkspace", "A section view shows no hidden edges");
   }
@@ -1005,6 +1010,24 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
                          tr("Adds a row to the drawing's revision table"));
   connect(m_addRevision, &QToolButton::clicked, this, [this] { addRevision(); });
   bar->addWidget(m_addRevision);
+  // Snap to Grid (mitcad#4137), the ribbon's Sheet group's with
+  // setRibbonTools: checked as the drawing's switch is.
+  m_snapGridButton = button(QStringLiteral("snap-grid"), tr("Snap to Grid"),
+                            tr("Views snap to the sheet's grid, annotations to their view's grid; Alt places freely"));
+  m_snapGridButton->setCheckable(true);
+  connect(m_snapGridButton, &QToolButton::clicked, this, [this](bool on) { setSnapGrid(on); });
+  connect(this, &DrawingWorkspace::snapGridChanged, m_snapGridButton, [this](bool on) {
+    const QSignalBlocker quiet(m_snapGridButton);
+    m_snapGridButton->setChecked(on);
+    // For the UI tests (mitcad#4276): the bar's button as it shows, when
+    // that changes (a click checks it before the drawing says so).
+    if (m_snapGridButton->isVisible() && m_snapGridLogged != static_cast<int>(on)) {
+      m_snapGridLogged = static_cast<int>(on);
+      qDebug().noquote() << QStringLiteral("Drawing bar Snap to Grid: %1")
+                                .arg(on ? QStringLiteral("checked") : QStringLiteral("unchecked"));
+    }
+  });
+  bar->addWidget(m_snapGridButton);
 
   // The tools by their groups, each group's buttons over its caption,
   // separated by lines (mitcad#725).
@@ -1327,6 +1350,9 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   connect(m_sheetView, &DrawingSheetView::placingMoved, this,
           [this](QPointF at, bool freely) { snapRequested(0, at, freely); });
   connect(m_sheetView, &DrawingSheetView::annotationDragged, this, &DrawingWorkspace::snapRequested);
+  // A view dragged alone while Snap to Grid is on (mitcad#4137).
+  connect(m_sheetView, &DrawingSheetView::viewDragged, this, &DrawingWorkspace::viewSnapRequested);
+  connect(m_sheetView, &DrawingSheetView::selectionDragged, this, &DrawingWorkspace::selectionSnapRequested);
 
   hide();
   viewer->installEventFilter(this);
@@ -1549,6 +1575,20 @@ void DrawingWorkspace::showSheet(const QJsonObject& answer) {
   m_answer = answer;
   // Show Dimension Drag Box, the drawing's setting (mitcad#3466).
   m_sheetView->setDragBox(answer.value(QStringLiteral("drag_box")).toBool());
+  // Snap to Grid and its step, the drawing's settings (mitcad#4137); not on
+  // a cut sheet.
+  {
+    const bool snaps = answer.value(QStringLiteral("snap_grid")).toBool() &&
+                       answer.value(QStringLiteral("kind")).toString() != QStringLiteral("cut_sheet");
+    m_gridStep = answer.value(QStringLiteral("grid")).toDouble(5.0);
+    m_sheetView->setGrid(snaps, m_gridStep);
+    if (snaps != m_snapGrid) {
+      qDebug().noquote() << QStringLiteral("Drawing Snap to Grid is %1").arg(snaps ? QStringLiteral("on") : QStringLiteral("off"));
+    }
+    m_snapGrid = snaps;
+    // Every sheet shown: the ribbon's entry follows the drawing opened too.
+    emit snapGridChanged(snaps);
+  }
   // A cut sheet (mitcad#853): its row instead of the tools, one sheet.
   const bool cut = answer.value(QStringLiteral("kind")).toString() == QStringLiteral("cut_sheet");
   if (cut != m_cutSheet) {
@@ -1560,6 +1600,7 @@ void DrawingWorkspace::showSheet(const QJsonObject& answer) {
     // Sheet… and Add Revision… on the ribbon's DRAWING tab (mitcad#1990);
     // a cut sheet's Material… stays here.
     m_addRevision->setVisible(!cut && !m_ribbonPlace);
+    m_snapGridButton->setVisible(!cut && !m_ribbonPlace);
     m_sheetButton->setVisible(cut || !m_ribbonPlace);
     m_tabs->setVisible(!cut);
     m_sheetButton->setText(cut ? tr("Material…") : tr("Sheet…"));
@@ -2714,6 +2755,31 @@ void DrawingWorkspace::fillDrawingSettings() {
         tr("New Sections Only Along the Line"), "drawingDefaultSectionsAlongLine");
   check(QStringLiteral("drag_box"), tr("A dimension being dragged shows its whole box as well as itself"),
         tr("Show Dimension Drag Box"), "drawingDefaultDragBox");
+  // Snap to Grid and its step (mitcad#4137): views on the sheet's grid,
+  // annotations on their view's.
+  const double ownStep = m_answer.value(QStringLiteral("grid")).toDouble(5.0);
+  QList<QPair<QString, QString>> steps;
+  for (const double step : {1.0, 2.0, 5.0, 10.0}) {
+    steps.append({QString::number(step), tr("%1 mm").arg(QString::number(step))});
+  }
+  // A step set otherwise (a script's) is shown as it is.
+  if (std::none_of(steps.cbegin(), steps.cend(),
+                   [ownStep](const QPair<QString, QString>& s) { return s.first.toDouble() == ownStep; })) {
+    steps.append({QString::number(ownStep, 'g', 6), tr("%1 mm").arg(QString::number(ownStep, 'g', 6))});
+  }
+  QComboBox* grid = comboOf(steps, QString::number(ownStep, 'g', 6));
+  grid->setObjectName(QStringLiteral("drawingDefaultGrid"));
+  grid->setToolTip(tr("The step of the grid that views and annotations snap to"));
+  connect(grid, &QComboBox::currentIndexChanged, this, [send, grid, ownStep] {
+    const QString chosen = grid->currentData().toString();
+    if (chosen.toDouble() != ownStep) {
+      send(QStringLiteral("grid"), chosen);
+    }
+  });
+  m_form->addRow(tr("Grid"), grid);
+  check(QStringLiteral("snap_grid"),
+        tr("Views snap to the sheet's grid, annotations to their view's grid; Alt places freely"),
+        tr("Snap to Grid"), "drawingDefaultSnapGrid");
 }
 
 void DrawingWorkspace::fillLinkedViewPanel(int id, const QJsonObject& json) {
@@ -2801,14 +2867,20 @@ bool DrawingWorkspace::placeLinkedView(const QJsonObject& choice) {
   command.insert(QStringLiteral("cmd"), QStringLiteral("add_linked_drawing_view"));
   command.insert(QStringLiteral("drawing"), m_drawing);
   command.insert(QStringLiteral("sheet"), m_sheet);
+  // Its place on the sheet's grid while Snap to Grid is on (mitcad#4137).
+  if (m_snapGrid) {
+    command.insert(QStringLiteral("on_grid"), true);
+  }
   QJsonObject result;
   if (!run(command, &result)) {
     return false;
   }
   const int added = result.value(QStringLiteral("view")).toInt();
-  qDebug().noquote() << QStringLiteral("Drawing linked view placed: view %1 of %2")
+  qDebug().noquote() << QStringLiteral("Drawing linked view placed: view %1 of %2%3")
                             .arg(added)
-                            .arg(choice.value(QStringLiteral("source")).toString());
+                            .arg(choice.value(QStringLiteral("source")).toString(),
+                                 m_snapGrid ? QStringLiteral(", on the %1 mm grid").arg(millimetres(m_gridStep))
+                                            : QString());
   if (added != 0) {
     m_sheetView->selectView(added);
   }
@@ -3177,8 +3249,9 @@ void DrawingWorkspace::fillViewPanel(int id) {
     auto* check = new QCheckBox;
     check->setObjectName(QStringLiteral("drawingViewStyle_") + name);
     check->setChecked(viewStyle.value(name).toBool());
-    // An isometric view and a section draw no hidden edges whatever their
-    // style (mitcad#2447): the switch is off and says why.
+    // A section draws no hidden edges whatever its style (mitcad#2447):
+    // the switch is off and says why. An isometric view's is its own
+    // (mitcad#4116).
     const QString noHidden = noHiddenLinesReason(json);
     if (name == QStringLiteral("hidden_lines") && !noHidden.isEmpty()) {
       check->setChecked(false);
@@ -3700,6 +3773,7 @@ void DrawingWorkspace::picked(ToolPicks picks) {
   if (m_tool->pick == SheetPick::Picks) {
     picks.view = m_pickView;
     picks.picks = m_toolPicks;
+    picks.clicks = m_pickClicks;
   }
   if (annotating && !askAnnotationFields(*m_tool, options)) {
     clearToolPicks();
@@ -3754,16 +3828,35 @@ void DrawingWorkspace::picked(ToolPicks picks) {
   }
   // A dimension goes where it snaps to the spacing of the one before, or
   // with Shift or Alt where it is clicked (mitcad#1173, mitcad#1362).
-  if (m_tool->pick == SheetPick::Picks && command.contains(QStringLiteral("at")) &&
-      m_tool->annotationType != nullptr && spacedType(m_tool->annotationType(options))) {
+  // While Snap to Grid is on (mitcad#4137) every annotation and text with a
+  // place goes to the grid, a dimension instead of the spacing.
+  const bool spaced = m_tool->pick == SheetPick::Picks && m_tool->annotationType != nullptr &&
+                      spacedType(m_tool->annotationType(options));
+  const QString cmd = command.value(QStringLiteral("cmd")).toString();
+  if (command.contains(QStringLiteral("at")) && cmd == QStringLiteral("add_drawing_annotation") &&
+      (spaced || m_snapGrid)) {
     m_snapTimer->stop();
     m_snapPending = false;
     const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
     QJsonObject placed;
     if (askSnap(command, freely, &placed)) {
       command.insert(QStringLiteral("at"), placed.value(QStringLiteral("at")));
-      qDebug().noquote() << QStringLiteral("Drawing dimension placed: %1").arg(placedText(placed, freely));
+      qDebug().noquote() << QStringLiteral("Drawing %1 placed: %2")
+                                .arg(spaced ? QStringLiteral("dimension") : QStringLiteral("annotation"),
+                                     placedText(placed, freely));
     }
+    // A linear dimension's text on its view's grid too (mitcad#4276); with
+    // Shift or Alt in the middle between its extension lines.
+    if (m_snapGrid && !freely) {
+      command.insert(QStringLiteral("on_grid"), true);
+    }
+  }
+  // A new view's place on the sheet's grid (mitcad#4137); with Shift or Alt
+  // where it is clicked.
+  if (m_snapGrid && cmd == QStringLiteral("add_drawing_view") &&
+      !DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers())) {
+    command.insert(QStringLiteral("on_grid"), true);
+    qDebug().noquote() << QStringLiteral("Drawing view placed on the %1 mm grid").arg(millimetres(m_gridStep));
   }
   if (command.isEmpty()) {
     if (annotating) {
@@ -3817,6 +3910,7 @@ bool DrawingWorkspace::clearToolPicks() {
   m_toolPicks = QJsonArray();
   m_pickItems = QJsonArray();
   m_pickPoints.clear();
+  m_pickClicks.clear();
   m_pickView = 0;
   m_firstPickItems = 0;
   m_loggedSnap.clear();
@@ -3834,6 +3928,7 @@ bool DrawingWorkspace::keepsOrigin() const {
 void DrawingWorkspace::keepOrigin() {
   const QJsonValue origin = m_toolPicks.first();
   const QPointF at = m_pickPoints.isEmpty() ? QPointF() : m_pickPoints.first();
+  const QVector<QPointF> clicked = m_pickClicks.mid(0, 1);
   const int view = m_pickView;
   QJsonArray marks;
   for (qsizetype i = 0; i < m_firstPickItems && i < m_pickItems.size(); ++i) {
@@ -3844,6 +3939,7 @@ void DrawingWorkspace::keepOrigin() {
   m_pickItems = marks;
   m_firstPickItems = marks.size();
   m_pickPoints = {at};
+  m_pickClicks = clicked;
   m_pickView = view;
   // The sheet dropped its marks with the placing click: the origin's again.
   m_sheetView->setPickMarks(m_pickItems);
@@ -3875,8 +3971,13 @@ void DrawingWorkspace::previewMade(const QJsonObject& answer) {
     return;
   }
   // What the click there writes (mitcad#1691): the value the placed
-  // dimension gets, in its words and precision.
-  m_sheetView->setPlacingLabel(answer.value(QStringLiteral("label")).toString());
+  // dimension gets, in its words and precision; a linear dimension's on
+  // its view's grid while Snap to Grid is on (mitcad#4276).
+  const QJsonArray textAt = answer.value(QStringLiteral("text_at")).toArray();
+  m_sheetView->setPlacingLabel(answer.value(QStringLiteral("label")).toString(),
+                               textAt.size() == 2
+                                   ? std::optional<QPointF>(QPointF(textAt.at(0).toDouble(), textAt.at(1).toDouble()))
+                                   : std::nullopt);
   const QJsonArray ends = answer.value(QStringLiteral("ends")).toArray();
   const QJsonArray direction = answer.value(QStringLiteral("direction")).toArray();
   const bool linear = type == QStringLiteral("linear");
@@ -3906,13 +4007,15 @@ QJsonObject DrawingWorkspace::placingCommand(QPointF at) const {
     return {};
   }
   const QHash<QString, QString> options = m_options.value(m_tool->id);
-  if (!spacedType(m_tool->annotationType(options))) {
+  // Every annotation's place snaps while Snap to Grid is on (mitcad#4137).
+  if (!spacedType(m_tool->annotationType(options)) && !m_snapGrid) {
     return {};
   }
   ToolPicks picks;
   picks.view = m_pickView;
   picks.picks = m_toolPicks;
   picks.points = {at};
+  picks.clicks = m_pickClicks;
   return m_tool->command(m_drawing, m_sheet, picks, options);
 }
 
@@ -3934,7 +4037,76 @@ bool DrawingWorkspace::askSnap(const QJsonObject& command, bool freely, QJsonObj
 
 void DrawingWorkspace::snapRequested(int annotation, QPointF point, bool freely) {
   m_snapAnnotation = annotation;
+  m_snapView = 0;
+  m_snapSelection = false;
   m_snapPoint = point;
+  m_snapFree = freely;
+  if (m_snapTimer->isActive()) {
+    m_snapPending = true;
+    return;
+  }
+  snapNow();
+  m_snapTimer->start();
+}
+
+void DrawingWorkspace::viewSnapRequested(int view, QPointF delta, bool freely) {
+  if (!m_snapGrid) {
+    return;
+  }
+  m_snapAnnotation = 0;
+  m_snapView = view;
+  m_snapSelection = false;
+  m_snapPoint = delta;
+  m_snapFree = freely;
+  if (m_snapTimer->isActive()) {
+    m_snapPending = true;
+    return;
+  }
+  snapNow();
+  m_snapTimer->start();
+}
+
+QJsonObject DrawingWorkspace::selectionSnapCommand(int grabbedView, int grabbedAnnotation, QPointF delta) const {
+  const QJsonArray move{delta.x(), delta.y()};
+  if (grabbedView != 0) {
+    return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+            {QStringLiteral("drawing"), m_drawing},
+            {QStringLiteral("view"), grabbedView},
+            {QStringLiteral("move"), move}};
+  }
+  const SheetAnnotation* grabbed = m_sheetView->annotation(grabbedAnnotation);
+  if (grabbed == nullptr) {
+    return {};
+  }
+  // On a view that moves with the selection it keeps its place on its
+  // view's grid, and a table stands on the sheet; the others as dragged.
+  const bool table = grabbed->type == QStringLiteral("hole_table") || grabbed->type == QStringLiteral("parts_list") ||
+                     grabbed->type == QStringLiteral("bend_table");
+  if (!table) {
+    const QList<int> views = m_sheetView->selectedViews();
+    for (const SheetView* v = m_sheetView->view(grabbed->view); v != nullptr; v = m_sheetView->view(v->parent)) {
+      if (views.contains(v->id)) {
+        return {};
+      }
+      if (v->parent == 0) {
+        break;
+      }
+    }
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+          {QStringLiteral("drawing"), m_drawing},
+          {QStringLiteral("annotation"), grabbedAnnotation},
+          {QStringLiteral("move"), move}};
+}
+
+void DrawingWorkspace::selectionSnapRequested(int grabbedView, int grabbedAnnotation, QPointF delta, bool freely) {
+  if (!m_snapGrid) {
+    return;
+  }
+  m_snapAnnotation = grabbedAnnotation;
+  m_snapView = grabbedView;
+  m_snapSelection = true;
+  m_snapPoint = delta;
   m_snapFree = freely;
   if (m_snapTimer->isActive()) {
     m_snapPending = true;
@@ -3947,9 +4119,30 @@ void DrawingWorkspace::snapRequested(int annotation, QPointF point, bool freely)
 void DrawingWorkspace::snapNow() {
   QJsonObject answer;
   bool snapped = false;
-  if (m_snapAnnotation != 0) {
+  if (m_snapSelection) {
+    // Several selected items dragged together (mitcad#4137): by the grid's
+    // snap of the one under the pointer.
+    const QJsonObject command = selectionSnapCommand(m_snapView, m_snapAnnotation, m_snapPoint);
+    if (askSnap(command, m_snapFree, &answer)) {
+      snapped = answer.value(QStringLiteral("snapped")).toBool() && answer.contains(QStringLiteral("grid"));
+    }
+    const QJsonArray move = answer.value(QStringLiteral("move")).toArray();
+    m_sheetView->setViewDragSnap(snapped && move.size() == 2, QPointF(move.at(0).toDouble(), move.at(1).toDouble()));
+  } else if (m_snapView != 0) {
+    // A view dragged alone: its place on the sheet's grid (mitcad#4137).
+    if (askSnap({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                 {QStringLiteral("drawing"), m_drawing},
+                 {QStringLiteral("view"), m_snapView},
+                 {QStringLiteral("move"), QJsonArray{m_snapPoint.x(), m_snapPoint.y()}}},
+                m_snapFree, &answer)) {
+      snapped = answer.value(QStringLiteral("snapped")).toBool();
+    }
+    const QJsonArray move = answer.value(QStringLiteral("move")).toArray();
+    m_sheetView->setViewDragSnap(snapped && move.size() == 2, QPointF(move.at(0).toDouble(), move.at(1).toDouble()));
+  } else if (m_snapAnnotation != 0) {
     const SheetAnnotation* dragged = m_sheetView->annotation(m_snapAnnotation);
-    if (dragged != nullptr && (spacedType(dragged->type) || leaderType(dragged->type)) &&
+    // Every annotation and text while Snap to Grid is on (mitcad#4137).
+    if (dragged != nullptr && (spacedType(dragged->type) || leaderType(dragged->type) || m_snapGrid) &&
         askSnap({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
                  {QStringLiteral("drawing"), m_drawing},
                  {QStringLiteral("annotation"), m_snapAnnotation},
@@ -3970,11 +4163,14 @@ void DrawingWorkspace::snapNow() {
     m_sheetView->setPlacingSnap(snapped && at.size() == 2, QPointF(at.at(0).toDouble(), at.at(1).toDouble()),
                                 snapped ? snapHint(answer) : QString());
   }
-  // A leader's angle (mitcad#1294), or a dimension's spacing.
+  // A leader's angle (mitcad#1294), the grid (mitcad#4137), or a
+  // dimension's spacing.
   const QString logged =
       !snapped ? QString()
       : answer.contains(QStringLiteral("angle"))
           ? QStringLiteral("leader at %1 degrees").arg(answer.value(QStringLiteral("angle")).toDouble(), 0, 'f', 0)
+      : answer.contains(QStringLiteral("grid"))
+          ? QStringLiteral("%1 mm grid").arg(millimetres(answer.value(QStringLiteral("grid")).toDouble()))
           : QStringLiteral("%1 mm x%2")
                 .arg(millimetres(answer.value(QStringLiteral("spacing")).toDouble()))
                 .arg(answer.value(QStringLiteral("multiple")).toInt());
@@ -4185,6 +4381,9 @@ void DrawingWorkspace::addPick(const QJsonObject& answer, int view, QPointF at) 
   // Where it is on the sheet, for the preview while it is placed.
   const QJsonArray point = answer.value(QStringLiteral("at")).toArray();
   m_pickPoints.append(point.size() == 2 ? QPointF(point.at(0).toDouble(), point.at(1).toDouble()) : at);
+  // And where it was clicked (mitcad#4109): the answer's point of a round
+  // face seen from the side is on its axis, not on the outline clicked.
+  m_pickClicks.append(at);
   m_sheetView->setHoverMarks(QJsonArray());
   m_sheetView->setHoverWords(QString());
   m_sheetView->setPickMarks(m_pickItems);
@@ -4272,6 +4471,17 @@ void DrawingWorkspace::pickRequested(int view, QPointF at) {
   m_sheetView->setHoverWords(QString());
   // Every pick of one annotation is on the view of the first.
   const int on = m_pickView != 0 ? m_pickView : view;
+  // Surface Finish clicked on the sheet away from every view: a symbol of
+  // the sheet there (mitcad#4170).
+  if (on == 0 && m_tool->id == QStringLiteral("drawing.finish") && m_toolPicks.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Drawing surface finish on the sheet at %1,%2")
+                              .arg(at.x(), 0, 'f', 1)
+                              .arg(at.y(), 0, 'f', 1);
+    ToolPicks onSheet;
+    onSheet.points = {at};
+    picked(onSheet);
+    return;
+  }
   if (on == 0) {
     // A click that picks nothing is a hint, not an error (mitcad#1174).
     m_host.showStatus(tr("Click on a view."), NoticeLevel::Hint);
@@ -4422,6 +4632,16 @@ void DrawingWorkspace::annotationMoved(int annotation, QPointF delta) {
     }
     if (dragged->type == QStringLiteral("hole_callout")) {
       m_sheetView->setDraggedCallout(placed.value(QStringLiteral("preview")).toObject());
+    }
+  } else if (dragged != nullptr && m_snapGrid) {
+    // A balloon, a weld symbol, a finish symbol, a table or a text: its
+    // place on the grid (mitcad#4137); with Shift or Alt where it is
+    // dropped.
+    const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
+    QJsonObject placed;
+    if (askSnap(command, freely, &placed)) {
+      command.insert(QStringLiteral("move"), placed.value(QStringLiteral("move")));
+      qDebug().noquote() << QStringLiteral("Drawing annotation moved: %1 %2").arg(dragged->type, placedText(placed, freely));
     }
   }
   if (!run(command)) {
@@ -4881,6 +5101,27 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
       }
     });
     m_form->addRow(tr("Requirement"), named(text, "drawingAnnotationRequirement"));
+    // Its turn in degrees (mitcad#4170): empty is Auto, square to its edge
+    // on the side away from the material (upright on the sheet).
+    const QJsonValue turn = finish.value(QStringLiteral("rotation"));
+    const QString rotation = turn.isDouble() ? QString::number(turn.toDouble(), 'g', 10) : QString();
+    auto* degrees = new QLineEdit(rotation);
+    degrees->setPlaceholderText(tr("Auto"));
+    connect(degrees, &QLineEdit::editingFinished, this, [this, field, degrees, rotation, finish] {
+      if (degrees->text().trimmed() == rotation) {
+        return;
+      }
+      const QJsonObject command = annotationEdit(m_drawing, 0, QStringLiteral("finish_rotation"), degrees->text(), finish);
+      if (command.isEmpty()) {
+        setStatus(tr("A rotation is a number of degrees, at most 360 either way."), true);
+        return;
+      }
+      field(QStringLiteral("finish_rotation"), degrees->text(), finish);
+    });
+    m_form->addRow(tr("Rotation (°)"), named(degrees, "drawingAnnotationRotation"));
+    qDebug().noquote() << QStringLiteral("Drawing panel surface finish: rotation %1, stands %2")
+                              .arg(rotation.isEmpty() ? QStringLiteral("auto") : rotation,
+                                   finish.value(QStringLiteral("stand")).toString(QStringLiteral("upright")));
   }
   if (type == QStringLiteral("weld")) {
     // Its welds by the Weld Symbol tool's fields (mitcad#2350): the symbols
@@ -5369,10 +5610,33 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
 }
 
 void DrawingWorkspace::viewMoved(int view, QPointF delta) {
-  run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
-       {QStringLiteral("drawing"), m_drawing},
-       {QStringLiteral("view"), view},
-       {QStringLiteral("move"), QJsonArray{delta.x(), delta.y()}}});
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                      {QStringLiteral("drawing"), m_drawing},
+                      {QStringLiteral("view"), view},
+                      {QStringLiteral("move"), QJsonArray{delta.x(), delta.y()}}};
+  // Its place on the sheet's grid while Snap to Grid is on (mitcad#4137);
+  // with Shift or Alt where it is dropped.
+  if (m_snapGrid) {
+    m_snapTimer->stop();
+    m_snapPending = false;
+    m_loggedSnap.clear();
+    const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
+    QJsonObject placed;
+    if (askSnap(command, freely, &placed)) {
+      command.insert(QStringLiteral("move"), placed.value(QStringLiteral("move")));
+      // Where its place goes, for the log: on the grid unless free.
+      const QJsonArray move = placed.value(QStringLiteral("move")).toArray();
+      const SheetView* shown = m_sheetView->view(view);
+      const QJsonArray place =
+          shown != nullptr ? shown->json.value(QStringLiteral("place")).toArray() : QJsonArray{0.0, 0.0};
+      qDebug().noquote() << QStringLiteral("Drawing view %1 moved to %2,%3: %4")
+                                .arg(view)
+                                .arg(millimetres(place.at(0).toDouble() + move.at(0).toDouble()),
+                                     millimetres(place.at(1).toDouble() + move.at(1).toDouble()),
+                                     placedText(placed, freely));
+    }
+  }
+  run(command);
 }
 
 void DrawingWorkspace::deleteView(int view) {
@@ -5567,7 +5831,30 @@ void DrawingWorkspace::deleteSelection() {
   }
 }
 
-void DrawingWorkspace::selectionMoved(QPointF delta) {
+void DrawingWorkspace::selectionMoved(QPointF delta, int grabbedView, int grabbedAnnotation) {
+  // Snap to Grid (mitcad#4137): all by the snap of the one the drag was
+  // started on; with Shift or Alt as dropped.
+  if (m_snapGrid) {
+    m_snapTimer->stop();
+    m_snapPending = false;
+    m_snapSelection = false;
+    m_loggedSnap.clear();
+    const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
+    QJsonObject answer;
+    if (askSnap(selectionSnapCommand(grabbedView, grabbedAnnotation, delta), freely, &answer)) {
+      const QJsonArray move = answer.value(QStringLiteral("move")).toArray();
+      const bool snapped = answer.value(QStringLiteral("snapped")).toBool() && answer.contains(QStringLiteral("grid"));
+      if (snapped && move.size() == 2) {
+        delta = QPointF(move.at(0).toDouble(), move.at(1).toDouble());
+      }
+      qDebug().noquote() << QStringLiteral("Drawing selection moved by %1,%2: %3")
+                                .arg(millimetres(delta.x()), millimetres(delta.y()),
+                                     snapped ? QStringLiteral("on the %1 mm grid")
+                                                   .arg(millimetres(answer.value(QStringLiteral("grid")).toDouble()))
+                                     : freely ? QStringLiteral("free")
+                                              : QStringLiteral("not snapped"));
+    }
+  }
   const QList<int> views = m_sheetView->selectedViews();
   // A view moves the views from it and its annotations along: those are
   // not moved again.
@@ -5804,6 +6091,14 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     add(tr("Edit Title Block"), later([this] { editTitleBlock(m_sheet); }));
     add(tr("Add Revision…"), later([this] { addRevision(); }));
     add(tr("Add Sheet"), later([this] { addSheet(); }));
+    // Snap to Grid, the drawing's (mitcad#4137), at hand while working.
+    if (!m_cutSheet) {
+      menu.addSeparator();
+      const bool on = m_snapGrid;
+      QAction* grid = add(tr("Snap to Grid"), later([this, on] { setSnapGrid(!on); }));
+      grid->setCheckable(true);
+      grid->setChecked(on);
+    }
   }
   // Copy and Paste (mitcad#3651), last: what is selected to the clipboard,
   // a copy pasted where the menu was opened on the blank sheet.
@@ -7347,6 +7642,21 @@ void DrawingWorkspace::setIncludeViewWarnings(bool on) {
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
+void DrawingWorkspace::setSnapGrid(bool on) {
+  if (!isOpen() || m_cutSheet || on == m_snapGrid) {
+    emit snapGridChanged(m_snapGrid);
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drawing Snap to Grid: %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  const QJsonObject command =
+      drawingDefaultsEdit(m_drawing, QStringLiteral("snap_grid"), on ? QStringLiteral("true") : QStringLiteral("false"));
+  // The sheet answers with the drawing's setting (showSheet); refused, the
+  // entry shows it as it is.
+  if (!run(command)) {
+    emit snapGridChanged(m_snapGrid);
+  }
+}
+
 QStringList DrawingWorkspace::writeSheetsSvg(const QString& folder, QString& error) {
   const QString path = QDir(folder).filePath(QStringLiteral("sheet.svg"));
   QJsonObject command{{QStringLiteral("path"), path}, {QStringLiteral("drawing"), m_drawing}};
@@ -7468,6 +7778,7 @@ void DrawingWorkspace::setRibbonTools(std::function<QWidget*(const QString&)> bu
   // a cut sheet's Material… stays on the bar.
   m_sheetButton->setVisible(own || m_cutSheet);
   m_addRevision->setVisible(own && !m_cutSheet);
+  m_snapGridButton->setVisible(own && !m_cutSheet);
   m_toolsWidth = -1;
   if (isVisible()) {
     place();
@@ -7793,6 +8104,10 @@ void DrawingWorkspace::logButtons() {
     add(QStringLiteral("Add Revision"), m_addRevision, QStringLiteral("drawing.add_revision"));
   } else {
     lines << QStringLiteral("Drawing Add Revision at %1").arg(at(m_addRevision));
+  }
+  // Snap to Grid (mitcad#4137): the bar's without the ribbon.
+  if (!m_cutSheet) {
+    add(QStringLiteral("Snap to Grid"), m_snapGridButton, QStringLiteral("drawing.snap_grid"));
   }
   // The window's commands on the bar (addBarAction, mitcad#1582).
   for (const QToolButton* b : std::as_const(m_barActions)) {
@@ -8270,11 +8585,12 @@ void DrawingWorkspace::fillPartPanel(int id) {
 // tabs in a small window (mitcad#1841: Sheet… lay over the third tab on
 // Windows); their tooltips say what they are.
 void DrawingWorkspace::fitBarRow() {
-  if (m_barRow == nullptr || m_bar == nullptr || m_sheetButton == nullptr || m_addRevision == nullptr) {
+  if (m_barRow == nullptr || m_bar == nullptr || m_sheetButton == nullptr || m_addRevision == nullptr ||
+      m_snapGridButton == nullptr) {
     return;
   }
   QList<QToolButton*> buttons;
-  for (QToolButton* b : {m_sheetButton, m_addRevision}) {
+  for (QToolButton* b : {m_sheetButton, m_addRevision, m_snapGridButton}) {
     if (!b->isHidden()) {
       buttons.append(b);
     }

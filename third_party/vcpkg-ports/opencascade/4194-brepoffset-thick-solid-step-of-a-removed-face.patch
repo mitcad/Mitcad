@@ -1,0 +1,1231 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), a step of a closing face (mitcad#2968,
+the follow-up mitcad#4194): an edge of a cap (a removed face) toward a kept
+face, concave there and no whole rim of a boss (patch 3991), such as the
+riser of a block whose left half is raised, the lower top removed, or a pad
+standing in a corner of a removed top. With an inside offset the offset of
+the face standing on the step meets the cap's surface past the step,
+outside the cap, and the wall's end lies there, facing the other way. The
+offsets of the cap's other faces met the cap within its own bounds, so
+their sections stopped at the step, short of the riser's wall: those
+offset faces got no loop, stayed unbounded, the wall fell apart into loose
+shells, and the thick solid was not done.
+
+New: BRepOffset_Tool::StepEdgesOnCap finds such edges (every face beside
+them kept and concave there by a degree at least,
+ChFi3d::DefineConnectType: a face meeting the cap tangentially is no step,
+however its angle falls in the noise), none where a kept face meets the
+cap along several edges concave there (a chain of them).
+ContextIntByInt meets a cap with steps on its surface enlarged, puts the
+steps among the cap's edges to intersect and notes them
+(BRepOffset_Inter3d::StepEdges); the section with the offset of a face
+standing on a step is oriented for the other side on that face and left as
+it is on the cap (noted, StepTraces). The sections crossing a step are split
+there with both pieces kept (each vertex there reversed before forward,
+BuildOffsetByInter). BuildOnContext cuts each step at those vertices
+(StepPieces), builds the wall's end past the steps first, from the steps'
+pieces (reversed), the sections of the faces standing on them (reversed)
+and the other sections' pieces outside the cap, facing the other way as
+inside a boss's rim, and the cap's own part from the steps' pieces left
+over. The kept faces standing on a step take its pieces in the thick solid
+(BRepTools_ReShape) and report the new face as Modified
+(BRepOffset_MakeOffset::Modified, BRepOffsetAPI_MakeThickSolid::Modified);
+SelectShells takes the pieces of a free border as free. Only with an inside
+offset and sharp joins (GeomAbs_Intersection), as patch 3991; caps without
+steps are as before.
+
+A kept face meeting a cap with steps along several edges apart (no vertex
+shared: a pad flush with the cap's side splits the side's edge on the cap
+in two, mitcad#4194): the cap met enlarged, the section with that face's
+offset is one edge running past both, and the second edge found it stored
+already and got no image on the cap, so the cap's part beside it had no
+bound there. Each such edge now gets a section of its own on the cap
+(apartFromFacesOtherEdges), which TrimEdges trims at the joins of that
+edge's own ends.
+
+A curved face meeting a step (a disc whose half is raised, the lower half's
+top removed, mitcad#4194): the image of the cap's arc is a whole circle, its
+seam ending at the step's end. The wall there runs on past the step, under
+the riser's wall, to the riser's offset, but in the face's wire the seam
+lies between the arc and the riser's edge, so the circle was never cut at
+the riser's offset, and TrimOverOrigins kept only the arcs over the cap's
+edge, stopping at the seam's image. Now TrimEdges puts the step traces'
+vertices lying on such a circle on it (addStepTraceCrossings),
+TrimOverOrigins carries the run on past a vertex off the step traces to the
+next vertex on one, and the single image cut across its curve's origin
+takes its second piece as a section in pieces does (addSecondPiece).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4194.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 3a276bf3..2946b5d0 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -2724,6 +2724,51 @@ static NCollection_List<TopoDS_Shape> ownPieces(
+   return aOwn;
+ }
+ 
++//=======================================================================
++// function : apartFromFacesOtherEdges
++// purpose  : Whether the face theFace meets the cap theCap along other edges
++//            too and theEdge shares no vertex with any of them (a pad flush
++//            with the cap's side splits that side's edge on the cap in two,
++//            mitcad#4194): on a cap met enlarged, the section with the face's
++//            offset is one edge running past both, and each edge needs a
++//            section of its own, which the joins at its own ends trim.
++//=======================================================================
++static bool apartFromFacesOtherEdges(const TopoDS_Face&        theCap,
++                                     const TopoDS_Face&        theFace,
++                                     const TopoDS_Edge&        theEdge,
++                                     const BRepOffset_Analyse& theAnalyse)
++{
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(theEdge, aV1, aV2);
++  bool hasOther = false;
++  for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++    if (aE.IsSame(theEdge) || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    bool isOfFace = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator aItA(theAnalyse.Ancestors(aE)); aItA.More() && !isOfFace;
++         aItA.Next())
++    {
++      isOfFace = aItA.Value().IsSame(theFace);
++    }
++    if (!isOfFace)
++    {
++      continue;
++    }
++    TopoDS_Vertex aW1, aW2;
++    TopExp::Vertices(aE, aW1, aW2);
++    if (aW1.IsSame(aV1) || aW1.IsSame(aV2) || aW2.IsSame(aV1) || aW2.IsSame(aV2))
++    {
++      return false;
++    }
++    hasOther = true;
++  }
++  return hasOther;
++}
++
+ //=================================================================================================
+ 
+ //=======================================================================
+@@ -2749,6 +2794,33 @@ static void toOtherSide(NCollection_List<TopoDS_Shape>&
+   }
+ }
+ 
++//=======================================================================
++// function : toStepSide
++// purpose  : The section of a cap with the offset of a face standing on a
++//            step of the cap (BRepOffset_Tool::StepEdgesOnCap, mitcad#2968):
++//            on that face oriented for the other side, the face's wall
++//            standing past the step; on the cap left as it is, so that the
++//            walls of the cap's other edges crossing it are cut on the same
++//            side as at a face beside the cap, and noted with the sections
++//            inside the bosses' rims (its loop past the step takes it
++//            reversed, BRepOffset_MakeLoops::BuildOnContext).
++//=======================================================================
++static void toStepSide(NCollection_List<TopoDS_Shape>&                         theLInt1,
++                       NCollection_List<TopoDS_Shape>&                         theLInt2,
++                       NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theOnCap,
++                       NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theStepTraces)
++{
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(theLInt1); aIt.More(); aIt.Next())
++  {
++    theOnCap.Add(aIt.Value());
++    theStepTraces.Add(aIt.Value());
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(theLInt2); aIt.More(); aIt.Next())
++  {
++    aIt.ChangeValue().Reverse();
++  }
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2813,9 +2885,15 @@ void BRepOffset_Inter3d::ContextIntByInt(
+     // the boss's faces meet the cap's surface inside the rim, on the other
+     // side of it from the cap; their sections are oriented for that side.
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRims;
++    // The cap's steps (mitcad#2968): concave edges toward faces kept that
++    // are no whole rim; the offsets of those faces meet the cap's surface
++    // past the edge, outside the cap, and the walls of the cap's other
++    // edges cross the edge.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSteps;
+     if (!ExtentContext)
+     {
+       BRepOffset_Tool::BossRimsOnCap(CF, Analyse, aRims);
++      BRepOffset_Tool::StepEdgesOnCap(CF, Analyse, aSteps);
+     }
+     if (ExtentContext)
+     {
+@@ -2835,7 +2913,7 @@ void BRepOffset_Inter3d::ContextIntByInt(
+       }
+       // (and a cap with the rim of a boss standing on it, whose offsets
+       // meet the cap's surface inside the rim, mitcad#3991)
+-      if (bTowardNoCap || !aRims.IsEmpty())
++      if (bTowardNoCap || !aRims.IsEmpty() || !aSteps.IsEmpty())
+       {
+         // Only the cap's wires holding such an edge are left out (the holes
+         // of the faces put aside and the bosses' rims filled); where its
+@@ -2852,7 +2930,8 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           bool bLeft = false;
+           for (TopExp_Explorer aExpW(aItW.Value(), TopAbs_EDGE); aExpW.More() && !bLeft; aExpW.Next())
+           {
+-            bLeft = aTowardNoCap.Contains(aExpW.Current()) || aRims.Contains(aExpW.Current());
++            bLeft = aTowardNoCap.Contains(aExpW.Current()) || aRims.Contains(aExpW.Current())
++                    || aSteps.Contains(aExpW.Current());
+           }
+           if (!bLeft)
+           {
+@@ -2962,6 +3041,12 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           continue;
+         }
+         Anc = Analyse.Ancestors(E);
++        if (aSteps.Contains(E) && myStepEdges.Add(E))
++        {
++          // (a step of the cap, mitcad#2968: intersected with the sections
++          // on the cap, so that the walls crossing it are split there)
++          myAsDes->Add(CF, E);
++        }
+       }
+       else
+       {
+@@ -3097,6 +3182,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           {
+             toOtherSide(LInt1, LInt2, myBossRimTraces);
+           }
++          else if (bEdge && aSteps.Contains(E))
++          {
++            toStepSide(LInt1, LInt2, myBossRimTraces, myStepTraces);
++          }
+           if (!EAcross.IsNull() && !LInt1.IsEmpty() && !SectionInsideCap(LInt1, CF, E))
+           {
+             LInt1.Clear();
+@@ -3225,7 +3314,13 @@ void BRepOffset_Inter3d::ContextIntByInt(
+             {
+               toOtherSide(LInt1, LInt2, myBossRimTraces);
+             }
+-            if (!LInt1.IsEmpty() && !sectionStoredOn(myAsDes, CF, LInt1))
++            else if (aSteps.Contains(E))
++            {
++              toStepSide(LInt1, LInt2, myBossRimTraces, myStepTraces);
++            }
++            if (!LInt1.IsEmpty()
++                && (!sectionStoredOn(myAsDes, CF, LInt1)
++                    || (!aSteps.IsEmpty() && apartFromFacesOtherEdges(CF, F, E, Analyse))))
+             {
+               Store(CF, NF, LInt1, LInt2);
+               aOwn = LInt1;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index e79a454c..6df52f1f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -164,6 +164,22 @@ public:
+     return myBossRimTraces;
+   }
+ 
++  //! Returns the caps' step edges (BRepOffset_Tool::StepEdgesOnCap) put
++  //! among the caps' edges to intersect, so that the sections of the walls
++  //! crossing them are split there (mitcad#2968).
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& StepEdges() const
++  {
++    return myStepEdges;
++  }
++
++  //! Returns the sections of the caps with the offsets of the faces standing
++  //! on their steps, among BossRimTraces but oriented on the cap as at a face
++  //! beside it (mitcad#2968).
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& StepTraces() const
++  {
++    return myStepTraces;
++  }
++
+ private:
+   //! Stores the intersection results into AsDes
+   Standard_EXPORT void Store(const TopoDS_Face&                    F1,
+@@ -182,5 +198,9 @@ private:
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTowardApart;
+   // (BossRimTraces)
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
++  // (StepEdges)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myStepEdges;
++  // (StepTraces)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myStepTraces;
+ };
+ #endif // _BRepOffset_Inter3d_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+index 836083b4..d11a45a3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+@@ -26,6 +26,10 @@
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_MakeLoops.hxx>
+ #include <BRepOffset_Tool.hxx>
++#include <BRepClass_FaceClassifier.hxx>
++#include <BRepAdaptor_Curve.hxx>
++#include <NCollection_Sequence.hxx>
++#include <Precision.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+@@ -253,6 +257,99 @@ static bool IsBetweenCorks(const TopoDS_Shape&                   E,
+   return true;
+ }
+ 
++//=======================================================================
++// function : stepPieces
++// purpose  : The pieces of a step of a cap (BRepOffset_Tool::StepEdgesOnCap,
++//            mitcad#2968) between the vertices the sections crossing it
++//            put on it, every piece kept, oriented as the step.
++//=======================================================================
++static void stepPieces(const TopoDS_Edge&                    theStep,
++                       const NCollection_List<TopoDS_Shape>& theLV,
++                       NCollection_List<TopoDS_Shape>&       thePieces)
++{
++  const TopoDS_Edge aFwd = TopoDS::Edge(theStep.Oriented(TopAbs_FORWARD));
++  TopoDS_Vertex     aVF, aVL;
++  TopExp::Vertices(aFwd, aVF, aVL);
++  double aF = 0., aL = 0.;
++  BRep_Tool::Range(aFwd, aF, aL);
++  // (the crossings by their parameter, once each, not at the ends)
++  NCollection_Sequence<TopoDS_Shape> aSV;
++  NCollection_Sequence<double>       aST;
++  const double                       aTolE = std::max(BRep_Tool::Tolerance(aFwd), Precision::Confusion());
++  BRepAdaptor_Curve                  aBAC(aFwd);
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(theLV); aIt.More(); aIt.Next())
++  {
++    const TopoDS_Vertex aV = TopoDS::Vertex(aIt.Value().Oriented(TopAbs_INTERNAL));
++    if (aV.IsSame(aVF) || aV.IsSame(aVL))
++    {
++      continue;
++    }
++    bool isKnown = false;
++    for (int i = 1; i <= aSV.Length() && !isKnown; ++i)
++    {
++      isKnown = aSV(i).IsSame(aV);
++    }
++    if (isKnown)
++    {
++      continue;
++    }
++    const double aT = BRep_Tool::Parameter(aV, aFwd);
++    if (aT <= aF || aT >= aL || aBAC.Value(aT).Distance(aBAC.Value(aF)) <= aTolE
++        || aBAC.Value(aT).Distance(aBAC.Value(aL)) <= aTolE)
++    {
++      continue;
++    }
++    int k = aST.Length() + 1;
++    while (k > 1 && aST(k - 1) > aT)
++    {
++      --k;
++    }
++    aSV.InsertBefore(k, aV);
++    aST.InsertBefore(k, aT);
++  }
++  if (aSV.IsEmpty())
++  {
++    thePieces.Append(theStep);
++    return;
++  }
++  BRep_Builder aB;
++  TopoDS_Shape aV1 = aVF;
++  double       aT1 = aF;
++  for (int i = 1; i <= aSV.Length() + 1; ++i)
++  {
++    const TopoDS_Shape aV2 = i <= aSV.Length() ? aSV(i) : TopoDS_Shape(aVL);
++    const double       aT2 = i <= aSV.Length() ? aST(i) : aL;
++    TopoDS_Edge        aPiece = TopoDS::Edge(aFwd.EmptyCopied());
++    aB.Add(aPiece, aV1.Oriented(TopAbs_FORWARD));
++    aB.Add(aPiece, aV2.Oriented(TopAbs_REVERSED));
++    aB.Range(aPiece, aT1, aT2);
++    thePieces.Append(aPiece.Oriented(theStep.Orientation()));
++    aV1 = aV2;
++    aT1 = aT2;
++  }
++}
++
++//=======================================================================
++// function : outsideCap
++// purpose  : Whether the middle of the edge lies outside the cap's bounds
++//            (a section's piece past a step of the cap, mitcad#2968).
++//=======================================================================
++static bool outsideCap(const TopoDS_Shape& theEdge, const TopoDS_Face& theCap)
++{
++  const TopoDS_Edge& aE = TopoDS::Edge(theEdge);
++  double             aF = 0., aL = 0.;
++  if (BRep_Tool::Curve(aE, aF, aL).IsNull())
++  {
++    return false;
++  }
++  const BRepAdaptor_Curve  aBAC(aE);
++  const gp_Pnt             aP = aBAC.Value(0.5 * (aBAC.FirstParameter() + aBAC.LastParameter()));
++  BRepClass_FaceClassifier aFC(TopoDS::Face(theCap.Oriented(TopAbs_FORWARD)),
++                               aP,
++                               std::max(BRep_Tool::Tolerance(aE), Precision::Confusion()));
++  return aFC.State() == TopAbs_OUT;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>& LContext,
+@@ -271,6 +368,7 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+   Loops.VerticesForSubstitute(myVerVerMap);
+   TopExp_Explorer                                        exp;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> MapExtent;
++  myStepPieces.Clear();
+ 
+   Message_ProgressScope aPS(theRange, "Building deepening faces", LContext.Extent());
+   for (; it.More(); it.Next(), aPS.Next())
+@@ -287,9 +385,17 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     // other way.
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRims;
+     NCollection_List<TopoDS_Shape>                         aInsideRims;
++    // The cap's steps (mitcad#2968): the wall's end past each lies outside
++    // the cap, facing the other way, bounded by the step's pieces between
++    // the walls crossing it, the sections of the faces standing on the
++    // step and the pieces of the other sections past it. The step's other
++    // pieces bound the cap's own part.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSteps;
++    NCollection_List<TopoDS_Shape>                         aStepPieces;
+     if (InSide && !myBossRimTraces.IsEmpty())
+     {
+       BRepOffset_Tool::BossRimsOnCap(F, Analyse, aRims);
++      BRepOffset_Tool::StepEdgesOnCap(F, Analyse, aSteps);
+     }
+     //-----------------------------------------------
+     // Initialisation of Loops.
+@@ -319,6 +425,23 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+         aInsideRims.Append(CE.Reversed());
+         continue;
+       }
++      if (aSteps.Contains(CE))
++      {
++        // (a step: its pieces between the walls crossing it, mitcad#2968)
++        NCollection_List<TopoDS_Shape> aPieces;
++        stepPieces(CE,
++                   AsDes->HasDescendant(CE) ? AsDes->Descendant(CE) : NCollection_List<TopoDS_Shape>(),
++                   aPieces);
++        // (for the faces standing on the step, oriented as the edge)
++        NCollection_List<TopoDS_Shape> aFwdPieces;
++        for (itl.Initialize(aPieces); itl.More(); itl.Next())
++        {
++          aStepPieces.Append(itl.Value());
++          aFwdPieces.Append(itl.Value().Oriented(TopAbs_FORWARD));
++        }
++        myStepPieces.Bind(CE, aFwdPieces);
++        continue;
++      }
+       if (Analyse.HasAncestor(CE))
+       {
+         // the stop of cups except for the connectivity stops between caps.
+@@ -344,19 +467,27 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     for (itl.Initialize(LE); itl.More(); itl.Next())
+     {
+       TopoDS_Edge E = TopoDS::Edge(itl.Value());
+-      if (!aRims.IsEmpty() && myBossRimTraces.Contains(E))
++      if (aSteps.Contains(E))
+       {
+-        // (a section inside a rim, mitcad#3991)
++        // (the step itself, put among the cap's edges to intersect)
++        continue;
++      }
++      if ((!aRims.IsEmpty() || !aSteps.IsEmpty()) && myBossRimTraces.Contains(E))
++      {
++        // (a section inside a rim, mitcad#3991; or past a step, oriented on
++        // the cap as at a face beside it, mitcad#2968)
++        const bool isStepTrace = myStepTraces.Contains(E);
+         if (Image.HasImage(E))
+         {
+           for (itLCE.Initialize(Image.Image(E)); itLCE.More(); itLCE.Next())
+           {
+-            aInsideRims.Append(itLCE.Value().Oriented(E.Orientation()));
++            const TopoDS_Shape aPiece = itLCE.Value().Oriented(E.Orientation());
++            aInsideRims.Append(isStepTrace ? aPiece.Reversed() : aPiece);
+           }
+         }
+         else
+         {
+-          aInsideRims.Append(E);
++          aInsideRims.Append(isStepTrace ? E.Reversed() : TopoDS_Shape(E));
+         }
+         continue;
+       }
+@@ -376,6 +507,13 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+             Loops.AddConstEdge(TopoDS::Edge(CE));
+             continue;
+           }
++          if (!aSteps.IsEmpty() && !MBound.Contains(E) && outsideCap(itLCE.Value(), F))
++          {
++            // (a piece past a step, mitcad#2968: it bounds the wall's end
++            // there, facing the other way)
++            aInsideRims.Append(itLCE.Value().Oriented(E.Orientation()));
++            continue;
++          }
+           if (!MBound.Contains(E))
+           {
+             CE.Reverse();
+@@ -427,6 +565,12 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+           //	  if (InSide) Loops.AddConstEdge(TopoDS::Edge(E));
+           //	  else        Loops.AddConstEdge(TopoDS::Edge(E.Reversed()));
+         }
++        else if (!aSteps.IsEmpty() && outsideCap(E, F))
++        {
++          // (a section's piece past a step, mitcad#2968: it bounds the
++          // wall's end there, facing the other way)
++          aInsideRims.Append(E);
++        }
+         else
+         {
+           TopoDS_Shape aLocalShape = E.Reversed();
+@@ -444,6 +588,51 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+       }
+     }
+     //------------------------
++    // The wall's end past the steps (mitcad#2968): built first, from the
++    // steps' pieces (reversed), the sections of the faces standing on the
++    // steps and the other sections' pieces past the steps; the steps'
++    // pieces it leaves (those within the walls crossing the steps) bound
++    // the cap's own part.
++    //------------------------
++    NCollection_List<TopoDS_Shape> aPastSteps;
++    if (!aStepPieces.IsEmpty())
++    {
++      NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aVV;
++      Loops.GetVerticesForSubstitute(aVV);
++      BRepAlgo_Loop aPast;
++      aPast.VerticesForSubstitute(aVV);
++      aPast.Init(F);
++      for (itl.Initialize(aInsideRims); itl.More(); itl.Next())
++      {
++        aPast.AddConstEdge(TopoDS::Edge(itl.Value()));
++      }
++      for (itl.Initialize(aStepPieces); itl.More(); itl.Next())
++      {
++        aPast.AddConstEdge(TopoDS::Edge(itl.Value().Reversed()));
++      }
++      aPast.Perform();
++      aPast.WiresToFaces();
++      aPastSteps = aPast.NewFaces();
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aUsed;
++      for (itl.Initialize(aPastSteps); itl.More(); itl.Next())
++      {
++        for (exp.Init(itl.Value(), TopAbs_EDGE); exp.More(); exp.Next())
++        {
++          aUsed.Add(exp.Current());
++        }
++      }
++      for (itl.Initialize(aStepPieces); itl.More(); itl.Next())
++      {
++        if (!aUsed.Contains(itl.Value()))
++        {
++          Loops.AddConstEdge(TopoDS::Edge(InSide ? itl.Value() : itl.Value().Reversed()));
++        }
++      }
++      aPast.GetVerticesForSubstitute(aVV);
++      Loops.VerticesForSubstitute(aVV);
++      aInsideRims.Clear();
++    }
++    //------------------------
+     // Unwind.
+     //------------------------
+     Loops.Perform();
+@@ -452,6 +641,10 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     // MAJ SD.
+     //------------------------
+     NCollection_List<TopoDS_Shape> NF = Loops.NewFaces();
++    for (itl.Initialize(aPastSteps); itl.More(); itl.Next())
++    {
++      NF.Append(itl.Value());
++    }
+     NCollection_List<TopoDS_Shape>::Iterator itAdded;
+     for (itAdded.Initialize(AddedEdges); itAdded.More(); itAdded.Next())
+     {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+index 41aa1d68..ff4f2ffd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+@@ -66,10 +66,33 @@ public:
+     myBossRimTraces = theEdges;
+   }
+ 
++  //! Sets the sections of the caps with the offsets of the faces standing
++  //! on their steps (BRepOffset_Tool::StepEdgesOnCap), among the boss rims'
++  //! sections but oriented on the cap as at a face beside it: the wall's end
++  //! past a step takes them reversed (mitcad#2968).
++  void SetStepTraces(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myStepTraces = theEdges;
++  }
++
++  //! Returns the pieces of the caps' steps (BRepOffset_Tool::StepEdgesOnCap)
++  //! that BuildOnContext split them into where the walls cross them, each
++  //! oriented as its step: the faces kept standing on a step take them
++  //! instead of the step (mitcad#2968).
++  const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++    StepPieces() const
++  {
++    return myStepPieces;
++  }
++
+ private:
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> myVerVerMap;
+   // (SetBossRimTraces)
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
++  // (SetStepTraces)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myStepTraces;
++  // (StepPieces)
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> myStepPieces;
+ };
+ 
+ #endif // _BRepOffset_MakeLoops_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 785aeb19..585b8742 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -39,6 +39,7 @@
+ #include <BRepLib_MakeEdge.hxx>
+ #include <BRepLib_MakeFace.hxx>
+ #include <BRepLib_MakeVertex.hxx>
++#include <BRepExtrema_DistShapeShape.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_Map.hxx>
+@@ -51,6 +52,7 @@
+ #include <ChFi3d.hxx>
+ #include <BRepTools.hxx>
+ #include <BRepTools_Quilt.hxx>
++#include <BRepTools_ReShape.hxx>
+ #include <BRepTools_Substitution.hxx>
+ #include <BRepTools_WireExplorer.hxx>
+ #include <ElCLib.hxx>
+@@ -300,7 +302,8 @@ static bool TrimEdge(
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theETrimEInf,
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* theBuild =
+     nullptr,
+-  TopoDS_Edge* theSecond = nullptr);
++  TopoDS_Edge*                                                  theSecond     = nullptr,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces = nullptr);
+ 
+ static bool TrimEdges(
+   const TopoDS_Shape&                                                            theShape,
+@@ -315,7 +318,8 @@ static bool TrimEdges(
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theETrimEInf,
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+     theEdgesOrigins,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished = nullptr);
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished   = nullptr,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces = nullptr);
+ 
+ static void AppendToList(NCollection_List<TopoDS_Shape>& theL, const TopoDS_Shape& theS);
+ 
+@@ -848,6 +852,9 @@ void BRepOffset_MakeOffset::Clear()
+   myEdgesTowardApart.Clear();
+   // (the sections inside the rims of bosses, mitcad#3991)
+   myBossRimTraces.Clear();
++  myStepTraces.Clear();
++  // (the faces standing on a step of a cap, mitcad#2968)
++  myStepFaces.Clear();
+ }
+ 
+ //=================================================================================================
+@@ -1037,6 +1044,7 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   myEdgesTowardApart.Clear();
+   // (the sections inside the rims of bosses of an earlier run, mitcad#3991)
+   myBossRimTraces.Clear();
++  myStepTraces.Clear();
+   if (!myFacesApart.IsEmpty())
+   {
+     // (SetFaces added myFaces in the order of myOriginalFaces)
+@@ -1401,9 +1409,47 @@ void BRepOffset_MakeOffset::MakeThickSolid(const Message_ProgressRange& theRange
+     B.MakeSolid(Res);
+ 
+     BRepTools_Quilt Glue;
++    // The faces kept standing on a step of a cap (mitcad#2968): the step is
++    // split where the walls cross it (BRepOffset_MakeLoops::StepPieces), so
++    // they take its pieces instead of it.
++    myStepFaces.Clear();
++    const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++      aStepPieces = myMakeLoops.StepPieces();
++    occ::handle<BRepTools_ReShape> aStepReShape;
++    if (!aStepPieces.IsEmpty())
++    {
++      aStepReShape = new BRepTools_ReShape();
++      for (NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>::
++             Iterator aItS(aStepPieces);
++           aItS.More();
++           aItS.Next())
++      {
++        if (aItS.Value().Extent() < 2)
++        {
++          continue;
++        }
++        TopoDS_Compound aPieces;
++        B.MakeCompound(aPieces);
++        for (NCollection_List<TopoDS_Shape>::Iterator aItP(aItS.Value()); aItP.More(); aItP.Next())
++        {
++          B.Add(aPieces, aItP.Value());
++        }
++        aStepReShape->Replace(aItS.Key().Oriented(TopAbs_FORWARD), aPieces);
++      }
++    }
+     for (exp.Init(myShape, TopAbs_FACE); exp.More(); exp.Next())
+     {
+       NbF++;
++      if (!aStepReShape.IsNull())
++      {
++        const TopoDS_Shape aNewF = aStepReShape->Apply(exp.Current());
++        if (!aNewF.IsSame(exp.Current()))
++        {
++          myStepFaces.Bind(exp.Current(), aNewF);
++          Glue.Add(aNewF);
++          continue;
++        }
++      }
+       Glue.Add(exp.Current());
+     }
+     bool YaResult = false;
+@@ -3139,7 +3185,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                  NewEdges,
+                  aETrimEInf,
+                  anEdgesOrigins,
+-                 pVanished))
++                 pVanished,
++                 Inter3.StepTraces().IsEmpty() ? nullptr : &Inter3.StepTraces()))
+   {
+     myError = BRepOffset_CannotTrimEdges;
+     return;
+@@ -3218,6 +3265,62 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   //
+   BRepOffset_Inter2d::FuseVertices(aDMVV, AsDes, myImageVV);
+   //-------------------------------
++  // The sections crossing a step of a cap (mitcad#2968): split where they
++  // cross it, both pieces kept (the wall's end on the cap on one side, past
++  // the step on the other), so each vertex there bounds a piece on either
++  // side of it (reversed before forward: CutEdge, BRepAlgo_Loop).
++  //-------------------------------
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItS(Inter3.StepEdges());
++       aItS.More();
++       aItS.Next())
++  {
++    const TopoDS_Shape& aStep = aItS.Value();
++    if (!AsDes->HasDescendant(aStep))
++    {
++      continue;
++    }
++    TopoDS_Vertex aSV1, aSV2;
++    TopExp::Vertices(TopoDS::Edge(aStep), aSV1, aSV2);
++    const NCollection_List<TopoDS_Shape> aLV = AsDes->Descendant(aStep);
++    for (NCollection_List<TopoDS_Shape>::Iterator aItV(aLV); aItV.More(); aItV.Next())
++    {
++      const TopoDS_Shape& aV = aItV.Value();
++      if (aV.IsSame(aSV1) || aV.IsSame(aSV2) || !AsDes->HasAscendant(aV))
++      {
++        continue;
++      }
++      const NCollection_List<TopoDS_Shape> aLS = AsDes->Ascendant(aV);
++      for (NCollection_List<TopoDS_Shape>::Iterator aItE(aLS); aItE.More(); aItE.Next())
++      {
++        const TopoDS_Shape& aSec = aItE.Value();
++        if (aSec.ShapeType() != TopAbs_EDGE || aSec.IsSame(aStep) || !AsDes->HasDescendant(aSec))
++        {
++          continue;
++        }
++        NCollection_List<TopoDS_Shape>&          aLVS = AsDes->ChangeDescendant(aSec);
++        NCollection_List<TopoDS_Shape>::Iterator aItR(aLVS);
++        bool                                     isOn = false;
++        while (aItR.More())
++        {
++          if (aItR.Value().IsSame(aV))
++          {
++            isOn = true;
++            aLVS.Remove(aItR);
++          }
++          else
++          {
++            aItR.Next();
++          }
++        }
++        if (isOn)
++        {
++          aLVS.Append(aV.Oriented(TopAbs_REVERSED));
++          aLVS.Append(aV.Oriented(TopAbs_FORWARD));
++        }
++      }
++    }
++  }
++  //-------------------------------
+   // Unwinding of extended Faces.
+   //-------------------------------
+   //
+@@ -3515,6 +3618,12 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+       {
+         myBossRimTraces.Add(OE);
+       }
++      // (and those of the faces standing on steps of caps, mitcad#2968)
++      const bool isStepTrace = Inter3.StepTraces().Contains(OE);
++      if (isStepTrace)
++      {
++        myStepTraces.Add(OE);
++      }
+       if (IMOE.HasImage(OE))
+       {
+         const NCollection_List<TopoDS_Shape>&    LOE = IMOE.Image(OE);
+@@ -3526,6 +3635,10 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+           {
+             myBossRimTraces.Add(COE);
+           }
++          if (isStepTrace)
++          {
++            myStepTraces.Add(COE);
++          }
+           myAsDes->Add(Cork, COE.Oriented(OE.Orientation()));
+ 
+           if (!myAsDes->HasDescendant(COE))
+@@ -5012,6 +5125,8 @@ void BRepOffset_MakeOffset::MakeLoops(
+   }
+   // (the sections inside the rims of bosses on the caps, mitcad#3991)
+   myMakeLoops.SetBossRimTraces(myBossRimTraces);
++  // (those of the faces standing on steps of caps, mitcad#2968)
++  myMakeLoops.SetStepTraces(myStepTraces);
+   myMakeLoops.BuildOnContext(LC, myAnalyse, myAsDes, myImageOffset, InSide, aPS.Next(LC.Extent()));
+ 
+ #ifdef OCCT_DEBUG
+@@ -5886,6 +6001,20 @@ void BRepOffset_MakeOffset::SelectShells()
+       }
+     }
+   }
++  // 2 - the pieces of the caps' steps on such borders (mitcad#2968).
++  for (NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>::
++         Iterator aItS(myMakeLoops.StepPieces());
++       aItS.More();
++       aItS.Next())
++  {
++    if (FreeEdges.Contains(aItS.Key()))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator aItP(aItS.Value()); aItP.More(); aItP.Next())
++      {
++        FreeEdges.Add(aItP.Value());
++      }
++    }
++  }
+   // myShape has free borders and there are no caps
+   // no unwinding 3d.
+   if (!FreeEdges.IsEmpty() && myFaces.IsEmpty())
+@@ -7169,6 +7298,118 @@ static void MergeOverlappingPiecesOfPeriodicCurves(
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function : addStepTraceCrossings
++// purpose  : An image all round a periodic curve on a removed face with
++//            steps (mitcad#4194): where the edge it is the image of ends on
++//            a step and the face's seam ends there too, the image runs on
++//            past the step, beyond the crossing with the seam's image, to
++//            the corner the offset of the face kept on the step makes with
++//            it. That corner is a vertex of that offset's section with the
++//            removed face (a step trace), met there by the image of the kept
++//            face's edge to this face; in the face's wire the seam lies
++//            between that edge and the edge on the step, so the two images
++//            were never intersected. Each such vertex lying on the image
++//            (where no vertex of it is) is put on it.
++//=======================================================================
++static void addStepTraceCrossings(const TopoDS_Edge&                                            theNE,
++                                  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theTraces,
++                                  const occ::handle<BRepAlgo_AsDes>&                            theAsDes2d)
++{
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theNE, aF, aL);
++  if (aC.IsNull() || !aC->IsPeriodic() || aL - aF < aC->Period() - Precision::PConfusion())
++  {
++    return;
++  }
++  const double aTolE = std::max(BRep_Tool::Tolerance(theNE), Precision::Confusion());
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItT(theTraces); aItT.More(); aItT.Next())
++  {
++    if (aItT.Value().ShapeType() != TopAbs_EDGE || aItT.Value().IsSame(theNE)
++        || !theAsDes2d->HasDescendant(aItT.Value()))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItV(theAsDes2d->Descendant(aItT.Value())); aItV.More();
++         aItV.Next())
++    {
++      const TopoDS_Vertex& aV   = TopoDS::Vertex(aItV.Value());
++      const gp_Pnt         aP   = BRep_Tool::Pnt(aV);
++      const double         aTol = std::max(aTolE, BRep_Tool::Tolerance(aV));
++      GeomAPI_ProjectPointOnCurve aProj(aP, aC);
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTol)
++      {
++        continue;
++      }
++      bool isKnown = false;
++      if (theAsDes2d->HasDescendant(theNE))
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator aItN(theAsDes2d->Descendant(theNE));
++             aItN.More() && !isKnown;
++             aItN.Next())
++        {
++          const TopoDS_Vertex& aVN = TopoDS::Vertex(aItN.Value());
++          isKnown = aVN.IsSame(aV)
++                    || BRep_Tool::Pnt(aVN).Distance(aP) <= std::max(aTol, BRep_Tool::Tolerance(aVN));
++        }
++      }
++      if (!isKnown)
++      {
++        BRep_Builder().UpdateVertex(TopoDS::Vertex(aV.Oriented(TopAbs_INTERNAL)),
++                                    aProj.LowerDistanceParameter(),
++                                    theNE,
++                                    aTol);
++        theAsDes2d->Add(theNE, aV);
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : addSecondPiece
++// purpose  : The second piece of an edge TrimEdge cut in two across its
++//            curve's origin (mitcad#2050): it goes with the edge wherever
++//            that is the intersection of an edge (mitcad#4194).
++//=======================================================================
++static void addSecondPiece(
++  const TopoDS_Shape&                                                                         theNE,
++  const TopoDS_Edge&                                                                          theSecond,
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&                              theNewEdges,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theEdgesOrigins,
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&                   theBuild)
++{
++  theNewEdges.Add(theSecond);
++  NCollection_List<TopoDS_Shape>* pLEOr = theEdgesOrigins.Bound(theSecond, NCollection_List<TopoDS_Shape>());
++  if (const NCollection_List<TopoDS_Shape>* pLNE = theEdgesOrigins.Seek(theNE))
++  {
++    for (NCollection_List<TopoDS_Shape>::Iterator itO(*pLNE); itO.More(); itO.Next())
++    {
++      AppendToList(*pLEOr, itO.Value());
++    }
++  }
++  for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itB(theBuild); itB.More();
++       itB.Next())
++  {
++    bool bHas = false;
++    for (TopExp_Explorer aExpB(itB.Value(), TopAbs_EDGE); aExpB.More() && !bHas; aExpB.Next())
++    {
++      bHas = aExpB.Current().IsSame(theNE);
++    }
++    if (bHas)
++    {
++      BRep_Builder    aBB;
++      TopoDS_Compound aC;
++      aBB.MakeCompound(aC);
++      for (TopExp_Explorer aExpB(itB.Value(), TopAbs_EDGE); aExpB.More(); aExpB.Next())
++      {
++        aBB.Add(aC, aExpB.Current());
++      }
++      aBB.Add(aC, theSecond);
++      itB.ChangeValue() = aC;
++    }
++  }
++}
++
+ bool TrimEdges(
+   const TopoDS_Shape&                                                            theShape,
+   const double                                                                   theOffset,
+@@ -7182,7 +7423,8 @@ bool TrimEdges(
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theETrimEInf,
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+     theEdgesOrigins,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces)
+ {
+   TopExp_Explorer Exp, Exp2, ExpC;
+   TopoDS_Shape    NE;
+@@ -7254,10 +7496,27 @@ bool TrimEdges(
+         {
+           if (theNewEdges.Add(NE))
+           {
+-            if (!TrimEdge(TopoDS::Edge(NE), theAsDes2d, theAsDes, theETrimEInf, &theBuild))
++            // (mitcad#4194) Past a step of a removed face the image may run
++            // across its curve's origin: then in two, as a section in pieces.
++            TopoDS_Edge aSecond;
++            if (theStepTraces != nullptr)
++            {
++              addStepTraceCrossings(TopoDS::Edge(NE), *theStepTraces, theAsDes2d);
++            }
++            if (!TrimEdge(TopoDS::Edge(NE),
++                          theAsDes2d,
++                          theAsDes,
++                          theETrimEInf,
++                          &theBuild,
++                          theStepTraces != nullptr ? &aSecond : nullptr,
++                          theStepTraces))
+             {
+               return false;
+             }
++            if (!aSecond.IsNull())
++            {
++              addSecondPiece(NE, aSecond, theNewEdges, theEdgesOrigins, theBuild);
++            }
+           }
+         }
+         else
+@@ -7597,6 +7856,33 @@ static double MiddleOfArc(const occ::handle<Geom_Curve>& theC,
+ //            B-spline, the side of a spline plate, mitcad#3443): its range
+ //            is its period.
+ //=======================================================================
++//=======================================================================
++// function : onStepTrace
++// purpose  : Whether the vertex lies on one of the sections of removed faces
++//            with the offsets of the faces kept on their steps (mitcad#4194).
++//=======================================================================
++static bool onStepTrace(const TopoDS_Vertex&                                          theV,
++                        const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theTraces)
++{
++  const TopoDS_Vertex aV = BRepLib_MakeVertex(BRep_Tool::Pnt(theV));
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aIt(theTraces); aIt.More(); aIt.Next())
++  {
++    if (aIt.Value().ShapeType() != TopAbs_EDGE)
++    {
++      continue;
++    }
++    BRepExtrema_DistShapeShape aDist(aV, aIt.Value());
++    if (aDist.IsDone() && aDist.NbSolution() > 0
++        && aDist.Value() <= std::max({BRep_Tool::Tolerance(theV),
++                                      BRep_Tool::Tolerance(TopoDS::Edge(aIt.Value())),
++                                      Precision::Confusion()}))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ static bool TrimOverOrigins(const TopoDS_Edge&                                theNE,
+                             const NCollection_List<TopoDS_Shape>&             theOrigins,
+                             std::vector<std::pair<double, TopoDS_Vertex>>&    theParams,
+@@ -7604,7 +7890,8 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+                             double&                                           theUMax,
+                             TopoDS_Vertex&                                    theV1,
+                             TopoDS_Vertex&                                    theV2,
+-                            TopoDS_Vertex&                                    theV0)
++                            TopoDS_Vertex&                                    theV0,
++                            const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces)
+ {
+   double                        aF = 0., aL = 0.;
+   const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theNE, aF, aL);
+@@ -7714,6 +8001,30 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+   {
+     return false;
+   }
++  if (theStepTraces != nullptr && !theStepTraces->IsEmpty() && aNbKept + 1 < aNb)
++  {
++    // (mitcad#4194) The image of a removed face's edge whose end lies on a
++    // step of that face: the wall stands on past the step, under the face
++    // kept on the step, up to that face's offset. Where the run stops short
++    // of it at a vertex off that offset's section with the removed face (the
++    // crossing with the image of the face's seam, which ends at the step),
++    // the arc on to a vertex on that section is the wall's too.
++    const size_t aLast = (aStart + aNbKept) % aNb;
++    const size_t aPrev = (aStart + aNb - 1) % aNb;
++    if (!aKept[aLast] && !onStepTrace(aParams[aLast].second, *theStepTraces)
++        && onStepTrace(aParams[(aLast + 1) % aNb].second, *theStepTraces))
++    {
++      aKept[aLast] = true;
++      ++aNbKept;
++    }
++    if (aNbKept + 1 < aNb && !aKept[aPrev] && !onStepTrace(aParams[aStart].second, *theStepTraces)
++             && onStepTrace(aParams[aPrev].second, *theStepTraces))
++    {
++      aKept[aPrev] = true;
++      aStart       = aPrev;
++      ++aNbKept;
++    }
++  }
+   const size_t aEnd = (aStart + aNbKept) % aNb; // the vertex the run ends at
+   theUMin           = aParams[aStart].first;
+   theUMax           = aParams[aEnd].first;
+@@ -7749,7 +8060,8 @@ bool TrimEdge(
+   occ::handle<BRepAlgo_AsDes>&                                                    AsDes,
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&       theETrimEInf,
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* theBuild,
+-  TopoDS_Edge*                                                                    theSecond)
++  TopoDS_Edge*                                                                    theSecond,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theStepTraces)
+ {
+   TopoDS_Edge   aSourceEdge;
+   TopoDS_Vertex V1, V2;
+@@ -7855,7 +8167,7 @@ bool TrimEdge(
+       double        aUMin = 0., aUMax = 0.;
+       TopoDS_Vertex aV1, aV2, aV0;
+       if (!aOrigins.IsEmpty()
+-          && TrimOverOrigins(NE, aOrigins, aParams, aUMin, aUMax, aV1, aV2, aV0)
++          && TrimOverOrigins(NE, aOrigins, aParams, aUMin, aUMax, aV1, aV2, aV0, theStepTraces)
+           && !(aV1.IsSame(V1) && aV2.IsSame(V2)))
+       {
+         const double aPeriod = aWholeClosed ? aCL - aCF : aCurve->Period();
+@@ -8343,6 +8655,20 @@ const NCollection_List<TopoDS_Shape>& BRepOffset_MakeOffset::Modified(const Topo
+         }
+       }
+     }
++    else
++    {
++      // A face kept standing on a step of a cap, taking the step's pieces
++      // (mitcad#2968).
++      const TopoDS_Shape* aStepF = myStepFaces.Seek(theShape);
++      if (aStepF == nullptr)
++      {
++        aStepF = myStepFaces.Seek(aS);
++      }
++      if (aStepF != nullptr)
++      {
++        myGenerated.Append(*aStepF);
++      }
++    }
+   }
+ 
+   return myGenerated;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index ee31bc8c..e4feab1d 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -305,6 +305,11 @@ private:
+   // The sections of the caps with the offsets of the faces of bosses
+   // standing on them, inside the rims (mitcad#3991).
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
++  // Those of the faces standing on steps of caps (mitcad#2968).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myStepTraces;
++  // The faces kept standing on a step of a cap, and their images taking the
++  // step's pieces (mitcad#2968).
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> myStepFaces;
+   occ::handle<BRepAlgo_AsDes>                                        myAsDes;
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+                        myEdgeIntEdges;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 44e8396d..da16b0cd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -7657,3 +7657,74 @@ void BRepOffset_Tool::BossRimsOnCap(const TopoDS_Face&
+     }
+   }
+ }
++
++//=================================================================================================
++
++void BRepOffset_Tool::StepEdgesOnCap(const TopoDS_Face&                                      theCap,
++                                     const BRepOffset_Analyse&                               theAnalyse,
++                                     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRims;
++  BossRimsOnCap(theCap, theAnalyse, aRims);
++  // A step is a corner: concave by a degree at least. A face meeting the cap
++  // tangentially (a rounding beside a removed top) came out concave in the
++  // noise of an angular tolerance of Precision::Angular() (GitHub #645's
++  // slotted loft, 3 mm inside, its roundings vanishing, patch 2494), and the
++  // cap's handling as stepped broke a thick solid that was done before.
++  const double aSinTol = std::sin(M_PI / 180.0);
++  // The faces kept beside the cap, met along one edge, and those met along
++  // several.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aBeside, aSeveral;
++  for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap) || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAnalyse.Ancestors(aE)); aItF.More(); aItF.Next())
++    {
++      if (!aItF.Value().IsSame(theCap) && !aBeside.Add(aItF.Value()))
++      {
++        aSeveral.Add(aItF.Value());
++      }
++    }
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSteps;
++  for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap) || !theAnalyse.HasAncestor(aE)
++        || theAnalyse.Ancestors(aE).IsEmpty())
++    {
++      continue;
++    }
++    bool isStep  = !aRims.Contains(aE);
++    bool isOfSev = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAnalyse.Ancestors(aE)); aItF.More(); aItF.Next())
++    {
++      const TopoDS_Face& aF = TopoDS::Face(aItF.Value());
++      isOfSev               = isOfSev || aSeveral.Contains(aF);
++      isStep                = isStep && !aF.IsSame(theCap)
++               && ChFi3d::DefineConnectType(aE, theCap, aF, aSinTol, false) == ChFiDS_Concave;
++    }
++    if (isStep && isOfSev)
++    {
++      // A face meeting the cap along several edges concave there (a chain
++      // of them, a pad's side met in pieces): not taken, nor any step of
++      // this cap. One met along several edges that are no steps (the side
++      // of the cap a pad stands flush with, its edge on the cap split in
++      // two by the pad) is taken: each of its edges gets a section of its
++      // own (mitcad#4194).
++      return;
++    }
++    if (isStep)
++    {
++      aSteps.Add(aE);
++    }
++  }
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aIt(aSteps); aIt.More(); aIt.Next())
++  {
++    theEdges.Add(aIt.Value());
++  }
++}
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 84b4950d..9115e03b 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -234,6 +234,18 @@ public:
+     const TopoDS_Face&                                      theCap,
+     const BRepOffset_Analyse&                               theAnalyse,
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
++
++  //! Adds to <theEdges> the edges of the cap <theCap> that lie between the
++  //! cap and faces kept (ancestors in <theAnalyse>) and are concave there,
++  //! outside the whole rims of BossRimsOnCap: a step of the cap (a riser
++  //! standing on its edge, a pad flush with a side). With an inside offset
++  //! the offsets of those faces meet the cap's surface past the edge, outside
++  //! the cap, and the wall's end lies there, facing the other way; the walls
++  //! of the cap's other edges cross the edge (mitcad#2968).
++  Standard_EXPORT static void StepEdgesOnCap(
++    const TopoDS_Face&                                      theCap,
++    const BRepOffset_Analyse&                               theAnalyse,
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
+ };
+ 
+ #endif // _BRepOffset_Tool_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeThickSolid.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeThickSolid.cxx
+index a5162399..5341f7ef 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeThickSolid.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffsetAPI/BRepOffsetAPI_MakeThickSolid.cxx
+@@ -105,6 +105,12 @@ const NCollection_List<TopoDS_Shape>& BRepOffsetAPI_MakeThickSolid::Modified(con
+         it.ChangeValue().Reverse();
+       }
+     }
++    else
++    {
++      // A face kept standing on a step of a removed face, which takes the
++      // step's pieces where the walls cross it (mitcad#2968).
++      myGenerated = myOffsetShape.Modified(F);
++    }
+   }
+   else if (myLastUsedAlgo == OffsetAlgo_SIMPLE)
+   {

@@ -137,7 +137,8 @@ void resolveImage(const QString& imagePath, bool embedded, const QString& sha256
 } // namespace
 
 const std::array<const char*, kTextureMapCount>& textureMapNames() {
-  static const std::array<const char*, kTextureMapCount> names = {"normal", "roughness", "metalness", "occlusion"};
+  static const std::array<const char*, kTextureMapCount> names = {"normal", "roughness", "metalness", "occlusion",
+                                                                  "displacement"};
   return names;
 }
 
@@ -155,8 +156,14 @@ void resolveTextureMaps(AppearanceTexture& texture, const QString& documentFolde
     }
     return [&embeddedImage, map] { return embeddedImage(map); };
   };
-  resolveImage(texture.path, texture.embedded, texture.imageSha256, documentFolder,
-               bytesOf(QStringLiteral("base_color")), texture.file, texture.missing);
+  // A set without a base colour image (mitcad#4093) misses none.
+  if (texture.hasBase()) {
+    resolveImage(texture.path, texture.embedded, texture.imageSha256, documentFolder,
+                 bytesOf(QStringLiteral("base_color")), texture.file, texture.missing);
+  } else {
+    texture.file.clear();
+    texture.missing.clear();
+  }
   for (std::size_t i = 0; i < texture.maps.size(); ++i) {
     AppearanceMap& map = texture.maps[i];
     map.file.clear();
@@ -233,6 +240,8 @@ Appearance appearanceOf(const QJsonObject& value) {
                                                           : -1;
         // Its values scaled (mitcad#1874).
         map.factor = object.value(QStringLiteral("factor")).toDouble(1.0);
+        // The displacement's height (mitcad#4093).
+        map.amount = object.value(QStringLiteral("amount")).toDouble(kDefaultDisplacementAmount);
       }
     }
     // The image's colour multiplied by the tint (mitcad#3712).
@@ -250,6 +259,8 @@ Appearance appearanceOf(const QJsonObject& value) {
     a.faces.append({face.toObject().value(QStringLiteral("body")).toString(),
                     face.toObject().value(QStringLiteral("face")).toString()});
   }
+  // A library look's texture set on the internet (mitcad#4092).
+  a.onlineTexture = value.value(QStringLiteral("online_texture")).toObject();
   return a;
 }
 

@@ -1971,3 +1971,166 @@ fn tangent_lines_not_from_a_sharp_corner_keep_their_ends() {
     let drawn = simplified(&edges, 0.05);
     assert!(drawn.contains(&behind), "{drawn:?}");
 }
+
+/// A block 20 wide and 10 high (Z up, shape 0) with an M8 hole tapped
+/// through it along Z at x 10, cut `offset` from the hole's axis and seen
+/// from the front: the cut faces' outlines on either side of the hole
+/// (their sides at the bore lie on the thread's crest), the far half of the
+/// thread's helices at its crest and its root, and the hole's mouth at the
+/// top and the bottom, which the kernel gives as straight polylines across
+/// the hole. The outlines, then the mouths.
+fn tapped_block_cut(offset: f64) -> (Vec<ViewEdge>, Vec<ViewEdge>) {
+    let edge = ((MINOR / 2.0).powi(2) - offset * offset).sqrt();
+    let outline: Vec<ViewEdge> = [
+        ([0.0, 0.0], [10.0 - edge, 0.0]),
+        ([10.0 - edge, 10.0], [0.0, 10.0]),
+        ([0.0, 10.0], [0.0, 0.0]),
+        ([10.0 + edge, 0.0], [20.0, 0.0]),
+        ([20.0, 0.0], [20.0, 10.0]),
+        ([20.0, 10.0], [10.0 + edge, 10.0]),
+    ]
+    .into_iter()
+    .map(|(a, b)| of(0, line(a, b)))
+    .collect();
+    let mouth = |y: f64| {
+        let points = (0..=8)
+            .map(|i| [10.0 - edge + 2.0 * edge * f64::from(i) / 8.0, y])
+            .collect();
+        of(0, polyline(ViewEdgeKind::Sharp, points))
+    };
+    (outline, vec![mouth(10.0), mouth(0.0)])
+}
+
+/// The thread's own lines in [`tapped_block_cut`]'s view: the cut faces'
+/// sides at the bore and the far half of the helices.
+fn tapped_block_thread_edges(offset: f64) -> Vec<ViewEdge> {
+    let edge = ((MINOR / 2.0).powi(2) - offset * offset).sqrt();
+    let mut edges = Vec::new();
+    for x in [10.0 - edge, 10.0 + edge] {
+        edges.push(of(0, line([x, 0.0], [x, 10.0])));
+    }
+    for k in 0..8 {
+        for radius in [MAJOR / 2.0, MINOR / 2.0] {
+            let points = (0..=12)
+                .map(|i| {
+                    let a = f64::from(i) / 12.0 * std::f64::consts::PI;
+                    [10.0 + radius * a.cos(), PITCH * (f64::from(k) + a / TAU)]
+                })
+                .collect();
+            edges.push(of(0, polyline(ViewEdgeKind::Sharp, points)));
+        }
+    }
+    edges
+}
+
+#[test]
+fn a_section_through_a_tapped_hole_keeps_its_mouths() {
+    // mitcad#4240: the hole's mouths stay, so that the block's top and
+    // bottom run on to the hole, on the hole's axis and off it; the
+    // thread's own lines are replaced by ISO 6410's as before.
+    let thread = ThreadInput {
+        start: [10.0, 0.0, 10.0],
+        end: [10.0, 0.0, 0.0],
+        major: MAJOR,
+        minor: MINOR,
+        internal: true,
+        taper: 0.0,
+        source: Some(0),
+    };
+    let (crest, root) = (MINOR / 2.0, MAJOR / 2.0);
+    for offset in [0.0, 0.5] {
+        let (outline, mouths) = tapped_block_cut(offset);
+        let mut edges = outline.clone();
+        edges.extend(mouths.iter().cloned());
+        edges.extend(tapped_block_thread_edges(offset));
+        let projection = ViewProjection {
+            edges,
+            ..ViewProjection::default()
+        };
+        let drawn = with_threads(&projection, &front(), std::slice::from_ref(&thread)).edges;
+        for kept in outline.iter().chain(&mouths) {
+            assert!(drawn.contains(kept), "{offset}: {kept:?} in {drawn:?}");
+        }
+        // No helix is left: the only polylines are the mouths.
+        assert_eq!(
+            drawn
+                .iter()
+                .filter(|e| matches!(e.curve, ViewCurve::Polyline(..)))
+                .count(),
+            2,
+            "{offset}: {drawn:?}"
+        );
+        // The crests (the minor diameter) wide and the roots narrow, all
+        // through the block; the block's faces end the thread, so no end
+        // line across it.
+        for side in [-1.0, 1.0] {
+            for (x, kind, pen) in [
+                (10.0 + side * crest, ViewEdgeKind::Sharp, Pen::Thick),
+                (10.0 + side * root, ViewEdgeKind::ThreadRoot, Pen::Thin),
+            ] {
+                assert!(
+                    drawn.iter().any(|e| e.kind == kind
+                        && edge_pen(e.visible, e.kind) == pen
+                        && match e.curve {
+                            ViewCurve::Line(a, b) => {
+                                same(a[0], x)
+                                    && same(b[0], x)
+                                    && same(a[1].min(b[1]), 0.0)
+                                    && same(a[1].max(b[1]), 10.0)
+                            }
+                            _ => false,
+                        }),
+                    "{offset}: {x} in {drawn:?}"
+                );
+            }
+        }
+        assert_eq!(drawn.len(), 6 + 2 + 4, "{offset}: {drawn:?}");
+    }
+}
+
+#[test]
+fn a_shafts_end_face_as_a_straight_polyline_ends_its_thread() {
+    // The threaded shaft whose end face at 30 the kernel gives as a
+    // straight polyline (mitcad#4240): it stays and ends the thread there;
+    // the thread's end at 10, where no face ends it, is drawn as before.
+    let end_face = polyline(
+        ViewEdgeKind::Sharp,
+        (0..=8).map(|i| [30.0, -4.0 + f64::from(i)]).collect(),
+    );
+    let mut edges: Vec<ViewEdge> = threaded_shaft()
+        .into_iter()
+        .filter(
+            |e| !matches!(e.curve, ViewCurve::Line(a, b) if same(a[0], 30.0) && same(b[0], 30.0)),
+        )
+        .collect();
+    edges.push(end_face.clone());
+    let projection = ViewProjection {
+        edges,
+        ..ViewProjection::default()
+    };
+    let thread = ThreadInput {
+        source: None,
+        ..shaft_thread()
+    };
+    let drawn = with_threads(&projection, &front(), &[thread]).edges;
+    assert!(drawn.contains(&end_face), "{drawn:?}");
+    let crest = MAJOR / 2.0;
+    assert!(has_line(&drawn, [10.0, -crest], [10.0, crest]), "{drawn:?}");
+    assert!(
+        !has_line(&drawn, [30.0, -crest], [30.0, crest]),
+        "{drawn:?}"
+    );
+    for side in [-1.0, 1.0] {
+        assert!(
+            runs(&drawn, ViewEdgeKind::Sharp, side * crest, 30.0),
+            "{drawn:?}"
+        );
+        assert!(
+            runs(&drawn, ViewEdgeKind::ThreadRoot, side * MINOR / 2.0, 30.0),
+            "{drawn:?}"
+        );
+    }
+    // The plain part's three lines, the end face, four thread lines and
+    // the end line at 10.
+    assert_eq!(drawn.len(), 3 + 1 + 4 + 1, "{drawn:?}");
+}

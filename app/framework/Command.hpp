@@ -1562,6 +1562,18 @@ struct InputDef {
     pickCloseUp = true;
     return *this;
   }
+  // Selection of faces whose picks stand for the points where the clicks
+  // hit them (mitcad#4114: Measure's Points on Faces, SelectionItem::at):
+  // the point a click takes is marked under the pointer and follows it
+  // over the face (OcctViewer::setPointPickCue, with pickCloseUp's
+  // close-up), the face under the pointer is not highlighted
+  // (OcctViewer::setHoverHighlightShown), and the picked faces are not
+  // highlighted either: the command marks the points.
+  bool clickPoints = false;
+  InputDef& withClickPoints() {
+    clickPoints = true;
+    return *this;
+  }
 
   // A choice's options in a state.
   QVector<QPair<QString, QString>> choicesIn(const CommandState& state) const {
@@ -1842,6 +1854,9 @@ struct Inspection {
     QStringList inputs;
     QString main;
     QString kinds;
+    // The picks are where they were clicked (Measure's Points on Faces,
+    // mitcad#4114): two spots on one face are two measurements.
+    bool clicks = false;
   };
   Record record;
   // The answer as rows of a name and a value (Measure, mitcad#1010): the
@@ -1935,6 +1950,15 @@ struct CommandDef {
   // Further keys of the same command (Delete's Backspace on macOS), active
   // while the shortcut is the default; not listed in the shortcut dialog.
   QList<QKeySequence> alternates;
+  // The contexts where `alternates` work (ShortcutContext bits), 0: in all
+  // of the command's. While `alternatesActive` says no, they are not
+  // installed at all (read by CommandRegistry::updateEnabled; empty:
+  // always). Recent Commands (mitcad#4127): Ctrl+R in every context, its R
+  // in the 3D View and Command Panel contexts only and not while a sketch
+  // is edited, where R is 2-Point Rectangle (also over a sketch command's
+  // panel, which is the Command Panel context).
+  unsigned alternateContexts = 0;
+  std::function<bool()> alternatesActive;
   // The shortcut contexts its keys live in (ShortcutContext bits) when not
   // the ones its mode gives (CommandRegistry::shortcutContexts); 0: its
   // mode's. A 3D sketch drawing tool's placement keys (mitcad#1661) are
@@ -2353,6 +2377,20 @@ struct CommandDef {
   std::function<std::optional<gp_Ax3>(const CommandState&)> dragPlane;
   std::function<bool(const gp_Pnt& from, const gp_Pnt& to, PlaneDragPhase, CommandState&, const CommandContext&)>
       planeDragged;
+  // A left drag in the view over the bodies' items (mitcad#4145: Curve on
+  // Face's fit points dragged along their face), taken as a drag on the
+  // command's plane is (dragPlane) but told what a click would pick under
+  // the pointer (OcctViewer::itemAt: the item, with `at` where the pointer
+  // is on it in its component's coordinates; an invalid item off the
+  // items). A left press without keys (as dragPlane's) asks `itemDragged`
+  // with Pressed: true takes the press. Each move past the click distance
+  // gives Moved (it must not query the model; true: the state changed, the
+  // preview follows and the markers are drawn again once the model is
+  // idle); the release Finished (taken once the model is idle; true: the
+  // inputs are shown and the preview computed again); Escape, the pointer
+  // cut off or a release without a drag Cancelled (such a release is then
+  // the click it was, for the pick input). Not with dragPlane.
+  std::function<bool(const SelectionItem& under, PlaneDragPhase, CommandState&, const CommandContext&)> itemDragged;
   // Lines the command draws over the view in colours of their own
   // (mitcad#3997: the cells of a grid under the pointer and under a drag),
   // in the design, without a preview: asked again with the handles, after

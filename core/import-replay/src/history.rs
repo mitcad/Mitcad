@@ -111,6 +111,16 @@ pub trait StoredGeometry<S> {
         let _ = feature;
         Vec::new()
     }
+    // Stored copies of bodies (mitcad#4069).
+    /// The body a blob without a history (`.smb`) stores as `source`
+    /// (`<blob>#<record>`, as [`StoredBody::source`] names bodies), when
+    /// the file has it and it builds: the stored copy of a tool whose making
+    /// items the design no longer has (`_f3d.stored_copy`), or of a face no
+    /// state holds, as a body of that one face (mitcad#4225).
+    fn stored_copy(&mut self, source: &str) -> Option<StoredBody<S>> {
+        let _ = source;
+        None
+    }
 }
 
 /// A mesh body the file stores (mitcad#1366): triangles that no history
@@ -923,6 +933,11 @@ impl<'g, S: Clone> Oracle<'g, S> {
     /// See [`StoredGeometry::take_meshes`] (mitcad#1366).
     pub fn take_meshes(&mut self, feature: Option<u64>) -> Vec<StoredMesh> {
         self.geometry.take_meshes(feature)
+    }
+
+    /// See [`StoredGeometry::stored_copy`] (mitcad#4069).
+    pub fn stored_copy(&mut self, source: &str) -> Option<StoredBody<S>> {
+        self.geometry.stored_copy(source)
     }
 }
 

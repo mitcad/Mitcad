@@ -3,7 +3,8 @@
 # 3 mm roundings with setback corners, one corner listed at its worked-out
 # setback (the same body), at a parameter and an expression (recomputed,
 # Undo and Redo), refused with nothing changed (0, -1, twice, another field,
-# rolling ball corners) or failing in words (too small, an edge's two ends);
+# rolling ball corners; and by the geometry, mitcad#4000: too small, an
+# edge's two ends, no blend corner there);
 # a chamfer's blend corner and a G2 corner listed; saved, then opened again
 # with the lists kept (tests/fillet_setback_distances.json and
 # tests/fillet_setback_distances_reopened.json).

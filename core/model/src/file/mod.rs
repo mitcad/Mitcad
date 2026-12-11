@@ -393,12 +393,23 @@
 //! and its `class` (mitcad#1102), written only when set, which older
 //! versions refuse, as they refuse the `projection` `uv` and a map's
 //! `channel` (`red`, `green`, `blue`; mitcad#1862) and `factor`
-//! (mitcad#1874), and a texture's `tint` (sRGB `[r, g, b]`, mitcad#3712);
+//! (mitcad#1874), and a texture's `tint` (sRGB `[r, g, b]`, mitcad#3712),
+//! its `displacement` map with the map's `amount` (mm) and a texture
+//! without a base colour `path` (other maps only; both mitcad#4093);
 //! parameters left out are the default's), see [`crate::appearance`].
 //! Embedded images are in their texture's `data` (base64) unless a map's
 //! image is embedded or one image is embedded twice: then the file has
 //! `images` (`[{"sha256", "data"}]`, each image once) and the textures and
 //! maps refer to them by `"image": "<sha256>"` (mitcad#313).
+//!
+//! Texture sets fetched for library appearances (mitcad#4092), when there
+//! are any: `library_textures` (`[{"appearance", "texture"}]`: a library
+//! appearance's id and its texture as an appearance's, every image by
+//! `"image": "<sha256>"` in `images`). The look's other parameters are the
+//! library's of the version that reads the file; an id that version's
+//! library does not have is left out on reading. Older versions open the
+//! design with a warning that names the field (an unknown one,
+//! mitcad#1132) and show the library's own look.
 //!
 //! Render settings (mitcad#47), when they are not the defaults: `render`
 //! with the sections `environment`, `background`, `ground`, `film` and
@@ -561,7 +572,7 @@ use std::sync::Arc;
 
 pub use self::project::{
     BREP_DIR, BlobStore, FsStore, GITATTRIBUTES, GITIGNORE, LOCAL_DIR, MemoryStore, PROJECT_MARKER,
-    Project, brep_path, rename_retrying, write_atomically,
+    Project, brep_path, check_writable, rename_retrying, shown_path, write_atomically,
 };
 use crate::document::{DisplayState, DocState, Document};
 use crate::expr::is_reserved_name;
@@ -860,7 +871,7 @@ impl<K: Kernel> Document<K> {
             Some(snapshot),
         );
         write_atomically(path, json.as_bytes())
-            .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", path.display())))?;
+            .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
         Ok(json)
     }
 
@@ -941,16 +952,8 @@ impl<K: Kernel> Document<K> {
             .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))?;
         // Replacing a directory entry can succeed even when the existing
         // design itself is read-only. Check access to the actual target.
-        match std::fs::OpenOptions::new().write(true).open(path) {
-            Ok(file) => drop(file),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(DesignError::Io(format!(
-                    "cannot write {}: {error}",
-                    path.display()
-                )));
-            }
-        }
+        check_writable(path)
+            .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
         let (json, project) = self.file_text(path, format, state)?;
         // A project's file that holds a saved conversation (a single-file
         // design in a folder made a project, not recorded yet) keeps it in
@@ -976,7 +979,7 @@ impl<K: Kernel> Document<K> {
         // file that names them (mitcad#3363).
         place_point_data(path, state)?;
         write_atomically(path, json.as_bytes())
-            .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", path.display())))?;
+            .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
         if project.is_some() {
             // In a project the design holds no saved conversation
             // (mitcad#3289): its file was written without it, and later

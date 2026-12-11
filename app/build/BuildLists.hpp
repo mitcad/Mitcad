@@ -21,12 +21,14 @@
 #include <QStringList>
 #include <QVector>
 
+#include "CutListTables.hpp"
 #include "ListPages.hpp"
 #include "ListTables.hpp"
 #include "ProjectBom.hpp"
 
 class QCheckBox;
 class QComboBox;
+class QEvent;
 class QLabel;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -43,13 +45,10 @@ class DocumentHost;
 
 namespace build {
 
-// The cut list's tables from `build_cut_list`'s answer: the rows, the
-// stock, the other parts. A design with timber (the answer's `timber`,
-// mitcad#478) adds the timber columns after the others (material, grade,
-// finish, nominal and actual section, running metres, volume), a totals
-// row, and the stock's size and stock lengths; without timber the tables
-// are as before.
-QVector<ListTable> cutListTables(const QJsonObject& answer);
+class KerfSpinBox;
+
+// The cut list's, the Sheet Metal list's and the Welds list's tables:
+// CutListTables.hpp, in the design's length unit (mitcad#4287).
 // The parts list's table from `parts_list`'s rows (with the suppliers' part
 // numbers of each row, mitcad#949, and after them a column Product Pages
 // when a row has links in the region chosen in Preferences: its
@@ -61,21 +60,10 @@ QVector<ListTable> cutListTables(const QJsonObject& answer);
 // first and Mass (kg) after the component, indents the component by its
 // level, and shows a Reference's quantity as Ref. The Project scope's
 // answer (`project`, mitcad#3538) has a Design column first: each row's
-// `design`.
+// `design`. The mass in kg, or lb in an imperial design's `units`
+// (mitcad#4287).
 QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject& cut = QJsonObject(),
-                                   const QStringList& keys = QStringList());
-// The Sheet Metal list's table from `sheet_metal_list`'s rows
-// (mitcad#1980): quantity, component, body, thickness, material, the
-// developed blank's width, height and area, its bends, and why a part's
-// Flat Pattern cannot be developed.
-QVector<ListTable> sheetMetalTables(const QJsonObject& answer);
-// The Welds list's table from the `welds` query's rows (mitcad#2644): each
-// weld's name, type, parts, side, bead, size, welds (or spots), length,
-// filler volume and mass, process and why it is not built; then a totals
-// row of the built ones' length, volume and mass. No table without welds.
-// The cut list and the Bill of Materials carry the same table (their
-// answers' `welds`) when the design has welds.
-QVector<ListTable> weldsTables(const QJsonArray& welds);
+                                   const QStringList& keys = QStringList(), const LengthFormat& units = LengthFormat());
 // Property keys as a user types them: separated by commas, trimmed, empty
 // ones left out (mitcad#496).
 QStringList propertyKeys(const QString& text);
@@ -99,8 +87,15 @@ public:
 
 protected:
   void showEvent(QShowEvent* event) override;
+  // The design's units changed while the window was away: the tables again
+  // (mitcad#4287).
+  void changeEvent(QEvent* event) override;
 
 private:
+  // The design's length unit and display into m_units, the Kerf field in
+  // the unit at the same length (at first 3 mm, or a sensible value of the
+  // unit); true when they changed (mitcad#4287).
+  bool readUnits();
   void load();
   void copyCsv();
   void savePdf();
@@ -159,7 +154,10 @@ private:
   bool m_filling = false;
   QString m_design;
   QTabWidget* m_tabs = nullptr;
-  QDoubleSpinBox* m_kerf = nullptr;
+  KerfSpinBox* m_kerf = nullptr;
+  // The design's length unit (never empty) and display the tables show.
+  LengthFormat m_units;
+  bool m_unitsRead = false;
   QVector<QTableWidget*> m_cutTables; // rows, stock, other, end cap plates, panels
   // The end cap plates' heading and table (mitcad#2243): shown when the
   // design has plates.

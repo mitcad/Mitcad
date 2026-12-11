@@ -9,14 +9,17 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <GeomConvert.hxx>
@@ -28,6 +31,7 @@
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
@@ -55,6 +59,47 @@ const char* const kNothingLeft =
 const char* const kSplit =
     "the inward profile offset splits a profile into separate pieces: use a smaller offset, or select "
     "the pieces' areas in the sketch as profiles of their own";
+
+// A size as the refusals write it: to a thousandth of a millimetre, without
+// trailing zeros ("2.5").
+std::string size_text(double value) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.3f", value);
+  std::string said = text;
+  while (!said.empty() && said.back() == '0') {
+    said.pop_back();
+  }
+  if (!said.empty() && said.back() == '.') {
+    said.pop_back();
+  }
+  return said;
+}
+
+// The refusal of an inward offset that grows a hole into the outline of
+// the `area` ("profile" or "face"), from the size where that starts when
+// it is known (mitcad#4079). The texts are the model's message templates
+// KernelError::PROFILE_OFFSET_HOLE_REACHES_* and
+// profile_offset_hole_reaches_*_from (core/model-base/src/kernel.rs): keep
+// them the same.
+std::string reach_message(const char* area, const std::optional<double>& from) {
+  std::string said = std::string("the inward profile offset makes a hole reach the ") + area + "'s outline";
+  if (from) {
+    said += " from " + size_text(*from) + " mm on";
+  }
+  return said + ", which would open up or split the " + area + ": use a smaller offset";
+}
+
+// The shortest distance between two shapes, if OCCT finds it.
+std::optional<double> gap_between(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  try {
+    BRepExtrema_DistShapeShape distance(a, b);
+    if (distance.IsDone()) {
+      return distance.Value();
+    }
+  } catch (const Standard_Failure&) {
+  }
+  return std::nullopt;
+}
 
 // A point of the frame's plane in sketch coordinates.
 gp_Pnt2d flat(const Frame& frame, const gp_Pnt& p) {
@@ -158,7 +203,7 @@ Region offset_region(const Frame& frame, const Region& region, double distance) 
       names.push_back(name);
     }
   }
-  const detail::OffsetArea area = detail::offset_area(profile.face, distance, kSplit);
+  const detail::OffsetArea area = detail::offset_area(profile.face, distance, kSplit, "profile");
   // The face edge an offset edge comes from, if any.
   const auto source_of = [&](const TopoDS_Shape& edge) -> std::optional<TopoDS_Shape> {
     const int index = area.offset_edges.FindIndex(edge);
@@ -213,7 +258,7 @@ Region offset_region(const Frame& frame, const Region& region, double distance) 
 
 namespace detail {
 
-OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split) {
+OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split, const char* area_word) {
   std::vector<TopoDS_Wire> loops{BRepTools::OuterWire(face)};
   for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
     if (!w.Current().IsSame(loops.front())) {
@@ -231,6 +276,123 @@ OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* spl
       }
     }
   }
+  // The loops of the face an outline's offset edges come from (0: the
+  // outer one), given the offset's maps.
+  const auto loops_of = [&](const TopoDS_Wire& outline, const ShapeMap& offset_edges,
+                            const std::vector<TopoDS_Shape>& origin) {
+    std::set<int> from;
+    for (TopExp_Explorer e(outline, TopAbs_EDGE); e.More(); e.Next()) {
+      const int offset = offset_edges.FindIndex(e.Current());
+      if (offset <= 0) {
+        continue;
+      }
+      const int index = loop_edges.FindIndex(origin[static_cast<std::size_t>(offset - 1)]);
+      if (index > 0) {
+        from.insert(edge_loop[static_cast<std::size_t>(index - 1)]);
+      }
+    }
+    return from;
+  };
+  // Whether an inward offset's outlines show a hole grown into the outline
+  // (mitcad#4079): one outline made of edges of the outer loop and of a
+  // hole (the hole opened into the outline), or a hole's outline touching
+  // an outline of the outer loop.
+  const auto reaches = [&](const std::vector<std::pair<int, TopoDS_Wire>>& outlines, const ShapeMap& offset_edges,
+                           const std::vector<TopoDS_Shape>& origin) {
+    std::vector<TopoDS_Wire> outer_outlines;
+    std::vector<TopoDS_Wire> hole_outlines;
+    for (const auto& outline : outlines) {
+      const std::set<int> from = loops_of(outline.second, offset_edges, origin);
+      if (from.count(0) == 0) {
+        hole_outlines.push_back(outline.second);
+      } else if (from.size() > 1) {
+        return true;
+      } else {
+        outer_outlines.push_back(outline.second);
+      }
+    }
+    for (const TopoDS_Wire& outer : outer_outlines) {
+      for (const TopoDS_Wire& hole : hole_outlines) {
+        const std::optional<double> gap = gap_between(outer, hole);
+        if (gap && *gap <= Precision::Confusion()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const bool grows_holes = distance < 0.0 && loops.size() > 1;
+  // The outlines of one loop of the face offset on its own by the inward
+  // `depth` (the outer loop closing in, a hole growing: offset as the area
+  // inside it, its wire turned round, by -depth), none when OCCT cannot
+  // offset it. An empty copy of the face takes the loop back as the face
+  // runs it. Apart from the other loops, OCCT never offsets loops that
+  // nearly touch each other.
+  const auto alone = [&](std::size_t i, double depth) {
+    TopoDS_Face piece = TopoDS::Face(face.EmptyCopied());
+    BRep_Builder().Add(piece, i == 0 ? loops[i] : TopoDS::Wire(loops[i].Reversed()));
+    std::vector<TopoDS_Wire> result;
+    try {
+      ShapeMap offset_edges;
+      std::vector<TopoDS_Shape> origin;
+      for (const auto& outline : offset_outlines(piece, {loops[i]}, i == 0 ? -depth : depth, offset_edges, origin)) {
+        result.push_back(outline.second);
+      }
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::runtime_error&) {
+      result.clear();
+    } catch (const Standard_Failure&) {
+      result.clear();
+    }
+    return result;
+  };
+  // A hole the inward offset grows meets the outline when the offset is
+  // half the gap between them, or sooner where a sharp corner of the
+  // offset outlines reaches across it first (mitcad#4079). At half the gap
+  // or more the offset is refused before it is made. The size it names is
+  // half the gap when, a thousandth short of it, each hole's outline and the
+  // outline's, offset each on its own, are still as far apart as the gap
+  // less twice that offset (to a hundredth of that rest): both closed in at
+  // the offset's rate, no corner reaching across sooner.
+  if (grows_holes) {
+    std::optional<double> gap;
+    for (std::size_t i = 1; i < loops.size(); ++i) {
+      const std::optional<double> hole_gap = gap_between(loops.front(), loops[i]);
+      if (hole_gap && (!gap || *hole_gap < *gap)) {
+        gap = hole_gap;
+      }
+    }
+    if (gap && -2.0 * distance >= *gap - Precision::Confusion()) {
+      // An offset that leaves nothing of the outline itself is refused as
+      // that, as it was before.
+      if (alone(0, -distance).empty()) {
+        throw std::invalid_argument(kNothingLeft);
+      }
+      const double from = *gap / 2.0;
+      std::optional<double> known;
+      if (from > Precision::Confusion()) {
+        const double short_of = from * (1.0 - 1.0e-3);
+        const double rest = *gap - 2.0 * short_of;
+        const std::vector<TopoDS_Wire> outline = alone(0, short_of);
+        bool apart = !outline.empty();
+        for (std::size_t i = 1; apart && i < loops.size(); ++i) {
+          const std::vector<TopoDS_Wire> hole = alone(i, short_of);
+          apart = !hole.empty();
+          for (const TopoDS_Wire& a : outline) {
+            for (const TopoDS_Wire& b : hole) {
+              const std::optional<double> between = gap_between(a, b);
+              apart = apart && between && *between >= 0.99 * rest;
+            }
+          }
+        }
+        if (apart) {
+          known = from;
+        }
+      }
+      throw std::invalid_argument(reach_message(area_word, known));
+    }
+  }
   OffsetArea area;
   std::vector<std::pair<int, TopoDS_Wire>> outlines;
   try {
@@ -242,22 +404,16 @@ OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* spl
   } catch (const Standard_Failure&) {
     throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
   }
+  // A hole a sharp corner grew into the outline before half the gap: the
+  // size where that starts is not told.
+  if (grows_holes && reaches(outlines, area.offset_edges, area.origin)) {
+    throw std::invalid_argument(reach_message(area_word, std::nullopt));
+  }
   // An outline with an edge of the outer loop is the outer one; holes that
-  // run into the outline as the inward offset grows them become part of
-  // it, holes that run into each other one hole.
+  // run into each other as the inward offset grows them become one hole.
   std::vector<TopoDS_Wire> outer;
   for (const auto& outline : outlines) {
-    std::set<int> from;
-    for (TopExp_Explorer e(outline.second, TopAbs_EDGE); e.More(); e.Next()) {
-      const int offset = area.offset_edges.FindIndex(e.Current());
-      if (offset <= 0) {
-        continue;
-      }
-      const int index = loop_edges.FindIndex(area.origin[static_cast<std::size_t>(offset - 1)]);
-      if (index > 0) {
-        from.insert(edge_loop[static_cast<std::size_t>(index - 1)]);
-      }
-    }
+    const std::set<int> from = loops_of(outline.second, area.offset_edges, area.origin);
     if (from.count(0) > 0) {
       outer.push_back(outline.second);
     } else {

@@ -23,6 +23,7 @@ enum class FileKind {
   ThreeDm, // .3dm: a new document with the model's bodies and blocks (mitcad#1715)
   Gltf,    // .glb, .gltf: mesh bodies, the node tree as components (mitcad#1826)
   Board,   // .kicad_pcb: a circuit board linked with its components (mitcad#2648)
+  Sldprt,  // .sldprt, .sldasm: a new document with the part's bodies or the assembly's components (mitcad#2929)
 };
 
 FileKind fileKind(const QString& path);

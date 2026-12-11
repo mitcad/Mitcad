@@ -983,6 +983,42 @@ blend and chamfer groups against the chain without the patch (754 cases):
 nothing fixed, broken or changed; 670 the same, 37 failing in both, 47
 skipped.
 
+## 4161: a slot's walls bevelled to meet on its middle line
+
+### 4161-chfi3d-bevels-meeting-on-one-contact-line-between-corners
+
+mitcad#4161, follow-up of mitcad#4125. A design's plate has a ring
+standing under it (radii 12 and 15), cut by three slots 3 wide, and its
+Chamfer1 bevels every edge of the plate's underside 1.5. In each slot the
+two walls' bevels meet exactly on the slot's middle line; the arcs' bevels
+on either side meet them at both ends of that line (on the circles of
+radius 10.5 and 16.5), so the underside falls into the disc of radius 10.5
+inside the ring and the rest. OCCT's chamfer failed at that size: the
+check of the stripes' interferences found the walls' bevels intersecting
+each other. Port patch 0270's pair of contours meeting on one line (the
+face going on past the line's ends) left the pair out for two reasons:
+the walls run opposite ways along the line (one out of the ring, the
+other back in), and other bevels (the arcs') reach the walls' vertices,
+which mitcad#1883 kept out for a box's top rounded to a full round with
+its vertical edges rounded too. MitCad's chamfer then built the bevels
+0.1 % smaller, which left a strip 0.003 wide of the underside in each
+slot: the underside one face, the body 60 faces against the file's 61.
+
+The patch records the pair where the second wall's line runs from the
+first's end to its start (ApplyRides already takes a ride against the
+line), and where the other stripes at the vertices bevel edges of the same
+face (in mitcad#1883 they were the box's vertical edges, not the top's).
+At the line's ends inside the face, the arcs' bevels on either side each
+end at their own point where the corners cut the face off; those points
+are recorded as 1340's part ride ends are, so that the arcs' contacts
+touching there are no crossing and their points are made one.
+
+On the file's own stored body before Chamfer1 (the OCCT lab's
+`mitcadchamfsel`), the chamfer is built: valid, 61 faces, volume
+494131.172 (the file's 494131.173), the underside in two faces of 346.361
+and 34113.700 mm² (the file's 346.361 and 34113.701). Results and the lab
+runs: [opencascade-patch-tests.md](opencascade-patch-tests.md#4161).
+
 ## Reports and tests
 
 - 0140 to 0149: mitcad#240, mitcad#263 and
@@ -1082,3 +1118,13 @@ skipped.
   chamfered 128/64, the volume of OCCT alone's result); the OCCT lab's
   cases 3428-square-notch-chamfer-on-mitcad-outline and
   3482-square-notch-chamfer-volumes-on-mitcad-outline.
+- 4161: mitcad#4161 and
+  `geometry/tests/port/p4161-slot-walls-bevelled-to-meet-between-arc-bevels.cpp`
+  (ctest geometry.port.4161: a plate with a ring cut by three slots 3 wide
+  standing under it, the underside's edges chamfered 1.5 with OCCT's
+  chamfer alone: one valid solid, the underside in the disc of radius 10.5
+  and the square less the disc of radius 16.5; at 1.4 one face as before)
+  and `tools/cli/f3d-slot-bevels-meet-test.cmake` (cli.f3d_slot_bevels_meet:
+  the reported design, Chamfer1 verified and its body with the file's 196
+  faces); the OCCT lab's cases 4161-slot-bevels-meet (the file's stored
+  body) and 4161-slotted-ring-under-a-plate.

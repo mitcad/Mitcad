@@ -31,3 +31,6 @@ mod sketch_pattern_guide_3525_tests;
 // The sketch Rectangular Pattern's Distance Type: Extent and Fit to
 // Extent (mitcad#3957).
 mod sketch_pattern_fit_3957_tests;
+// A text's outlines as its file drew it, in an installed font too
+// (mitcad#2930).
+mod sketch_text_as_drawn_2930_tests;

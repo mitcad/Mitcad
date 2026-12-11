@@ -121,7 +121,7 @@ echo "--- Extrude on a root sketch"
 ui_mark
 ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Command Extrude started" "Extrude started with the root's square"
-ui_step "type the distance"              xdotool type "15"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "15"
 ui_expect_new "Preview Extrude: ok" "previewed"
 ui_expect_new "Preview bodies: " "the preview's bodies logged"
 expect_hidden_stay_hidden
@@ -143,7 +143,7 @@ ui_expect_new "Command Extrude started" "Extrude started with Board's square"
 # test wants the new body, so New Body is chosen by hand (one up from Join).
 # A new Extrude starts at 0 mm and chooses nothing until a distance is
 # typed (mitcad#2481).
-ui_step "type the distance"              xdotool type "5"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "5"
 ui_expect_new "Extrude: automatic Operation = Join" "Join suggested: the square lies on Board's body (5 typed)"
 ui_mark
 ui_step "New Body (one up from Join)"    ui_choose "Panel Extrude input operation" -1
@@ -166,7 +166,7 @@ grep -F "Bodies shown: " "$UI_LOG" | tail -1 | grep -qF " in O2" && ui_fail "the
 ui_mark
 ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Command Extrude started" "Extrude started with the root's square"
-ui_step "type the distance"              xdotool type "15"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "15"
 ui_expect_new "Preview Extrude: ok" "previewed"
 ui_expect_new "Preview bodies: " "the preview's bodies logged"
 expect_drawn '^F2\.b0 in O1 at 60,0,0$' "Board's shown body where Board:1 puts it"

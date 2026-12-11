@@ -18,7 +18,8 @@ namespace mitcad::geometry {
 // degrees to the radial direction (`flank_angle`; 15 degrees for the
 // trapezoidal profile of ISO 2901, mitcad#893), the thread exactly half a
 // pitch wide at the pitch diameter, cut off by flat crests and roots at the
-// major and minor diameters (no rounding). An external thread has its crests on the
+// major and minor diameters (no rounding; `rounding` rounds them, the
+// Whitworth profile's, mitcad#4160). An external thread has its crests on the
 // major diameter and its roots on the minor one, an internal thread the
 // other way round. The basic diameters (D, D1 = D - 5H/4, D2 = D - 3H/4,
 // H = 0.866025 P) give the basic profile; a tolerance class's diameters
@@ -205,6 +206,19 @@ struct ThreadSpec {
   double undercut_radius = 0.0;
   double undercut_angle = 0.0;
   std::vector<UndercutEnds> undercut_ends;
+  // Rounded crests and roots (mitcad#4160; the Whitworth profile's, r =
+  // 0.137329 P): above 0 the radius of the arcs. Each crest is one arc
+  // tangent to both flanks whose top touches the crest diameter (an
+  // external thread's major one, an internal thread's minor one), each
+  // root two arcs tangent to the flanks that touch the root diameter, with
+  // a flat between them where the diameters leave room for one. The flanks
+  // follow from the arcs (`pitch_diameter` is not used); the diameters must
+  // leave the flanks a length and the roots' arcs room. The grooves and
+  // what lies beyond the crest are one tool whose turns meet at the crests'
+  // tops (as the bodies stored in files keep such threads). 0: flat crests
+  // and roots. A modelled straight thread of one start without extra
+  // clearance only, not through a thin wall (`threaded_shell`).
+  double rounding = 0.0;
 };
 
 // The body with the threads. The thread's new faces (flanks, crests and

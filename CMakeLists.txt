@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.86.0
+  VERSION 0.87.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -452,6 +452,13 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-test-deps
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-test-deps.py" --self-test
         --work "${CMAKE_CURRENT_BINARY_DIR}/ui-test-deps-self-test" --repo "${CMAKE_CURRENT_SOURCE_DIR}")
+    # The winget manifests of a release (mitcad#3301,
+    # packaging/windows/winget): what the script writes, against the NSIS
+    # installer's switches and uninstall entry.
+    add_test(NAME repo.winget-manifests
+      COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/winget" -p "test_*.py")
+    set_tests_properties(repo.winget-manifests PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endif()
   # What the Linux check script runs beside what (mitcad#2886): its
   # decisions, and the order in which tools/check-all.sh starts its steps.

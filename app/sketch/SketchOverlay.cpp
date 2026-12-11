@@ -2656,7 +2656,8 @@ void SketchOverlay::paintCommandPicks(QPainter& painter) const {
 
 void SketchOverlay::paintCurvatureComb(QPainter& painter) const {
   const CurvatureCombDrawing& comb = m_c.curvatureComb();
-  if (!m_c.showCurvatureComb() || comb.empty()) {
+  // Also a command's preview combs (mitcad#4133).
+  if (!m_c.curvatureCombShown() || comb.empty()) {
     return;
   }
   // What an inspection points at (the role table's PreviewTarget), by the

@@ -23,8 +23,9 @@
 #     Project takes IntersectionCurve1 on its Browser row and Sketch1
 #     clicked on the timeline as a whole sketch (a timeline click on a
 #     sketch picks the sketch as before), the curve's ends fixed points at
-#     (20, 10) and (-20, 10); in Sketch5 on YZ Intersect takes the curve on
-#     the timeline and Sketch1 on its Browser row, fixed points where the
+#     (20, 10) and (-20, 10); in Sketch5 on YZ Intersect with Options…
+#     (mitcad#4128) takes the curve on the timeline and Sketch1 on its
+#     Browser row, previewed together, fixed points where the
 #     plane crosses each: the curve's top (0, 10, -20) at (10, -20), the
 #     arc's (0, 0, -20) at (0, -20) (Create Sketch stands a sketch on YZ
 #     upright: its x along +Y, its y along +Z, unlike Sketch3's).
@@ -282,16 +283,17 @@ ui_step "create sketch on YZ"              ui_create_sketch yz
 ui_step "fit (F6)"                         ui_key F6
 ui_sync
 ui_mark
-ui_step "intersect (search)"               ui_command "Intersect"
-ui_expect_new "Command search chose sketch.intersect" "Intersect started"
+# Intersect with Options… (mitcad#4128): both picks previewed together.
+ui_step "intersect with options (search)"  ui_command "Intersect with Options"
+ui_expect_new "Command search chose sketch.intersect_with_options" "Intersect with Options… started"
 ui_expect_log "Browser Root/Construction/IntersectionCurve1 at" "the curve's row in the Browser"
 ui_step "pick IntersectionCurve1's row"    ui_click_logged "Browser Root/Construction/IntersectionCurve1"
-ui_expect_new "Intersect Geometry: 1 feature [feature F4]" "the curve went to Intersect"
+ui_expect_new "Intersect with Options… Geometry: 1 feature [feature F4]" "the curve went to Intersect"
 ui_expect_log "Browser Root/Sketches/Sketch1 at" "Sketch1 in the browser"
 ui_step "pick Sketch1 in the browser"      ui_click_logged "Browser Root/Sketches/Sketch1"
-ui_expect_new "Intersect Geometry: 1 sketch, 1 feature [feature F4; sketch F1]" \
+ui_expect_new "Intersect with Options… Geometry: 1 sketch, 1 feature [feature F4; sketch F1]" \
   "a sketch picked in the browser goes in whole, as before"
-ui_expect_new "Preview Intersect: ok" "the crossings previewed"
+ui_expect_new "Preview Intersect with Options…: ok" "the crossings previewed"
 ui_wait_idle
 ui_focus_main
 ui_mark

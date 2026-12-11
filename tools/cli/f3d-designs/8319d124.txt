@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# A button head screw M6 x 30 from a fastener library (12 items,
+# mitcad#3924, the first link of the other chain): a revolved blank, a
+# hexagon socket, a fillet under the head (#7) and a partial cosmetic
+# thread M6x1 6g on the shank (#8). The file sizes the shank to the
+# thread's major diameter, 0.058 mm in, and moves the fillet under the
+# head with it at its radius; the thread moved the shank alone, left a
+# step 0.058 mm wide at the fillet and fell back. The fillet is deleted,
+# the shank moved and the edge rounded again with its radius now.
+# Every item parametric, the replay the stored bodies.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11
+volume tolerance: 1e-6

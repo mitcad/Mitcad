@@ -11,7 +11,9 @@
 //! may be a point) and `v` crossing them (none, or two or more: a Coons
 //! patch of two each way, a Gordon surface through more). Each curve is a
 //! chain of sketch curves, a chain of a body's edges (named, or free edges
-//! of openings) or a point. The bodies are not changed.
+//! of openings) or a point; a network's curves may also be the curve of a
+//! feature that makes one (a Blend Curve, an Intersection Curve, ...,
+//! mitcad#3909), one continuous curve each. The bodies are not changed.
 //!
 //! A loop of sketch curves only may use portions of its curves
 //! (mitcad#3212, `curve_loop.rs`): where an end of a curve lies on another
@@ -71,8 +73,8 @@ pub struct BoundarySurfaceDef<P = ParamId> {
 }
 
 /// One curve of a boundary surface: sketch curves (`sketch`, `curves`,
-/// `chain`), a body's edges (`body`, `edges`, `openings`, `face`) or a
-/// `point`.
+/// `chain`), a body's edges (`body`, `edges`, `openings`, `face`), the
+/// curve of a `feature` (a network's only, mitcad#3909) or a `point`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoundaryCurveRef {
@@ -104,6 +106,11 @@ pub struct BoundaryCurveRef {
     /// A side collapsed to a point (mm, the component's coordinates).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<[f64; 3]>,
+    /// The curve of a feature that makes one (`FeatureDef::makes_curve`:
+    /// a Blend Curve, an Intersection Curve, ...; mitcad#3909), as a
+    /// path's `{"feature": "F5"}` names it: a curve of a network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<FeatureUid>,
     /// How a boundary loop meets the face beside the edges (or the
     /// sketch's plane along sketch curves).
     #[serde(default, skip_serializing_if = "PatchContinuity::is_g0")]
@@ -146,12 +153,28 @@ impl BoundaryCurveRef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         let kinds = usize::from(self.sketch.is_some())
             + usize::from(self.body.is_some())
-            + usize::from(self.point.is_some());
+            + usize::from(self.point.is_some())
+            + usize::from(self.feature.is_some());
         if kinds != 1 {
             return Err(
-                "a boundary curve is sketch curves, a body's edges or a point, one of them"
+                "a boundary curve is sketch curves, a body's edges, a feature's curve or a point, \
+                 one of them"
                     .to_owned(),
             );
+        }
+        // A Blend Curve's, an Intersection Curve's, ... (mitcad#3909).
+        if let Some(feature) = self.feature {
+            let entry = ctx.feature(feature)?;
+            if !entry.def.makes_curve() {
+                return Err(crate::notice::said(
+                    "a curve of the network is a feature that makes no curve",
+                    format!(
+                        "{} ({feature}) makes no curve: a curve of a network names a feature \
+                         that makes one, such as a blend curve or an intersection curve",
+                        entry.name
+                    ),
+                ));
+            }
         }
         // Curves of a planar or a 3D sketch (mitcad#1550).
         if let Some(curves) = self.sketch_curves() {
@@ -188,6 +211,10 @@ impl FeatureInfo for BoundarySurfaceDef {
             if let Some(sketch) = curve.sketch {
                 references.features.insert(sketch);
             }
+            // A feature's curve (mitcad#3909): the surface follows it.
+            if let Some(feature) = curve.feature {
+                references.features.insert(feature);
+            }
             if let Some(body) = curve.body {
                 sheet_edges::add_chain_references(
                     &mut references,
@@ -209,7 +236,11 @@ impl FeatureInfo for BoundarySurfaceDef {
             );
         }
         for guide in &self.guides {
-            if guide.sketch.is_none() || guide.body.is_some() || guide.point.is_some() {
+            if guide.sketch.is_none()
+                || guide.body.is_some()
+                || guide.point.is_some()
+                || guide.feature.is_some()
+            {
                 return Err("a guide curve of a boundary loop is sketch curves".to_owned());
             }
             if guide.curves.is_empty() {
@@ -245,6 +276,14 @@ impl FeatureInfo for BoundarySurfaceDef {
             }
             if self.boundary.iter().any(|c| c.point.is_some()) {
                 return Err("a boundary loop is made of curves, not points".to_owned());
+            }
+            // A feature's curve is a network's (mitcad#3909).
+            if self.boundary.iter().any(|c| c.feature.is_some()) {
+                return Err(
+                    "a boundary loop is made of sketch curves and edges; a feature's curve is a \
+                     curve of a network"
+                        .to_owned(),
+                );
             }
         } else {
             if self.u.len() < 2 {
@@ -317,6 +356,16 @@ fn read<K: Kernel>(
             sheet_edges::resolve_chain(ctx, body, &curve.edges, &curve.openings, &curve.face)?;
         return Ok(Read::Edges(chain, curve.continuity));
     }
+    if let Some(feature) = curve.feature {
+        // A network's curve (mitcad#3909): a network runs through its
+        // curves (G0), so no plane goes with it; the kernel takes one.
+        return Ok(Read::Curves {
+            chain: one_feature_curve(ctx, feature)?,
+            origin: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            continuity: PatchContinuity::G0,
+        });
+    }
     let curves = curve
         .sketch_curves()
         .ok_or("a boundary curve has no curves")?;
@@ -327,6 +376,48 @@ fn read<K: Kernel>(
         normal: frame.normal(),
         continuity: curve.continuity,
     })
+}
+
+/// The curve of `feature` (a Blend Curve, an Intersection Curve, ...;
+/// mitcad#3909) as one curve of a network: its pieces in order along it,
+/// as a path takes them, each joined end to end to the next; refused in
+/// words where they break (a person reads that a curve of the network is
+/// not one curve, agents which feature's pieces).
+fn one_feature_curve<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    feature: FeatureUid,
+) -> Result<Vec<PathCurve>, String> {
+    let pieces = ctx.feature_curve(feature)?.as_ref().clone();
+    let name = ctx.feature_name(feature);
+    if pieces.is_empty() {
+        return Err(crate::notice::said(
+            "a curve of the network has no curve",
+            format!("the curve of {name} has no pieces"),
+        ));
+    }
+    // By the pieces' size wherever they lie (mitcad#3563).
+    let tolerance = join_tolerance(&pieces);
+    for pair in pieces.windows(2) {
+        let joined = match (
+            path::curve_ends(&pair[0].curve),
+            path::curve_ends(&pair[1].curve),
+        ) {
+            (Some((_, end)), Some((start, _))) => distance(end, start) <= tolerance,
+            _ => false,
+        };
+        if !joined {
+            return Err(crate::notice::said(
+                "a curve of the network is not one continuous curve: its pieces do not join \
+                 end to end",
+                format!(
+                    "the curve of {name} is not one continuous curve: {} and {} do not join \
+                     end to end",
+                    pair[0].name, pair[1].name
+                ),
+            ));
+        }
+    }
+    Ok(pieces)
 }
 
 /// A curve of a boundary loop read: sketch curves as the runs they make
@@ -652,10 +743,14 @@ fn curves_of<'a, S>(
 }
 
 /// A curve of a network as agents read it: `Sketch2 c4`, `Sketch2 c4 c5
-/// and its chain`, `edges E{…} of F2.b0`, `the point (5, 5, 10)`.
+/// and its chain`, `edges E{…} of F2.b0`, `the point (5, 5, 10)`, `the
+/// curve of BlendCurve1` (mitcad#3909).
 fn network_curve<K: Kernel>(ctx: &EvalContext<'_, K>, curve: &BoundaryCurveRef) -> String {
     if let Some([x, y, z]) = curve.point {
         return format!("the point ({x}, {y}, {z})");
+    }
+    if let Some(feature) = curve.feature {
+        return format!("the curve of {}", ctx.feature_name(feature));
     }
     if let Some(body) = curve.body {
         if curve.edges.is_empty() {

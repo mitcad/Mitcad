@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A cabinet assembly of five documents of its own beside it (14 items,
+# mitcad#3937): a captured position (#3), a rigid group (#9) and four
+# assembly relationships (#5, #7, #10, #13) between a rail, a spacer
+# and parts inside a sub-assembly. The relationships' rows were
+# measured where the replay had the occurrences before each item: the
+# part inside the sub-assembly where the file places it at its end, the
+# rail where the earlier captured position holds it, every row between
+# them 254 mm off (two items partial, two left out). They are measured
+# where the file places both sides right after the item now: all 12
+# rows constraints, none on fixed geometry; their flips and offset
+# signs are chosen there (inferred). The inserts and the pattern place
+# occurrences, two rigid groups move nothing of their own (skipped).
+parametric: #3,#5,#7,#9,#10,#13
+inferred: #5,#7,#10,#13

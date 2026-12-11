@@ -1,0 +1,159 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a stripe whose two ends lie at one vertex, where its faces come
+tangent and its rounding vanishes into the vertex from both ends, gets
+both its ends there (mitcad#4147, GitHub mitcad/Mitcad#1421).
+
+The case: two bosses joined by a waisted web 24 high, its top rim rounded
+with 5, and a cylinder of radius 10 across the web whose top line touches
+the web's top plane. The cylinder's junction with the web on either side
+is one tangent chain round under the cylinder whose two ends meet at the
+vertex where the cylinder, both pieces of the rim's rounding (split by the
+cylinder) and the web's top face touch tangentially. The contour stops
+there at both its ends, its faces tangent there: one stripe, its
+first and last ends at the same vertex, each vanishing into it. Rounded
+with 2, every selection of the chain threw
+TopOpeBRepDS_DataStructure::Point.
+
+1. ChFi3d_Builder::PerformFilletOnVertex and PerformSingularCorner took
+   the stripe, listed twice in the vertex's stripes (once per end), by
+   its first end both times (ChFi3d_IndexOfSurfData finds the end by the
+   vertex alone): the first end was shrunk to the vertex and given its
+   point twice, the last end never, and the data structure was filled
+   with point 0 for it. ChFi3d_IndexOfSurfDataAt (new) takes a stripe's
+   second listing at a vertex as its last end, as PerformTwoCorner and
+   ExtentTwoCorner already do; both functions use it.
+
+2. ChFi3d_FilDS removes the spine's edge at a stripe's end that ends in a
+   point at a vertex by a vertex interference on that edge, found by
+   searching the spine's edges from the first for one holding the
+   vertex. At the last end of such a stripe it found the first edge,
+   whose start lies there too, and cut it a second time: the last edge
+   was left whole, and on the cylinder's face the old junction stayed as
+   a chain of edges hanging off the vertex, an open shell. There the
+   search now starts from the spine's last edge.
+
+Only a stripe whose first and last vertices are the same vertex, not
+periodic, of more than one edge, is affected; any other stripe takes the
+same paths as before.
+
+With the patch each side, both sides and each edge of a side picked alone
+(which takes the whole chain), with OCCT's defaults and as MitCad rounds
+it, are valid, adding 76.4 mm3 on each side, the new faces within 5 mm
+of the junction's edges.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4147.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 50c47d47..1c21a320 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -10737,6 +10737,44 @@ void ChFi3d_Builder::Compute()
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_IndexOfSurfDataAt
++// purpose  : ChFi3d_IndexOfSurfData of the stripe at position thePos (from
++//           0) in theStripes, the stripes ending at V, with its end there
++//           (theSens). A stripe whose two ends both lie at V (a contour
++//           that comes round to the vertex it started from and stops
++//           there, its rounding vanishing into it from both sides,
++//           mitcad#4147) is listed twice: its first listing is its first
++//           end, its second its last, as PerformTwoCorner takes them.
++//           ChFi3d_IndexOfSurfData alone gives the first end both times, so
++//           that the last end got no point.
++//=======================================================================
++
++static int ChFi3d_IndexOfSurfDataAt(const TopoDS_Vertex&                                V,
++                                    const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                                    const int                                           thePos,
++                                    int&                                                theSens)
++{
++  NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator It(theStripes);
++  for (int i = 0; i < thePos && It.More(); i++)
++  {
++    It.Next();
++  }
++  const occ::handle<ChFiDS_Stripe>& aS      = It.Value();
++  bool                              aSecond = false;
++  NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator Jt(theStripes);
++  for (int i = 0; i < thePos && Jt.More(); i++, Jt.Next())
++  {
++    aSecond = aSecond || Jt.Value() == aS;
++  }
++  if (aSecond && !aS->SetOfSurfData().IsNull() && !aS->Spine()->IsPeriodic())
++  {
++    theSens = -1;
++    return aS->SetOfSurfData()->Length();
++  }
++  return ChFi3d_IndexOfSurfData(V, aS, theSens);
++}
++
+ //=======================================================================
+ // function : PerformSingularCorner
+ // purpose  : Load vertex and degenerated edges.
+@@ -10756,8 +10794,9 @@ void ChFi3d_Builder::PerformSingularCorner(const int Index)
+   {
+     stripe = It.Value();
+     // SurfData concerned and its CommonPoints,
++    // (A stripe listed twice: its first end, then its last.)
+     int  sens                     = 0;
+-    int  num                      = ChFi3d_IndexOfSurfData(Vtx, stripe, sens);
++    int  num                      = ChFi3d_IndexOfSurfDataAt(Vtx, myVDataMap(Index), i, sens);
+     bool isfirst                  = (sens == 1);
+     Fd                            = stripe->SetOfSurfData()->Sequence().Value(num);
+     const ChFiDS_CommonPoint& CV1 = Fd->Vertex(isfirst, 1);
+@@ -11512,12 +11551,15 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+   // (Several fillets ending at the vertex, each vanishing there: each its
+   // contacts within a hundredth of its radius of the vertex, its faces
+   // tangent there, or already ending in a point at it.)
++  // (A stripe listed twice, both its ends at the vertex: its first end,
++  // then its last, ChFi3d_IndexOfSurfDataAt.)
+   bool aAllVanish = myVDataMap(Index).Extent() > 1;
+-  for (It.Initialize(myVDataMap(Index)); It.More() && aAllVanish; It.Next())
++  int  aPos       = 0;
++  for (It.Initialize(myVDataMap(Index)); It.More() && aAllVanish; It.Next(), aPos++)
+   {
+     const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(It.Value()->Spine());
+     int                                sens = 0;
+-    const int                          num  = ChFi3d_IndexOfSurfData(Vtx, It.Value(), sens);
++    const int                          num  = ChFi3d_IndexOfSurfDataAt(Vtx, myVDataMap(Index), aPos, sens);
+     const occ::handle<ChFiDS_SurfData> D    = It.Value()->SetOfSurfData()->Sequence().Value(num);
+     const gp_Pnt                       PV   = BRep_Tool::Pnt(Vtx);
+     const bool                         aPointAtV =
+@@ -11534,7 +11576,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+     sp     = stripe->Spine();
+     // SurfData and its CommonPoints,
+     int sens                      = 0;
+-    int num                       = ChFi3d_IndexOfSurfData(Vtx, stripe, sens);
++    int num                       = ChFi3d_IndexOfSurfDataAt(Vtx, myVDataMap(Index), i, sens);
+     isfirst                       = (sens == 1);
+     // A lone stripe whose end its own walk made (RolledEndCutByEndFace) has
+     // no corner.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 29bb7081..a30b6d58 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -6050,6 +6050,17 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         TopoDS_Edge        Arcspine;
+         TopAbs_Orientation OVtx = TopAbs_FORWARD;
+         BoutdeVtx               = V3.Vertex();
++        // (The stripe's last end at a vertex where its first end lies too:
++        // a contour that comes round to the vertex it started from and
++        // stops there, its rounding vanishing into it from both sides,
++        // mitcad#4147. That end is on the spine's last edge; the search
++        // from the first edge found the first one, whose start lies there
++        // too, and cut it a second time, the last edge left whole.)
++        if (!spine.IsNull() && !Closed && j == SeqFil.Length() && spine->NbEdges() > 1
++            && spine->FirstVertex().IsSame(BoutdeVtx) && spine->LastVertex().IsSame(BoutdeVtx))
++        {
++          NumEdge = spine->NbEdges();
++        }
+ 
+         // (A corner ending in a vertex, ChFi3d_CapAtEndSection: no spine.)
+         while (!spine.IsNull() && NumEdge <= spine->NbEdges() && !Trouve)

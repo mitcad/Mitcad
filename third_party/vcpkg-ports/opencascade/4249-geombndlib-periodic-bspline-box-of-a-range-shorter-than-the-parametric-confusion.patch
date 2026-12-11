@@ -1,0 +1,83 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Bounding box of a B-spline curve over a range (GeomBndLib_BSplineCurve::Box,
+mitcad#4249): a periodic curve's range narrower than
+Precision::PConfusion() was boxed as the whole curve. The range is brought
+into the period by ElCLib::AdjustPeriodic with Precision::PConfusion() as
+its precision, which takes a range that short as a whole turn.
+
+The edge intersection (IntTools_EdgeEdge::FindSolutions) narrows the
+ranges of two edges in turn, each to the box of the other's range. A
+periodic spline outline 2600 mm across crossed at a right angle by a line
+150 mm long narrowed to the crossing at once (a range of 6e-10 of its
+period of 8); its box was then the whole outline's, the line's range stayed
+from its start to 96 mm along it, and the crossing at 75 mm was taken as
+lying on the line's start vertex (BOPAlgo_PaveFiller::PerformEE,
+IntTools_Tools::IsOnPave1 of the range's end), whose tolerance was grown by
+75 mm to cover it. A box notch cut from an extruded spline with its top
+flush with the body's top (the stress corpus of mitcad#2968: a 150 x 150
+notch, 500 deep, its centre on the outer edge of the top) came out as a
+body that passed the shape check with the notch's four top corners merged
+into one vertex of 150 mm tolerance, the top face left with two edges; the
+offset of that body then did not close up.
+
+Now such a range of a periodic curve is boxed by its end points and its
+middle, enlarged by the tolerance and by the curve's speed there times the
+range (over it the curve leaves its chord by less than its second
+derivative times 1e-18). Wider ranges, and every range of a curve that is
+not periodic, are boxed as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4249.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKGeomBase/GeomBndLib/GeomBndLib_BSplineCurve.cxx b/src/ModelingData/TKGeomBase/GeomBndLib/GeomBndLib_BSplineCurve.cxx
+index 0c5aec64..893fe402 100644
+--- a/src/ModelingData/TKGeomBase/GeomBndLib/GeomBndLib_BSplineCurve.cxx
++++ b/src/ModelingData/TKGeomBase/GeomBndLib/GeomBndLib_BSplineCurve.cxx
+@@ -16,6 +16,8 @@
+ #include <ElCLib.hxx>
+ #include <Geom_Geometry.hxx>
+ #include <GeomAdaptor_Curve.hxx>
++#include <gp_Pnt.hxx>
++#include <gp_Vec.hxx>
+ #include <Precision.hxx>
+ #include "GeomBndLib_SplineHelpers.pxx"
+ 
+@@ -35,6 +37,34 @@ Bnd_Box GeomBndLib_BSplineCurve::Box(double theU1, double theU2, double theTol)
+   double                         aU1       = theU1;
+   double                         aU2       = theU2;
+ 
++  // (mitcad#4249) A range of a periodic curve narrower than
++  // Precision::PConfusion(): ElCLib::AdjustPeriodic below takes such a
++  // range as the whole period, and the box was the whole curve's. The edge
++  // intersection (IntTools_EdgeEdge) narrows the ranges of two edges in
++  // turn to the boxes of each other's ranges: a periodic outline 2600 mm
++  // across, crossed at a right angle by a line, narrowed to the crossing
++  // at once (a range of 6e-10), and its box, the whole outline's, kept the
++  // line's range from 0 to 96 of its 150 mm; the crossing at 75 was then
++  // taken as the line's start vertex, grown by 75 mm to cover it (a box
++  // notch flush with the top of an extruded spline: its four top corners
++  // merged into one vertex of 150 mm tolerance). Such a range is the
++  // stretch between its end points: over it the curve deviates from its
++  // chord by less than its second derivative times 1e-18.
++  if (aCurve->IsPeriodic() && theU2 >= theU1 && theU2 - theU1 < Precision::PConfusion())
++  {
++    gp_Pnt aP1, aP2, aPM;
++    gp_Vec aD1;
++    aCurve->D0(theU1, aP1);
++    aCurve->D0(theU2, aP2);
++    aCurve->D1(0.5 * (theU1 + theU2), aPM, aD1);
++    Bnd_Box aBox;
++    aBox.Add(aP1);
++    aBox.Add(aP2);
++    aBox.Add(aPM);
++    aBox.Enlarge(theTol + aD1.Magnitude() * (theU2 - theU1));
++    return aBox;
++  }
++
+   if (std::abs(aCurve->FirstParameter() - aU1) > Precision::Parametric(theTol)
+       || std::abs(aCurve->LastParameter() - aU2) > Precision::Parametric(theTol))
+   {

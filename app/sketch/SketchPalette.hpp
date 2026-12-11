@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+
 #include <QHash>
 #include <QPointer>
 #include <QStringList>
 #include <QWidget>
+
+#include "../framework/Selection.hpp"
 
 class QAbstractButton;
 class QCheckBox;
@@ -80,6 +84,11 @@ public:
   // The command a family button shows and starts ("Lines" ->
   // "sketch.line_midpoint"), "" without that family's button.
   QString familyVariant(const QString& family) const;
+  // What the open sketch lies on (mitcad#4296, sketchPlaneText), asked
+  // with its uid as the title is shown: a line under the title that wraps
+  // and never widens the palette, logged as "Palette sketch plane: Sketch1:
+  // On: …".
+  void setPlaneText(std::function<SketchPlaneText(const QString& sketch)> text) { m_planeText = std::move(text); }
 
 signals:
   // The Auto constraint section was laid out shown: a scroll area around
@@ -157,6 +166,12 @@ private:
   SketchController& m_c;
   CommandRegistry& m_registry;
   QLabel* m_title = nullptr;
+  // What the sketch lies on (mitcad#4296; setPlaneText), on the title's row
+  // and cut to its room (a PlaneLine), and its line last
+  // logged.
+  QLabel* m_plane = nullptr;
+  std::function<SketchPlaneText(const QString&)> m_planeText;
+  QString m_loggedPlane;
   QLabel* m_status = nullptr;
   // The solve's warnings and information under the status, each with its
   // level's icon (mitcad#1040: redundant constraints, unmet inactive ones).

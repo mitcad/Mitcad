@@ -221,9 +221,20 @@ std::unique_ptr<ViewEglContext> ViewEglContext::make(const QSurfaceFormat& forma
           const EGLDeviceEXT device = devices[static_cast<std::size_t>(index)];
           const char* deviceExtensions =
               queryDeviceString != nullptr ? queryDeviceString(device, EGL_EXTENSIONS) : nullptr;
-          candidates.push_back({QStringLiteral("EGL device %1 of %2").arg(index + 1).arg(listed),
-                                getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, device, nullptr),
-                                hasExtension(deviceExtensions, "EGL_MESA_device_software")});
+          const bool software = hasExtension(deviceExtensions, "EGL_MESA_device_software");
+          // Named by its card's device file where it has one, so that a
+          // failure says which card's device failed (mitcad#3155: Mesa
+          // lists a device for the NVIDIA card too, which it cannot drive).
+          const char* file = queryDeviceString != nullptr && hasExtension(deviceExtensions, "EGL_EXT_device_drm")
+                                 ? queryDeviceString(device, EGL_DRM_DEVICE_FILE_EXT)
+                                 : nullptr;
+          QString name = QStringLiteral("EGL device %1 of %2").arg(index + 1).arg(listed);
+          if (file != nullptr && file[0] != '\0') {
+            name += QStringLiteral(" (%1)").arg(QString::fromLocal8Bit(file));
+          } else if (software) {
+            name += QStringLiteral(" (software)");
+          }
+          candidates.push_back({name, getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, device, nullptr), software});
         }
       }
     }

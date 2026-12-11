@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include <BRepTools_Modifier.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <ElCLib.hxx>
 #include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAbs_CurveType.hxx>
@@ -31,6 +33,8 @@
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
+#include <Geom_ToroidalSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
@@ -38,6 +42,7 @@
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
@@ -45,7 +50,12 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
@@ -662,6 +672,202 @@ ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& fa
     return modified(result, modification, changed, exact);
   } catch (const Standard_Failure&) {
     return nullptr;
+  }
+}
+
+namespace {
+
+// Faces on a surface of revolution of a circle put on the same spindle
+// torus, framed so that the torus' parameters are the revolution's with v
+// moved by `shift`: each face's pcurves are its old ones moved by that,
+// exactly, and its 3D curves stay. (Projected on the torus they would come
+// out wrong: OCCT's projection of a circle on a torus takes a parallel past
+// the axis, on the torus' inner part, for one of its outer part, at v = 0
+// instead of near pi and half a turn round in u; mitcad#4048.)
+class SpindleTori : public BRepTools_Modification {
+public:
+  struct Face {
+    occ::handle<Geom_Surface> surface; // in the face's local frame
+    double shift = 0.0;
+  };
+  ShapeData<Face> faces;
+
+  bool NewSurface(const TopoDS_Face& F, occ::handle<Geom_Surface>& S, TopLoc_Location& L, double& Tol,
+                  bool& RevWires, bool& RevFace) override {
+    const Face* face = faces.Seek(F);
+    if (face == nullptr) {
+      return false;
+    }
+    BRep_Tool::Surface(F, L);
+    S = face->surface;
+    Tol = BRep_Tool::Tolerance(F);
+    RevWires = false;
+    RevFace = false;
+    return true;
+  }
+
+  bool NewCurve(const TopoDS_Edge&, occ::handle<Geom_Curve>&, TopLoc_Location&, double&) override { return false; }
+
+  bool NewPoint(const TopoDS_Vertex&, gp_Pnt&, double&) override { return false; }
+
+  bool NewCurve2d(const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Edge&, const TopoDS_Face&,
+                  occ::handle<Geom2d_Curve>& C, double& Tol) override {
+    const Face* face = faces.Seek(F);
+    if (face == nullptr) {
+      return false;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> old = BRep_Tool::CurveOnSurface(E, F, first, last);
+    if (old.IsNull()) {
+      return false;
+    }
+    C = occ::down_cast<Geom2d_Curve>(old->Translated(gp_Vec2d(0.0, face->shift)));
+    Tol = BRep_Tool::Tolerance(E);
+    return !C.IsNull();
+  }
+
+  bool NewParameter(const TopoDS_Vertex&, const TopoDS_Edge&, double&, double&) override { return false; }
+
+  GeomAbs_Shape Continuity(const TopoDS_Edge& E, const TopoDS_Face& F1, const TopoDS_Face& F2, const TopoDS_Edge&,
+                           const TopoDS_Face&, const TopoDS_Face&) override {
+    return BRep_Tool::Continuity(E, F1, F2);
+  }
+};
+
+// The spindle torus `face` lies on (see spindle_tori), in the face's local
+// frame, and the shift of its v from the face's surface's; none for any
+// other face.
+std::optional<SpindleTori::Face> spindle_torus(const TopoDS_Face& face) {
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    if (BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face)) {
+      return std::nullopt;
+    }
+  }
+  TopLoc_Location location;
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+  if (!surface.IsNull() && surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
+    surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
+  }
+  const occ::handle<Geom_SurfaceOfRevolution> revolution = occ::down_cast<Geom_SurfaceOfRevolution>(surface);
+  if (revolution.IsNull()) {
+    return std::nullopt;
+  }
+  occ::handle<Geom_Curve> meridian = revolution->BasisCurve();
+  if (const occ::handle<Geom_TrimmedCurve> trimmed = occ::down_cast<Geom_TrimmedCurve>(meridian)) {
+    meridian = trimmed->BasisCurve();
+  }
+  const occ::handle<Geom_Circle> circle = occ::down_cast<Geom_Circle>(meridian);
+  if (circle.IsNull()) {
+    return std::nullopt;
+  }
+  // The axis in the circle's plane, nearer its centre than its radius, the
+  // centre off it (a sphere is left as it is). (Within 1e-9 rad: a sweep's
+  // circle is turned with rounding; the points are checked below.)
+  const gp_Circ circ = circle->Circ();
+  const gp_Ax1 axis = revolution->Axis();
+  if (std::abs(circ.Axis().Direction().Dot(axis.Direction())) > 1e-9 ||
+      gp_Pln(circ.Location(), circ.Axis().Direction()).Distance(axis.Location()) > Precision::Confusion()) {
+    return std::nullopt;
+  }
+  const gp_Lin line(axis);
+  const double major = line.Distance(circ.Location());
+  if (major <= Precision::Confusion() || major >= circ.Radius() - Precision::Confusion()) {
+    return std::nullopt;
+  }
+  // The torus about the same axis, centred at the circle's centre's foot on
+  // it, its x towards the circle's centre: its u is then the revolution's.
+  // The circle's point at t lies at the angle `turn` + t (or `turn` - t when
+  // the circle runs the other way round in the plane of x and the axis) from
+  // x towards the axis' direction, which is the torus' v (in the other case
+  // the torus' frame takes the axis reversed, an indirect one, so that its
+  // v is t - `turn` and its normal still the revolution's).
+  const gp_Pnt foot = ElCLib::Value(ElCLib::Parameter(line, circ.Location()), line);
+  const gp_Dir z = axis.Direction();
+  const gp_Dir x(gp_Vec(foot, circ.Location()));
+  const gp_Dir xc = circ.XAxis().Direction();
+  const gp_Dir yc = circ.YAxis().Direction();
+  const double a = xc.Dot(x);
+  const double b = xc.Dot(z);
+  const double c = yc.Dot(x);
+  const double d = yc.Dot(z);
+  const double turn = std::atan2(b, a);
+  gp_Ax3 frame(foot, z, x);
+  double shift = turn;
+  if (a * d - b * c < 0.0) {
+    frame.ZReverse();
+    shift = -turn;
+  }
+  const occ::handle<Geom_Surface> torus = new Geom_ToroidalSurface(frame, major, circ.Radius());
+  // The face's middle at a v in [0, 2pi) (as the kernel's own tori have it).
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  shift -= 2.0 * kPi * std::floor(((v0 + v1) / 2.0 + shift) / (2.0 * kPi));
+  // The same points at the same parameters, over the face.
+  constexpr int kGrid = 6;
+  for (int i = 0; i <= kGrid; ++i) {
+    for (int j = 0; j <= kGrid; ++j) {
+      const double u = u0 + (u1 - u0) * i / kGrid;
+      const double v = v0 + (v1 - v0) * j / kGrid;
+      if (surface->Value(u, v).Distance(torus->Value(u, v + shift)) > Precision::Confusion()) {
+        return std::nullopt;
+      }
+    }
+  }
+  SpindleTori::Face out;
+  out.surface = torus;
+  out.shift = shift;
+  return out;
+}
+
+} // namespace
+
+ShapePtr spindle_tori(const Shape& shape, std::string* refused) {
+  const auto refuse = [&](const std::string& why) {
+    if (refused != nullptr) {
+      *refused = why;
+    }
+    return ShapePtr();
+  };
+  try {
+    OCC_CATCH_SIGNALS
+    const occ::handle<SpindleTori> modification = new SpindleTori();
+    std::vector<int> changed;
+    for (int i = 0; i < shape.face_count(); ++i) {
+      if (std::optional<SpindleTori::Face> on = spindle_torus(shape.face(i))) {
+        modification->faces.Bind(shape.face(i), *on);
+        changed.push_back(i);
+      }
+    }
+    if (changed.empty()) {
+      return nullptr;
+    }
+    BRepTools_Modifier modifier(shape.occt(), modification);
+    if (!modifier.IsDone()) {
+      return refuse("the kernel did not rebuild the body with the torus");
+    }
+    for (const int i : changed) {
+      if (!BRepCheck_Analyzer(modifier.ModifiedShape(shape.face(i))).IsValid()) {
+        return refuse("a face on its torus does not check valid");
+      }
+    }
+    std::vector<Shape::NamedFace> named;
+    named.reserve(static_cast<std::size_t>(shape.face_count()));
+    for (int i = 0; i < shape.face_count(); ++i) {
+      named.push_back({modifier.ModifiedShape(shape.face(i)), shape.face_names(i)});
+    }
+    auto out = std::make_shared<Shape>(modifier.ModifiedShape(shape.occt()), named);
+    if (out->face_count() != shape.face_count()) {
+      return refuse("the body on the torus has another number of faces");
+    }
+    out->set_unified(shape.unified());
+    out->copy_notes(shape);
+    return out;
+  } catch (const Standard_Failure& failure) {
+    return refuse(std::string("the kernel failed: ") + failure.what());
   }
 }
 

@@ -163,17 +163,113 @@ fn equal_lines_between_arcs() -> (Document<MockKernel>, String, String, String) 
     (d, upper, left_arc, equal)
 }
 
-/// The fillet of R 2 shortens the upper line to about 19.5 mm; the lower
-/// one, its ends on the arcs' circles, cannot be shorter than 20.36 mm: the
-/// Equal blocks it, not the 2 mm distance, the parallels or the fillet's
-/// own tangents and radius.
+/// The ticket's first case: the fillet of R 2 trims the upper line to about
+/// 19.5 mm, and the lower one, its ends on the arcs' circles, cannot be
+/// shorter than 20.36 mm. Since mitcad#4086 the Equal keeps meaning the
+/// upper line's whole side up to its sharp corner (a construction line
+/// from its far end to the corner kept on it), so the fillet holds and
+/// nothing moves.
+#[test]
+fn a_fillet_keeps_the_equal_on_the_line_s_whole_side() {
+    let (mut d, upper, left_arc, equal) = equal_lines_between_arcs();
+    let before = sketch(&d);
+    let point = |s: &Value, id: &str| -> [f64; 2] {
+        let at = &s["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap_or_else(|| panic!("no {id} in {s}"))["at"];
+        [at[0].as_f64().unwrap(), at[1].as_f64().unwrap()]
+    };
+    let (far, corner) = (
+        field(&before, &upper, "end"),
+        field(&before, &upper, "start"),
+    );
+    command(
+        &mut d,
+        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": upper, "b": left_arc, "radius": 2}),
+    );
+    let s = sketch(&d);
+    assert!(s["solved"].as_bool().unwrap(), "{s}");
+    for p in [&far, &corner] {
+        let (was, now) = (point(&before, p.as_str()), point(&s, p.as_str()));
+        assert!(
+            (was[0] - now[0]).abs() <= 1e-6 && (was[1] - now[1]).abs() <= 1e-6,
+            "{p} moved from {was:?} to {now:?}"
+        );
+    }
+    let k = s["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == equal.as_str())
+        .unwrap_or_else(|| panic!("no {equal} in {s}"))
+        .clone();
+    let side = k["a"].as_str().unwrap().to_owned();
+    assert_ne!(side, upper, "{k}");
+    assert_eq!(field(&s, &side, "start"), corner, "{k}");
+    assert_eq!(field(&s, &side, "end"), far, "{k}");
+}
+
+/// The upper line c6 from the fixed p4 (0, 10) to (15, 10) and the lower
+/// line c9 from the fixed p7 (0, -10), 15 mm long (the parameter `lower`),
+/// both parallel to the construction centre line c3 along y = 0 and Equal
+/// (k14); the fixed line c10 at x = 25 from y -12 to 6, which the upper line
+/// meets only where both are extended, at (25, 10). Two fixed points frame
+/// the view as in the UI test (`tools/ui-scripts/sketch-conflict.json`, the
+/// same sketch).
+fn equal_line_short_of_a_fixed_line() -> Document<MockKernel> {
+    let mut d = Document::new(MockKernel::default());
+    command(
+        &mut d,
+        json!({"cmd": "add_parameter", "name": "lower", "value": 15}),
+    );
+    command(
+        &mut d,
+        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+            "entities": [
+                {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
+                {"id": "p2", "type": "point", "at": [35.36, 0], "fixed": true},
+                {"id": "c3", "type": "line", "start": "p1", "end": "p2", "construction": true},
+                {"id": "p4", "type": "point", "at": [0, 10], "fixed": true},
+                {"id": "p5", "type": "point", "at": [15, 10]},
+                {"id": "c6", "type": "line", "start": "p4", "end": "p5"},
+                {"id": "p7", "type": "point", "at": [0, -10], "fixed": true},
+                {"id": "p8", "type": "point", "at": [15, -10]},
+                {"id": "c9", "type": "line", "start": "p7", "end": "p8"},
+                {"id": "p20", "type": "point", "at": [25, -12]},
+                {"id": "p21", "type": "point", "at": [25, 6]},
+                {"id": "c10", "type": "line", "start": "p20", "end": "p21", "fixed": true},
+                {"id": "p18", "type": "point", "at": [-25, -30], "fixed": true},
+                {"id": "p19", "type": "point", "at": [70, 30], "fixed": true}],
+            "constraints": [
+                {"id": "k12", "type": "parallel", "a": "c6", "b": "c3"},
+                {"id": "k13", "type": "parallel", "a": "c9", "b": "c3"},
+                {"id": "k14", "type": "equal", "a": "c6", "b": "c9"}],
+            "dimensions": [
+                {"id": "k15", "type": "length", "line": "c9", "value": "lower"}]}}),
+    );
+    let s = sketch(&d);
+    assert!(s["solved"].as_bool().unwrap(), "{s}");
+    assert_eq!(s["conflicts"], json!([]), "{s}");
+    d
+}
+
+/// The fillet of R 2 of the upper line and the fixed line keeps their
+/// sharp corner at (25, 10), where they meet when extended: the upper line
+/// is then 25 mm long up to it, and its Equal with the 15 mm lower line
+/// (kept on the upper line's whole side, mitcad#4086) blocks it, not the
+/// parallels, the lower line's length or the fillet's own tangents and
+/// radius.
 #[test]
 fn a_fillet_the_equal_blocks_names_the_equal_without_ids() {
-    let (mut d, upper, left_arc, equal) = equal_lines_between_arcs();
+    let mut d = equal_line_short_of_a_fixed_line();
+    let equal = "k14".to_owned();
     let before = sketch(&d);
     let error = rejected(
         &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": upper, "b": left_arc, "radius": 2}),
+        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": "c6", "b": "c10", "radius": 2}),
     );
     let (message, ids) = conflict::split(&error);
     let said = FeatureError::from_text(message);
@@ -195,12 +291,29 @@ fn a_fillet_the_equal_blocks_names_the_equal_without_ids() {
     let after = sketch(&d);
     assert_eq!(after["constraints"], before["constraints"]);
     assert_eq!(after["dimensions"], before["dimensions"]);
-    // A small fillet fits (the line stays longer than the lower one can
-    // be short).
+    // The lower line 25 mm long: the fillet holds, the Equal on the upper
+    // line's whole side from p4 to the corner.
     command(
         &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": upper, "b": left_arc, "radius": 0.5}),
+        json!({"cmd": "set_parameter", "name": "lower", "value": 25}),
     );
+    command(
+        &mut d,
+        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": "c6", "b": "c10", "radius": 2}),
+    );
+    let s = sketch(&d);
+    assert!(s["solved"].as_bool().unwrap(), "{s}");
+    let k = s["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "k14")
+        .unwrap_or_else(|| panic!("no k14 in {s}"))
+        .clone();
+    assert_eq!(k["b"], "c9", "{k}");
+    let side = k["a"].as_str().unwrap().to_owned();
+    assert_ne!(side, "c6", "{k}");
+    assert_eq!(field(&s, &side, "start"), "p4", "{k}");
 }
 
 /// A constraint that contradicts the others is refused by what blocks it,

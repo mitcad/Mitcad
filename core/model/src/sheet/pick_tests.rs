@@ -638,3 +638,100 @@ fn a_boundary_point_is_saved_only_when_given() {
     assert_eq!(text["at"], json!([17.5, 0.0]), "{text}");
     assert_eq!(serde_json::from_value::<BoundaryRef>(text).unwrap(), placed);
 }
+
+/// A panel of F3 beside [`panel_beside_bend`]'s, `slot`, its chart the
+/// square `x0..x0 + 10` by `0..10` on `frame`; its sides `10 slot + 1`
+/// (bottom) to `10 slot + 4` (left) run counter-clockwise.
+fn square_panel(slot: u32, frame: SketchFrame, x0: f64) -> SheetPatch {
+    let corners = [[x0, 0.0], [x0 + 10.0, 0.0], [x0 + 10.0, 10.0], [x0, 10.0]];
+    let region = MaterialRegion::from_legacy(&SheetRegion {
+        loops: vec![SheetLoop {
+            segments: (0..4)
+                .map(|i| SheetSegment {
+                    id: beside_curve(10 * slot + i as u32 + 1),
+                    geometry: crate::profile::SegmentGeometry::Line {
+                        start: corners[i],
+                        end: corners[(i + 1) % 4],
+                    },
+                })
+                .collect(),
+        }],
+    })
+    .unwrap();
+    SheetPatch {
+        domain: SheetDomainRef::Panel(PanelId {
+            feature: uid("F3"),
+            slot,
+        }),
+        regions: vec![region],
+        embedding: SheetEmbedding::Plane {
+            front_frame: frame,
+            front_to_back_sign: MaterialParity::Positive,
+        },
+    }
+}
+
+/// The kernel joins the coplanar caps of panels that meet at a seam into
+/// one face named after one of them (mitcad#4051: a flat sheet of several
+/// panels, its whole front one face): the edge between a panel's wall and
+/// that face is the wall's boundary, straight, whichever panel names the
+/// face. A wall on a panel in another plane is not.
+#[test]
+fn a_wall_on_a_joined_cap_of_coplanar_panels_is_its_panels_boundary() {
+    let mut state = panel_beside_bend();
+    let flat = SketchFrame {
+        origin: [0.0, 0.0, 0.0],
+        x_axis: [1.0, 0.0, 0.0],
+        y_axis: [0.0, 1.0, 0.0],
+    };
+    // Panel 1 beside panel 0 in its plane; panel 2 standing up at x = 30.
+    state.charts.push(square_panel(1, flat, 10.0));
+    state.charts.push(square_panel(
+        2,
+        SketchFrame {
+            origin: [30.0, 0.0, 0.0],
+            x_axis: [0.0, 1.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        },
+        0.0,
+    ));
+    let panel = |slot| {
+        SheetDomainRef::Panel(PanelId {
+            feature: uid("F3"),
+            slot,
+        })
+    };
+    // Panel 1's bottom (curve 11), under the cap named after panel 0, on
+    // the front and on the back, either way round, with the point picked.
+    for edge in [
+        "E{F3:sheet_front(0)|F3:sheet_side1(F3:sheet_curve(11))}",
+        "E{F3:sheet_side1(F3:sheet_curve(11))|F3:sheet_back(0)}",
+    ] {
+        for at in [None, Some([15.0, 0.0, 0.0])] {
+            let answer = reference(&state, 1.0, None, Some(edge), at).unwrap();
+            assert_eq!(
+                serde_json::from_value::<SheetDomainRef>(answer["domain"].clone()).unwrap(),
+                panel(1),
+                "{answer}"
+            );
+            assert_eq!(
+                answer["boundary"]["curve"],
+                json!(beside_curve(11)),
+                "{answer}"
+            );
+            assert_eq!(answer["boundary"]["panel"]["slot"], json!(1), "{answer}");
+            assert_eq!(answer["straight"], json!(true), "{answer}");
+        }
+    }
+    // Panel 2 stands in another plane: its wall's edge with panel 0's cap
+    // names no boundary.
+    let answer = reference(
+        &state,
+        1.0,
+        None,
+        Some("E{F3:sheet_front(0)|F3:sheet_side2(F3:sheet_curve(21))}"),
+        None,
+    )
+    .unwrap();
+    assert!(answer.get("boundary").is_none(), "{answer}");
+}

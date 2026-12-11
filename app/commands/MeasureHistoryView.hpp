@@ -27,6 +27,12 @@ class MeasureHistory;
 //     settings: the components' lines and callouts of Measure's readout
 //     over the view ("Measure Show Δx Δy Δz in the View on|off");
 //
+//   - Also show in inches (in an imperial design: Also show in
+//     millimeters; mitcad#4288), a check under it kept in the local
+//     settings, off until turned on: each length, area and volume of the
+//     panel, the view's readout and the history also in the other unit,
+//     "25.4 mm (1.000 in)" ("Measure Also show in other unit on|off");
+//
 //   - the history, folded when the panel opens: its header "History (n)"
 //     unfolds it, its ⋯ menu has Copy All and Clear; one line a row,
 //     newest first, in a list of limited height that scrolls. A click on a
@@ -52,10 +58,17 @@ public:
     // Show Δx Δy Δz in the View turned on or off (mitcad#3551; the setting
     // is saved already).
     std::function<void(bool shown)> componentsShown;
+    // Also show in inches|millimeters turned on or off (mitcad#4288; the
+    // setting is saved already): Measure measures again.
+    std::function<void(bool shown)> otherUnitShown;
   };
 
   explicit MeasureHistoryView(const MeasureHistory& history, QWidget* parent = nullptr);
   void setActions(Actions actions) { m_actions = std::move(actions); }
+  // The design's length unit ("mm", "in", ...): the other unit's check says
+  // "Also show in inches" in a metric design, "Also show in millimeters" in
+  // an imperial one (mitcad#4288, otherLengthUnit).
+  void setLengthUnit(const QString& unit);
   // The rows again from the history; logs them, and their places once laid
   // out.
   void refresh();
@@ -79,6 +92,7 @@ private:
   const MeasureHistory& m_history;
   Actions m_actions;
   QCheckBox* m_components = nullptr; // Show Δx Δy Δz in the View (mitcad#3551)
+  QCheckBox* m_otherUnit = nullptr;  // Also show in inches|millimeters (mitcad#4288)
   QToolButton* m_toggle = nullptr; // "History (n)": folds the history
   QToolButton* m_more = nullptr;   // ⋯: Copy All, Clear
   QListWidget* m_list = nullptr;

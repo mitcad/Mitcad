@@ -11,6 +11,7 @@
 #include <utility>
 
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonDocument>
 
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -25,6 +26,7 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
 #include "../framework/Selection.hpp"
@@ -81,6 +83,10 @@ std::optional<SketchSurface> SketchSurface::fromJson(const QJsonValue& value) {
     result.m_kind = Kind::Cylinder;
   } else if (kindName == QStringLiteral("cone")) {
     result.m_kind = Kind::Cone;
+  } else if (kindName == QStringLiteral("general_cone")) {
+    result.m_kind = Kind::GeneralCone; // mitcad#4290
+  } else if (kindName == QStringLiteral("general_cylinder")) {
+    result.m_kind = Kind::GeneralCylinder;
   } else {
     return std::nullopt; // a plane
   }
@@ -106,6 +112,43 @@ std::optional<SketchSurface> SketchSurface::fromJson(const QJsonValue& value) {
   result.m_radius = surface.value(QStringLiteral("radius")).toDouble();
   result.m_halfAngle = surface.value(QStringLiteral("half_angle")).toDouble();
   result.m_internal = surface.value(QStringLiteral("internal")).toBool();
+  if (result.general()) {
+    // The model's map sampled (mitcad#4290, sketch_surface.rs lattice_json).
+    const QJsonObject lattice = surface.value(QStringLiteral("lattice")).toObject();
+    const QJsonArray from = lattice.value(QStringLiteral("from")).toArray();
+    const QJsonArray to = lattice.value(QStringLiteral("to")).toArray();
+    const QJsonArray points = lattice.value(QStringLiteral("points")).toArray();
+    const QJsonArray normals = lattice.value(QStringLiteral("normals")).toArray();
+    const int count = lattice.value(QStringLiteral("count")).toInt();
+    if (!(result.m_radius > 0.0) || count < 2 || from.size() < 2 || to.size() < 2 ||
+        points.size() != count * count || normals.size() != count * count) {
+      return std::nullopt;
+    }
+    result.m_from = V2{from.at(0).toDouble(), from.at(1).toDouble()};
+    result.m_to = V2{to.at(0).toDouble(), to.at(1).toDouble()};
+    if (!(result.m_to.x > result.m_from.x) || !(result.m_to.y > result.m_from.y)) {
+      return std::nullopt;
+    }
+    result.m_count = count;
+    result.m_points.reserve(static_cast<std::size_t>(points.size()));
+    result.m_normals.reserve(static_cast<std::size_t>(normals.size()));
+    for (int i = 0; i < points.size(); ++i) {
+      const std::optional<gp_XYZ> point = xyzOf(points.at(i));
+      const std::optional<gp_XYZ> normal = xyzOf(normals.at(i));
+      if (!point || !normal) {
+        return std::nullopt;
+      }
+      result.m_points.push_back(*point);
+      result.m_normals.push_back(*normal);
+    }
+    // The key without the samples' text, which is long: their hash.
+    QJsonObject described = surface;
+    described.remove(QStringLiteral("lattice"));
+    result.m_signature = QString::fromUtf8(QJsonDocument(described).toJson(QJsonDocument::Compact)) +
+                         QStringLiteral("|lattice %1").arg(
+                             static_cast<qulonglong>(qHash(QJsonDocument(lattice).toJson(QJsonDocument::Compact))), 0, 16);
+    return result;
+  }
   if (result.m_kind == Kind::Cone && !(result.m_halfAngle > 0.0 && result.m_halfAngle < kSurfacePi / 2.0)) {
     return std::nullopt;
   }
@@ -117,7 +160,26 @@ std::optional<SketchSurface> SketchSurface::fromJson(const QJsonValue& value) {
   return result;
 }
 
+gp_XYZ SketchSurface::sampled(const std::vector<gp_XYZ>& samples, const V2& p) const {
+  const int last = m_count - 1;
+  const double u = (p.x - m_from.x) / (m_to.x - m_from.x) * last;
+  const double v = (p.y - m_from.y) / (m_to.y - m_from.y) * last;
+  const int i = std::clamp(static_cast<int>(std::floor(u)), 0, last - 1);
+  const int j = std::clamp(static_cast<int>(std::floor(v)), 0, last - 1);
+  const double fu = u - i;
+  const double fv = v - j;
+  const auto at = [this, &samples](int column, int row) {
+    return samples[static_cast<std::size_t>(row) * static_cast<std::size_t>(m_count) +
+                   static_cast<std::size_t>(column)];
+  };
+  return at(i, j) * ((1.0 - fu) * (1.0 - fv)) + at(i + 1, j) * (fu * (1.0 - fv)) + at(i, j + 1) * ((1.0 - fu) * fv) +
+         at(i + 1, j + 1) * (fu * fv);
+}
+
 void SketchSurface::prepare() {
+  if (general()) {
+    return; // the lattice is the map (mitcad#4290)
+  }
   const gp_XYZ a = m_axis.XYZ();
   const gp_XYZ toOrigin = m_frame.origin.XYZ() - m_origin.XYZ();
   m_centre = m_kind == Kind::Cylinder ? m_origin : gp_Pnt(m_origin.XYZ() + a * toOrigin.Dot(a));
@@ -146,10 +208,19 @@ void SketchSurface::transform(const gp_Trsf& placement) {
   m_frame.origin.Transform(placement);
   m_frame.x_axis.Transform(placement);
   m_frame.y_axis.Transform(placement);
+  for (gp_XYZ& point : m_points) {
+    point = gp_Pnt(point).Transformed(placement).XYZ();
+  }
+  for (gp_XYZ& normal : m_normals) {
+    normal = gp_Vec(normal).Transformed(placement).XYZ();
+  }
   prepare();
 }
 
 gp_Pnt SketchSurface::point(const V2& p) const {
+  if (general()) {
+    return gp_Pnt(sampled(m_points, p));
+  }
   const gp_XYZ a = m_axis.XYZ();
   const gp_XYZ d = m_frame.point(gp_Pnt2d(p.x, p.y)).XYZ() - m_centre.XYZ();
   const double s = d.Dot(m_y.XYZ());
@@ -168,6 +239,10 @@ gp_Pnt SketchSurface::point(const V2& p) const {
 }
 
 gp_Dir SketchSurface::outward(const V2& p) const {
+  if (general()) {
+    const gp_XYZ normal = sampled(m_normals, p);
+    return normal.Modulus() < 1e-12 ? m_frame.normal() : gp_Dir(normal);
+  }
   const gp_XYZ a = m_axis.XYZ();
   const gp_XYZ d = m_frame.point(gp_Pnt2d(p.x, p.y)).XYZ() - m_centre.XYZ();
   const double s = d.Dot(m_y.XYZ());
@@ -190,6 +265,9 @@ gp_Dir SketchSurface::outward(const V2& p) const {
 double SketchSurface::step() const { return std::max(0.05, 0.05 * m_radius); }
 
 std::vector<V2> SketchSurface::turns(const V2& p) const {
+  if (general()) {
+    return {}; // a general face does not go around (mitcad#4290)
+  }
   // The wrap's coordinates of a carrier point, across the axis and along
   // it, are affine in the sketch point (point() above): turned there, then
   // solved back.
@@ -227,6 +305,11 @@ std::vector<V2> SketchSurface::turns(const V2& p) const {
 }
 
 QString SketchSurface::describe() const {
+  if (general()) {
+    return QStringLiteral("%1, size %2 mm")
+        .arg(m_kind == Kind::GeneralCone ? QStringLiteral("general cone") : QStringLiteral("general cylinder"))
+        .arg(m_radius, 0, 'f', 3);
+  }
   QString text = QStringLiteral("%1, radius %2 mm")
                      .arg(m_kind == Kind::Cylinder ? QStringLiteral("cylinder") : QStringLiteral("cone"))
                      .arg(m_radius, 0, 'f', 3);
@@ -350,8 +433,11 @@ TopoDS_Shape wrappedFace(const TopoDS_Shape& flat, const SketchSurface& surface)
 }
 
 bool isDevelopedFace(const SelectionItem& item) {
+  // A free-form face ("other": a spline, an extruded or lofted surface) is
+  // the model's to develop or refuse in words (mitcad#4290).
   return item.kind == SelectKind::Face &&
-         (item.geometry == QStringLiteral("cylinder") || item.geometry == QStringLiteral("cone"));
+         (item.geometry == QStringLiteral("cylinder") || item.geometry == QStringLiteral("cone") ||
+          item.geometry == QStringLiteral("other"));
 }
 
 double developedAngle(const gp_Dir& axis, const gp_Pnt& axisPoint, const gp_Pnt& at) {
@@ -367,7 +453,10 @@ double developedAngle(const gp_Dir& axis, const gp_Pnt& axisPoint, const gp_Pnt&
 
 QJsonObject developedPlane(const SelectionItem& item, const std::function<QJsonValue(const QJsonObject&)>& query) {
   double angle = 0.0;
-  if (item.at && query) {
+  // A free-form face has no axis: the model puts the sketch's origin in the
+  // face's middle (mitcad#4290).
+  const bool turned = item.geometry == QStringLiteral("cylinder") || item.geometry == QStringLiteral("cone");
+  if (turned && item.at && query) {
     try {
       const QJsonValue answer = query({{QStringLiteral("query"), QStringLiteral("faces")},
                                        {QStringLiteral("body"), item.owner},

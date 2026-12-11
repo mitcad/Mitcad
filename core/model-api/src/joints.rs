@@ -66,6 +66,11 @@ pub(crate) struct AddJoint {
     slide_axis: SlideAxis,
     a: OriginInput,
     b: OriginInput,
+    /// X Offset and Y Offset (mitcad#4298).
+    #[serde(default)]
+    x_offset: Option<ValueInput>,
+    #[serde(default)]
+    y_offset: Option<ValueInput>,
     #[serde(default)]
     offset: Option<ValueInput>,
     #[serde(default)]
@@ -409,6 +414,8 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     slide_axis,
                     a,
                     b,
+                    x_offset,
+                    y_offset,
                     offset,
                     angle,
                     flip,
@@ -428,6 +435,8 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     b: self
                         .origin_from(c, b)
                         .map_err(|e| ApiError(format!("b: {e}")))?,
+                    x_offset,
+                    y_offset,
                     offset,
                     angle,
                     flip,

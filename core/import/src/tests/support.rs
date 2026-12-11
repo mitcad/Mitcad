@@ -658,6 +658,14 @@ impl Kernel for TestKernel {
         self.mock.hole_tool(spec)
     }
 
+    // The mock's revolve (mitcad#3975: the two-sided revolve's test).
+    fn revolve(
+        &self,
+        spec: &mitcad_model::RevolveSpec<'_, MockShape>,
+    ) -> Result<MockShape, KernelError> {
+        self.mock.revolve(spec)
+    }
+
     // The edges the test gives curves (`mock.edge_curves`); the others
     // are not measured.
     fn edge_geometry(

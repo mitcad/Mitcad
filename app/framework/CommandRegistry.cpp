@@ -266,14 +266,23 @@ ContextShortcuts CommandRegistry::shortcuts(const QString& id) const {
 
 ShortcutBinding CommandRegistry::binding(const CommandDef& def, unsigned contexts,
                                          const QKeySequence& primary) const {
-  return {def.id, def.name, contexts, primary, def.shortcut, def.alternates, false};
+  // The alternates only where they work (mitcad#4127: Recent Commands' R
+  // outside sketches).
+  const bool alternates = def.alternateContexts == 0 || (contexts & ~def.alternateContexts) == 0;
+  return {def.id, def.name, contexts, primary, def.shortcut, alternates ? def.alternates : QList<QKeySequence>(),
+          false};
 }
 
 QList<ShortcutBinding> CommandRegistry::bindings(const CommandDef& def, const ContextShortcuts& keys) const {
   QList<ShortcutBinding> list;
   for (auto it = keys.cbegin(); it != keys.cend(); ++it) {
-    const auto same = std::find_if(list.begin(), list.end(),
-                                   [&it](const ShortcutBinding& entry) { return entry.primary == it.value(); });
+    // A context with the alternates and one without them are apart.
+    const auto withAlternates = [&def](unsigned contexts) {
+      return def.alternateContexts == 0 || (contexts & ~def.alternateContexts) == 0;
+    };
+    const auto same = std::find_if(list.begin(), list.end(), [&it, &withAlternates](const ShortcutBinding& entry) {
+      return entry.primary == it.value() && withAlternates(entry.contexts) == withAlternates(it.key());
+    });
     if (same != list.end()) {
       same->contexts |= it.key();
     } else {
@@ -292,7 +301,10 @@ QList<QKeySequence> CommandRegistry::effectiveShortcuts(const QString& id,
 QList<QKeySequence> CommandRegistry::effectiveKeys(const CommandDef& def, const QSettings& settings) const {
   if (m_disabledShortcuts.contains(def.id)) return {};
   const unsigned context = activeContext(contextsOf(def));
-  return binding(def, context, savedShortcut(settings, def, context)).effectiveKeys();
+  ShortcutBinding keys = binding(def, context, savedShortcut(settings, def, context));
+  // Its alternates switched off for now (CommandDef::alternatesActive).
+  if (m_alternatesOff.contains(def.id)) keys.alternates.clear();
+  return keys.effectiveKeys();
 }
 
 QList<QKeySequence> CommandRegistry::effectiveShortcuts(const QString& id) const {
@@ -510,6 +522,22 @@ void CommandRegistry::updateOverlayKeys(const QSettings& settings) {
 }
 
 void CommandRegistry::updateEnabled(const std::function<bool(const CommandDef&)>& available) {
+  // Alternate keys that come and go with the window's state
+  // (CommandDef::alternatesActive, mitcad#4127), before the reasons below
+  // (applyShortcut writes the plain tooltip).
+  std::vector<const CommandDef*> switched;
+  for (const auto& def : m_commands) {
+    if (!def->alternatesActive) continue;
+    const bool off = !def->alternatesActive();
+    if (off == m_alternatesOff.contains(def->id)) continue;
+    if (off) m_alternatesOff.insert(def->id);
+    else m_alternatesOff.remove(def->id);
+    switched.push_back(def.get());
+  }
+  if (!switched.empty()) {
+    const QSettings settings;
+    for (const CommandDef* def : switched) applyShortcut(*def, settings);
+  }
   for (const auto& def : m_commands) {
     if (QAction* action = m_actions.value(def->id)) {
       const bool on = available(*def);

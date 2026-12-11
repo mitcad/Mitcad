@@ -669,6 +669,35 @@ void focusField(QLineEdit* edit) {
 // a field the user typed into or chose takes them as letters.
 const char* const kAutoFocused = "mitcadAutoFocused";
 
+// A value field the panel or the session gave the keyboard (focusFirstValue,
+// focusValueGiven after a drag's handoff), until it is typed into, clicked,
+// left, or a key other than a modifier is pressed in it (mitcad#4142): its
+// first key that types (typesIntoValue) goes to the session
+// (Actions::givenValueTyped), which opens the value editor at the input's
+// arrow or ring in the 3D View with the key in it.
+const char* const kGivenField = "mitcadGivenField";
+
+// A key that types into a value field (mitcad#4142): a digit, a sign, a
+// decimal separator, a letter of a parameter's name. Not a command's key
+// (with Ctrl or Cmd, or Meta; AltGr, which Windows sends as Ctrl+Alt,
+// types), not Space, a control character or a modifier alone.
+bool typesIntoValue(const QKeyEvent* key) {
+  const QString text = key->text();
+  if (text.isEmpty()) {
+    return false;
+  }
+  const Qt::KeyboardModifiers modifiers = key->modifiers();
+  if (modifiers.testAnyFlags(Qt::ControlModifier | Qt::MetaModifier) && !modifiers.testFlag(Qt::AltModifier)) {
+    return false;
+  }
+  return std::all_of(text.begin(), text.end(), [](QChar each) { return each.isPrint() && !each.isSpace(); });
+}
+
+bool modifierKey(int key) {
+  return key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_AltGr ||
+         key == Qt::Key_Meta || key == Qt::Key_CapsLock || key == Qt::Key_NumLock || key == Qt::Key_unknown;
+}
+
 bool passesUntouchedField(const QWidget* field, const QKeyEvent* key) {
   const QKeySequence pressed(key->keyCombination());
   // The actions of the field's own design window, which is a page of a
@@ -1879,6 +1908,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     row.edit->setProperty("mitcadTip", row.edit->toolTip());
     connect(row.edit, &QLineEdit::textEdited, this, [this, key, edit = row.edit](const QString& text) {
       edit->setProperty(kAutoFocused, false); // typed into (kPassesUntouchedFields)
+      edit->setProperty(kGivenField, false);  // typed in the panel (mitcad#4142)
       emit textEdited(key, text);
     });
     if (input.type == InputDef::Type::Value && input.autoText) {
@@ -4111,8 +4141,10 @@ bool CommandPanel::focusFirstValue() {
       if (row->edit != nullptr && row->input->type == InputDef::Type::Value &&
           (!marked || row->input->keyboardFirst) && row->field->isVisibleTo(this)) {
         focusField(row->edit);
-        // Given by the panel, not chosen (kPassesUntouchedFields).
+        // Given by the panel, not chosen (kPassesUntouchedFields); its first
+        // typed key may open the value editor in the view (mitcad#4142).
         row->edit->setProperty(kAutoFocused, true);
+        row->edit->setProperty(kGivenField, true);
         watchFieldKeys(this, row->edit, m_def.name, QStringLiteral("first value field (%1)").arg(row->input->id));
         return true;
       }
@@ -4132,8 +4164,21 @@ bool CommandPanel::focusValue(const QString& key) {
   if (!row->field->isVisibleTo(this)) {
     return false;
   }
+  // Its typing stays in the panel (a value editor closed, mitcad#4142);
+  // focusValueGiven marks it again.
+  row->edit->setProperty(kGivenField, false);
   focusField(row->edit);
   watchFieldKeys(this, row->edit, m_def.name, QStringLiteral("value field %1").arg(key));
+  return true;
+}
+
+bool CommandPanel::focusValueGiven(const QString& key) {
+  if (!focusValue(key)) {
+    return false;
+  }
+  if (const Row* row = m_byKey.value(key); row != nullptr && row->edit != nullptr) {
+    row->edit->setProperty(kGivenField, true);
+  }
   return true;
 }
 
@@ -4614,6 +4659,36 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() == QEvent::Wheel && !wheelChooses && qobject_cast<QComboBox*>(watched) != nullptr) {
     event->ignore();
     return true;
+  }
+  // A value field the panel or the session gave the keyboard (mitcad#4142):
+  // its first key that types opens the value editor at the input's arrow or
+  // ring in the 3D View, the key typed there (the session decides; a field
+  // whose input has no handle shown types it itself). A key that passes the
+  // untouched field (kPassesUntouchedFields) never reaches here as a
+  // press. Any other key but a modifier, a click or leaving the field keeps
+  // its typing in the panel from then on.
+  if (auto* edit = qobject_cast<QLineEdit*>(watched); edit != nullptr && edit->property(kGivenField).toBool()) {
+    if (event->type() == QEvent::KeyPress) {
+      const auto* key = static_cast<const QKeyEvent*>(event);
+      if (typesIntoValue(key) && !passesUntouchedField(edit, key)) {
+        edit->setProperty(kGivenField, false); // the first key only
+        const auto row = std::find_if(m_rows.begin(), m_rows.end(),
+                                      [edit](const auto& each) { return each->edit == edit; });
+        const auto call = CommandPresenter::actions().givenValueTyped;
+        if (row != m_rows.end() && call && call((*row)->key, key->text())) {
+          edit->setProperty(kAutoFocused, false);
+          return true;
+        }
+      } else if (!modifierKey(key->key())) {
+        edit->setProperty(kGivenField, false);
+      }
+    }
+    const bool left = event->type() == QEvent::FocusOut &&
+                      static_cast<const QFocusEvent*>(event)->reason() != Qt::PopupFocusReason &&
+                      static_cast<const QFocusEvent*>(event)->reason() != Qt::ActiveWindowFocusReason;
+    if (event->type() == QEvent::MouseButtonPress || left) {
+      edit->setProperty(kGivenField, false);
+    }
   }
   // A value field the panel gave the keyboard by itself (mitcad#3236): an
   // action's key marked kPassesUntouchedFields runs the action instead of

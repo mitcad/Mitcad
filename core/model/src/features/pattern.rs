@@ -341,7 +341,8 @@ pub struct CircularPatternDef<P = ParamId> {
     /// As [`RectangularPatternDef::scale_groups`].
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub scale_groups: Option<P>,
-    /// As [`RectangularPatternDef::combine`].
+    /// As [`RectangularPatternDef::combine`]; for features too, as a
+    /// path pattern's (mitcad#673, mitcad#2929).
     #[serde(default, skip_serializing_if = "is_false")]
     pub combine: bool,
     /// As [`RectangularPatternDef::combine_any`].
@@ -4239,11 +4240,30 @@ impl Copying<'_> {
             }
             Err(e) => return Err(e),
         };
-        let participants = if self.original_bodies && tool_use.participants.is_empty() {
+        let kept_to_original = self.original_bodies && tool_use.participants.is_empty();
+        let mut participants = if kept_to_original {
             changed_bodies(ctx, *uid, set)?
         } else {
             present_participants(ctx, *uid, tool_use.operation, &tool_use.participants, set)?
         };
+        // Kept to the bodies the feature changed, its copies also act on the
+        // copies of those bodies this pattern made (copies of a feature
+        // before it in the pattern that made the body): each element's cut
+        // reaches that element's body (mitcad#2930: a split bearing's half
+        // and its slot patterned together, the slot's copy reached no body).
+        if kept_to_original && !participants.is_empty() {
+            for made in set.made() {
+                if !participants.contains(&made)
+                    && ctx
+                        .pieces
+                        .made_from
+                        .get(&made)
+                        .is_some_and(|source| participants.contains(source))
+                {
+                    participants.push(made);
+                }
+            }
+        }
         let mut reached = false;
         // The bodies the copies make from here on (mitcad#3158).
         let first_new = ctx.next_body;
@@ -6341,11 +6361,17 @@ impl FeatureInfo for CircularPatternDef {
                 .check(ctx, Want::Axis)
                 .map_err(|e| format!("axis 2: {e}"))?;
         }
+        // Its copies of features join the body of the features with
+        // `combine` too, as a path pattern's (mitcad#673, mitcad#2929).
+        let features = matches!(self.objects, PatternObjects::Features { .. });
+        if self.combine && matches!(self.objects, PatternObjects::Faces { .. }) {
+            return Err("combine applies to bodies and features only".to_owned());
+        }
         check_combine_any(self.combine, self.combine_any)?;
         check_options(
             ctx,
             &self.objects,
-            self.combine,
+            (self.combine && !features) || self.combine_any,
             &self.scale_spec(),
             &self.skipped_copies,
         )?;

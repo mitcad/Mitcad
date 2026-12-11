@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: MIT
+# Recent Commands in a sketch (mitcad#4127) on recent-commands-sketch.json
+# (Sketch1, the body extruded from it, the empty 3DSketch1), with settings
+# of the test's own:
+#   1. In Sketch1 Ctrl+R opens Recent Commands with the sketch's list,
+#      nothing recorded yet: the line that says so; Esc closes it.
+#   2. R starts 2-Point Rectangle there (not Recent Commands), C Center
+#      Diameter Circle; each ended with Esc.
+#   3. Ctrl+R: the Recent grid is Circle, then 2-Point Rectangle; a click on
+#      Rectangle's icon starts it.
+#   4. Ctrl+R: Rectangle first now; "circ" keeps Circle at the top and
+#      Enter starts it.
+#   5. The view's context menu in the sketch offers Recent Commands, which
+#      opens the sketch's list.
+#   6. After the sketch R and Ctrl+R open the model's list: none of the
+#      sketch's starts are in it.
+#   7. In 3DSketch1 Point and Line started; Ctrl+R lists Line, Point, then
+#      the 2D sketch's tools (grayed there); a click on Point's icon starts
+#      it. R opens nothing there.
+# Run by tools/ui-recent-commands-sketch-test.sh (Linux); the steps are
+# shared so that a Windows UI test can run them.
+expect-ever 'View area'
+wait-idle
+
+# 1. In Sketch1, nothing recorded yet.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+expect-command-enabled tools.recent true
+focus-widget modelView
+mark
+key ctrl+r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList true
+expect-widget-property commandSearchNote visible true
+expect-widget-property commandSearch recentGridCommands ''
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 2. Two sketch tools by their keys; R is still 2-Point Rectangle.
+focus-widget modelView
+mark
+key r
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Recent commands opened'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+focus-widget modelView
+mark
+key c
+wait-log '^Sketch tool Center Diameter Circle$'
+key Escape
+wait-log '^Sketch tool ended: Center Diameter Circle'
+wait-idle
+
+# 3. The sketch's list, the newest first; an icon starts its tool.
+focus-widget modelView
+mark
+key ctrl+r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList true
+expect-widget-property commandSearchNote visible false
+expect-widget-property recentCommandsRecent visible true
+expect-widget-property commandSearch recentGridCommands 'sketch.circle,sketch.rectangle'
+mark
+click-row recentCommandsRecent 1
+wait-log '^Command search chose "?sketch[.]rectangle"?$'
+wait-log '^Sketch tool 2-Point Rectangle$'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+
+# 4. Rectangle first now; "circ" keeps Circle at the top, Enter starts it.
+focus-widget modelView
+mark
+key ctrl+r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch recentGridCommands 'sketch.rectangle,sketch.circle'
+type circ
+expect-command-search circ sketch.circle
+mark
+key Return
+wait-log '^Command search chose "?sketch[.]circle"?$'
+wait-log '^Sketch tool Center Diameter Circle$'
+key Escape
+wait-log '^Sketch tool ended: Center Diameter Circle'
+wait-idle
+
+# 5. The context menu in the sketch offers Recent Commands. The right click
+# is on empty space just below the rectangle, inside the view (a point right
+# of the rectangle lies under the command panel, outside the view).
+mark
+sketch-click 30 -10 right
+wait-log '^Context menu: .*Recent Commands'
+popup 'Recent Commands'
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList true
+expect-widget-property commandSearch recentGridCommands 'sketch.circle,sketch.rectangle'
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 6. After the sketch: the model's list, without the sketch's starts.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList false
+expect-widget-property commandSearchNote visible true
+expect-widget-property commandSearch recentGridCommands ''
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+focus-widget modelView
+mark
+key ctrl+r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList false
+expect-widget-property commandSearch recentGridCommands ''
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 7. In a 3D sketch: its tools first, a click on Point's icon starts it.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F[0-9]+ [(]3DSketch1[)]'
+wait-idle
+expect-command-enabled tools.recent true
+mark
+command sketch.point
+wait-log '^3D sketch tool Point: started'
+wait-idle
+key Escape
+wait-log '^3D sketch tool Point: stopped'
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started'
+wait-idle
+key Escape
+wait-log '^3D sketch tool Line: stopped'
+wait-idle
+focus-widget modelView
+mark
+key ctrl+r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch sketchList true
+expect-widget-property commandSearch recentGridCommands 'sketch.line,sketch.point,sketch.circle,sketch.rectangle'
+mark
+click-row recentCommandsRecent 1
+wait-log '^Command search chose "?sketch[.]point"?$'
+wait-log '^3D sketch tool Point: started'
+wait-idle
+key Escape
+wait-log '^3D sketch tool Point: stopped'
+wait-idle
+focus-widget modelView
+mark
+key r
+wait-idle
+expect-no-log '^Recent commands opened'
+expect-never 'TestDriver: FAIL'

@@ -109,3 +109,99 @@ beside four roundings.
   the volume of the plain tower's offset (126 561 mm3 closed, 128 183 mm3
   with the top moved out 0.25). On the body MitCad builds, the shell of
   acid-9 stage 5 comes out of it: one valid solid.
+
+## 4164-brepoffset-section-run-kept-past-a-seam-the-edge-does-not-cross
+
+Patch 4164 (mitcad#2968, mitcad#4164): the same tower with the ball's seam
+turned 20 or 25 degrees about z, clear of every edge, offset 1 inside with
+the top face moved out 0.25 (as Shell's cavity moves the removed top).
+
+- **Before:** `BRepOffset_Tool::Inter3D` got the section of a twisted
+  face's offset and the offset of the ball's patch at the top corner beside
+  it in two pieces, split at the ball's seam, and kept only the piece along
+  the edge, up to the seam: patch 2415 keeps the run of pieces only where
+  that piece does not reach past both ends of the edge, and here it does.
+  With the top moved out, the corner of the top with those two faces moves
+  along their section, past the seam (at 20 degrees the piece ended at
+  (19.66, 7.16, 99.78), the top's offset is at z 100.25): neither offset
+  face got a loop, and the offset was not done.
+- **The patch:** the run is kept too where the piece ends at the seam of an
+  offset face's periodic surface within four offset distances of the foot
+  of a vertex of the edge on the piece (`SeamEndNearAVertex`), and the edge
+  has no vertex on a seam of its own faces (`EndsOnASeam`: the ends of the
+  edge's curve on the face at the bounds of the period of the face's
+  surface, a trimmed surface's basis surface's). On the tower the seam end
+  lies 2.2 mm past the foot, the offset 1.3 mm from it.
+- **Left alone, as before:** where the edge was split at the seam (a patch
+  the seam crosses), the piece ends where the edge's offset does; keeping
+  the run there gave an invalid offset of 15 faces at 40 degrees. And where
+  the seam lies further past the edge's ends: a plane cutting a cone's
+  offset across the cone's seam (the lab's cases 2383-cone-notch-on-ring-top,
+  2631-drafted-boss-ribs-wall-out and 2800-boss-wall-in-rib-past-the-seam,
+  the seam 13 or more offset distances away), where keeping the run made
+  the offset invalid or run past the lab's time limit.
+- **After:** at 20 and 25 degrees the offset is valid, 14 faces, 128 183
+  mm3, as at 0 degrees. MitCad's own sphere has its seam along x (0
+  degrees), which builds.
+
+### The seam near a corner of a patch (mitcad#4164)
+
+The same patch, extended for the turns 15, 30, 60 and -30 degrees. There
+the seam passes near a corner of a ball patch: at 15 the top patch's
+corner with a twisted face and the top (the patch spans about -15.8 to
+15.8 degrees at z 100), at 30, 60 and -30 a bottom patch's corner with a
+twisted face and the bottom (29.2 to 60.8 degrees at z 0). The edge
+between the patch and the twisted face is split at the seam into a long
+edge and a short one (0.37 mm at 30 degrees), from the seam's vertex to
+the corner.
+
+- **Before:**
+  - The pair's section was kept for the long edge, and the short edge got
+    a copy of it (the copy rule of patch 2418 in
+    `BRepOffset_Inter3d::ConnexIntByInt`: an edge whose own points lie
+    nearest a piece it does not own gets a copy). `BRepOffset_Inter2d`
+    met the two copies at the foot of the seam's vertex (patch 2542,
+    `MeetOnOneCurve`). But the short edge's offset vanishes: the corner
+    of the three offsets lies behind that foot (at 30 degrees the foot at
+    z 0.706, the corner with the bottom's offset at z 1). The two images
+    overlapped between the foot and the corner, and the twisted face's
+    offset got no loop: 30 not done, 60 and -30 invalid (126 729 mm3), 15
+    closed invalid (126 784 mm3).
+  - At 15 with the top moved out 0.25, the corner of the top's offset
+    with the twisted face's and the patch's moves along their section
+    past the seam, to about 29 degrees: the short edge's image is the
+    section's piece past the seam. `Inter3D` kept the run of pieces only
+    for an edge with no vertex on a seam, and the pair's second
+    intersection dropped the run anyway, as running along the piece the
+    pair had: not done.
+- **The patch, three parts:**
+  - `BRepOffset_Tool::Inter3D`: for an edge split at the seam, the run is
+    kept too where the edge runs from its seam vertex away from the
+    piece chosen (`LeavesPieceAtSeam`), and the piece's seam end lies
+    within four offset distances of the foot of that seam vertex
+    (`SeamEndNearAVertex`, that vertex alone: the piece ends at the seam
+    where the vertex's offset lies).
+  - `ConnexIntByInt`, the pair intersected again: a new piece that runs
+    along the pieces the pair has adds its parts past them
+    (`PartsNotAlongPieces`): the piece past the seam.
+  - `ConnexIntByInt`, the copy rule: where the edge and the edge owning
+    the piece are the two edges of a crease split at a vertex with only
+    the pair's faces around it, the edge's corner is found where one of
+    its pieces crosses the offset of the face beyond its other vertex
+    (`CreaseEdgeOnPiece`). If the corner lies on the shared piece behind
+    the seam vertex's foot, the edge's offset vanishes: the piece stays
+    shared, the edge gets nothing of its own, and `Inter2d` takes the two
+    edges with one image once, from corner to corner. If the corner lies
+    on another of its pieces (past the seam), the piece is the other
+    edge's alone and this edge gets no copy of it. Otherwise the copy
+    rule applies as before.
+- **Left alone, as before:** a section that crosses the offset's seam far
+  from the seam vertex's foot. In the lab's case
+  2800-boss-wall-in-rib-past-the-seam (rib352-in) the rib's side is split
+  at the cone's seam at z 2.58, while the section with the shrunk cone
+  reaches the shrunk cone's seam at z 9.21. A first version measured from
+  the corner and kept the run there: the offset came out as the plate
+  alone (3200 mm3, the boss and the rib lost) instead of not done.
+- **After:** every turn of 0, 10, 15, 20, 25, 30, 35, 40, 45, 60, -10 and
+  -30 degrees is valid, 14 faces, 126 561.0 mm3 closed and 128 183.0 mm3
+  with the top moved out, both as at 0 degrees.

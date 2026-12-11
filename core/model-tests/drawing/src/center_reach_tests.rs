@@ -97,25 +97,38 @@ fn lines(group: &Value) -> Vec<([f64; 2], [f64; 2], String)> {
         .collect()
 }
 
-/// A centerline's two ends on the sheet (it is drawn from its middle out:
-/// each line's second point), the lower first.
+/// A centerline's two ends on the sheet (drawn in pieces, its pattern
+/// fitted to it, mitcad#4238: its lowest and its highest point), the
+/// lower first.
 fn ends(doc: &Document<MockKernel>, id: u64) -> [[f64; 2]; 2] {
     let drawn = lines(&group(doc, id));
-    assert_eq!(drawn.len(), 2, "{drawn:?}");
-    let (a, b) = (drawn[0].1, drawn[1].1);
-    if a[1] <= b[1] { [a, b] } else { [b, a] }
+    assert!(!drawn.is_empty(), "{drawn:?}");
+    let points: Vec<[f64; 2]> = drawn.iter().flat_map(|(a, b, _)| [*a, *b]).collect();
+    let low = points.iter().copied().min_by(|p, q| p[1].total_cmp(&q[1]));
+    let high = points.iter().copied().max_by(|p, q| p[1].total_cmp(&q[1]));
+    [low.unwrap(), high.unwrap()]
 }
 
-/// A center mark's arm toward a direction of the sheet: its length.
+/// A center mark's arm toward a direction of the sheet: its length, from
+/// the centre where its level and its upright lines cross to its
+/// farthest piece that way (its lines are drawn in pieces, mitcad#4238).
 fn arm(doc: &Document<MockKernel>, id: u64, toward: [f64; 2]) -> f64 {
     let drawn = lines(&group(doc, id));
-    assert_eq!(drawn.len(), 4, "{drawn:?}");
+    let x = drawn
+        .iter()
+        .find(|(a, b, _)| near(a[0], b[0]))
+        .map(|(a, _, _)| a[0])
+        .unwrap_or_else(|| panic!("no upright line: {drawn:?}"));
+    let y = drawn
+        .iter()
+        .find(|(a, b, _)| near(a[1], b[1]))
+        .map(|(a, _, _)| a[1])
+        .unwrap_or_else(|| panic!("no level line: {drawn:?}"));
     drawn
         .iter()
-        .map(|(a, b, _)| [b[0] - a[0], b[1] - a[1]])
-        .find(|d| d[0] * toward[0] + d[1] * toward[1] > 0.0)
-        .map(|d| d[0].hypot(d[1]))
-        .unwrap_or_else(|| panic!("no arm toward {toward:?}: {drawn:?}"))
+        .flat_map(|(a, b, _)| [*a, *b])
+        .map(|p| (p[0] - x) * toward[0] + (p[1] - y) * toward[1])
+        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 fn edit(doc: &mut Document<MockKernel>, id: u64, fields: Value) -> Value {

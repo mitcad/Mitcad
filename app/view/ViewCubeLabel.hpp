@@ -31,4 +31,10 @@ inline constexpr double kCubeLabelRoom = 0.86;
 // cube always drew.
 QPainterPath viewCubeLabelPath(const QString& label, int face, int heightPercent);
 
+// A face's name as the cube shows it (mitcad#4264, GitHub mitcad/Mitcad#1477):
+// the translated name in capitals, so that every face of every language is in
+// the same case whatever case the catalogue has; scripts without case (前, 上)
+// stay as they are.
+QString viewCubeFaceName(const QString& translated);
+
 } // namespace mitcad

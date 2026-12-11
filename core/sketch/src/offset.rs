@@ -25,7 +25,10 @@
 //!   ([`SketchOffset::sharp`], mitcad#3977: an imported offset of a chain
 //!   with a spline or an elliptical arc, mitcad#4014) runs the offsets at an outer corner on to where they
 //!   cross instead, a spline's or an ellipse's straight along its end
-//!   tangent ([`compute_derived`]). The kind of each corner and the pieces of
+//!   tangent ([`compute_derived`]); where they do not cross however far
+//!   they run on (a line's offset passing a small arc's circle), the corner
+//!   stays round (mitcad#4016: an imported offset of lines and arcs with
+//!   both kinds of outer corner). The kind of each corner and the pieces of
 //!   each spline are fixed when the offset is made, so the curves keep
 //!   their ids and names; an edit that changes a corner's kind fails. A
 //!   drag or a move of what it computes moves the source chain by the same
@@ -286,8 +289,12 @@ pub struct SketchOffset<P> {
     /// where they cross, a line's along itself, an arc's round its circle
     /// and a spline's or an ellipse's straight along its end tangent (the
     /// result spline takes that straight run as a piece of its own), with
-    /// no arc in `corners`. False (left out): round outer corners, as
-    /// before. An offset made by constraints uses `round` instead.
+    /// no arc in `corners`; an outer corner whose offsets do not cross
+    /// however far they run on keeps its round arc in `corners`
+    /// (mitcad#4016: an imported offset of lines and arcs where a line's
+    /// offset passes a small arc's circle). False (left out): round outer
+    /// corners, as before. An offset made by constraints uses `round`
+    /// instead.
     #[serde(default, skip_serializing_if = "is_false")]
     pub sharp: bool,
     /// The free ends of the results (of an offset made by constraints) a
@@ -1194,7 +1201,11 @@ fn join_kind(a: &Piece, b: &Piece, d: f64, size: f64) -> Join {
 /// over): the distance is too large there. Curves that end an open chain
 /// keep their free ends. With `sharp` (an offset made by constraints), the
 /// offsets of neighbours that leave a gap run on to where they cross as
-/// well, instead of a round corner.
+/// well, instead of a round corner. With `round_apart` too (a derived
+/// offset's sharp corners, mitcad#4016), such a corner whose offsets do
+/// not cross however far they run on (a line's offset passing a small
+/// arc's circle) keeps its round corner, and those that cross are
+/// [`Join::Trim`].
 ///
 /// Two lines whose offsets lie on one line across what vanished are one
 /// (mitcad#1244, [`collinear`]): the later runs on along the first's. Where
@@ -1217,7 +1228,14 @@ fn join_kind(a: &Piece, b: &Piece, d: f64, size: f64) -> Join {
 /// cannot close on its own while the curves on either side of it meet
 /// ([`lobe`]), is left out when anything else is left: a lobe narrower than
 /// twice the distance.
-fn trim(pieces: &[Piece], d: f64, closed: bool, size: f64, sharp: bool) -> Result<Trimmed, Vanish> {
+fn trim(
+    pieces: &[Piece],
+    d: f64,
+    closed: bool,
+    size: f64,
+    sharp: bool,
+    round_apart: bool,
+) -> Result<Trimmed, Vanish> {
     let n = pieces.len();
     let nothing = VANISH * size;
     let folds: Vec<bool> = pieces
@@ -1321,7 +1339,7 @@ fn trim(pieces: &[Piece], d: f64, closed: bool, size: f64, sharp: bool) -> Resul
             mut range,
             joins,
             failures,
-        } = meeting(pieces, &links, &merged, &kept, d, size, sharp);
+        } = meeting(pieces, &links, &merged, &kept, d, size, sharp, round_apart);
         if let Some(failure) = failures.first() {
             // Two neighbours that do not meet: the curves whose whole
             // offset is in the overlap go, and those on either side of
@@ -1457,6 +1475,8 @@ struct Meeting {
 /// neighbours', and the joins between them, in the links' order. Where an
 /// arc runs on along the piece before a link (`merged`, mitcad#1246), the
 /// crossing is that of the arc's offset near its end, on the same circle.
+/// `sharp` and `round_apart` as for [`trim`].
+#[allow(clippy::too_many_arguments)]
 fn meeting(
     pieces: &[Piece],
     links: &[Link],
@@ -1465,6 +1485,7 @@ fn meeting(
     d: f64,
     size: f64,
     sharp: bool,
+    round_apart: bool,
 ) -> Meeting {
     let n = pieces.len();
     let mut range = vec![(0.0, 1.0); n];
@@ -1480,7 +1501,7 @@ fn meeting(
             .find(|&g| pieces[g].is_arc() && merged_into(merged, g, kept) == Some(i));
         let (a, b) = (through.map_or(&pieces[i], |g| &pieces[g]), &pieces[j]);
         let adjacent = link.adjacent(n);
-        let kind = if adjacent {
+        let mut kind = if adjacent {
             join_kind(a, b, d, size)
         } else {
             Join::Trim
@@ -1497,7 +1518,13 @@ fn meeting(
                 Some((u, v)) => {
                     range[i].1 = through.map_or(u, |g| along(&pieces[i], &pieces[g], u));
                     range[j].0 = v;
+                    if round_apart {
+                        kind = Join::Trim;
+                    }
                 }
+                // (mitcad#4016) An outer corner whose offsets do not
+                // cross keeps its round corner.
+                None if adjacent && round_apart && kind == Join::Round => {}
                 None if adjacent => failures.push(Vanish::NoCorner(i, j)),
                 None => failures.push(Vanish::Apart {
                     before: i,
@@ -2126,7 +2153,7 @@ pub(crate) fn exact_vanishing(
     let pieces = pieces_of(sources, d);
     let n = pieces.len();
     let size = chain_size(&pieces);
-    let trimmed = match trim(&pieces, d, closed, size, sharp) {
+    let trimmed = match trim(&pieces, d, closed, size, sharp, false) {
         Ok(trimmed) => trimmed,
         Err(error) => {
             let collapses = pieces
@@ -2471,7 +2498,11 @@ pub fn compute_sharp(
 /// (mitcad#3977): with `sharp`, its outer corners sharp, where the offset
 /// of a spline or an ellipse runs on straight along its end tangent to
 /// meet its neighbour's (a line's along itself, an arc's round its
-/// circle), as [`compute_sharp`] otherwise; without, as [`compute`].
+/// circle), as [`compute_sharp`] otherwise; but an outer corner whose
+/// offsets do not cross however far they run on (a line's offset passing
+/// a small arc's circle) keeps its round corner arc (mitcad#4016: an
+/// imported offset of lines and arcs has its outer corners so). Without
+/// `sharp`, as [`compute`].
 pub fn compute_derived(
     sources: &[(Curve2, bool)],
     d: f64,
@@ -2529,9 +2560,12 @@ fn computed(
         }
     } else {
         let named = |i: usize| name(owner[i]);
-        let mut trimmed =
-            trim(&pieces, d, closed || alone, size, sharp).map_err(|e| e.message(&named))?;
-        if sharp {
+        // A derived offset's sharp corners (`run_on`) keep their round
+        // corner where the offsets do not cross (mitcad#4016); trim makes
+        // those that cross trimmed joins itself.
+        let mut trimmed = trim(&pieces, d, closed || alone, size, sharp, run_on)
+            .map_err(|e| e.message(&named))?;
+        if sharp && !run_on {
             // The offsets at an outer corner run on to where they cross
             // (trim found it): a corner they share, as at an inner one.
             for join in &mut trimmed.joins {

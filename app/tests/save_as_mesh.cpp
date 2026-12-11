@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -202,6 +203,101 @@ int saveAsMeshTests() {
                      QStringLiteral("F3.b0")}));
   CHECK(meshItemsBodies({}, instances).isEmpty());
   CHECK(meshItemsBodies({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O9")}}, instances).isEmpty());
+
+  // Only the occurrences picked (mitcad#4107): a body picked in Arm:1 at
+  // that placement alone, not at Arm:2's too; Arm:1 its bodies there and
+  // in Bolt:1 in it; a body picked in both occurrences at both.
+  const auto paths = [](std::initializer_list<const char*> list) {
+    QJsonArray out;
+    for (const char* path : list) {
+      out.append(QString::fromLatin1(path));
+    }
+    return out;
+  };
+  CHECK(meshItemsOccurrences({{Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O1")}}, instances) ==
+        (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1"})}}));
+  CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")}}, instances) ==
+        (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1"})},
+                     {QStringLiteral("F2.b1"), paths({"O1"})},
+                     {QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
+  CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O2")}}, instances) ==
+        (QJsonObject{{QStringLiteral("F2.b0"), paths({"O2"})}, {QStringLiteral("F2.b1"), paths({"O2"})}}));
+  CHECK(meshItemsOccurrences({{Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O1")},
+                              {Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O2")}},
+                             instances) == (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1", "O2"})}}));
+  // Items of several occurrences: each body at its own picks.
+  CHECK(meshItemsOccurrences({{Kind::Body, QStringLiteral("F2.b1"), QStringLiteral("O2")},
+                              {Kind::Component, QStringLiteral("C2"), QStringLiteral("O1/O3")}},
+                             instances) ==
+        (QJsonObject{{QStringLiteral("F2.b1"), paths({"O2"})}, {QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
+  // A body of the root, and the root component: as the design shows them.
+  CHECK(meshItemsOccurrences({{Kind::Body, QStringLiteral("F1.b0"), QString()},
+                              {Kind::Component, QStringLiteral("C2"), QStringLiteral("O1/O3")}},
+                             instances) == (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
+  CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C0"), QString()}}, instances).isEmpty());
+  CHECK(meshItemsOccurrences({{Kind::Body, QStringLiteral("F2.b0"), QString()},
+                              {Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O1")}},
+                             instances)
+            .isEmpty());
+  CHECK(meshItemsOccurrences({}, instances).isEmpty());
+  // In a component picked, the shown placements; all of them when none is.
+  QJsonObject hidden = instance("F3.b0", {QStringLiteral("O1"), QStringLiteral("O3")});
+  hidden.insert(QStringLiteral("visible"), false);
+  QJsonObject shown = instance("F3.b0", {QStringLiteral("O1"), QStringLiteral("O4")});
+  shown.insert(QStringLiteral("visible"), true);
+  CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")}}, QJsonArray{hidden, shown}) ==
+        (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O4"})}}));
+  CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")}}, QJsonArray{hidden}) ==
+        (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
+
+  // The export command File › Export's and Export…'s Selected bodies send:
+  // the bodies with the occurrences picked, in one occurrence and in two;
+  // none with component coordinates or the print plates, nor when every
+  // body is written as the design shows it.
+  const auto exportOf = [](const QJsonObject& extra) {
+    QJsonObject out{{QStringLiteral("cmd"), QStringLiteral("export")},
+                    {QStringLiteral("path"), QStringLiteral("Arm.step")},
+                    {QStringLiteral("format"), QStringLiteral("step")}};
+    for (auto option = extra.begin(); option != extra.end(); ++option) {
+      out.insert(option.key(), option.value());
+    }
+    return out;
+  };
+  const QStringList armBodies{QStringLiteral("F2.b0"), QStringLiteral("F2.b1")};
+  const QJsonObject one = meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O2")}}, instances);
+  command = exportOf({});
+  insertSelectedBodies(command, armBodies, one, {});
+  CHECK(command.value(QStringLiteral("bodies")).toArray() == QJsonArray::fromStringList(armBodies));
+  CHECK(command.value(QStringLiteral("occurrences")).toObject() ==
+        (QJsonObject{{QStringLiteral("F2.b0"), paths({"O2"})}, {QStringLiteral("F2.b1"), paths({"O2"})}}));
+  const QJsonObject two = meshItemsOccurrences({{Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O1")},
+                                                {Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O2")}},
+                                               instances);
+  command = exportOf({{QStringLiteral("format"), QStringLiteral("stl")}});
+  insertSelectedBodies(command, {QStringLiteral("F2.b0")}, two, {});
+  CHECK(command.value(QStringLiteral("occurrences")).toObject() ==
+        (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1", "O2"})}}));
+  command = exportOf({{QStringLiteral("coordinates"), QStringLiteral("component")}});
+  insertSelectedBodies(command, armBodies, one, {});
+  CHECK(command.contains(QStringLiteral("bodies")) && !command.contains(QStringLiteral("occurrences")));
+  command = exportOf({{QStringLiteral("format"), QStringLiteral("3mf")}, {QStringLiteral("plates"), QStringLiteral("one_file")}});
+  insertSelectedBodies(command, armBodies, one, {});
+  CHECK(!command.contains(QStringLiteral("occurrences")));
+  command = exportOf({{QStringLiteral("coordinates"), QJsonObject{{QStringLiteral("frame"), QStringLiteral("F5")}}}});
+  insertSelectedBodies(command, armBodies, one, {});
+  CHECK(command.contains(QStringLiteral("occurrences")));
+  command = exportOf({});
+  insertSelectedBodies(command, {QStringLiteral("F1.b0")}, QJsonObject(), {});
+  CHECK(command.contains(QStringLiteral("bodies")) && !command.contains(QStringLiteral("occurrences")));
+  // A 3MF file on the print bed keeps a component picked as assembled
+  // (`whole`, as 3D Print sends it); not off the bed, nor for the root.
+  command = exportOf({{QStringLiteral("format"), QStringLiteral("3mf")}, {QStringLiteral("on_bed"), true}});
+  insertSelectedBodies(command, armBodies, one, {QStringLiteral("O2"), QString(), QStringLiteral("O2")});
+  CHECK(command.value(QStringLiteral("whole")).toArray() == QJsonArray{QStringLiteral("O2")});
+  CHECK(command.contains(QStringLiteral("occurrences")));
+  command = exportOf({{QStringLiteral("format"), QStringLiteral("3mf")}});
+  insertSelectedBodies(command, armBodies, one, {QStringLiteral("O2")});
+  CHECK(!command.contains(QStringLiteral("whole")) && command.contains(QStringLiteral("occurrences")));
   return failures;
 }
 MITCAD_UNIT_TEST(saveAsMeshTests);

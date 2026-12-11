@@ -4708,7 +4708,7 @@ RibbonName	Prepare		-
 RibbonName	Printers		-
 RibbonName	Process		-
 RibbonName	Profile		-
-RibbonName	Project / Include		-
+RibbonName	Project / Intersect		-
 RibbonName	Rectangles		-
 RibbonName	Render		-
 RibbonName	Rules		-
@@ -4932,7 +4932,6 @@ mitcad::AppearanceDialog	Hide the %1 appearances		-
 mitcad::AppearanceDialog	How high one repeat of the image is on the body		-
 mitcad::AppearanceDialog	How the image lies on the body; Along the grain follows each face's longest side		-
 mitcad::AppearanceDialog	How wide one repeat of the image is on the body		-
-mitcad::AppearanceDialog	Image		-
 mitcad::AppearanceDialog	Index of refraction		-
 mitcad::AppearanceDialog	Less than 1 makes the surface a see-through cut-out		-
 mitcad::AppearanceDialog	Library		-
@@ -4942,8 +4941,6 @@ mitcad::AppearanceDialog	Metalness		-
 mitcad::AppearanceDialog	MitCad's library: read-only. New makes a copy in this design to edit.		-
 mitcad::AppearanceDialog	Name		-
 mitcad::AppearanceDialog	New		-
-mitcad::AppearanceDialog	No image		-
-mitcad::AppearanceDialog	No texture: the base color only		-
 mitcad::AppearanceDialog	Opacity		-
 mitcad::AppearanceDialog	Planar		-
 mitcad::AppearanceDialog	Preview: the rendered view shows the appearance lit by the sky and the sun		-

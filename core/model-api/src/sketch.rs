@@ -433,6 +433,12 @@ named_enum! {
             by: Option<[f64; 2]>,
             #[serde(default)]
             radius: Option<f64>,
+            /// The point of the curve that was grabbed, with `to` the
+            /// position it goes toward (mitcad#3899): the curve's points
+            /// move by `to` - `from`; an ellipse or elliptical arc then
+            /// changes its radii where its points are held.
+            #[serde(default)]
+            from: Option<[f64; 2]>,
         },
         "sketch.move" => Move {
             sketch: FeatureUid,
@@ -943,14 +949,27 @@ named_enum! {
         // `curve2` nearest `at2`, tangent or curvature-continuous.
         "sketch.blend_curve" => BlendCurve {
             sketch: FeatureUid,
-            #[serde(with = "mitcad_model::internal::ids::curve_serde")]
-            curve1: EntityUid,
-            at1: [f64; 2],
-            #[serde(with = "mitcad_model::internal::ids::curve_serde")]
-            curve2: EntityUid,
-            at2: [f64; 2],
+            /// A curve of the sketch, `"c3"`, or a model edge (mitcad#4138),
+            /// `{"body", "edge"}` or an open edge of a surface `{"body",
+            /// "free_edges"}`, projected into the sketch first.
+            curve1: super::sketch_blend_edges::BlendPick,
+            /// `[x, y]` in sketch coordinates; of a model edge `[x, y, z]`
+            /// where it was picked, in its component's coordinates.
+            at1: Vec<f64>,
+            curve2: super::sketch_blend_edges::BlendPick,
+            at2: Vec<f64>,
             #[serde(default)]
             continuity: mitcad_model::sketch::blend::Continuity,
+            /// Where a model edge was picked: another component's through
+            /// the occurrence that shows it (mitcad#4138), as Project's.
+            #[serde(default)]
+            occurrence1: Option<OccurrencePath>,
+            #[serde(default)]
+            occurrence2: Option<OccurrencePath>,
+            /// A model edge's projection follows the edge (the default) or,
+            /// false, is a fixed copy whose source is remembered.
+            #[serde(default = "yes")]
+            linked: bool,
         },
         // Explode Text (mitcad#2163, `sketch_explode_text.rs` of the
         // model): a text or QR code as plain lines and splines.
@@ -1129,13 +1148,25 @@ named_enum! {
         },
         // Convert to Curve (mitcad#3633, `sketch_convert_curve.rs`): a path
         // of joined pieces replaced by one smooth spline within `tolerance`
-        // (mm; 5 % of the median piece length when left out).
+        // (mm; 5 % of the median piece length when left out). mitcad#4133:
+        // Keep Originals, Maximum Control Points (4 to 60), Keep Sharp
+        // Corners with their angle (degrees) and the end conditions.
         "sketch.convert_to_curve" => ConvertToCurve {
             sketch: FeatureUid,
             #[serde(with = "curves")]
             curves: Vec<EntityUid>,
             #[serde(default)]
             tolerance: Option<f64>,
+            #[serde(default)]
+            keep_originals: bool,
+            #[serde(default)]
+            max_control_points: Option<f64>,
+            #[serde(default)]
+            keep_corners: bool,
+            #[serde(default)]
+            corner_angle: Option<f64>,
+            #[serde(default)]
+            endpoint_conditions: Vec<super::sketch_convert_curve::EndpointConditionInput>,
         },
         // Printable Circle (mitcad#3791, `printable_circle.rs` of the
         // sketch crate): a major arc around `center` (a point input) and
@@ -1427,6 +1458,13 @@ pub(super) enum ProjectSource {
     /// A construction plane, axis or point (mitcad#3238): `{"datum": "F5"}`
     /// or an origin datum, `{"datum": "xy"}`.
     Datum(mitcad_model::sketch::datum_project::DatumSource),
+    /// An open edge of a surface body (mitcad#4138): `{"body": "F2.b0",
+    /// "free_edges": {"opening": {...}, "at": [[x, y, z]]}}`, the body
+    /// there or as the command's `body`.
+    FreeEdge {
+        body: Option<BodyUid>,
+        free: mitcad_model::sketch::free_edge_source::FreeEdgeSource,
+    },
 }
 
 impl<'de> Deserialize<'de> for ProjectSource {
@@ -1437,6 +1475,26 @@ impl<'de> Deserialize<'de> for ProjectSource {
                 .parse::<TopoName>()
                 .map(Self::Topo)
                 .map_err(D::Error::custom),
+            // An open edge of a surface body (mitcad#4138).
+            Value::Object(mut map)
+                if map.contains_key("free_edges")
+                    && map.keys().all(|k| k == "free_edges" || k == "body") =>
+            {
+                let body = match map.remove("body") {
+                    Some(Value::String(text)) => {
+                        Some(text.parse::<BodyUid>().map_err(D::Error::custom)?)
+                    }
+                    None => None,
+                    Some(_) => {
+                        return Err(D::Error::custom("\"body\" is a body's uid like \"F2.b0\""));
+                    }
+                };
+                let free = mitcad_model::sketch::free_edge_source::FreeEdgeSource::from_value(
+                    map.remove("free_edges").unwrap_or_default(),
+                )
+                .map_err(D::Error::custom)?;
+                Ok(Self::FreeEdge { body, free })
+            }
             Value::Object(map) if map.len() == 1 && map.contains_key("sketch") => {
                 let sketch: FeatureUid = map["sketch"]
                     .as_str()
@@ -2289,7 +2347,16 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                                 "sketch.project of a sketch's geometry takes no body".to_owned(),
                             ));
                         }
-                        Some(ProjectSource::Topo(_)) | None => {}
+                        Some(ProjectSource::FreeEdge {
+                            body: Some(own), ..
+                        }) if Some(*own) != body => {
+                            return Err(ApiError(
+                                "sketch.project of an open edge names its body once: the \
+                                 source's body and the command's are not the same"
+                                    .to_owned(),
+                            ));
+                        }
+                        Some(ProjectSource::Topo(_) | ProjectSource::FreeEdge { .. }) | None => {}
                     }
                 }
                 if source.is_none() && !section {
@@ -2298,7 +2365,43 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                             .to_owned(),
                     ));
                 }
+                // An open edge of a surface body (mitcad#4138): Project only,
+                // of the body named in the source or by the command.
+                let free_edge = match &source {
+                    Some(ProjectSource::FreeEdge { body: own, free }) => {
+                        if section {
+                            return Err(ApiError(
+                                "sketch.project of an open edge of a surface projects it; a \
+                                 section of it is not made"
+                                    .to_owned(),
+                            ));
+                        }
+                        let Some(owner) = own.or(body) else {
+                            return Err(ApiError(
+                                "sketch.project of an open edge needs its body, \"body\": \
+                                 \"F2.b0\""
+                                    .to_owned(),
+                            ));
+                        };
+                        Some((owner, free.clone()))
+                    }
+                    _ => None,
+                };
                 let project = |doc: &mut Document<K>| match (&source, section) {
+                    (Some(ProjectSource::FreeEdge { .. }), _) => match &free_edge {
+                        Some((owner, free)) => doc.project_free_edge(
+                            sketch,
+                            *owner,
+                            free,
+                            linked,
+                            occurrence,
+                            context,
+                            construction,
+                        ),
+                        None => Err(mitcad_model::ModelError::Invalid(
+                            "sketch.project of an open edge needs its body".to_owned(),
+                        )),
+                    },
                     // An Intersection Curve's curve (mitcad#1405); as a section,
                     // where the plane crosses it. Another component's through
                     // the occurrence that shows it (mitcad#1417).
@@ -2572,7 +2675,24 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 sketch,
                 curves,
                 tolerance,
-            } => super::sketch_convert_curve::convert_to_curve(self, sketch, &curves, tolerance)?,
+                keep_originals,
+                max_control_points,
+                keep_corners,
+                corner_angle,
+                endpoint_conditions,
+            } => super::sketch_convert_curve::convert_to_curve(
+                self,
+                sketch,
+                &curves,
+                super::sketch_convert_curve::options(
+                    tolerance,
+                    keep_originals,
+                    max_control_points,
+                    keep_corners,
+                    corner_angle,
+                    &endpoint_conditions,
+                )?,
+            )?,
             // Projection Link (mitcad#3836): one undo step; turned on, a
             // source that is gone is refused and nothing changes.
             SketchCommand::SetProjectionLink {
@@ -2586,6 +2706,28 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 value["projections"] = json!(change.projections);
                 value["linked"] = json!(linked);
                 value
+            }
+            // Blend Curve from a model edge (mitcad#4138): the edge projected
+            // into the sketch first, as Project makes it; the projection and
+            // the blend one undo step, nothing kept when either is refused.
+            command @ SketchCommand::BlendCurve { .. }
+                if super::sketch_blend_edges::has_edge(&command) =>
+            {
+                let SketchCommand::BlendCurve { sketch, .. } = &command else {
+                    return self.edit_command(command);
+                };
+                let sketch = *sketch;
+                let depth = self.undo_depth();
+                self.all_or_nothing(|doc| -> Result<Value, ApiError> {
+                    let command = super::sketch_blend_edges::project_edges(doc, command)?;
+                    let value = doc.edit_command(command)?;
+                    let name = doc
+                        .state()
+                        .entry(sketch)
+                        .map_or_else(|| sketch.to_string(), |e| e.name.clone());
+                    doc.merge_undo(depth, &format!("Blend Curve in {name}"));
+                    Ok(value)
+                })?
             }
             command => self.edit_command(command)?,
         })
@@ -4409,6 +4551,13 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     if let Some(tangents) = tangents.filter(|t| t.iter().any(Option::is_some)) {
                         edit.set_spline_tangents(id, &tangents)?;
                     }
+                    // An open spline's own two ends are its `inputs.start`
+                    // and `inputs.end` (mitcad#4247), a control-point
+                    // spline's too; a closed one has none.
+                    if let Some((start, end)) = edit.def.entity(id).and_then(|e| e.kind.ends()) {
+                        drawn.made("start", start);
+                        drawn.made("end", end);
+                    }
                     made_ref.push(Ref::Curve(id).to_string());
                 }
                 C::AddText {
@@ -4710,6 +4859,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     to,
                     by,
                     radius,
+                    from,
                     ..
                 } => {
                     let single = match (entity, entities) {
@@ -4724,14 +4874,18 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                             return Err("give \"entity\" or \"entities\"".to_owned());
                         }
                     };
-                    let target = match (single, to, by, radius) {
-                        (Ref::Point(p), Some(to), None, None) => DragTarget::Point(p, to),
-                        (Ref::Curve(c), None, Some(by), None) => DragTarget::By(c, by),
-                        (Ref::Curve(c), None, None, Some(r)) => DragTarget::Radius(c, r),
+                    let target = match (single, to, by, radius, from) {
+                        (Ref::Point(p), Some(to), None, None, None) => DragTarget::Point(p, to),
+                        (Ref::Curve(c), None, Some(by), None, None) => DragTarget::By(c, by),
+                        (Ref::Curve(c), None, None, Some(r), None) => DragTarget::Radius(c, r),
+                        // A curve grabbed at a point of it (mitcad#3899).
+                        (Ref::Curve(c), Some(to), None, None, Some(from)) => {
+                            DragTarget::Grab(c, from, to)
+                        }
                         _ => {
                             return Err(
-                                "drag a point \"to\" a position, or a curve \"by\" an offset or \
-                                 to a \"radius\""
+                                "drag a point \"to\" a position, or a curve \"by\" an offset, \
+                                 to a \"radius\" or \"from\" a point of it \"to\" a position"
                                     .to_owned(),
                             );
                         }
@@ -5342,6 +5496,10 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     continuity,
                     ..
                 } => {
+                    // Model edges were projected into the sketch before
+                    // (mitcad#4138, `sketch_blend_edges.rs`): curves here.
+                    let (curve1, at1) = super::sketch_blend_edges::sketch_end(&curve1, &at1, "1")?;
+                    let (curve2, at2) = super::sketch_blend_edges::sketch_end(&curve2, &at2, "2")?;
                     let blend = edit.blend_curve(curve1, at1, curve2, at2, continuity)?;
                     made_ref.push(Ref::Curve(blend.spline).to_string());
                 }

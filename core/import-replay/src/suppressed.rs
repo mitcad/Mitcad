@@ -18,9 +18,23 @@
 //!   last first, and the bodies are as before them. An item whose
 //!   definitions do not build on those bodies is tried again on the bodies
 //!   without them (it may have been made while they were suppressed).
+//! - An item suppressed through an item it depends on, or one whose
+//!   definitions built nothing on the bodies (a cut that cuts into no
+//!   body), whose definitions do not build on the bodies as they are, is
+//!   tried again with the features of the runs closed before it built
+//!   (mitcad#4177): the file made it while they were, and a sketch or
+//!   another item that is not suppressed between them closed their run (a
+//!   suppressed cut into the material of suppressed revolutions after their
+//!   sketch; the suppressed fillets of that cut's edges after an extrusion
+//!   that is not). When it builds there, those features join its run.
 //! - Where no definition builds (no translation, only guesses, the
 //!   definitions fail, or the import gave up on the item), the suppressed
 //!   placeholder of mitcad#170 stays, its note giving the reason.
+//! - An item that failed in the file (its timeline health an error: the
+//!   part reader's fillets and holes that changed nothing in the stored
+//!   bodies, mitcad#2929) and whose definitions do not build here either
+//!   comes in suppressed with its first definition a proven rule decoded,
+//!   unbuilt ([`SUPPRESSED_FAILED`]).
 //! - Suppressed sketches and construction geometry come in as usual and
 //!   are suppressed with their run.
 
@@ -59,6 +73,14 @@ pub const SUPPRESSED_REMOVAL: &str = "suppressed in the file; its body is one th
 /// in suppressed with its definition, unbuilt, as bodies it takes are
 /// ones items suppressed before it made (mitcad#1808).
 pub const SUPPRESSED_UNBUILT: &str = "suppressed in the file; it takes bodies items suppressed before it made; not built or checked against the file's history";
+
+/// The note of an item that failed in the file (the timeline's health an
+/// error, it changed nothing there) whose definition does not build here
+/// either: suppressed with its definition, unbuilt (mitcad#2929).
+pub const SUPPRESSED_FAILED: &str = "failed in the file, suppressed; it does not build here either; not built or checked against the file's history";
+
+/// The health the timeline gives an item that failed in the file.
+const FAILED_HEALTH: &str = "ErrorFeatureHealthState";
 
 /// The note of an item after the timeline marker in the file.
 pub(crate) const ROLLED_BACK: &str = "rolled back in the file (after its timeline marker)";
@@ -103,6 +125,9 @@ pub struct Run {
     /// decoder had no state to look for in, with the replay's faces they
     /// are (`unstated_names`, mitcad#4003).
     pub(crate) unstated: std::cell::RefCell<crate::unstated_names::Learned>,
+    /// The features of the runs closed so far, suppressed again, in
+    /// timeline order ([`Importer::with_closed_runs`], mitcad#4177).
+    closed: Vec<FeatureUid>,
 }
 
 /// The timeline position of the first item after the timeline marker in
@@ -188,6 +213,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 features.len()
             ));
         }
+        self.suppressed.closed.extend(features);
     }
 
     /// A sketch or construction feature suppressed in the file came in
@@ -239,17 +265,27 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .all(|uid| self.doc.set_suppressed(*uid, true).is_ok());
             match all.then(|| self.suppressed_definition(index, item)) {
                 Some(Ok(added)) => {
-                    self.suppressed.features.clear();
+                    // (Its run's features before it, suppressed now, are a
+                    // closed run.)
+                    let run = std::mem::take(&mut self.suppressed.features);
+                    self.suppressed.closed.extend(run);
                     tried = Ok(added);
                 }
                 _ => self.undo_to(depth),
             }
         }
-        self.sketches.extend(originals);
         // Suppressed only through an item it depends on: the
         // item suppressed itself is before it, in this run or an earlier
         // one.
         let indirect = item.suppression() == Some(Suppression::Indirect);
+        if let Err(e) = &tried
+            && !halts(e)
+            && (indirect || crate::symptom(e))
+            && let Some(added) = self.with_closed_runs(index, item)
+        {
+            tried = Ok(added);
+        }
+        self.sketches.extend(originals);
         if indirect {
             self.report.suppressed.suppressed_indirectly += 1;
         }
@@ -279,6 +315,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     self.report.suppressed.suppressed_as_features += 1;
                     return;
                 }
+                // One that failed in the file and does not build here
+                // either: suppressed with its definition, unbuilt.
+                if let Some((uid, c)) = self.failed_unbuilt(index, item, &reason) {
+                    self.accept_unchecked(at, index, &[uid], &c, SUPPRESSED_FAILED);
+                    self.report.suppressed.suppressed_as_features += 1;
+                    return;
+                }
                 let through = if indirect { THROUGH_ANOTHER } else { "" };
                 self.note(
                     at,
@@ -287,6 +330,74 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 );
                 self.placeholder(at);
                 self.report.suppressed.suppressed_as_placeholders += 1;
+            }
+        }
+    }
+
+    /// A suppressed item whose definitions did not build on the bodies as
+    /// they are, tried again with the features of the runs of items
+    /// suppressed in the file that were closed before it built
+    /// (mitcad#4177): the file made it while they were. A reported design
+    /// suppresses two revolutions, a cut into the material they add and the
+    /// fillets of that cut's edges; the cut's sketch, which is not
+    /// suppressed, closed the revolutions' run, and an extrusion that is not
+    /// closed the cut's before the fillets, so the cut cut into no body and
+    /// the fillets' edges were on no body. Those features are unsuppressed
+    /// in timeline order; they, and every feature that built before, must
+    /// build. When a definition of the item builds there, they join its run
+    /// (suppressed again with it, the last first), else they are suppressed
+    /// again as they were. None where there are none or nothing builds.
+    fn with_closed_runs(
+        &mut self,
+        index: i64,
+        item: &TimelineItem,
+    ) -> Option<(Vec<FeatureUid>, Candidate)> {
+        if self.suppressed.closed.is_empty() {
+            return None;
+        }
+        trace!(
+            "{}: with the {} features of the runs suppressed in the file before it built",
+            crate::item_name(item),
+            self.suppressed.closed.len()
+        );
+        let depth = self.doc.undo_depth();
+        let earlier = self.suppressed.closed.clone();
+        let ok = |doc: &mitcad_model::Document<K>, uid: &FeatureUid| {
+            doc.status(*uid)
+                .is_some_and(mitcad_model::FeatureStatus::is_ok)
+        };
+        let built: Vec<FeatureUid> = {
+            let doc = &*self.doc;
+            doc.features()
+                .map(|f| f.uid)
+                .filter(|uid| ok(doc, uid))
+                .collect()
+        };
+        let unsuppressed = earlier
+            .iter()
+            .all(|uid| self.doc.set_suppressed(*uid, false).is_ok());
+        let builds = unsuppressed && {
+            let doc = &*self.doc;
+            earlier.iter().chain(&built).all(|uid| ok(doc, uid))
+        };
+        match builds.then(|| self.suppressed_definition(index, item)) {
+            Some(Ok(added)) => {
+                let own = std::mem::take(&mut self.suppressed.features);
+                self.suppressed.features = std::mem::take(&mut self.suppressed.closed);
+                self.suppressed.features.extend(own);
+                Some(added)
+            }
+            tried => {
+                trace!(
+                    "{}: not with them either: {}",
+                    crate::item_name(item),
+                    match tried {
+                        Some(Err(e)) => e,
+                        _ => "they do not all build".to_owned(),
+                    }
+                );
+                self.undo_to(depth);
+                None
             }
         }
     }
@@ -361,6 +472,54 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         Some((added.uid, c))
     }
 
+    /// An item that failed in the file (its timeline health an error) whose
+    /// definitions did not build (`reason`): its first definition a proven
+    /// rule decoded, added suppressed and unbuilt, as the file keeps it
+    /// (mitcad#2929: a fillet whose edges the file names, which changed
+    /// nothing there). None for another item, a definition that is only a
+    /// guess, or a reason that stops the import.
+    fn failed_unbuilt(
+        &mut self,
+        index: i64,
+        item: &TimelineItem,
+        reason: &str,
+    ) -> Option<(FeatureUid, Candidate)> {
+        if item.health_state.as_deref() != Some(FAILED_HEALTH) || halts(reason) || self.at_final {
+            return None;
+        }
+        let lazy = self.guesses.replace(crate::Guesses {
+            states: usize::MAX,
+            ..crate::Guesses::default()
+        });
+        let translated = self.translate(index, item);
+        self.guesses = lazy;
+        let mut candidates: Vec<Candidate> = translated
+            .ok()?
+            .into_iter()
+            .filter(|c| !c.guess && c.defs.len() == 1)
+            .collect();
+        candidates.sort_by_key(|c| !c.first);
+        let c = candidates.into_iter().next()?;
+        let def: FeatureDef<mitcad_model::features::ValueInput> =
+            serde_json::from_value(c.defs[0].clone()).ok()?;
+        let component = c.defs[0]["body"]
+            .as_str()
+            .and_then(|b| b.parse::<mitcad_model::BodyUid>().ok())
+            .and_then(|b| self.doc.feature(b.feature))
+            .map(|f| f.component);
+        let name = item.name().map(str::to_owned);
+        let added = self
+            .doc
+            .add_import_suppressed(&def, name.as_deref(), SUPPRESSED_FAILED, component)
+            .ok()?;
+        trace!(
+            "{}: failed in the file, came in suppressed as {} (not built: {reason})",
+            crate::item_name(item),
+            crate::summary(&c)
+        );
+        Some((added.uid, c))
+    }
+
     /// An item whose definition `c` was taken without the file's history
     /// to check it (suppressed or rolled back in the file): its features
     /// `uids`, the report entry `at` with `note`.
@@ -421,6 +580,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     crate::summary(&c)
                 );
                 self.accept_unchecked(at, index, &uids, &c, ROLLED_BACK_UNCHECKED);
+                // Every later item is rolled back too: a pattern or mirror of
+                // this one repeats its fillets, chamfers, threads and drafts
+                // on its copies, as of an item the replay built (mitcad#4026:
+                // a rolled-back circular pattern of a hole and its rounding
+                // came in without the rounding on its copies).
+                self.record_dressups(index, &uids);
                 self.report.suppressed.rolled_back_as_features += 1;
             }
             Err(reason) => {

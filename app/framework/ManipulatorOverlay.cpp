@@ -428,6 +428,30 @@ std::optional<QPoint> ManipulatorOverlay::boxCentre(const QString& key) const {
   return std::nullopt;
 }
 
+std::optional<ManipulatorOverlay::EditorAnchor> ManipulatorOverlay::editorAnchor(const QString& key) const {
+  if (!isVisible()) {
+    return std::nullopt; // hidden with the preview (Ctrl held), or set aside
+  }
+  for (std::size_t i = 0; i < m_handles.size(); ++i) {
+    const Handle& handle = m_handles[i];
+    if (handle.key != key ||
+        (handle.manipulator.kind != Manipulator::Kind::Arrow && handle.manipulator.kind != Manipulator::Kind::Ring)) {
+      continue;
+    }
+    if (i < m_boxes.size() && !m_boxes[i].isEmpty()) {
+      return EditorAnchor{m_boxes[i].center().toPoint(), true};
+    }
+    try {
+      if (const Drawn drawn = draw(handle); drawn.valid && rect().contains(drawn.handle.toPoint())) {
+        return EditorAnchor{drawn.handle.toPoint(), false};
+      }
+    } catch (const std::exception&) {
+      // Degenerate: not drawn.
+    }
+  }
+  return std::nullopt;
+}
+
 QRect ManipulatorOverlay::editorPlace(const QPoint& knob, const QSize& size, bool overBox) const {
   // The view's area less a margin; a view smaller than the editor keeps
   // it at its top left corner.

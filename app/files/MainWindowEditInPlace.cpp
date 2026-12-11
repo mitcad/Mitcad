@@ -790,8 +790,12 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
     lock = controller->recheckSourceWrite(file);
     if (!lock.allowed || lock.newer) {
       release();
-      showError(lock.refusal.isEmpty() ? tr("Could not verify the current version and edit lock of %1.").arg(name)
-                                       : lock.refusal);
+      // A newer version saved elsewhere says so (mitcad#4278).
+      showError(!lock.refusal.isEmpty() ? lock.refusal
+                : lock.newer ? tr("Newer versions of the project are on the server: Sync Now takes them, then save "
+                                  "%1 again. The pending edits are still open.")
+                                   .arg(name)
+                             : tr("Could not verify the current version and edit lock of %1.").arg(name));
       return false;
     }
   }

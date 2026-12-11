@@ -183,6 +183,9 @@ pub mod ffi {
         undercut_radius: f64,
         undercut_angle: f64,
         undercut_ends: Vec<u8>,
+        /// Rounded crests and roots (mitcad#4160; `ThreadSpec` in
+        /// thread.hpp): the arcs' radius, mm; 0: flat ones.
+        rounding: f64,
     }
 
     struct PlaneOutput {
@@ -627,6 +630,7 @@ pub fn thread_input(spec: &ThreadSpec<'_>) -> ffi::ThreadInput {
                 .map(|&(low, high)| u8::from(low) | (u8::from(high) << 1))
                 .collect()
         }),
+        rounding: spec.rounding,
     }
 }
 

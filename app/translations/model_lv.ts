@@ -2544,10 +2544,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 pieprasa %2 baitus failā ar %3</translation>
     </message>
     <message>
-        <source>%1 close on themselves with a curve among them</source>
-        <translation>%1 tuvu uz sevi ar līkni starp tiem</translation>
-    </message>
-    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 aizver cilpu, kuru URDF nevar turēt (tas tur koku): izlaists</translation>
     </message>
@@ -3290,10 +3286,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1 has colours on its triangles but none of its own</source>
         <translation>%1 ir krāsas uz tās trijstūriem, bet neviens no tā paša</translation>
-    </message>
-    <message>
-        <source>%1 has curves besides lines: curves: %2, lines: %3</source>
-        <translation>%1 ir līknes papildus līnijām: līknes: %2, līnijas: %3</translation>
     </message>
     <message>
         <source>%1 has dof %2</source>
@@ -12004,6 +11996,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: tikai daudzumiem un skaitļiem ir vienība, nevis %2</translation>
     </message>
     <message>
+        <source>%1: only the displacement map takes an amount</source>
+        <translation>%1: tikai pārvietojuma karte pieņem lielumu</translation>
+    </message>
+    <message>
         <source>%1: only the roughness and metalness maps take a factor</source>
         <translation>%1: tikai raupjuma un metalness kartes veikt faktoru</translation>
     </message>
@@ -12154,6 +12150,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1: the B-rep data ends early: %2</source>
         <translation>%1: B-rep dati beidzas agri: %2</translation>
+    </message>
+    <message>
+        <source>%1: the amount must be from 0 to %2 mm, got %3</source>
+        <translation>%1: lielumam jābūt no 0 līdz %2 mm, saņemts %3</translation>
     </message>
     <message>
         <source>%1: the appearance %2 is not one of the material&apos;s others</source>
@@ -12492,8 +12492,196 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 nav MitCad bibliotēkas vai pamācību repozitorijs (%2 vai %3 tā saknē)</translation>
     </message>
     <message>
+        <source>    (%1 more from the builder)
+</source>
+        <translation>    (vēl %1 no veidotāja)
+</translation>
+    </message>
+    <message>
+        <source>    not read: %1
+</source>
+        <translation>    nav nolasīts: %1
+</translation>
+    </message>
+    <message>
+        <source>  boxes: %1 of %2 parts within their stored boxes
+</source>
+        <translation>  kastes: %1 no %2 detaļām ir savās saglabātajās kastēs
+</translation>
+    </message>
+    <message>
+        <source>  feature history: %1; %2
+</source>
+        <translation>  modelēšanas darbību vēsture: %1; %2
+</translation>
+    </message>
+    <message>
+        <source>  feature history: not read (%1)
+</source>
+        <translation>  modelēšanas darbību vēsture: nav nolasīta (%1)
+</translation>
+    </message>
+    <message>
+        <source>  mates%1: %2 read, %3 in %4 joints%5, %6 not mapped; frames on faces: %7 of %8 sides
+</source>
+        <translation>  sasaistes%1: nolasītas %2, %3 iekļautas %4 savienojumos%5, %6 nav kartētas; rāmji uz skaldnēm: %7 no %8 pusēm
+</translation>
+    </message>
+    <message>
+        <source> of opening %1</source>
+        <translation> atvērumam %1</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a curve of the sketch is a place [x, y] in sketch coordinates</source>
+        <translation>skices līknes „at%1” ir vieta [x, y] skices koordinātēs</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a model edge is where it was picked, [x, y, z] in its component&apos;s coordinates</source>
+        <translation>modeļa šķautnes „at%1” ir vieta, kur tā izvēlēta, [x, y, z] tās komponenta koordinātēs</translation>
+    </message>
+    <message>
+        <source>&quot;body&quot; is a body&apos;s uid like &quot;F2.b0&quot;</source>
+        <translation>„body” ir korpusa uid, piemēram, „F2.b0”</translation>
+    </message>
+    <message>
+        <source>&quot;curve%1&quot; is a model edge, which is projected into the sketch before the blend</source>
+        <translation>„curve%1” ir modeļa šķautne, kas pirms savienojuma tiek projicēta uz skici</translation>
+    </message>
+    <message>
+        <source>%1 %2: it names no body</source>
+        <translation>%1 %2: tas nenosauc nevienu ķermeni</translation>
+    </message>
+    <message>
+        <source>%1 appearances made, expected %2</source>
+        <translation>Izveidoti %1 izskati, gaidīti %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
+        <translation>%1 nevarēja savienot ar %2: savienotais ķermenis to izlaistu, kā tas var notikt, kad to skaldnes saskaras vai atrodas tieši viena uz otras; pārvietojiet to nedaudz</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount or join it in a separate Combine</source>
+        <translation>%1 nevarēja savienot ar %2: savienotais ķermenis to izlaistu, kā tas var notikt, kad to skaldnes saskaras vai atrodas tieši viena uz otras; pārvietojiet to nedaudz vai savienojiet to atsevišķā Apvienot</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave them out, as can happen where their faces touch or lie exactly on each other; move them by a small amount or join them in a separate Combine</source>
+        <translation>%1 nevarēja savienot ar %2: savienotais ķermenis tos izlaistu, kā tas var notikt, kad to skaldnes saskaras vai atrodas tieši viena uz otras; pārvietojiet tos nedaudz vai savienojiet tos atsevišķā Apvienot</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>%1 caurumi ar konisku padziļinājumu tiek izklāti kā apaļi caurumi ar lielāko diametru loksnes iekšpusē: loksnes caurumi tiek izgriezti perpendikulāri tai</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>%1 caurumi ar konisku padziļinājumu tiek izklāti kā apaļi caurumi ar mazāko diametru loksnes iekšpusē: loksnes caurumi tiek izgriezti perpendikulāri tai</translation>
+    </message>
+    <message>
+        <source>%1 distances or lengths between points off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 attālumi vai garumi starp punktiem ārpus skices plaknes, paturēti kā faila attālumi telpā</translation>
+    </message>
+    <message>
+        <source>%1 has no free edge where the end was picked</source>
+        <translation>%1 nav brīvas malas tur, kur atlasīts gals</translation>
+    </message>
+    <message>
+        <source>%1 has no result before the sketch</source>
+        <translation>%1 nav rezultāta pirms skices</translation>
+    </message>
+    <message>
+        <source>%1 is a body of %2, not of %3</source>
+        <translation>%1 ir %2 ķermenis, nevis %3 ķermenis</translation>
+    </message>
+    <message>
+        <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
+        <translation>%1 ir virsmas atvērta šķautne, ko 3D skice neglabā saistītu (tā glabā nosauktās šķautnes, virsotnes un skices elementus pa vienam)</translation>
+    </message>
+    <message>
+        <source>%1 is no library appearance</source>
+        <translation>%1 nav bibliotēkas izskats</translation>
+    </message>
+    <message>
+        <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>%1 nav modeļa šķautne: savienojuma gals ir skices līkne („c3”) vai šķautne, {&quot;body&quot;, &quot;edge&quot;} vai {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not one curve of the sketch or one edge of a body</source>
+        <translation>%1 nav ne viena skices līkne, ne viena ķermeņa šķautne</translation>
+    </message>
+    <message>
+        <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
+        <translation>%1 vienumi uz loksnes tiek atlikti kā formēšanas darbības: tajā iespiesti stiprinājumi vai tajā veidotas iezīmes; loksne un izklājums saglabā caurumu, ko katrs no tiem atstāj cauri loksnei</translation>
+    </message>
+    <message>
+        <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
+        <translation>%1 atliktie elementi ir sakausēti loksnē bez pēdām no caurumiem, kuros tie ir samontēti: loksne un Plakans raksts saglabā savus urbumus, kas var būt mazāki; izgrieziet tur katru montāžas caurumu ar Caurumu ar tā diametru</translation>
+    </message>
+    <message>
+        <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>%1 no %2 detaļu ķermeņi neatrodas kastēs, ko montāža tām glabā</translation>
+    </message>
+    <message>
+        <source>%1 of its curves were left out: their points do not agree</source>
+        <translation>%1 no tās līknēm izlaistas: to punkti nesaskan</translation>
+    </message>
+    <message>
+        <source>%1 of its entities are not read (splines, ellipses, texts)</source>
+        <translation>%1 no tās elementiem nav nolasīti (splaini, elipses, teksti)</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 on the plane the file stores</source>
+        <translation>%1 no %2 plaknē, ko saglabā fails</translation>
+    </message>
+    <message>
+        <source>%1 of the features it copies could not be told among %2 features</source>
+        <translation>%1 no tās kopētajām modelēšanas darbībām nevarēja atšķirt starp %2 darbībām</translation>
+    </message>
+    <message>
+        <source>%1 offset dimensions to lines off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 izmēri, kas nobīdīti uz līnijām ārpus skices plaknes, saglabāti kā faila attālumi telpā</translation>
+    </message>
+    <message>
+        <source>%1 places where the file&apos;s sizes make curves touch held by added constraints (inferred from the file&apos;s geometry), so that its regions stay as the file has them</source>
+        <translation>%1 vietas, kur faila izmēri liek līknēm pieskarties, saglabātas ar pievienotiem ierobežojumiem (secinātiem no faila ģeometrijas), lai tā apgabali paliktu tādi, kādi tie ir failā</translation>
+    </message>
+    <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 punkti, kur iepriekšējo skiču līknes krusto tās plakni, kā to saistītie šķērsgriezumi (secināti no to atrašanās vietas)</translation>
+    </message>
+    <message>
+        <source>%1 sides were read, not two</source>
+        <translation>nolasītas %1 puses, nevis divas</translation>
+    </message>
+    <message>
+        <source>%1: %2 bodies read</source>
+        <translation>%1: nolasīti ķermeņi: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2; the other definitions: %3</source>
+        <translation>%1: %2; citas definīcijas: %3</translation>
+    </message>
+    <message>
+        <source>%1: `image` is for design files only: send `data`, or `&quot;embedded&quot;: true` with `image_sha256`</source>
+        <translation>%1: `image` ir tikai modeļa datnēm: sūtiet `data` vai `&quot;embedded&quot;: true` ar `image_sha256`</translation>
+    </message>
+    <message>
+        <source>%1: a library appearance&apos;s texture is embedded in the design: send the image&apos;s `data`</source>
+        <translation>%1: bibliotēkas izskata tekstūra ir iegulta modelī: sūtiet attēla `data`</translation>
+    </message>
+    <message>
+        <source>%1: a part references no files</source>
+        <translation>%1: detaļa neatsaucas ne uz vienu datni</translation>
+    </message>
+    <message>
+        <source>%1: its component list names no assembly</source>
+        <translation>%1: tās komponentu sarakstā nav nosaukta montāža</translation>
+    </message>
+    <message>
+        <source>%1: its stored glyphs&apos; edges do not take each contour&apos;s pieces</source>
+        <translation>%1: tā saglabāto glifu malas neatbilst katras kontūras posmiem</translation>
+    </message>
+    <message>
+        <source>%1: reading configuration %2</source>
+        <translation>%1: nolasa konfigurāciju %2</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -13204,6 +13392,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1a virsmas bēniņi caur sekcijām ar caurumiem</translation>
     </message>
     <message>
+        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
+        <translation>%1profilu sašaurinājums uz skaldnes, kas nav ne cilindriska, ne konusveida</translation>
+    </message>
+    <message>
         <source>%1bounding box %2 to %3, size %4 x %5 x %6 mm</source>
         <translation>%1iesiešanas kaste no %2 līdz %3, izmērs %4 x %5 x %6 mm</translation>
     </message>
@@ -13230,6 +13422,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1ģeometrijas kodols neatbalsta %2</translation>
+    </message>
+    <message>
+        <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
+        <translation>%1skices skaldni var atritināt plakanu, bet tās taisnes ne krustojas vienā punktā, ne iet paralēli</translation>
     </message>
     <message>
         <source>&apos; not found</source>
@@ -13568,6 +13764,18 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>: %1 novietotu gadījumus citādi %2</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (partition) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (partition) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 1300243</source>
+        <translation>: TRANSMIT FILE created by modeller version 1300243</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE created by modeller version 2501213</translation>
+    </message>
+    <message>
         <source>: it is a key of the %1 set</source>
         <translation>: tas ir atslēga no %1 komplekta</translation>
     </message>
@@ -13756,6 +13964,14 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Diagonālajam stūrim ir nepieciešams Corner Gap virs 0; pie 0 sienas pieskaras pa līniju.</translation>
     </message>
     <message>
+        <source>A Rectangular bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Taisnstūra locījuma atvieglojumam vajadzīgs platums un dziļums virs 0. Norādiet izmēru vai izvēlieties Iegriezums atvieglojumam, kas neizņem materiālu.</translation>
+    </message>
+    <message>
+        <source>A Round bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Apaļam locījuma atvieglojumam vajadzīgs platums un dziļums virs 0. Norādiet izmēru vai izvēlieties Iegriezums atvieglojumam, kas neizņem materiālu.</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Metināšanas spraugas stūrim ir nepieciešama stūra sprauga virs 0; pie 0 sienas pieskaras pa līniju.</translation>
     </message>
@@ -13860,6 +14076,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Komentārs nav slēgts.</translation>
     </message>
     <message>
+        <source>A component has a Tear bend relief&apos;s slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.</source>
+        <translation>Komponentam ir locījuma atvieglojuma Iegriezums spraugas, kuras plazmas deglis nevar sagriezt: tā vietā eksportējiet sagriezto loksni kā DXF lāzeram vai izvēlieties Taisnstūra vai Apaļu atvieglojumu.</translation>
+    </message>
+    <message>
         <source>A component has a hole or notch narrower than the kerf: the torch cannot cut it to size. Make it wider or the kerf smaller.</source>
         <translation>Detaļai ir caurums vai iegriezums, kas ir šaurāks par griezumu: deglis nevar to sagriezt pēc izmēra.Paplašiniet to vai samaziniet griezumu.</translation>
     </message>
@@ -13914,6 +14134,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>A corner of the contour flange names edges it does not have; a corner is two different edges of the flange.</source>
         <translation>Kontūras atloka stūra nosaukumi ir malas, kurām tā nav; stūris ir divas dažādas atloka malas.</translation>
+    </message>
+    <message>
+        <source>A corner relief is Rectangular, Round or Tear: the slit of a bend relief&apos;s Tear does not relieve a corner.</source>
+        <translation>Stūra atvieglojums ir Taisnstūra, Apaļa vai Iegriezums: locījuma atvieglojuma Iegriezuma sprauga stūri neatvieglo.</translation>
     </message>
     <message>
         <source>A corner where one wall runs past the other needs a Corner Gap above 0; walls that touch over a face cannot make one sound body.</source>
@@ -16188,6 +16412,22 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
 </translation>
     </message>
     <message>
+        <source>C&apos;Bore Depth</source>
+        <translation>C&apos;Bore Depth</translation>
+    </message>
+    <message>
+        <source>C&apos;Bore Dia.</source>
+        <translation>C&apos;Bore Dia.</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Angle</source>
+        <translation>C&apos;Sink Angle</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Dia.</source>
+        <translation>C&apos;Sink Dia.</translation>
+    </message>
+    <message>
         <source>C:/Program Files/KiCad</source>
         <translation>C:/Program Files/KiCad</translation>
     </message>
@@ -16234,6 +16474,14 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>CRC-32 mismatch in %1</source>
         <translation>CRC-32 neatbilstība %1. gadā</translation>
+    </message>
+    <message>
+        <source>CW Edge-</source>
+        <translation>CW Edge-</translation>
+    </message>
+    <message>
+        <source>CW Face-</source>
+        <translation>CW Face-</translation>
     </message>
     <message>
         <source>Cabinet back thickness</source>
@@ -16762,10 +17010,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Konvertēt uz Līkne %1</translation>
     </message>
     <message>
-        <source>Convert to Curve takes joined lines, or a line and an arc or open spline joined to it</source>
-        <translation>Konvertēt uz Līkne ņem savienotus līnijas vai līniju un loka vai atvērta spline pievienots tai</translation>
-    </message>
-    <message>
         <source>Convert to Features</source>
         <translation>Konvertēt uz Funkcijas</translation>
     </message>
@@ -16796,6 +17040,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Cooling wall transition distance</source>
         <translation>Dzesēšanas sienas pārejas attālums</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>Coordinate System</translation>
     </message>
     <message>
         <source>Copper bottom</source>
@@ -16856,6 +17104,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Cosine of an angle</source>
         <translation>Leņķa kosinuss</translation>
+    </message>
+    <message>
+        <source>Cosmetic Thread</source>
+        <translation>Cosmetic Thread</translation>
     </message>
     <message>
         <source>Could not attach %1: reports take up to %2. Leave out the design zip or pick fewer files.</source>
@@ -17310,6 +17562,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Galda organizators</translation>
     </message>
     <message>
+        <source>Detail Folder</source>
+        <translation>Detail Folder</translation>
+    </message>
+    <message>
         <source>Detect floating vertical shells</source>
         <translation>Atklāt peldošas vertikālas čaulas</translation>
     </message>
@@ -17378,6 +17634,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Atvilktnes priekšpuse</translation>
     </message>
     <message>
+        <source>Drill Angle</source>
+        <translation>Drill Angle</translation>
+    </message>
+    <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
     </message>
@@ -17408,6 +17668,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Edges of the operation are not level with the work plane.</source>
         <translation>Darbības malas nav vienā līmenī ar darba plakni.</translation>
+    </message>
+    <message>
+        <source>Edges of the operation meet at different heights: chamfer the edges of each height in an operation of their own.</source>
+        <translation>Operācijas malas satiekas dažādos augstumos: katra augstuma malu fāzes veidojiet atsevišķā operācijā.</translation>
     </message>
     <message>
         <source>Edit Appearance %1</source>
@@ -18264,6 +18528,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>No ņem gala skaldni vai gala malu, nevis abus</translation>
     </message>
     <message>
+        <source>Front Plane@</source>
+        <translation>Front Plane@</translation>
+    </message>
+    <message>
         <source>Full fan speed from layer</source>
         <translation>Pilns ventilatora ātrums no slāņa</translation>
     </message>
@@ -18432,6 +18700,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Gap aizpildīšanas ātrums</translation>
     </message>
     <message>
+        <source>Gaussian curvature %1 /mm² over %2 mm</source>
+        <translation>Gausa liekums %1 /mm² uz %2 mm</translation>
+    </message>
+    <message>
         <source>Gear %1 on Shaft %2</source>
         <translation>Zobrata %1 uz vārpstas %2</translation>
     </message>
@@ -18540,6 +18812,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Nodošana apakšvārpstai</translation>
     </message>
     <message>
+        <source>Head Clearance</source>
+        <translation>Head Clearance</translation>
+    </message>
+    <message>
         <source>Head Height</source>
         <translation>Galvas augstums</translation>
     </message>
@@ -18646,6 +18922,14 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Hole Depth</source>
         <translation>Caurumu dziļums</translation>
+    </message>
+    <message>
+        <source>Hole Dia.</source>
+        <translation>Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Hole Thread</source>
+        <translation>Hole Thread</translation>
     </message>
     <message>
         <source>Hole coefficient 1</source>
@@ -18819,6 +19103,18 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <source>Imported %1 (%2 %3, view %4, from %5): %6 products in %7 components
 </source>
         <translation>Importēts %1 (%2 %3, skats %4, no %5): %6 produkti %7 komponentos
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2): %3 part files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed
+</source>
+        <translation>Importēts %1 (%2): detaļu datnes: %3 (importētas %4, trūkst %5, neizdevās %6), apakšmontāžas: %7, novietoti eksemplāri: %8
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2, configuration %3, from its %4): %5 bodies
+</source>
+        <translation>Importēts %1 (%2, konfigurācija %3, avots: %4): ķermeņi: %5
 </translation>
     </message>
     <message>
@@ -20026,10 +20322,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Vairāk nekā viens kontūrs no atloka profila skices balstās uz līkuma līnijas; siena ir viena slēgta kontūra.</translation>
     </message>
     <message>
-        <source>More than two of the flange&apos;s edges meet at one corner; a flange&apos;s edges make one chain, each corner joining two of them.</source>
-        <translation>Vairāk nekā divas no atloka malām satiekas vienā stūrī; atloka malas veido vienu ķēdi, katrs stūris savieno divus no tiem.</translation>
-    </message>
-    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Pārvietot %1 parametrus uz grupu %2</translation>
     </message>
@@ -20886,6 +21178,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Ielīmēt %1 vienumus uz %2</translation>
     </message>
     <message>
+        <source>Paste Body</source>
+        <translation>Ielīmēt ķermeni</translation>
+    </message>
+    <message>
         <source>Paste New %1</source>
         <translation>Ielīmēt jaunu %1</translation>
     </message>
@@ -21088,6 +21384,18 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Policy of %1</source>
         <translation>Politika par %1</translation>
+    </message>
+    <message>
+        <source>Poly Haven</source>
+        <translation>Poly Haven</translation>
+    </message>
+    <message>
+        <source>Poly Haven has no birch</source>
+        <translation>Poly Haven nav bērza</translation>
+    </message>
+    <message>
+        <source>Poly Haven&apos;s pines are stained or coated</source>
+        <translation>Poly Haven priedes ir beicētas vai pārklātas</translation>
     </message>
     <message>
         <source>Pose Component moves components: pick a component, not a body</source>
@@ -21906,6 +22214,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Noņemti %1 trijstūri, kas atrodas uz cita</translation>
     </message>
     <message>
+        <source>Removed %1 triangles where the surface turned over onto its other side</source>
+        <translation>Noņemti %1 trijstūri, kur virsma apvērsās uz otru pusi</translation>
+    </message>
+    <message>
         <source>Removed %1 triangles without area</source>
         <translation>Noņemti %1 trijstūri bez laukuma</translation>
     </message>
@@ -21920,6 +22232,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Removed 1 triangle lying on another</source>
         <translation>Noņemts 1 trijstūris, kas atrodas uz cita</translation>
+    </message>
+    <message>
+        <source>Removed 1 triangle where the surface turned over onto its other side</source>
+        <translation>Noņemts 1 trijstūris, kur virsma apvērsās uz otru pusi</translation>
     </message>
     <message>
         <source>Removed 1 triangle without area</source>
@@ -22176,6 +22492,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Right Door</source>
         <translation>Labas puses durvis</translation>
+    </message>
+    <message>
+        <source>Right Plane@</source>
+        <translation>Right Plane@</translation>
     </message>
     <message>
         <source>Right Side</source>
@@ -23142,6 +23462,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Spirālveida vāze</translation>
     </message>
     <message>
+        <source>Split Line</source>
+        <translation>Split Line</translation>
+    </message>
+    <message>
         <source>Split at Point in %1</source>
         <translation>Sadalīšanās punktā %1. gadā</translation>
     </message>
@@ -23402,6 +23726,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Sinhronizācija aizņems %1 jaunāku par %2</translation>
     </message>
     <message>
+        <source>Sólido importado</source>
+        <translation>Sólido importado</translation>
+    </message>
+    <message>
         <source>T-nut slots</source>
         <translation>T-veida uzgriežņu slotas</translation>
     </message>
@@ -23434,6 +23762,14 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Leņķa tangents</translation>
     </message>
     <message>
+        <source>Tap Drill Depth</source>
+        <translation>Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Tap Drill Dia.</source>
+        <translation>Tap Drill Dia.</translation>
+    </message>
+    <message>
         <source>Taper Edges holds no edge: select the profile edges to lean, or set it to All Edges</source>
         <translation>Konusveida malas nesatur malu: atlasiet profila malas, lai noliektu, vai iestatiet to uz Visām malām</translation>
     </message>
@@ -23456,10 +23792,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Taper angle</source>
         <translation>Konusa leņķis</translation>
-    </message>
-    <message>
-        <source>Tear is no longer available for new bend reliefs. Choose Rectangular or Round.</source>
-        <translation>Jauniem lieces reljefiem vairs nav pieejama opcija Aplauzt. Izvēlieties Taisnstūra vai Apaļa.</translation>
     </message>
     <message>
         <source>Tensile strength</source>
@@ -24074,6 +24406,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Mala atrodas starp divām skaldnēm, kas ir vienā līmenī ar darba plakni: paņemiet tās malas pa vienam.</translation>
     </message>
     <message>
+        <source>The edge rises as steeply as the chamfer mill&apos;s cone or more: the cone would cut into the faces beside it. Use a chamfer mill with a smaller angle.</source>
+        <translation>Mala kāpj tikpat stāvi kā fāzes frēzes konuss vai stāvāk: konuss ieķertos blakus esošajās skaldnēs. Izmantojiet fāzes frēzi ar mazāku leņķi.</translation>
+    </message>
+    <message>
+        <source>The edge rises too steeply for so narrow a chamfer: make the chamfer wider or the tip offset smaller, or use a chamfer mill with a smaller angle.</source>
+        <translation>Mala kāpj pārāk stāvi tik šaurai fāzei: izveidojiet fāzi platāku vai gala nobīdi mazāku, vai izmantojiet fāzes frēzi ar mazāku leņķi.</translation>
+    </message>
+    <message>
         <source>The edge the flange&apos;s length runs to has no length.</source>
         <translation>Malai, uz kuru atloka garums iet, nav garuma.</translation>
     </message>
@@ -24140,6 +24480,22 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>Skaldni nevar notīrīt maksimālās iesaistīšanās robežās; atļaujiet lielāku iesaistīsšanos.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1.</source>
+        <translation>Skaldni nevar izklāt plaknē: %1.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1. Export Face as DXF takes a flat face, or a cylindrical or conical face whose edges can be laid flat with it.</source>
+        <translation>Skaldni nevar izklāt plaknē: %1. Eksportēt skaldni DXF formātā pieņem plakanu skaldni vai cilindrisku vai konisku skaldni, kuras malas var izklāt līdzi.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: it has no outline.</source>
+        <translation>Skaldni nevar izklāt plaknē: tai nav kontūras.</translation>
+    </message>
+    <message>
+        <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
+        <translation>Skaldne ir izliekta divos virzienos, kā sfēra vai tors, tāpēc to nevar izklāt plaknē bez izstiepšanas: Eksportēt skaldni DXF formātā pieņem plakanu, cilindrisku vai konisku skaldni.</translation>
     </message>
     <message>
         <source>The face or plane the flange&apos;s angle is measured from does not run along the flange&apos;s edge; pick one parallel to the edge.</source>
@@ -24246,10 +24602,6 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Atloka malas ietver vienu un to pašu malu divreiz.</translation>
     </message>
     <message>
-        <source>The flange&apos;s edges must be connected at their ends, at a common corner or across the side of a bend between their faces; one of them meets none of the others.</source>
-        <translation>Atloka malām jābūt savienotām to galos, kopējā stūrī vai pāri līkuma pusei starp to sejām; viens no tiem neatbilst nevienam citam.</translation>
-    </message>
-    <message>
         <source>The flange&apos;s profile crosses the bend line; the wall&apos;s outline must stay on the wall&apos;s side of it.</source>
         <translation>Atloka profils šķērso līkuma līniju, sienas kontūrai ir jāpaliek tās pusē, kas atrodas pie sienas.</translation>
     </message>
@@ -24324,6 +24676,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>The hand-over needs where the sub-spindle grips, how far it pulls the part back, a speed and a feed above zero.</source>
         <translation>Nodošanai ir nepieciešams, kur sub-vārpsta satver, cik tālu tas velk detaļu atpakaļ, ātrums un padeve virs nulles.</translation>
+    </message>
+    <message>
+        <source>The heights along a sloped edge do not match its outline.</source>
+        <translation>Augstumi gar slīpo malu neatbilst tās kontūrai.</translation>
     </message>
     <message>
         <source>The heights must be numbers.</source>
@@ -25998,10 +26354,6 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Šī tālvadības pults nepieņem MitCad bloķēšanas atsauces: %1</translation>
     </message>
     <message>
-        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular or Round to replace it.</source>
-        <translation>Izvēlieties Taisnstūrveida vai Apaļa, lai to aizstātu.Choose Rectangular or Round to replace it.</translation>
-    </message>
-    <message>
         <source>This saved operation uses the stock bottom for Auto Bottom. Set Bottom explicitly or resolve it from the selection.</source>
         <translation>Šī saglabātā darbība izmanto automātiskās apakšdaļas pamatu. Iestatiet apakšdaļu skaidri vai atrisiniet to no atlases.</translation>
     </message>
@@ -26052,6 +26404,22 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>Three Distances needs one distance for each of the vertex&apos;s three edges</source>
         <translation>Trīs attālumi nepieciešams viens attālums uz katru no virsotnes trīs malām</translation>
+    </message>
+    <message>
+        <source>Thru Hole Depth</source>
+        <translation>Thru Hole Depth</translation>
+    </message>
+    <message>
+        <source>Thru Hole Dia.</source>
+        <translation>Thru Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Depth</source>
+        <translation>Thru Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Dia.</source>
+        <translation>Thru Tap Drill Dia.</translation>
     </message>
     <message>
         <source>Tidying the repository</source>
@@ -26394,6 +26762,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>Top Offset</source>
         <translation>Augšējais nobīde</translation>
+    </message>
+    <message>
+        <source>Top Plane@</source>
+        <translation>Top Plane@</translation>
     </message>
     <message>
         <source>Top and bottom shells</source>
@@ -26854,6 +27226,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>Vise jaw pads</source>
         <translation>Skavas žokļa spilventiņi</translation>
+    </message>
+    <message>
+        <source>Vista lateral</source>
+        <translation>Vista lateral</translation>
     </message>
     <message>
         <source>Volume of the solids: %1 mm3
@@ -27348,10 +27724,6 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>a %1 nav kakla (tārpu ritenis ir)</translation>
     </message>
     <message>
-        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
-        <translation>a %1 nav gala, lai slīdētu gar tās malu: datu etiķetes trijstūris, funkcijas vadības rāmja bultiņa un piezīmes vai balona bultiņas slaids</translation>
-    </message>
-    <message>
         <source>a %1 hem with the parameters %2: not seen</source>
         <translation>a %1 hem ar parametriem %2: nav redzams</translation>
     </message>
@@ -27418,6 +27790,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 making its mate takes no bore or hub (make the two one by one)</source>
         <translation>%1 padarot savu mate neņem urbumu vai rumbas (padarīt divus pa vienam)</translation>
+    </message>
+    <message>
+        <source>a %1 mate has no joint counterpart yet</source>
+        <translation>%1 sasaistei vēl nav atbilstoša savienojuma</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point is not mapped</source>
+        <translation>punkta %1 sasaiste nav kartēta</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point with this geometry is not mapped</source>
+        <translation>punkta ar šādu ģeometriju %1 sasaiste nav kartēta</translation>
     </message>
     <message>
         <source>a %1 needs a belt profile</source>
@@ -27556,6 +27940,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>a %1 spirāles leņķim jābūt lielākam par nulli (left_handed pagriež to), got %2</translation>
     </message>
     <message>
+        <source>a %1: not translated yet</source>
+        <translation>%1: vēl nav tulkots</translation>
+    </message>
+    <message>
         <source>a .3dm file of format version %1, which MitCad does not read</source>
         <translation>.3dm fails ar formāta versiju %1, kuru MitCad nelasa</translation>
     </message>
@@ -27616,6 +28004,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>3D skatu fails ar animācijām vai apvalkiem nav pievienots</translation>
     </message>
     <message>
+        <source>a B-curve that is not in 3D</source>
+        <translation>B-curve, kas nav 3D</translation>
+    </message>
+    <message>
+        <source>a B-curve without its data</source>
+        <translation>B-curve bez datiem</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>B-rep fails no MitCad Cloud nav pilnīgs zlib dati</translation>
     </message>
@@ -27642,6 +28038,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a B-spline surface of %1 by %2 control points</source>
         <translation>B-spline virsma ar %1 līdz %2 kontroles punktiem</translation>
+    </message>
+    <message>
+        <source>a B-surface of too many control points</source>
+        <translation>B-surface ar pārāk daudz kontrolpunktiem</translation>
+    </message>
+    <message>
+        <source>a B-surface that is not in 3D</source>
+        <translation>B-surface, kas nav 3D</translation>
+    </message>
+    <message>
+        <source>a B-surface without its data</source>
+        <translation>B-surface bez datiem</translation>
     </message>
     <message>
         <source>a BUILD part</source>
@@ -27710,6 +28118,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a MitCad project</source>
         <translation>a MitCad projekts</translation>
+    </message>
+    <message>
+        <source>a Move Face of other than the imported body&apos;s faces is not translated yet</source>
+        <translation>skaldnes pārvietošana, kas neattiecas uz importētā ķermeņa skaldnēm, vēl nav tulkota</translation>
     </message>
     <message>
         <source>a MultiTransform of %1 transformations</source>
@@ -27914,6 +28326,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a and b are the same occurrence (%1)</source>
         <translation>a un b ir viens un tas pats gadījums (%1)</translation>
+    </message>
+    <message>
+        <source>a bad dimension</source>
+        <translation>kļūdains izmērs</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -28232,12 +28648,48 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>maisījuma izliekums %1 (MitCad iet uz leju līdz -0.9)</translation>
     </message>
     <message>
+        <source>a blend curve joins curves of the sketch or edges of the model</source>
+        <translation>savienojuma līkne savieno skices līknes vai modeļa šķautnes</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
         <translation>sajaukšanas līkne savieno skices līkņu vai modeļa malu galus: izvēlieties vienu skices vai 3D skices līkni vai vienu ķermeņa malu</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>maisījumam ir nepieciešama malu ķēde katrā galā</translation>
+    </message>
+    <message>
+        <source>a blend of a kind the reader does not know</source>
+        <translation>lasītājam nezināma veida noapaļojums</translation>
+    </message>
+    <message>
+        <source>a blend of varying radius</source>
+        <translation>mainīga rādiusa noapaļojums</translation>
+    </message>
+    <message>
+        <source>a blend whose extent along its spine is unknown</source>
+        <translation>noapaļojums, kura apjoms gar vadlīkni nav zināms</translation>
+    </message>
+    <message>
+        <source>a blend without its spine</source>
+        <translation>noapaļojums bez vadlīknes</translation>
+    </message>
+    <message>
+        <source>a blend without its two supports</source>
+        <translation>noapaļojums bez abām balsta virsmām</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s boundary surface</source>
+        <translation>noapaļojuma robežvirsma</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or a model edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>savienojuma gals ir skices līkne („c3”) vai modeļa šķautne, {&quot;body&quot;, &quot;edge&quot;} vai {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s support is missing</source>
+        <translation>trūkst noapaļojuma balsta virsmas</translation>
     </message>
     <message>
         <source>a blob of %1 bytes</source>
@@ -28406,6 +28858,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a body cannot trim itself</source>
         <translation>Ķermenis nevar sevi apgriezt</translation>
+    </message>
+    <message>
+        <source>a body could not be copied: %1</source>
+        <translation>ķermeni nevarēja nokopēt: %1</translation>
     </message>
     <message>
         <source>a body could not be placed: %1</source>
@@ -28612,6 +29068,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>citas sastāvdaļas korpuss</translation>
     </message>
     <message>
+        <source>a body of another part (&quot;%1&quot;), which the file names but does not keep: the history starts from it and cannot be replayed without that part</source>
+        <translation>citas detaļas ķermenis („%1”), ko datne nosauc, bet neglabā: vēsture sākas no tā, un bez šīs detaļas to nevar atkārtot</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>Ķermenis no montāžas tas lasa</translation>
     </message>
@@ -28628,8 +29088,24 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Ķermenis sadalīts ar vairākiem profiliem</translation>
     </message>
     <message>
+        <source>a body stream cut short</source>
+        <translation>pārtraukta ķermeņa plūsma</translation>
+    </message>
+    <message>
+        <source>a body stream holding no transmit</source>
+        <translation>ķermeņa plūsma bez transmit datiem</translation>
+    </message>
+    <message>
+        <source>a body stream without its length</source>
+        <translation>ķermeņa plūsma bez garuma</translation>
+    </message>
+    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>ķermenis šī atsauce aizņem visu nav nepieciešams skaldnes vai malas no tā izvēlēts arī</translation>
+    </message>
+    <message>
+        <source>a body to copy is not in the design at the timeline marker</source>
+        <translation>kopējamais ķermenis nav modelī pie laika grafika marķiera</translation>
     </message>
     <message>
         <source>a body to cut is in no component</source>
@@ -28734,10 +29210,6 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a boundary curve has no curves</source>
         <translation>robežas līknei nav līkņu</translation>
-    </message>
-    <message>
-        <source>a boundary curve is sketch curves, a body&apos;s edges or a point, one of them</source>
-        <translation>robežas līkne ir skiču līknes, ķermeņa malas vai punkts, viens no tiem</translation>
     </message>
     <message>
         <source>a boundary loop is made of curves, not points</source>
@@ -29064,6 +29536,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Fāzei, kas noteikta ar `vertices`, nav `%1`</translation>
     </message>
     <message>
+        <source>a chamfer of two sizes is translated only where the stored bodies name their faces</source>
+        <translation>divu izmēru nofāze tiek tulkota tikai tur, kur saglabātie ķermeņi nosauc tās skaldnes</translation>
+    </message>
+    <message>
         <source>a chamfer of type %1 is not translated</source>
         <translation>%1. tipa slīps griezums nav tulkots</translation>
     </message>
@@ -29098,6 +29574,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a check box is for a boolean, and this is %1</source>
         <translation>Izvēles rūtiņa ir par boolean, un tas ir %1</translation>
+    </message>
+    <message>
+        <source>a chosen body is not in the design at the end of its timeline: untick it</source>
+        <translation>izvēlētais ķermenis nav modelī sava laika grafika beigās: noņemiet atzīmi</translation>
+    </message>
+    <message>
+        <source>a chosen body is not made by the design&apos;s features: untick it</source>
+        <translation>izvēlēto ķermeni neveido modeļa modelēšanas darbības: noņemiet atzīmi</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -29164,6 +29648,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Aplis bez centra</translation>
     </message>
     <message>
+        <source>a circle without its radius</source>
+        <translation>aplis bez rādiusa</translation>
+    </message>
+    <message>
         <source>a circle without radius</source>
         <translation>Aplis bez rādiusa</translation>
     </message>
@@ -29208,6 +29696,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Klīrensam ir nepieciešami cieti instrumentu korpusi: virsmas korpusu nevar izaudzēt</translation>
     </message>
     <message>
+        <source>a cliff-edge blend without its edge</source>
+        <translation>kraujas malas noapaļojums bez malas</translation>
+    </message>
+    <message>
         <source>a clockwise spindle</source>
         <translation>pulksteņrādītāja virzienā</translation>
     </message>
@@ -29244,6 +29736,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>slēgtā virsma ir atvērta tās šuvē, lai tā būtu līdzena: stūra spraugai tur jābūt lielākai par 0</translation>
     </message>
     <message>
+        <source>a closed intersection of fewer than four distinct points</source>
+        <translation>slēgta šķēluma līkne ar mazāk nekā četriem atšķirīgiem punktiem</translation>
+    </message>
+    <message>
+        <source>a closed intersection of too many points</source>
+        <translation>slēgta šķēluma līkne ar pārāk daudz punktiem</translation>
+    </message>
+    <message>
         <source>a closed loft has no center line or rails</source>
         <translation>Slēgtā bēniņos nav centra līnijas vai sliedēm</translation>
     </message>
@@ -29258,10 +29758,6 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loop through %1</source>
         <translation>slēgtā cilpa caur %1</translation>
-    </message>
-    <message>
-        <source>a closed path converts only when it is three lines or more</source>
-        <translation>slēgts ceļš konvertē tikai tad, ja tas ir trīs līnijas vai vairāk</translation>
     </message>
     <message>
         <source>a closed spline</source>
@@ -29316,6 +29812,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Sakritībai ir nepieciešams punkts un punkts vai līkne</translation>
     </message>
     <message>
+        <source>a coincident %1 of a curve on a face has no direction to flip</source>
+        <translation>virsmā esošas līknes sakrītošajam %1 nav virziena, ko apgriezt</translation>
+    </message>
+    <message>
+        <source>a coincident %1 of a curve on a face meets one curve&apos;s end or one point: give `curve` or `point`</source>
+        <translation>virsmā esošas līknes sakrītošais %1 sastop vienas līknes galu vai vienu punktu: norādiet `curve` vai `point`</translation>
+    </message>
+    <message>
+        <source>a coincident mate between a circle and an axis is not mapped</source>
+        <translation>sakritības sasaiste starp apli un asi nav kartēta</translation>
+    </message>
+    <message>
         <source>a collapsed curve</source>
         <translation>sakļauta līkne</translation>
     </message>
@@ -29356,6 +29864,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Komentārs, kas nav slēgts</translation>
     </message>
     <message>
+        <source>a component could not be placed: %1</source>
+        <translation>komponentu nevarēja novietot: %1</translation>
+    </message>
+    <message>
         <source>a component id like &quot;C2&quot;</source>
         <translation>komponenta id, piemēram, &quot;C2&quot;</translation>
     </message>
@@ -29364,12 +29876,24 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Komponents jau ir nosaukts %1</translation>
     </message>
     <message>
+        <source>a component kept inside the assembly (not in a file of its own) is left out</source>
+        <translation>komponents, kas glabāts montāžā (nevis savā datnē), ir izlaists</translation>
+    </message>
+    <message>
         <source>a component made together with an item before it</source>
         <translation>komponents, kas izgatavots kopā ar priekšmetu pirms tā</translation>
     </message>
     <message>
+        <source>a component of its new one is the image of several mirrored ones</source>
+        <translation>kāda tās jaunā komponente ir vairāku spoguļotu komponentu attēls</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>komponentu vai funkciju, piemēram, &quot;C5&quot; vai &quot;F12&quot;;</translation>
+    </message>
+    <message>
+        <source>a component placed more than once in the design is ticked differently in its places; a copy has what is in it once for all of them: tick it alike in each place</source>
+        <translation>komponents, kas modelī ievietots vairāk nekā vienreiz, ir atzīmēts dažādi savās vietās; kopija saglabā tā saturu vienu reizi visām vietām: atzīmējiet to vienādi katrā vietā</translation>
     </message>
     <message>
         <source>a component placed nowhere</source>
@@ -29390,6 +29914,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a component the pattern repeats is not in the design at this point of the timeline</source>
         <translation>Komponents, ko modelis atkārto, nav iekļauts dizainā šajā laika grafika punktā</translation>
+    </message>
+    <message>
+        <source>a component to copy is not in the design any more</source>
+        <translation>kopējamā komponenta modelī vairs nav</translation>
     </message>
     <message>
         <source>a component would move: the part&apos;s features do not hold it where it is</source>
@@ -29440,6 +29968,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>saliktā vilciena zobrati ir pāros, viens vadošais un viens piedziņas zobrāts katrā posmā;</translation>
     </message>
     <message>
+        <source>a compressed block is cut short</source>
+        <translation>saspiests bloks ir pārtraukts</translation>
+    </message>
+    <message>
+        <source>a compressed block is too large</source>
+        <translation>saspiests bloks ir pārāk liels</translation>
+    </message>
+    <message>
         <source>a compressed buffer</source>
         <translation>saspiests buferis</translation>
     </message>
@@ -29472,8 +30008,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Koncentriskā apļa dimensijai ir vajadzīgi divi apļi</translation>
     </message>
     <message>
+        <source>a concentric mate needs two axes or circles</source>
+        <translation>koncentriskai sasaistei vajag divas asis vai apļus</translation>
+    </message>
+    <message>
         <source>a cone needs a radius greater than zero at its base or its top, got two zeros</source>
         <translation>Konuss ir nepieciešams rādiuss lielāks par nulli pie tās pamatnes vai tā augšpusē, got divas nulles</translation>
+    </message>
+    <message>
+        <source>a cone of an invalid angle</source>
+        <translation>konuss ar nederīgu leņķi</translation>
     </message>
     <message>
         <source>a cone of radius %1 at its narrow end and half angle %2 degrees</source>
@@ -29598,6 +30142,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a construction feature</source>
         <translation>Būvniecības iezīme</translation>
+    </message>
+    <message>
+        <source>a construction plane</source>
+        <translation>konstrukcijas plakne</translation>
     </message>
     <message>
         <source>a construction plane is not projected: use Intersect for the line where it crosses the sketch&apos;s plane</source>
@@ -29736,6 +30284,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>koordinātu sistēma: nav veidota kā īpašība (skice uz tās vai vienā no tās plaknēm pārvietojas ar tās offseta izteiksmēm, citas īpašības, kas to izmanto, pieņem fiksētu ģeometriju)</translation>
     </message>
     <message>
+        <source>a copied body could not be read: copy the bodies again</source>
+        <translation>nokopēto ķermeni nevarēja nolasīt: nokopējiet ķermeņus vēlreiz</translation>
+    </message>
+    <message>
+        <source>a copied body has no shape data: copy the bodies again</source>
+        <translation>nokopētajam ķermenim nav formas datu: nokopējiet ķermeņus vēlreiz</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>Kopēts ķermenis netika atrasts</translation>
     </message>
@@ -29824,6 +30380,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Līnijas un cita veida līknes stūri nevar slīpi nogriezt: Skice Slīpais slīpums sašķeļ divu līniju stūrus</translation>
     </message>
     <message>
+        <source>a corner radius cannot be negative: give 0 for a sharp corner</source>
+        <translation>stūra rādiuss nevar būt negatīvs: asam stūrim norādiet 0</translation>
+    </message>
+    <message>
+        <source>a corner radius must be a finite length</source>
+        <translation>stūra rādiusam jābūt galīgam garumam</translation>
+    </message>
+    <message>
         <source>a corner relief names exactly two bends</source>
         <translation>Stūra reljefs nosauc tieši divus līkumus</translation>
     </message>
@@ -29878,6 +30442,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a counter-clockwise spindle</source>
         <translation>pretēji pulksteņrādītāja virzienam vērsta vārpsta</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>caurums ar konisku padziļinājumu tiek izklāts kā apaļš caurums ar lielāko diametru loksnes iekšpusē: loksnes caurumi tiek izgriezti perpendikulāri tai</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>caurums ar konisku padziļinājumu tiek izklāts kā apaļš caurums ar mazāko diametru loksnes iekšpusē: loksnes caurumi tiek izgriezti perpendikulāri tai</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -30060,6 +30632,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>%1 līkne, kas atrodas nevienā plaknē: Mitcad saglabā līknes plakanās skicēs</translation>
     </message>
     <message>
+        <source>a curve of a kind the reader does not know</source>
+        <translation>lasītājam nezināma veida līkne</translation>
+    </message>
+    <message>
         <source>a curve of class %1</source>
         <translation>%1. klases līkne</translation>
     </message>
@@ -30116,6 +30692,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Profila līkne tiek izvēlēta vairāk nekā vienu reizi</translation>
     </message>
     <message>
+        <source>a curve of the region %1 has no points to lay on the face</source>
+        <translation>apgabala %1 līknei nav punktu, ko novietot uz skaldnes</translation>
+    </message>
+    <message>
+        <source>a curve of the region has no points to lay on the face</source>
+        <translation>apgabala līknei nav punktu, ko novietot uz skaldnes</translation>
+    </message>
+    <message>
         <source>a curve of the section&apos;s outline</source>
         <translation>Sekcijas kontūras līkne</translation>
     </message>
@@ -30164,6 +30748,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>līkne, kas netika nolasīta</translation>
     </message>
     <message>
+        <source>a curve through fewer than two points</source>
+        <translation>līkne caur mazāk nekā diviem punktiem</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more</source>
+        <translation>līknei caur punktiem vajadzīgi vismaz divi punkti</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more, got %1</source>
+        <translation>līknei caur punktiem vajadzīgi vismaz divi punkti, saņemti %1</translation>
+    </message>
+    <message>
         <source>a curve uses a point, which the sketch does not have</source>
         <translation>līkne izmanto punktu, kas nav skice</translation>
     </message>
@@ -30174,6 +30770,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve vanishes at this distance</source>
         <translation>līkne pazūd šajā attālumā</translation>
+    </message>
+    <message>
+        <source>a curve whose data is incomplete</source>
+        <translation>līkne ar nepilnīgiem datiem</translation>
+    </message>
+    <message>
+        <source>a curve whose points cannot be interpolated</source>
+        <translation>līkne, kuras punktus nevar interpolēt</translation>
     </message>
     <message>
         <source>a curve without geometry</source>
@@ -30776,6 +31380,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>attālums starp līnijām, kas nav paralēlas: tas nosaka vienas līnijas vidū, nevis līniju attālumu (Dimension rīks dod leņķi šādām līnijām)</translation>
     </message>
     <message>
+        <source>a distance between two axes has no joint counterpart yet</source>
+        <translation>attālumam starp divām asīm vēl nav atbilstoša savienojuma</translation>
+    </message>
+    <message>
         <source>a distance needs a direction</source>
         <translation>Attālumam ir nepieciešams virziens</translation>
     </message>
@@ -30900,8 +31508,28 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Projekts: tā neitrāla plakne netika atrasta</translation>
     </message>
     <message>
+        <source>a drafted face does not show its angle on the stored bodies (a later feature changed it)</source>
+        <translation>slīpinātā skaldne neuzrāda savu leņķi uz saglabātajiem ķermeņiem (vēlāka modelēšanas darbība to mainīja)</translation>
+    </message>
+    <message>
         <source>a drafted face has no fixed edge on it</source>
         <translation>Izstrādātai skaldnei nav fiksētas malas uz tā</translation>
+    </message>
+    <message>
+        <source>a drafted face has no inside point</source>
+        <translation>slīpinātajai skaldnei nav iekšēja punkta</translation>
+    </message>
+    <message>
+        <source>a drafted face is neither flat nor round: not translated yet</source>
+        <translation>slīpinātā skaldne nav ne plakana, ne apaļa: vēl nav tulkota</translation>
+    </message>
+    <message>
+        <source>a drafted face is parallel to the neutral plane</source>
+        <translation>slīpinātā skaldne ir paralēla neitrālajai plaknei</translation>
+    </message>
+    <message>
+        <source>a drafted face lies in the neutral plane</source>
+        <translation>slīpinātā skaldne atrodas neitrālajā plaknē</translation>
     </message>
     <message>
         <source>a drag needs &quot;points&quot; or &quot;tangents&quot;</source>
@@ -30934,6 +31562,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a drawing saved with a password (its data is encrypted)</source>
         <translation>zīmējums, kas saglabāts ar paroli (tā dati ir šifrēti)</translation>
+    </message>
+    <message>
+        <source>a drawing&apos;s grid step is %1 to %2 mm</source>
+        <translation>zīmējuma režģa solis ir no %1 līdz %2 mm</translation>
     </message>
     <message>
         <source>a drawing: not mapped</source>
@@ -31144,6 +31776,42 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Seja ir sadalīta %1 gabalos, kas neatrodas vienā plaknē; skices atrodas uz lielāko, %2 (Redefine Sketch Plane liek to uz citu)</translation>
     </message>
     <message>
+        <source>a face it moves did not move by its distance along its normal: its motion is not read</source>
+        <translation>tās pārvietotā skaldne nepārvietojās par savu attālumu gar normāli: tās kustība nav nolasīta</translation>
+    </message>
+    <message>
+        <source>a face it moves is not one face of the imported body and one stored face</source>
+        <translation>tās pārvietotā skaldne nav viena importētā ķermeņa skaldne un viena saglabātā skaldne</translation>
+    </message>
+    <message>
+        <source>a face it moves is not planar: not translated yet</source>
+        <translation>tās pārvietotā skaldne nav plakana: vēl nav tulkota</translation>
+    </message>
+    <message>
+        <source>a face it moves turned: its motion is not read</source>
+        <translation>tās pārvietotā skaldne pagriezās: tās kustība nav nolasīta</translation>
+    </message>
+    <message>
+        <source>a face it offsets has no inside point</source>
+        <translation>tās nobīdītajai skaldnei nav iekšēja punkta</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not decoded</source>
+        <translation>tās nobīdītā skaldne nav atšifrēta</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not found</source>
+        <translation>tās nobīdītā skaldne netika atrasta</translation>
+    </message>
+    <message>
+        <source>a face it works on is not on the stored bodies (a later feature changed it)</source>
+        <translation>skaldne, ar kuru tā strādā, nav uz saglabātajiem ķermeņiem (vēlāka modelēšanas darbība to mainīja)</translation>
+    </message>
+    <message>
+        <source>a face it works on is not planar: not translated yet</source>
+        <translation>skaldne, ar kuru tā strādā, nav plakana: vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>seju, kas savienota ar līkumu: tās līkuma daļa uzskaita %1 priekšmetus no pašas sejas plāksnes, vēl nav atšifrēta</translation>
     </message>
@@ -31222,6 +31890,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 (not a sketch) is not translated</source>
         <translation>Skaldne %1 (nav skices) nav tulkots</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be laid flat: %2</source>
+        <translation>%1 skaldni nevar izklāt plaknē: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -31420,6 +32092,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Atkārtojumā netika atrasta skaldne</translation>
     </message>
     <message>
+        <source>a face without a surface</source>
+        <translation>skaldne bez virsmas</translation>
+    </message>
+    <message>
         <source>a face&apos;s boundary crosses itself</source>
         <translation>Skaldnes robeža šķērso sevi</translation>
     </message>
@@ -31608,6 +32284,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Iezīme nav objekts</translation>
     </message>
     <message>
+        <source>a feature it copies is not translated</source>
+        <translation>tās kopētā modelēšanas darbība nav tulkota</translation>
+    </message>
+    <message>
+        <source>a feature it copies was not found</source>
+        <translation>tās kopētā modelēšanas darbība netika atrasta</translation>
+    </message>
+    <message>
         <source>a feature of the design would fail with the part&apos;s features</source>
         <translation>dizaina iezīme neizdosies ar daļas īpašībām</translation>
     </message>
@@ -31634,6 +32318,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a field longer than 65535 bytes</source>
         <translation>lauks garāks par 65535 baitiem</translation>
+    </message>
+    <message>
+        <source>a field of an unknown type</source>
+        <translation>nezināma tipa lauks</translation>
     </message>
     <message>
         <source>a field out of range</source>
@@ -31710,6 +32398,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a fillet needs a corner: two lines, or a point where two lines meet</source>
         <translation>noapaļojumam ir nepieciešams stūris: divas līnijas vai punkts, kur satiekas divas līnijas</translation>
+    </message>
+    <message>
+        <source>a fillet of more than one radius is not translated yet</source>
+        <translation>noapaļojums ar vairākiem rādiusiem vēl nav tulkots</translation>
     </message>
     <message>
         <source>a fillet of two lines names both, &quot;a&quot; and &quot;b&quot;</source>
@@ -31964,6 +32656,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>plakanas apakšējās malas garumam jābūt vismaz tā līkuma ārējam rādiusam, %1 mm</translation>
     </message>
     <message>
+        <source>a flat spiral is not translated yet</source>
+        <translation>plakana spirāle vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>a flat-faced follower slides (on a slider)</source>
         <translation>plakana skaldnes sekotājs slaidi (uz slīdņa)</translation>
     </message>
@@ -32162,6 +32858,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a free curve&apos;s own name is not a name: %1</source>
         <translation>Brīvās līknes paša nosaukums nav nosaukums: %1</translation>
+    </message>
+    <message>
+        <source>a free edge of %1</source>
+        <translation>%1 brīva mala</translation>
     </message>
     <message>
         <source>a free edge of %1 bounds a face without a name</source>
@@ -32920,6 +33620,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Nokauts ņem diametru, cilnes, cilnes platumu un slotu</translation>
     </message>
     <message>
+        <source>a knot multiplicity is out of range</source>
+        <translation>mezgla daudzkārtība ir ārpus diapazona</translation>
+    </message>
+    <message>
         <source>a knot that did not go in</source>
         <translation>Mezgls, kas neienāca</translation>
     </message>
@@ -33428,6 +34132,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>līknes sekciju mansardam ir tikai līknes sekcijas</translation>
     </message>
     <message>
+        <source>a loft of curve sections has only curve sections, and points first or last</source>
+        <translation>pārejā pa līkņu šķērsgriezumiem var būt tikai līkņu šķērsgriezumi un punkti pirmajā vai pēdējā vietā</translation>
+    </message>
+    <message>
         <source>a loft section is one region; of the pieces of %1 the first is used</source>
         <translation>bēniņu sekcija ir viens reģions; no %1 gabaliņiem tiek izmantots pirmais</translation>
     </message>
@@ -33510,6 +34218,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a louver this low does not open: make it higher than the sheet is thick</source>
         <translation>Žalūzijas šis zems neatveras: padarīt to augstāku nekā lapa ir bieza</translation>
+    </message>
+    <message>
+        <source>a machine-dependent binary form</source>
+        <translation>no mašīnas atkarīga binārā forma</translation>
     </message>
     <message>
         <source>a major or minor radius of an ellipse</source>
@@ -33836,6 +34548,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Spoguļveida slaucīšana</translation>
     </message>
     <message>
+        <source>a missing surface</source>
+        <translation>trūkstoša virsma</translation>
+    </message>
+    <message>
         <source>a miter is cut at the end that meets the profile</source>
         <translation>Galā, kas atbilst profilam, tiek sagriezts slīps griezums</translation>
     </message>
@@ -33964,6 +34680,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Pārvietots ķermenis netika atrasts (skaldni pārvietošana netiek atbalstīta)</translation>
     </message>
     <message>
+        <source>a moved face has no inside point</source>
+        <translation>pārvietotajai skaldnei nav iekšēja punkta</translation>
+    </message>
+    <message>
         <source>a moved face was not found</source>
         <translation>Pārvietota skaldne netika atrasta</translation>
     </message>
@@ -34018,6 +34738,22 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a negative handle or location in the object map</source>
         <translation>Negatīvs rokturis vai atrašanās vieta objekta kartē</translation>
+    </message>
+    <message>
+        <source>a negative modeller text length</source>
+        <translation>negatīvs modelētāja teksta garums</translation>
+    </message>
+    <message>
+        <source>a negative node index</source>
+        <translation>negatīvs mezgla indekss</translation>
+    </message>
+    <message>
+        <source>a negative schema name length</source>
+        <translation>negatīvs shēmas nosaukuma garums</translation>
+    </message>
+    <message>
+        <source>a negative user field size</source>
+        <translation>negatīvs lietotāja lauka izmērs</translation>
     </message>
     <message>
         <source>a neighbor along the normal</source>
@@ -34112,8 +34848,36 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Mezgls ir vai nu uz skaldnes, malas vai punkta, vai uz gala ostas, nevis abi</translation>
     </message>
     <message>
+        <source>a node of a negative length</source>
+        <translation>mezgls ar negatīvu garumu</translation>
+    </message>
+    <message>
+        <source>a node of a type the base schema does not have</source>
+        <translation>mezgls, kura tipa nav pamatshēmā</translation>
+    </message>
+    <message>
+        <source>a node of an invalid type</source>
+        <translation>nederīga tipa mezgls</translation>
+    </message>
+    <message>
         <source>a node that is not in the file is left out</source>
         <translation>Mezgls, kas nav failā ir izlaists</translation>
+    </message>
+    <message>
+        <source>a node type copies more fields than the base schema has</source>
+        <translation>mezgla tips kopē vairāk lauku, nekā ir pamatshēmā</translation>
+    </message>
+    <message>
+        <source>a node type has another number of fields than its schema says</source>
+        <translation>mezgla tipam ir cits lauku skaits, nekā norāda tā shēma</translation>
+    </message>
+    <message>
+        <source>a node type has too many fields</source>
+        <translation>mezgla tipam ir pārāk daudz lauku</translation>
+    </message>
+    <message>
+        <source>a node type&apos;s schema has an unknown edit</source>
+        <translation>mezgla tipa shēmā ir nezināms labojums</translation>
     </message>
     <message>
         <source>a node whose placement cannot be read is placed where its parent is</source>
@@ -34584,6 +35348,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Ceļš, kas nav spirāle</translation>
     </message>
     <message>
+        <source>a pattern at points: its points were not decoded</source>
+        <translation>raksts punktos: tā punkti nav atšifrēti</translation>
+    </message>
+    <message>
         <source>a pattern cannot depend on its own or a later copy</source>
         <translation>modelis nevar būt atkarīgs no paša vai vēlākas kopijas</translation>
     </message>
@@ -34796,6 +35564,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>gabals numurs pēc &apos;#&apos;</translation>
     </message>
     <message>
+        <source>a piece of it is neither a line, an arc nor a spline</source>
+        <translation>tās posms nav ne līnija, ne loks, ne splains</translation>
+    </message>
+    <message>
+        <source>a piece of it is part of a longer spline: not translated yet</source>
+        <translation>tās posms ir daļa no garāka splaina: vēl nav tulkots</translation>
+    </message>
+    <message>
+        <source>a piece of it was not read</source>
+        <translation>tās posms nav nolasīts</translation>
+    </message>
+    <message>
         <source>a piece of kind %1 at %2</source>
         <translation>%1 pie %2</translation>
     </message>
@@ -34902,6 +35682,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a placeholder needs a note</source>
         <translation>Vietturim nepieciešama piezīme</translation>
+    </message>
+    <message>
+        <source>a placement is not rigid (%1): placed at the origin</source>
+        <translation>novietojums nav stingrs (%1): novietots koordinātu sākumpunktā</translation>
     </message>
     <message>
         <source>a placement needs an axis, a point or a face</source>
@@ -35044,6 +35828,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>plate elementa gadījums ir ceļš uz vienu vai vairākiem gadījumiem</translation>
     </message>
     <message>
+        <source>a plate on both sides of its sketch is not translated yet</source>
+        <translation>plāksne abās skices pusēs vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>plāksne tiek lasīta kā viena lapa no izvēlētās sejas (SolidCraft no 0.45.0 padara to par likuma biezumu, un saka tā, kur plāksnes atšķiras)</translation>
     </message>
@@ -35068,6 +35856,22 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Punkts viens pats nemēra neko: izvēlēties otru malu, apli vai punktu</translation>
     </message>
     <message>
+        <source>a point at a body&apos;s center of mass needs a solid body</source>
+        <translation>punktam ķermeņa masas centrā ir vajadzīgs cietais ķermenis</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked has no volume</source>
+        <translation>punktam ķermeņa masas centrā ir vajadzīgs cietais ķermenis; atlasītajam ķermenim nav tilpuma</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a mesh body</source>
+        <translation>punktam ķermeņa masas centrā ir vajadzīgs cietais ķermenis; atlasītais ķermenis ir tīkla ķermenis</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a surface body</source>
+        <translation>punktam ķermeņa masas centrā ir vajadzīgs cietais ķermenis; atlasītais ķermenis ir virsmas ķermenis</translation>
+    </message>
+    <message>
         <source>a point at the average of points needs two or more points</source>
         <translation>Punkts pie vidējā punktu vajadzīgi divi vai vairāki punkti</translation>
     </message>
@@ -35078,6 +35882,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a point at the circle&apos;s center</source>
         <translation>Punkts apļa centrā</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at an end of the path</source>
+        <translation>punkts var būt profils tikai ceļa galā</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at the end of the path away from the profile</source>
+        <translation>punkts var būt profils tikai tajā ceļa galā, kas ir tālāk no profila</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile beside a profile that is not a point</source>
+        <translation>punkts var būt profils tikai blakus profilam, kas nav punkts</translation>
     </message>
     <message>
         <source>a point can only be the first or the last of the curves one way, without crossing curves</source>
@@ -35158,6 +35974,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a point is not solved</source>
         <translation>Punkts nav atrisināts</translation>
+    </message>
+    <message>
+        <source>a point is selected twice as a profile</source>
+        <translation>punkts ir divreiz izvēlēts kā profils</translation>
     </message>
     <message>
         <source>a point is three numbers</source>
@@ -35310,6 +36130,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a point that was left out</source>
         <translation>Punkts, kas tika izlaists</translation>
+    </message>
+    <message>
+        <source>a point turns back on itself</source>
+        <translation>punkts atgriežas pats uz sevi</translation>
     </message>
     <message>
         <source>a point without coordinates</source>
@@ -35590,6 +36414,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a profile of curves needs its curves</source>
         <translation>Līkņu profilam ir vajadzīgas līknes</translation>
+    </message>
+    <message>
+        <source>a profile of item %1</source>
+        <translation>vienuma %1 profils</translation>
     </message>
     <message>
         <source>a profile of no size</source>
@@ -36196,6 +37024,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>atlikušais garums ir lielāks par četriem baitiem</translation>
     </message>
     <message>
+        <source>a removed face has no inside point</source>
+        <translation>noņemtajai skaldnei nav iekšēja punkta</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>Atbilde no tā nav autora vai teksta</translation>
     </message>
@@ -36344,6 +37176,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>stingras grupas loceklis ir komponents, kas novietots tajā</translation>
     </message>
     <message>
+        <source>a ring edge on an open curve</source>
+        <translation>gredzena mala uz vaļējas līknes</translation>
+    </message>
+    <message>
         <source>a ring gear and its pinion need the same hand</source>
         <translation>Gredzenveida zobratam un tā zobratiņam ir nepieciešama viena un tā pati roka</translation>
     </message>
@@ -36356,16 +37192,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>rip gar skices līniju neņem malas vai nobīdi, un nav punkts; tie ir viena punkta rip&apos;s</translation>
     </message>
     <message>
-        <source>a rip edge is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>ripas mala netiek ņemta ar līkumiem, ko veido korpuss; atstāj ripas tukšas</translation>
-    </message>
-    <message>
         <source>a rip edge must lie between two of the converted faces, and not be a bend</source>
         <translation>Rip mala ir jāatrodas starp divām pārveidotām skaldnēm, un nav līkums</translation>
     </message>
     <message>
         <source>a rip edge must lie between two of the converted faces; without bends only the picked face is converted</source>
         <translation>Ripas malai jāatrodas starp divām pārveidotajām virsmām; bez līkumiem tiek pārveidota tikai izvēlētā virsma</translation>
+    </message>
+    <message>
+        <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
+        <translation>plīsuma malai jāatrodas vietā, kur divas loksnes sienas saskaras bez locījuma starp tām</translation>
     </message>
     <message>
         <source>a rip edge: a face beside it does not run from it</source>
@@ -36674,6 +37510,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a second guide rail needs a first one</source>
         <translation>otrai vadotnei ir nepieciešama pirmā</translation>
+    </message>
+    <message>
+        <source>a second imported body is not translated yet</source>
+        <translation>otrs importētais ķermenis vēl nav tulkots</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -37068,6 +37908,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Sānu nav līnija</translation>
     </message>
     <message>
+        <source>a side is on a component the file suppresses</source>
+        <translation>puse atrodas uz komponenta, ko datne apslāpē</translation>
+    </message>
+    <message>
         <source>a side of an axis is a pick of a round face alone</source>
         <translation>Viena ass puse ir tikai viena apaļa skaldnes izvēle</translation>
     </message>
@@ -37086,6 +37930,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a side offset moves the sketch within its plane, whose place MitCad&apos;s sketch frame keeps as numbers</source>
         <translation>sānu nobīde pārvieto skiču tās plaknē, kuras vietu MitCad skiču rāmis saglabā kā skaitļus</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry is kept in a form not read yet</source>
+        <translation>puses ģeometrija glabāta formā, kas vēl netiek nolasīta</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry was not read</source>
+        <translation>puses ģeometrija nav nolasīta</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -37152,6 +38004,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Skicei ir &quot;formas&quot; (vecāki faili) vai &quot;vienības&quot;, nevis abas</translation>
     </message>
     <message>
+        <source>a sketch of another component</source>
+        <translation>cita komponenta skice</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>Skice uz izliektas virsmas dod savus profilus tikai pašas komponentes iezīmēm</translation>
     </message>
@@ -37174,6 +38030,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
         <translation>Skicei uz izliektas skaldnes nav savas izcelsmes: skaldne to nosaka</translation>
+    </message>
+    <message>
+        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
+        <translation>skice uz skaldnes, kas nav ne cilindriska, ne konusveida, tiek izspiesta tur, kur tā atrodas: bez nobīdes pa asi vai ap asi un bez rotācijas</translation>
     </message>
     <message>
         <source>a sketch origin is &quot;face_center&quot;, {&quot;vertex&quot;: ..., &quot;body&quot;: ...}, {&quot;edge&quot;: ..., &quot;body&quot;: ...} or {&quot;point&quot;: &quot;F7&quot;}</source>
@@ -37276,6 +38136,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>slīpums bez biezuma</translation>
     </message>
     <message>
+        <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
+        <translation>rievas sasaistes rieva vēl netiek nolasīta (tikai tās abu pušu asis)</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>gludam slēgtam bēniņiem ir vajadzīgas trīs vai vairākas sadaļas</translation>
     </message>
@@ -37290,6 +38154,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a smooth join holds the spline&apos;s tangent at this end</source>
         <translation>Gluds savienojums tur spline&apos;s tangents šajā galā</translation>
+    </message>
+    <message>
+        <source>a solid body</source>
+        <translation>cietais ķermenis</translation>
     </message>
     <message>
         <source>a solid groove weld cuts its preparation into both parts, so both must be parts of the weld&apos;s own component</source>
@@ -37382,6 +38250,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline has a whole number of teeth from %1 to %2, got %3</source>
         <translation>Spline ir vesels skaits zobiem no %1 līdz %2, got %3</translation>
+    </message>
+    <message>
+        <source>a spline has no corners: corner radii belong to a straight curve</source>
+        <translation>splainam nav stūru: stūru rādiusi attiecas uz taisnu līkni</translation>
     </message>
     <message>
         <source>a spline in no plane whose ends are not its end poles is not translated (a 3D sketch&apos;s spline starts and ends at its end control points)</source>
@@ -37504,6 +38376,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Punktveida metinājumam nav garuma; tā piķis atstaro plankumus</translation>
     </message>
     <message>
+        <source>a spun surface without its profile</source>
+        <translation>rotācijas virsma bez profila</translation>
+    </message>
+    <message>
         <source>a square groove (an angle of 0) needs a root gap</source>
         <translation>Kvadrātveida rieva (leņķis 0) ir nepieciešama saknes sprauga</translation>
     </message>
@@ -37540,8 +38416,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Solis no diska nedarīja neko</translation>
     </message>
     <message>
+        <source>a stored body: %1</source>
+        <translation>saglabātais ķermenis: %1</translation>
+    </message>
+    <message>
         <source>a stored body: no body record names it</source>
         <translation>Uzglabāts ķermenis: neviens ķermeņa ieraksts to nenosauc</translation>
+    </message>
+    <message>
+        <source>a stored copy of a tool does not build</source>
+        <translation>saglabāta instrumenta kopija netiek izveidota</translation>
     </message>
     <message>
         <source>a stored shape does not decompress: %1</source>
@@ -37550,6 +38434,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a straight bevel gear has no helix angle</source>
         <translation>Taisnam konusveida zobratam nav spirāles leņķa</translation>
+    </message>
+    <message>
+        <source>a straight curve&apos;s ends follow their segments: end conditions belong to a spline</source>
+        <translation>taisnas līknes gali seko tās posmiem: gala nosacījumi attiecas uz splainu</translation>
     </message>
     <message>
         <source>a straight or dovetail bit needs the cut&apos;s depth</source>
@@ -37606,6 +38494,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a string without its length</source>
         <translation>virkne bez tās garuma</translation>
+    </message>
+    <message>
+        <source>a sub-assembly could not be read: %1</source>
+        <translation>apakšmontāžu nevarēja nolasīt: %1</translation>
     </message>
     <message>
         <source>a subscription asks for a QoS that does not exist</source>
@@ -37672,12 +38564,36 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Virsmas ekstrūzijas līknes līdz objektam</translation>
     </message>
     <message>
+        <source>a surface finish symbol has no text of its own: its requirement is its finish&apos;s text</source>
+        <translation>virsmas apdares simbolam nav sava teksta: tā prasība ir tā apdares teksts</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet has its finish, a place and a height only</source>
+        <translation>virsmas apdares simbolam uz lapas ir tikai apdare, vieta un augstums</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet needs its place, `at`</source>
+        <translation>virsmas apdares simbolam uz lapas vajadzīga vieta, `at`</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet takes its `sheet` and `at`, no picks, points or pen; one on a view its `view` and its pick</source>
+        <translation>virsmas apdares simbols uz lapas pieņem `sheet` un `at`, bez atlasēm, punktiem un pildspalvas; simbols uz skata pieņem `view` un savu atlasi</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol turns by a number of degrees, at most a whole turn either way</source>
+        <translation>virsmas apdares simbols pagriežas par grādu skaitu, ne vairāk kā par pilnu apgriezienu uz katru pusi</translation>
+    </message>
+    <message>
         <source>a surface helix is built by MitCad&apos;s construction</source>
         <translation>Virsmas spirāle ir būvēta ar MitCad konstrukciju</translation>
     </message>
     <message>
         <source>a surface helix of curves of another construction than MitCad&apos;s</source>
         <translation>virsmas spirāles līknes ar citu konstrukciju nekā MitCad</translation>
+    </message>
+    <message>
+        <source>a surface it knits was not found</source>
+        <translation>tās sašūtā virsma netika atrasta</translation>
     </message>
     <message>
         <source>a surface loft along guide rails is not mapped</source>
@@ -37706,6 +38622,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a surface not read</source>
         <translation>virsma nav nolasīta</translation>
+    </message>
+    <message>
+        <source>a surface of a kind the reader does not know</source>
+        <translation>lasītājam nezināma veida virsma</translation>
     </message>
     <message>
         <source>a surface of class %1</source>
@@ -37768,8 +38688,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>fiksētu līkņu virsmas slaucīšanai nav nepieciešams griezums, konuss, vadotnes sliede, vadības virsmas vai rāmis</translation>
     </message>
     <message>
+        <source>a surface sweep takes no points as profiles</source>
+        <translation>virsmas slaucīšana neņem punktus kā profilus</translation>
+    </message>
+    <message>
         <source>a surface that is an %1</source>
         <translation>virsma, kas ir %1</translation>
+    </message>
+    <message>
+        <source>a surface whose data is incomplete</source>
+        <translation>virsma ar nepilnīgiem datiem</translation>
     </message>
     <message>
         <source>a surface with more control points than MitCad builds</source>
@@ -37804,6 +38732,22 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>slaucīšana aizņem vadotnes sliedi vai vadotnes virsmas, nevis abas</translation>
     </message>
     <message>
+        <source>a sweep takes at most two points as profiles, one at each end of the path</source>
+        <translation>slaucīšana ņem ne vairāk kā divus punktus kā profilus, vienu katrā ceļa galā</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes a profile without holes</source>
+        <translation>slaucīšana uz punktu ņem profilu bez caurumiem</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no guide rail or guide surfaces</source>
+        <translation>slaucīšana uz punktu neņem vadotnes sliedi vai vadvirsmas</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no taper or end scale: the point sizes the profile</source>
+        <translation>slaucīšana uz punktu neņem sašaurinājumu vai gala mērogu: punkts nosaka profila izmēru</translation>
+    </message>
+    <message>
         <source>a sweep under a non-uniform scale</source>
         <translation>slaucīšana zem nevienmērīga mēroga</translation>
     </message>
@@ -37826,6 +38770,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>slaucīts disks zem nevienmērīga mēroga</translation>
+    </message>
+    <message>
+        <source>a swept surface without its section</source>
+        <translation>slaucīta virsma bez šķērsgriezuma</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -37900,6 +38848,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Sistēmas nosaukums ir tukšs</translation>
     </message>
     <message>
+        <source>a tab of an open profile is not translated yet</source>
+        <translation>vaļēja profila mēlīte vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>a table is laid out with its rows (tables::lay_out_table)</source>
         <translation>Tabula ir izkārtota ar tās rindām (tables::lay_out_table)</translation>
     </message>
@@ -37944,6 +38896,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Tangenta attālumam ir nepieciešams aplis vai loks un līnija, aplis, loks vai punkts</translation>
     </message>
     <message>
+        <source>a tangent end&apos;s point must lie on its support: the marked end point is off the face or plane; move the point onto it or take Perpendicular</source>
+        <translation>pieskarīga gala punktam jāatrodas uz tā atbalsta: atzīmētais gala punkts ir ārpus skaldnes vai plaknes; pārvietojiet punktu uz to vai izvēlieties Perpendikulāri</translation>
+    </message>
+    <message>
         <source>a tangent goal at an end (0 or 1) of an open spline, finite</source>
         <translation>Tangenta mērķis atvērtā splīna galā (0 vai 1), galīgais</translation>
     </message>
@@ -37974,6 +38930,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a tangent of a %1 and a %2: %3 (the faces&apos; gap %4 where the file places the occurrences after the item, %5 at the end)</source>
         <translation>%1 un %2 pieskāriens: %3 (seju atstarpe %4, kur fails novieto gadījumus pēc vienuma, %5 beigās)</translation>
+    </message>
+    <message>
+        <source>a tangent or curvature %1 of a curve on a face goes on from a curve: give `curve`, not a point, which has no direction</source>
+        <translation>virsmā esošas līknes pieskares vai liekuma %1 turpinās no līknes: norādiet `curve`, nevis punktu, kuram nav virziena</translation>
     </message>
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
@@ -38212,8 +39172,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>plāna ķermeņa sejas ekstrūzija seko sejas robežai: blakus tai nav izliekumu vai malu</translation>
     </message>
     <message>
+        <source>a thin wall along several open chains is not translated yet</source>
+        <translation>plāna siena gar vairākām vaļējām ķēdēm vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>a thin wall curve: %1</source>
         <translation>Plāna sienas līkne: %1</translation>
+    </message>
+    <message>
+        <source>a thin wall whose profile starts with a spline is not translated yet</source>
+        <translation>plāna siena, kuras profils sākas ar splainu, vēl nav tulkota</translation>
     </message>
     <message>
         <source>a thread depth of %1</source>
@@ -38222,6 +39190,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread from where the tool is not known</source>
         <translation>pavediens, no kura instruments nav zināms</translation>
+    </message>
+    <message>
+        <source>a thread of several starts is not made with rounded crests and roots</source>
+        <translation>vairāku ieeju vītne netiek veidota ar noapaļotām virsotnēm un pamatiem</translation>
     </message>
     <message>
         <source>a thread over the whole face has no offset</source>
@@ -38238,6 +39210,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>pavediens pār visu sienu nav vietas, lai izbalināt: dot tai dziļumu</translation>
+    </message>
+    <message>
+        <source>a thread with rounded crests and roots takes no extra clearance</source>
+        <translation>vītne ar noapaļotām virsotnēm un pamatiem nepieņem papildu spraugu</translation>
     </message>
     <message>
         <source>a thread with the spindle stopped</source>
@@ -38324,6 +39300,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>tās ģeometrijas pielaide nav derīga</translation>
     </message>
     <message>
+        <source>a tool body</source>
+        <translation>instrumenta ķermenis</translation>
+    </message>
+    <message>
         <source>a tool body cannot be grown by the clearance: %1</source>
         <translation>Instrumenta korpusu nevar palielināt ar klīrensu: %1</translation>
     </message>
@@ -38374,6 +39354,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a torus whose center is not in the plane</source>
         <translation>torus, kura centrs nav plaknē</translation>
+    </message>
+    <message>
+        <source>a torus without a tube radius</source>
+        <translation>tors bez caurules rādiusa</translation>
     </message>
     <message>
         <source>a torus&apos;s section angles are the wrong way round</source>
@@ -38430,6 +39414,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>a trim by every curve of a sketch</source>
         <translation>Apgriešana ar katru skices līkni</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without its basis</source>
+        <translation>apgriezta līkne bez pamatlīknes</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without parameters</source>
+        <translation>apgriezta līkne bez parametriem</translation>
     </message>
     <message>
         <source>a trimmed mullion of class %1</source>
@@ -38760,6 +39752,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>tipa %1 platuma apjoms (nav dekodēts)</translation>
     </message>
     <message>
+        <source>a width mate between other faces than planes is not mapped</source>
+        <translation>platuma sasaiste starp skaldnēm, kas nav plaknes, nav kartēta</translation>
+    </message>
+    <message>
         <source>a width was not decoded</source>
         <translation>platums netika atšifrēts</translation>
     </message>
@@ -38874,6 +39870,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>accept_deviations: %1 is not all, none or indices</source>
         <translation>accept_deviations: %1 ir ne visi, neviens vai indeksi</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or its permissions may not allow writing it (%2)</source>
+        <translation>piekļuve tika liegta ilgāk par %1 s: cita programma, piemēram, sinhronizācijas klients vai pretvīrusu programma, var turēt failu atvērtu, vai tā atļaujas var neļaut tajā rakstīt (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or the folder&apos;s permissions may not allow replacing it (%2)</source>
+        <translation>piekļuve tika liegta ilgāk par %1 s: cita programma, piemēram, sinhronizācijas klients vai pretvīrusu programma, var turēt failu atvērtu, vai mapes atļaujas var neļaut to aizstāt (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: the folder may not allow new files in it (%2)</source>
+        <translation>piekļuve tika liegta ilgāk par %1 s: mape var neļaut tajā jaunus failus (%2)</translation>
     </message>
     <message>
         <source>accessor %1 has component type %2</source>
@@ -39080,6 +40088,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Gar platumu</translation>
     </message>
     <message>
+        <source>already made by an earlier item: its edges are gone, their material too</source>
+        <translation>jau izveidots ar agrāku elementu: tā malu vairs nav, arī to materiāla</translation>
+    </message>
+    <message>
         <source>already named</source>
         <translation>jau nosaukts</translation>
     </message>
@@ -39146,6 +40158,46 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an On Face relation&apos;s source is a face of a body, not a point or a curve</source>
         <translation>On Face relācijas avots ir ķermeņa skaldne, nevis punkts vai līkne</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a blend the reader cannot evaluate</source>
+        <translation>SP-curve uz noapaļojuma, ko lasītājs nevar novērtēt</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a plane without its frame</source>
+        <translation>SP-curve uz plaknes bez tās rāmja</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a spun surface the reader cannot evaluate</source>
+        <translation>SP-curve uz rotācijas virsmas, ko lasītājs nevar novērtēt</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a surface the reader cannot evaluate</source>
+        <translation>SP-curve uz virsmas, ko lasītājs nevar novērtēt</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a swept surface the reader cannot evaluate</source>
+        <translation>SP-curve uz slaucītas virsmas, ko lasītājs nevar novērtēt</translation>
+    </message>
+    <message>
+        <source>an SP-curve on an offset surface the reader cannot evaluate</source>
+        <translation>SP-curve uz nobīdītas virsmas, ko lasītājs nevar novērtēt</translation>
+    </message>
+    <message>
+        <source>an SP-curve whose curve is not in 2D</source>
+        <translation>SP-curve, kuras līkne nav 2D</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its curve</source>
+        <translation>SP-curve bez līknes</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its surface</source>
+        <translation>SP-curve bez virsmas</translation>
+    </message>
+    <message>
+        <source>an SP-curve&apos;s surface is missing</source>
+        <translation>trūkst SP-curve virsmas</translation>
     </message>
     <message>
         <source>an SVG image has no PDF form here</source>
@@ -39262,6 +40314,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an angle needs two lines</source>
         <translation>Leņķim ir vajadzīgas divas līnijas</translation>
+    </message>
+    <message>
+        <source>an angle of zero between its sides is not mapped</source>
+        <translation>nulles leņķis starp tās pusēm nav kartēts</translation>
     </message>
     <message>
         <source>an angle row takes planes and axes, not a %1</source>
@@ -39760,6 +40816,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Malas pagarinājums aizņem vienu vai divas taisnas malas</translation>
     </message>
     <message>
+        <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
+        <translation>malas atloks uz loksnes, ko nav izveidojis neviens nolasīts kontūras bāzes atloks, vēl nav tulkots</translation>
+    </message>
+    <message>
         <source>an edge found again after a change in %1</source>
         <translation>Mala atrasta atkal pēc izmaiņām %1. gadā</translation>
     </message>
@@ -39936,6 +40996,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>griezuma malu nevar novietot līdzenumā ar loksni;</translation>
     </message>
     <message>
+        <source>an edge of the face laid flat is a curve the drawing cannot write</source>
+        <translation>izklātās skaldnes mala ir līkne, ko rasējums nevar ierakstīt</translation>
+    </message>
+    <message>
         <source>an edge of the hole&apos;s position is at right angles to the face</source>
         <translation>viena mala no cauruma pozīcijas ir taisnā leņķī pret skaldni</translation>
     </message>
@@ -39980,6 +41044,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>mala iet pret savu B-spline</translation>
     </message>
     <message>
+        <source>an edge runs against its curve&apos;s sense</source>
+        <translation>mala iet pretēji savas līknes virzienam</translation>
+    </message>
+    <message>
         <source>an edge set without its radius</source>
         <translation>Malas komplekts bez tā rādiusa</translation>
     </message>
@@ -39990,6 +41058,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge was not found in the replay</source>
         <translation>Atkārtojumā netika atrasta mala</translation>
+    </message>
+    <message>
+        <source>an edge without a curve</source>
+        <translation>mala bez līknes</translation>
+    </message>
+    <message>
+        <source>an edge without fins</source>
+        <translation>mala bez pusmalām</translation>
     </message>
     <message>
         <source>an edge without its next</source>
@@ -40004,12 +41080,28 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Mala bez tās divām malām</translation>
     </message>
     <message>
+        <source>an edge without vertices on an unknown curve</source>
+        <translation>mala bez virsotnēm uz nezināmas līknes</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve is missing</source>
+        <translation>trūkst malas līknes</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve: %1</source>
+        <translation>malas līkne: %1</translation>
+    </message>
+    <message>
         <source>an edge&apos;s knot interval is not positive</source>
         <translation>malas mezglu intervāls nav pozitīvs</translation>
     </message>
     <message>
         <source>an edge&apos;s line style names its body</source>
         <translation>malas līnijas stils nosauc tās korpusu</translation>
+    </message>
+    <message>
+        <source>an edge: %1</source>
+        <translation>mala: %1</translation>
     </message>
     <message>
         <source>an edge: %1 is not a panel&apos;s boundary</source>
@@ -40140,6 +41232,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Elipsa bez tās gala parametriem</translation>
     </message>
     <message>
+        <source>an ellipse without its radii</source>
+        <translation>elipse bez rādiusiem</translation>
+    </message>
+    <message>
         <source>an ellipse without size</source>
         <translation>elipse bez izmēra</translation>
     </message>
@@ -40264,8 +41360,20 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>gala vāciņa ieliktnis ir garums vai attiecība, nevis abi</translation>
     </message>
     <message>
+        <source>an end condition is either Position or Tangent</source>
+        <translation>gala nosacījums ir vai nu Pozīcija, vai Pieskare</translation>
+    </message>
+    <message>
+        <source>an end condition is given for a point that is not an end of the path</source>
+        <translation>gala nosacījums norādīts punktam, kas nav ceļa gals</translation>
+    </message>
+    <message>
         <source>an end cut along the wall</source>
         <translation>Gals sagriezts gar sienu</translation>
+    </message>
+    <message>
+        <source>an end direction %1 has no length</source>
+        <translation>gala virzienam %1 nav garuma</translation>
     </message>
     <message>
         <source>an end of %1 at (%2, %3, %4) is within the join tolerance (%5 mm) of ends that are apart</source>
@@ -40294,6 +41402,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an end of its stored body has two faces apart</source>
         <translation>Tās uzglabāto ķermeņa galā ir divas skaldnes atsevišķi</translation>
+    </message>
+    <message>
+        <source>an end of the path is given two end conditions</source>
+        <translation>vienam ceļa galam norādīti divi gala nosacījumi</translation>
     </message>
     <message>
         <source>an end point was not read</source>
@@ -40592,6 +41704,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Imports aizstāja šo ķermeni ar tā faila glabāšanas korpusu, un lapas domēna adapteris nevarēja atkārtoti iegūt savu materiālu</translation>
     </message>
     <message>
+        <source>an imported body after other bodies is not translated yet</source>
+        <translation>importēts ķermenis pēc citiem ķermeņiem vēl nav tulkots</translation>
+    </message>
+    <message>
         <source>an imported body that already matches them</source>
         <translation>importēta struktūra, kas jau atbilst tiem</translation>
     </message>
@@ -40692,6 +41808,30 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>krustojuma līknes līknes ir {&quot;feature&quot;: &quot;F5&quot;} vienatnē</translation>
     </message>
     <message>
+        <source>an intersection of fewer than two distinct points</source>
+        <translation>šķēluma līkne ar mazāk nekā diviem atšķirīgiem punktiem</translation>
+    </message>
+    <message>
+        <source>an intersection of fewer than two points</source>
+        <translation>šķēluma līkne ar mazāk nekā diviem punktiem</translation>
+    </message>
+    <message>
+        <source>an intersection without its chart</source>
+        <translation>šķēluma līkne bez punktu tabulas</translation>
+    </message>
+    <message>
+        <source>an invalid B-curve</source>
+        <translation>nederīga B-curve</translation>
+    </message>
+    <message>
+        <source>an invalid B-surface</source>
+        <translation>nederīga B-surface</translation>
+    </message>
+    <message>
+        <source>an invalid SP-curve</source>
+        <translation>nederīga SP-curve</translation>
+    </message>
+    <message>
         <source>an isoparametric curve needs a face of a body</source>
         <translation>Izoparametriskai līknei ir nepieciešama ķermeņa skaldnes daļa</translation>
     </message>
@@ -40702,6 +41842,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an item of the pack has no kind</source>
         <translation>Iepakojuma priekšmetam nav veida</translation>
+    </message>
+    <message>
+        <source>an item on the sheet is set aside as a forming operation: hardware pressed into it, or a feature formed into it; the sheet and the Flat Pattern keep the hole it leaves through the sheet</source>
+        <translation>vienums uz loksnes tiek atlikts kā formēšanas darbība: tajā iespiests stiprinājums vai tajā veidota iezīme; loksne un izklājums saglabā caurumu, ko tas atstāj cauri loksnei</translation>
+    </message>
+    <message>
+        <source>an item set aside is fused into the sheet with no trace of the hole it is mounted in: the sheet and the Flat Pattern keep its bore, which may be smaller; cut the mounting hole there with a Hole of its diameter</source>
+        <translation>atliktais elements ir sakausēts loksnē bez pēdām no cauruma, kurā tas ir samontēts: loksne un Plakans raksts saglabā tā urbumu, kas var būt mazāks; izgrieziet tur montāžas caurumu ar Caurumu ar tā diametru</translation>
     </message>
     <message>
         <source>an item to copy is not on this sheet</source>
@@ -40904,6 +42052,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Ofseta virsmai ir nepieciešams tās korpuss vai skaldnes</translation>
     </message>
     <message>
+        <source>an offset surface without its basis</source>
+        <translation>nobīdīta virsma bez pamatvirsmas</translation>
+    </message>
+    <message>
         <source>an offset that does not read</source>
         <translation>nobīde, kas nav lasāma</translation>
     </message>
@@ -40950,6 +42102,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>an open curve</source>
         <translation>Atvērta līkne</translation>
+    </message>
+    <message>
+        <source>an open edge is picked as one edge of its surface: pick it again</source>
+        <translation>atvērtu šķautni izvēlas kā vienu savas virsmas šķautni: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by its opening and one point on it: %1</source>
+        <translation>atvērtu šķautni izvēlas ar tās atvērumu un vienu punktu uz tās: %1</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by one point on it, &quot;at&quot;: [[x, y, z]]</source>
+        <translation>atvērtu šķautni izvēlas ar vienu punktu uz tās, „at”: [[x, y, z]]</translation>
     </message>
     <message>
         <source>an open edge on a surface not read</source>
@@ -41264,6 +42428,18 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Vēl viena vēsture</translation>
     </message>
     <message>
+        <source>another program held the file open for more than %1 seconds (%2)</source>
+        <translation>cita programma turēja failu atvērtu ilgāk par %1 s (%2)</translation>
+    </message>
+    <message>
+        <source>another of its kind has the same size: their edges are not told apart</source>
+        <translation>citam tāda paša veida elementam ir tāds pats izmērs: to malas nevar atšķirt</translation>
+    </message>
+    <message>
+        <source>another reference</source>
+        <translation>cita atsauce</translation>
+    </message>
+    <message>
         <source>another release of this design has that name</source>
         <translation>Vēl viens izlaidums šī dizaina ir šis nosaukums</translation>
     </message>
@@ -41274,6 +42450,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>appearance %1 of this design is now %2: the library has an appearance %3</source>
         <translation>Šī dizaina izskats %1 tagad ir %2: bibliotēkai ir izskats %3</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on a body</source>
+        <translation>izskats %1: nav uz ķermeņa</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on body %2</source>
+        <translation>izskats %1: nav uz ķermeņa %2</translation>
     </message>
     <message>
         <source>appearance must be &quot;replace&quot; or &quot;keep&quot;, got &quot;%1&quot;</source>
@@ -41760,6 +42944,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>bend_relief.width: nav atrodams noteikumā; tiek ņemts biezums</translation>
     </message>
     <message>
+        <source>beside the assembly</source>
+        <translation>blakus montāžai</translation>
+    </message>
+    <message>
         <source>beside the design</source>
         <translation>Papildus dizainam</translation>
     </message>
@@ -41944,8 +43132,16 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Ķermeņi nevarēja salikt kopā: %1</translation>
     </message>
     <message>
+        <source>bodies cut from another design, which the file does not hold, and pasted here: the pasted bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>ķermeņi, kas izgriezti no cita dizaina, kuru fails nesatur, un ielīmēti šeit: ielīmētie ķermeņi tādi, kādus fails tos glabā (neviens šī dizaina parametrs tos nevada)</translation>
+    </message>
+    <message>
         <source>bodies deleted: %1</source>
         <translation>Svītroto iestāžu skaits: %1</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design in a version of it that is not at hand (its file found is another version): its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>ķermeņi, kas atvasināti no cita dizaina tā versijā, kas nav pieejama (atrastais fails ir cita versija): tā ķermeņi tādi, kādus tos glabā fails (neviens šī dizaina parametrs tos nevada)</translation>
     </message>
     <message>
         <source>bodies derived from another design, which the file does not hold: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
@@ -41954,6 +43150,14 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies derived from another design, which the file does not hold: static in the source too, its stored bodies stand in</source>
         <translation>ķermeņi, kas atvasināti no cita dizaina, kuru fails nesatur: statisks arī avotā, tā saglabātie ķermeņa stāvi</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file found is of another version than the one the design used: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>ķermeņi, atvasināti no cita dizaina, kura atrastais fails ir citas versijas nekā tā, ko dizains izmantoja: tā ķermeņi tādi, kādus tos glabā fails (neviens šī dizaina parametrs tos nevada)</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file was not found among the references: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>ķermeņi, kas atvasināti no cita dizaina, kura fails nav atrasts starp atsaucēm: tā ķermeņi, kā failā tos saglabā (neviens no šī dizaina parametriem tos nevada)</translation>
     </message>
     <message>
         <source>bodies from boundaries</source>
@@ -41986,6 +43190,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies of surface patches</source>
         <translation>virsmas plankumu korpusi</translation>
+    </message>
+    <message>
+        <source>bodies stored</source>
+        <translation>saglabātie ķermeņi</translation>
     </message>
     <message>
         <source>bodies whose geometry changed: %1</source>
@@ -42388,8 +43596,20 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Ķermenis nav parādīts</translation>
     </message>
     <message>
+        <source>body of another part</source>
+        <translation>citas detaļas ķermenis</translation>
+    </message>
+    <message>
+        <source>body operation</source>
+        <translation>ķermeņa darbība</translation>
+    </message>
+    <message>
         <source>body record %1: %2</source>
         <translation>ķermeņa ieraksts %1: %2</translation>
+    </message>
+    <message>
+        <source>body stream</source>
+        <translation>ķermeņa plūsma</translation>
     </message>
     <message>
         <source>bore clearance</source>
@@ -42438,6 +43658,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
         <translation>abas ievades ir plaknes, kas satiekas taisnā līnijā: sagriež sejas vai ķermeņus ar plakni vai izveido konstrukcijas asi, kur divas plaknes satiekas</translation>
+    </message>
+    <message>
+        <source>both its sides are on one component</source>
+        <translation>abas tās puses ir uz viena komponenta</translation>
     </message>
     <message>
         <source>both picks are at the same end of the curve: pick near the two ends to join</source>
@@ -42632,12 +43856,24 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>pēc tā GUID</translation>
     </message>
     <message>
+        <source>by its names</source>
+        <translation>pēc to nosaukumiem</translation>
+    </message>
+    <message>
         <source>by layer</source>
         <translation>pēc slāņa</translation>
     </message>
     <message>
         <source>by name</source>
         <translation>pēc nosaukuma</translation>
+    </message>
+    <message>
+        <source>by name in a folder searched</source>
+        <translation>pēc nosaukuma pārmeklētā mapē</translation>
+    </message>
+    <message>
+        <source>by name in the assembly&apos;s folders</source>
+        <translation>pēc nosaukuma montāžas mapēs</translation>
     </message>
     <message>
         <source>by object</source>
@@ -43504,6 +44740,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
         <translation>Izvēlieties vismaz vienu dizaina gadījumu vai pamattekstu, uz kuru izveidot saiti</translation>
     </message>
     <message>
+        <source>choose the bodies or components to copy</source>
+        <translation>izvēlieties kopējamos ķermeņus vai komponentus</translation>
+    </message>
+    <message>
         <source>choose what the filter does: outliers, noise, or a crop by a box or a lasso</source>
         <translation>Izvēlieties, ko filtrs dara: ārpus normas rādītāji, trokšņi vai apgriešana ar lodziņu vai lasu</translation>
     </message>
@@ -43522,6 +44762,10 @@ Licences teksts: https://spdx.org/licenses/%2.html
     <message>
         <source>chunks nested more than %1 deep</source>
         <translation>gabali ligzdo vairāk nekā %1 dziļi</translation>
+    </message>
+    <message>
+        <source>circular pattern</source>
+        <translation>apļveida raksts</translation>
     </message>
     <message>
         <source>circular reference: %1</source>
@@ -43676,6 +44920,10 @@ ament_package()
     <message>
         <source>colors must not have an empty id</source>
         <translation>krāsām nedrīkst būt tukšs id</translation>
+    </message>
+    <message>
+        <source>colors of bodies that did not come in, not set: %1</source>
+        <translation>ķermeņu, kas netika ievietoti, krāsas nav iestatītas: %1</translation>
     </message>
     <message>
         <source>colors.%1 must be a color &quot;#rrggbb&quot;</source>
@@ -43848,6 +45096,10 @@ ament_package()
     <message>
         <source>components[%1]: component %2 is listed more than once</source>
         <translation>komponenti[%1]: komponents %2 ir uzskaitīts vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>compound file</source>
+        <translation>saliktā datne</translation>
     </message>
     <message>
         <source>compressed data ends early</source>
@@ -44262,6 +45514,10 @@ ament_package()
         <translation>Kopēšanas projekcija: %1</translation>
     </message>
     <message>
+        <source>copy projection: %1 is not the name of a face</source>
+        <translation>kopēt projekciju: %1 nav skaldnes nosaukums</translation>
+    </message>
+    <message>
         <source>copy: %1 lost its parameter</source>
         <translation>Kopēt: %1 zaudēja savu parametru</translation>
     </message>
@@ -44346,8 +45602,20 @@ ament_package()
         <translation>Nevar nolasīt</translation>
     </message>
     <message>
+        <source>could not create the temporary file beside it: %1</source>
+        <translation>neizdevās izveidot pagaidu failu blakus tam: %1</translation>
+    </message>
+    <message>
+        <source>could not give the temporary file written beside it its name: %1</source>
+        <translation>blakus tam ierakstītajam pagaidu failam neizdevās piešķirt faila nosaukumu: %1</translation>
+    </message>
+    <message>
         <source>could not make a key</source>
         <translation>Neizdevās izveidot atslēgu</translation>
+    </message>
+    <message>
+        <source>could not open it for writing: %1</source>
+        <translation>neizdevās atvērt failu rakstīšanai: %1</translation>
     </message>
     <message>
         <source>could not read password</source>
@@ -44358,12 +45626,20 @@ ament_package()
         <translation>Neizdevās nolasīt lietotājvārdu</translation>
     </message>
     <message>
+        <source>could not replace it with the temporary file written beside it: %1</source>
+        <translation>neizdevās aizstāt failu ar blakus tam ierakstīto pagaidu failu: %1</translation>
+    </message>
+    <message>
         <source>could not resolve host</source>
         <translation>Nevar izšķirt saimniekdatoru</translation>
     </message>
     <message>
         <source>could not resolve hostname</source>
         <translation>Nevar izšķirt resursdatora nosaukumu</translation>
+    </message>
+    <message>
+        <source>could not write the temporary file beside it: %1</source>
+        <translation>neizdevās ierakstīt pagaidu failu blakus tam: %1</translation>
     </message>
     <message>
         <source>couldn&apos;t connect to server</source>
@@ -44662,6 +45938,10 @@ ament_package()
         <translation>cilindra augstums</translation>
     </message>
     <message>
+        <source>cylindrical between %1 and ending on %2</source>
+        <translation>cilindriska, sāni: %1, gali: %2</translation>
+    </message>
+    <message>
         <source>cylindrical interpolation</source>
         <translation>cilindriskā interpolācija</translation>
     </message>
@@ -44672,6 +45952,10 @@ ament_package()
     <message>
         <source>cylindrical interpolation outside the YZ plane (G19)</source>
         <translation>cilindriska interpolācija ārpus YZ plaknes (G19)</translation>
+    </message>
+    <message>
+        <source>damaged XT data: %1</source>
+        <translation>bojāti XT dati: %1</translation>
     </message>
     <message>
         <source>damaged compound file: %1</source>
@@ -45094,10 +46378,6 @@ ament_package()
         <translation>velciet &quot;entities&quot; &quot;pa&quot; nobīdi</translation>
     </message>
     <message>
-        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset or to a &quot;radius&quot;</source>
-        <translation>velciet punktu &quot;uz&quot; pozīciju, vai līkni &quot;par&quot; nobīdi vai uz &quot;rādiusu&quot;</translation>
-    </message>
-    <message>
         <source>draw sheet %1 of %2</source>
         <translation>Zīmēšanas lapa %1 no %2</translation>
     </message>
@@ -45136,10 +46416,6 @@ ament_package()
     <message>
         <source>drawing_snap snaps a placing click: the command has no `at`</source>
         <translation>drawing_snap snaps novietošanas klikšķi: komanda nav `at`</translation>
-    </message>
-    <message>
-        <source>drawing_snap snaps an add_drawing_annotation or an edit_drawing_annotation, not %1</source>
-        <translation>drawing_snap piestiprina add_drawing_annotation vai edit_drawing _annotation, nevis %1</translation>
     </message>
     <message>
         <source>drawings added: %1</source>
@@ -45216,6 +46492,10 @@ ament_package()
     <message>
         <source>each body this reference lists needs the whole body, or faces or edges of it, selected</source>
         <translation>Katram ķermenim, kas norādīts šajā atsauces sarakstā, ir nepieciešams viss ķermenis vai tā skaldnes vai malas, atlasītas</translation>
+    </message>
+    <message>
+        <source>each body&apos;s box holds its own geometry</source>
+        <translation>katra ķermeņa kaste ietver tā ģeometriju</translation>
     </message>
     <message>
         <source>each class ends with a counted list of 16-byte GUIDs; their meaning is not known</source>
@@ -45894,6 +47174,10 @@ ament_package()
         <translation>gala sienas augšdaļa</translation>
     </message>
     <message>
+        <source>endpoint_conditions: %1 for %2: position or tangent</source>
+        <translation>endpoint_conditions: %1 objektam %2: pozīcija vai pieskare</translation>
+    </message>
+    <message>
         <source>ends before byte %1</source>
         <translation>beidzas pirms baita %1</translation>
     </message>
@@ -46114,6 +47398,10 @@ ament_package()
         <translation>katra zobrata zobiem jābūt veselam skaitlim, kas ir vismaz 5;</translation>
     </message>
     <message>
+        <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
+        <translation>katrs ceļa savienojums ir ass stūris: nav divu vai vairāku daļu posma, ko pārveidot</translation>
+    </message>
+    <message>
         <source>every occurrence where it was after the refused %1</source>
         <translation>Katrs gadījums, kad tas bija pēc atteikta %1</translation>
     </message>
@@ -46124,6 +47412,10 @@ ament_package()
     <message>
         <source>every project is public, from its first save</source>
         <translation>Katrs projekts ir publisks, sākot no pirmās saglabāšanas</translation>
+    </message>
+    <message>
+        <source>every solid valid</source>
+        <translation>visi cietie ķermeņi derīgi</translation>
     </message>
     <message>
         <source>every solid, surface and mesh taken</source>
@@ -46310,10 +47602,6 @@ ament_package()
         <translation>Papildu lauks</translation>
     </message>
     <message>
-        <source>extrude distance must be greater than zero, got %1</source>
-        <translation>ekstrudēt attālumam jābūt lielākam par nulli, got %1</translation>
-    </message>
-    <message>
         <source>extrude distance must not be zero</source>
         <translation>ekstrūzijas attālums nedrīkst būt nulle</translation>
     </message>
@@ -46470,6 +47758,10 @@ ament_package()
         <translation>Skaldnes %1 nav atrasts</translation>
     </message>
     <message>
+        <source>face %1 of %2 cannot be laid flat: %3</source>
+        <translation>skaldni %1 no %2 nevar izklāt plaknē: %3</translation>
+    </message>
+    <message>
         <source>face %1 of %2 is not there at the timeline marker: %3</source>
         <translation>sejas %1 no %2 nav tur pie laika līnijas marķieris: %3</translation>
     </message>
@@ -46556,6 +47848,10 @@ ament_package()
     <message>
         <source>face centroids</source>
         <translation>skaldnes centroīdi</translation>
+    </message>
+    <message>
+        <source>face colors not set (no face of the body where the file has it): %1</source>
+        <translation>skaldņu krāsas nav iestatītas (ķermenim nav skaldnes vietā, ko norāda datne): %1</translation>
     </message>
     <message>
         <source>face cones</source>
@@ -46714,6 +48010,10 @@ ament_package()
         <translation>sejas pie loksnes malām noliecas līdz %1 grādiem no kvadrātveida uz to: loksne tiek sagriezta taisni uz tās sejām tur, gar izvēlētās sejas puses malām</translation>
     </message>
     <message>
+        <source>faces laid flat</source>
+        <translation>plaknē izklātas skaldnes</translation>
+    </message>
+    <message>
         <source>faces laid flat by triangulation are converted on their own: bend and rip edges join flat faces only</source>
         <translation>sejas, kas izlīdzinātas ar triangulāciju, tiek pārveidotas pašas par sevi: lieces un rievas malas savieno tikai plakanas virsmas</translation>
     </message>
@@ -46818,6 +48118,10 @@ ament_package()
         <translation>Fasetētais breps</translation>
     </message>
     <message>
+        <source>failed in the file, suppressed; it does not build here either; not built or checked against the file&apos;s history</source>
+        <translation>datnē neizdevās, apslāpēta; arī šeit netiek izveidota; nav izveidota un nav salīdzināta ar datnes vēsturi</translation>
+    </message>
+    <message>
         <source>failed in the file: it names the operation of an item before it, so the file&apos;s history holds none of its own (its state is the state before it), which none of its definitions reproduces</source>
         <translation>failed failā: tas nosauc vienuma darbību pirms tā, tāpēc faila vēsture nesatur nevienu no tās pašas (tā stāvoklis ir stāvoklis pirms tā), ko neviena no tās definīcijām neatveido</translation>
     </message>
@@ -46886,6 +48190,10 @@ ament_package()
         <translation>Iezīmes nosaukums %1 tiek izmantots vairāk nekā vienu reizi</translation>
     </message>
     <message>
+        <source>feature of an unknown type</source>
+        <translation>nezināma tipa modelēšanas darbība</translation>
+    </message>
+    <message>
         <source>features added: %1</source>
         <translation>Pievienots: %1</translation>
     </message>
@@ -46908,6 +48216,14 @@ ament_package()
     <message>
         <source>features of other components change bodies of %1: its history cannot be discarded while they do</source>
         <translation>Iezīmes citu sastāvdaļu mainīt struktūras %1: tās vēsturi nevar atmest, kamēr viņi dara</translation>
+    </message>
+    <message>
+        <source>features of the history could not be replayed: the stored bodies come in</source>
+        <translation>vēstures modelēšanas darbības nevarēja atkārtot: tiek ielādēti saglabātie ķermeņi</translation>
+    </message>
+    <message>
+        <source>features that change the bodies are not translated yet</source>
+        <translation>modelēšanas darbības, kas maina ķermeņus, vēl nav tulkotas</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;acknowledged_warning&quot; must be a string</source>
@@ -47334,6 +48650,10 @@ ament_package()
         <translation>Metāla apstrāde</translation>
     </message>
     <message>
+        <source>foreign geometry</source>
+        <translation>sveša ģeometrija</translation>
+    </message>
+    <message>
         <source>form: a library&apos;s component is not inserted yet; component, occurrence, parameters and config are for an inserted one</source>
         <translation>forma: bibliotēkas komponents vēl nav ievietots; komponents, sastopamība, parametri un konfigurācija ir ievietotajam</translation>
     </message>
@@ -47396,6 +48716,14 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>%1: skaldnes netiek palaistas no tā</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend leaves no room for it; make the corner gap smaller</source>
+        <translation>veidots locījums %1: plīsums vietā, kur sienas saskaras bez locījuma, tam neatstāj vietas; samaziniet stūra spraugu</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
+        <translation>veidots locījums %1: plīsums vietā, kur sienas saskaras bez locījuma, aizņemtu to pilnībā; samaziniet stūra spraugu</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -47480,6 +48808,10 @@ ament_package()
     <message>
         <source>free curves: no curves are given</source>
         <translation>brīvas līknes: nav norādītas līknes</translation>
+    </message>
+    <message>
+        <source>free edge</source>
+        <translation>brīva šķautne</translation>
     </message>
     <message>
         <source>free edge of %1 of %2</source>
@@ -48098,6 +49430,10 @@ ament_package()
         <translation>Augstums datums %1 nav zināms</translation>
     </message>
     <message>
+        <source>held ends of curves on faces</source>
+        <translation>virsmās esošu līkņu fiksētie gali</translation>
+    </message>
+    <message>
         <source>held parallel, the two moving faces of a center are both planar or both cylindrical</source>
         <translation>Paralēli turot, centra divas kustīgās virsmas ir gan plakanas, gan cilindriskas.</translation>
     </message>
@@ -48362,6 +49698,22 @@ ament_package()
         <translation>images[%1]: attēla SHA-256 ir %2, nevis %3</translation>
     </message>
     <message>
+        <source>imploded data copying from before its start</source>
+        <translation>implodēti dati, kas kopē no vietas pirms to sākuma</translation>
+    </message>
+    <message>
+        <source>imploded data ending before its end code</source>
+        <translation>implodēti dati, kas beidzas pirms beigu koda</translation>
+    </message>
+    <message>
+        <source>imploded data too large</source>
+        <translation>pārāk lieli implodēti dati</translation>
+    </message>
+    <message>
+        <source>imploded data with a code too long</source>
+        <translation>implodēti dati ar pārāk garu kodu</translation>
+    </message>
+    <message>
         <source>import notes</source>
         <translation>Importēt piezīmes</translation>
     </message>
@@ -48402,12 +49754,28 @@ ament_package()
         <translation>import_rvt ir nepieciešams &quot;ceļš&quot;</translation>
     </message>
     <message>
+        <source>import_sldprt needs a &quot;path&quot;</source>
+        <translation>import_sldprt vajag &quot;path&quot;</translation>
+    </message>
+    <message>
         <source>import_solidcraft needs a &quot;path&quot;</source>
         <translation>import_solidcraft ir nepieciešams &quot;ceļš&quot;</translation>
     </message>
     <message>
         <source>imported bodies</source>
         <translation>importētie līķi</translation>
+    </message>
+    <message>
+        <source>imported body</source>
+        <translation>importēts ķermenis</translation>
+    </message>
+    <message>
+        <source>imported feature</source>
+        <translation>importēta modelēšanas darbība</translation>
+    </message>
+    <message>
+        <source>imported features</source>
+        <translation>importētas modelēšanas darbības</translation>
     </message>
     <message>
         <source>in a group&apos;s definition (not placed where it is)</source>
@@ -48550,6 +49918,10 @@ ament_package()
         <translation>Inline tag %1 neatbilst atsauces %2 pie %3</translation>
     </message>
     <message>
+        <source>inner boundary length %1 mm</source>
+        <translation>iekšējās robežas garums %1 mm</translation>
+    </message>
+    <message>
         <source>inner diameter %1 mm</source>
         <translation>Iekšējais diametrs %1 mm</translation>
     </message>
@@ -48590,6 +49962,10 @@ ament_package()
         <translation>Ieraksti citos atrastajos dokumentos</translation>
     </message>
     <message>
+        <source>inputs it lost: </source>
+        <translation>zaudētās ievades: </translation>
+    </message>
+    <message>
         <source>inputs not decoded: %1 of %2 checked against the history</source>
         <translation>Ievadi nav atšifrēti: %1 no %2 pārbaudīti pret vēsturi</translation>
     </message>
@@ -48624,6 +50000,10 @@ ament_package()
     <message>
         <source>inside a component of another document</source>
         <translation>cita dokumenta komponentā</translation>
+    </message>
+    <message>
+        <source>inside wall thickness</source>
+        <translation>iekšējās sienas biezums</translation>
     </message>
     <message>
         <source>integer coding cut short</source>
@@ -48982,8 +50362,16 @@ ament_package()
         <translation>tas nemainīja sava komponenta ķermeni; tā izmaiņas citā komponentā ir %1</translation>
     </message>
     <message>
+        <source>it changed nothing in the stored bodies (it failed in the file): it comes in suppressed</source>
+        <translation>tā neko nemainīja saglabātajos ķermeņos (datnē tā neizdevās): tā tiek ielādēta apslāpēta</translation>
+    </message>
+    <message>
         <source>it changes the sheet other than by holes and cuts through its thickness from the front</source>
         <translation>tas maina loksni, izņemot caurumus, un sagriež caur tā biezumu no priekšpuses</translation>
+    </message>
+    <message>
+        <source>it combines %1 bodies of the %2 the history made</source>
+        <translation>tā apvieno %1 no %2 ķermeņiem, ko izveidoja vēsture</translation>
     </message>
     <message>
         <source>it converts several picked faces, where MitCad&apos;s Convert to Sheet Metal starts from one face</source>
@@ -49000,6 +50388,10 @@ ament_package()
     <message>
         <source>it copies feature %1, which the file does not have</source>
         <translation>tas kopē līdzekli %1, kas failam nav</translation>
+    </message>
+    <message>
+        <source>it could not be built</source>
+        <translation>to nevarēja izveidot</translation>
     </message>
     <message>
         <source>it could not be read</source>
@@ -49086,6 +50478,14 @@ ament_package()
         <translation>Tas nesaka, kāda veida instruments tas ir</translation>
     </message>
     <message>
+        <source>it fills the volume of surfaces no knit before it closed</source>
+        <translation>tā aizpilda tilpumu virsmām, kuras neviena iepriekšēja sašūšana nav noslēgusi</translation>
+    </message>
+    <message>
+        <source>it fills the volume of the surfaces the knit before it closed: the knit&apos;s solid</source>
+        <translation>tā aizpilda tilpumu virsmām, kuras noslēdza iepriekšējā sašūšana: sašūšanas cietais ķermenis</translation>
+    </message>
+    <message>
         <source>it fits %1 × %2, the member is %3 × %4</source>
         <translation>Izmēri: %1 × %2, dalībnieka izmērs ir %3 × %4</translation>
     </message>
@@ -49132,6 +50532,10 @@ ament_package()
     <message>
         <source>it has extra bytes after its zlib data</source>
         <translation>tai ir papildu baiti pēc tās zlib datiem</translation>
+    </message>
+    <message>
+        <source>it has fewer control points than it says</source>
+        <translation>tai ir mazāk kontrolpunktu, nekā norādīts</translation>
     </message>
     <message>
         <source>it has fewer than five points</source>
@@ -49478,6 +50882,10 @@ ament_package()
         <translation>Tas saglabā padziļinājumu sejas kā paneļu gravējumus ap tiem, ko MitCad. gada konvertēšana uz lokšņu metālu neņem vērā</translation>
     </message>
     <message>
+        <source>it knits fewer than two bodies</source>
+        <translation>tā sašuj mazāk nekā divus ķermeņus</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>tas saistās ar %1, kas nav ģeometrija, lai novietotu</translation>
     </message>
@@ -49516,6 +50924,10 @@ ament_package()
     <message>
         <source>it moves %1 itself, which would leave its component</source>
         <translation>tas pārvieto %1 sevi, kas atstās savu sastāvdaļu</translation>
+    </message>
+    <message>
+        <source>it moves a part inside a component of another document, whose occurrence is flexible for it, as the file&apos;s relationship does</source>
+        <translation>tā pārvieto detaļu cita dokumenta komponentes iekšienē, kuras gadījums tai ir elastīgs, kā to dara faila saite</translation>
     </message>
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
@@ -49622,6 +51034,10 @@ ament_package()
         <translation>Tas ņem līniju no skaldnes ass, kuras virzienā ir uzstādīta komponenta asis</translation>
     </message>
     <message>
+        <source>it thickens a surface no surface offset before it made</source>
+        <translation>tā biezina virsmu, ko nav izveidojusi neviena iepriekšēja virsmas nobīde</translation>
+    </message>
+    <message>
         <source>it took away %1</source>
         <translation>Tas paņēma prom %1</translation>
     </message>
@@ -49640,6 +51056,10 @@ ament_package()
     <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>tā izmanto aizstājamā komponenta korpusu, kas aizvietotājam nav; dod tai citu ķermeni</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: which of the sketch&apos;s contours it uses is not read, it is given the whole sketch</source>
+        <translation>tā izmanto skici, ko izmanto arī agrāka modelēšanas darbība: kuras skices kontūras tā izmanto, nav nolasīts, tai tiek dota visa skice</translation>
     </message>
     <message>
         <source>it uses geometry that is missing</source>
@@ -49728,6 +51148,10 @@ ament_package()
     <message>
         <source>its %1 is not a file</source>
         <translation>Tās %1 nav fails</translation>
+    </message>
+    <message>
+        <source>its %1 is not a path MitCad takes</source>
+        <translation>tās %1 nav trajektorija, ko pieņem MitCad</translation>
     </message>
     <message>
         <source>its %1 is not at the point it refers to</source>
@@ -49824,6 +51248,10 @@ ament_package()
     <message>
         <source>its %1 was not read</source>
         <translation>Tās %1 netika lasīts</translation>
+    </message>
+    <message>
+        <source>its %1 was on a component inside the replaced one that the replacement has no counterpart for; the drawing reports it as not found until it is picked again</source>
+        <translation>tā %1 atradās uz komponenta aizvietotā komponenta iekšpusē, kuram aizvietotājam nav atbilstošā; zīmējums to ziņo kā neatrastu, līdz tas tiek atlasīts vēlreiz</translation>
     </message>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
@@ -49954,6 +51382,10 @@ ament_package()
         <translation>Tā ass atrodas starp skices līnijām</translation>
     </message>
     <message>
+        <source>its axis is not read: it is looked for among its sketch&apos;s lines and the origin axes</source>
+        <translation>tās ass nav nolasīta: to meklē starp tās skices līnijām un sākumpunkta asīm</translation>
+    </message>
+    <message>
         <source>its axis on the assembly</source>
         <translation>Tās ass uz montāžas</translation>
     </message>
@@ -49990,8 +51422,32 @@ ament_package()
         <translation>Tās pamatne sasniedz zem skaldnes, ko MitCad snap fit neņem</translation>
     </message>
     <message>
+        <source>its bend does not run along the sheet&apos;s width</source>
+        <translation>tās liekums neiet gar loksnes platumu</translation>
+    </message>
+    <message>
+        <source>its bend was not seen on the stored bodies</source>
+        <translation>tās liekums nav redzams uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s cylinders are not of one radius</source>
+        <translation>tās liekuma cilindriem nav viena rādiusa</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s radius is no value the file keeps</source>
+        <translation>tās liekuma rādiuss nav datnē glabāta vērtība</translation>
+    </message>
+    <message>
         <source>its bends were not decoded</source>
         <translation>Tās līkumi netika atšifrēti</translation>
+    </message>
+    <message>
+        <source>its bends&apos; cylinders on the stored bodies are not of one radius</source>
+        <translation>tās liekumu cilindriem uz saglabātajiem ķermeņiem nav viena rādiusa</translation>
+    </message>
+    <message>
+        <source>its bends&apos; radius is no value the file keeps</source>
+        <translation>tās liekumu rādiuss nav datnē glabāta vērtība</translation>
     </message>
     <message>
         <source>its bends&apos; slot holds no face</source>
@@ -50026,12 +51482,20 @@ ament_package()
         <translation>tās korpusi nāk no %1, kas netika importēts (tā fails nav atrasts starp atsaucēm)</translation>
     </message>
     <message>
+        <source>its bodies come from another design, whose file was not found among the references</source>
+        <translation>tās korpusi nāk no cita dizaina, kura fails nav atrasts starp atsaucēm</translation>
+    </message>
+    <message>
         <source>its bodies were not decoded</source>
         <translation>Tās ķermeņi netika atšifrēti</translation>
     </message>
     <message>
         <source>its bodies were not decoded (no history to find them)</source>
         <translation>tās ķermeņi netika atšifrēti (nav vēstures, lai tos atrastu)</translation>
+    </message>
+    <message>
+        <source>its bodies were not read</source>
+        <translation>tās ķermeņi nav nolasīti</translation>
     </message>
     <message>
         <source>its body</source>
@@ -50186,6 +51650,10 @@ ament_package()
         <translation>Tās centra līnija nevelk taisnu līniju</translation>
     </message>
     <message>
+        <source>its chain of %1 lines does not fit its %2 bends</source>
+        <translation>tās līniju ķēde (%1) neatbilst tās liekumiem (%2)</translation>
+    </message>
+    <message>
         <source>its change differs from the file&apos;s by %1 mm³, more than its faces account for (%2 mm³)</source>
         <translation>Tās izmaiņas atšķiras no faila par %1 mm³, vairāk nekā tās sejas veido (%2 mm³)</translation>
     </message>
@@ -50214,6 +51682,10 @@ ament_package()
         <translation>Tās sastāvdaļa nav novietota</translation>
     </message>
     <message>
+        <source>its component list is damaged (%1)</source>
+        <translation>tās komponentu saraksts ir bojāts (%1)</translation>
+    </message>
+    <message>
         <source>its component was not made</source>
         <translation>tā sastāvdaļa nav izgatavota</translation>
     </message>
@@ -50224,6 +51696,22 @@ ament_package()
     <message>
         <source>its components are not known</source>
         <translation>tās sastāvdaļas nav zināmas</translation>
+    </message>
+    <message>
+        <source>its components could not be told apart (they share a placement)</source>
+        <translation>tās komponentus nevarēja atšķirt (tiem ir kopīgs novietojums)</translation>
+    </message>
+    <message>
+        <source>its compressed data is cut short</source>
+        <translation>tās saspiestie dati ir pārtraukti</translation>
+    </message>
+    <message>
+        <source>its compressed data is damaged</source>
+        <translation>tās saspiestie dati ir bojāti</translation>
+    </message>
+    <message>
+        <source>its configuration</source>
+        <translation>tās konfigurācija</translation>
     </message>
     <message>
         <source>its connectors are %1 mm apart across their z axis where the file places the parts</source>
@@ -50260,6 +51748,10 @@ ament_package()
     <message>
         <source>its coordinates follow parameters in world coordinates, and the component is placed elsewhere</source>
         <translation>tās koordinātes seko parametriem pasaules koordinātās, un komponents ir novietots citur</translation>
+    </message>
+    <message>
+        <source>its copies are not in the stored bodies</source>
+        <translation>tās kopijas nav saglabātajos ķermeņos</translation>
     </message>
     <message>
         <source>its copies are placed by their sources&apos; placements in another component, which MitCad&apos;s move does not take</source>
@@ -50318,6 +51810,38 @@ ament_package()
         <translation>Tā skaits netika nolasīts</translation>
     </message>
     <message>
+        <source>its counterbore depth was not read</source>
+        <translation>tās cilindriskā padziļinājuma dziļums nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its countersink angle was not read</source>
+        <translation>tās koniskā padziļinājuma leņķis nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its curve does not go round its axis</source>
+        <translation>tās līkne neapiet apkārt tās asij</translation>
+    </message>
+    <message>
+        <source>its curve has no axis it turns about</source>
+        <translation>tās līknei nav ass, ap kuru tā griežas</translation>
+    </message>
+    <message>
+        <source>its curve is not a helix of one pitch and radius: not translated yet</source>
+        <translation>tās līkne nav skrūves līnija ar vienu soli un rādiusu: vēl nav tulkota</translation>
+    </message>
+    <message>
+        <source>its curve is not one piece</source>
+        <translation>tās līkne nav viens posms</translation>
+    </message>
+    <message>
+        <source>its curve starts on its axis</source>
+        <translation>tās līkne sākas uz tās ass</translation>
+    </message>
+    <message>
+        <source>its curve was not read</source>
+        <translation>tās līkne nav nolasīta</translation>
+    </message>
+    <message>
         <source>its curves were not decoded</source>
         <translation>Tās līknes netika atšifrētas</translation>
     </message>
@@ -50370,12 +51894,20 @@ ament_package()
         <translation>tās dekodētie dati pārsniedz %1 baitus</translation>
     </message>
     <message>
+        <source>its definition does not read</source>
+        <translation>tā definīciju nevar nolasīt</translation>
+    </message>
+    <message>
         <source>its definition was not evaluated in its share of the item&apos;s time</source>
         <translation>tā definīcija netika novērtēta tās daļā no vienuma laika</translation>
     </message>
     <message>
         <source>its definition was not evaluated in the time it is given</source>
         <translation>Tās definīcija netika novērtēta laikā, kad tas ir dots</translation>
+    </message>
+    <message>
+        <source>its degree is out of range</source>
+        <translation>tās pakāpe ir ārpus diapazona</translation>
     </message>
     <message>
         <source>its depth is zero</source>
@@ -50408,6 +51940,10 @@ ament_package()
     <message>
         <source>its design has no bodies to show</source>
         <translation>Tā dizains nav ķermeņi, lai parādītu</translation>
+    </message>
+    <message>
+        <source>its diameter was not read</source>
+        <translation>tās diametrs nav nolasīts</translation>
     </message>
     <message>
         <source>its dimension is a driven one</source>
@@ -50454,12 +51990,20 @@ ament_package()
         <translation>tā virziens bija uz komponenta, kas atrodas nomainītā sastāvdaļā; virziens tiek zaudēts un savienojums neizdodas līdz brīdim, kad tam tiek piešķirts jauns</translation>
     </message>
     <message>
+        <source>its directions were not read</source>
+        <translation>tās virzieni nav nolasīti</translation>
+    </message>
+    <message>
         <source>its distance was not decoded</source>
         <translation>Tās attālums netika atšifrēts</translation>
     </message>
     <message>
         <source>its distance was not measured</source>
         <translation>Tās attālums netika mērīts</translation>
+    </message>
+    <message>
+        <source>its distance was not read</source>
+        <translation>tās attālums nav nolasīts</translation>
     </message>
     <message>
         <source>its double bend&apos;s axis and direction are parallel</source>
@@ -50578,6 +52122,14 @@ ament_package()
         <translation>tās malas netika dekodētas, un neviena atkārtojuma mala nav pazudusi nākamajos vēstures stāvokļos</translation>
     </message>
     <message>
+        <source>its edges were not found on the stored bodies</source>
+        <translation>tās malas netika atrastas uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>its edges were not found on the stored bodies (its faces there: %1)</source>
+        <translation>tās malas netika atrastas uz saglabātajiem ķermeņiem (tās skaldnes tur: %1)</translation>
+    </message>
+    <message>
         <source>its edited profile across its width, within its footprint</source>
         <translation>tā rediģētais profils visā platumā, tā pēdas nospieduma robežās</translation>
     </message>
@@ -50588,6 +52140,14 @@ ament_package()
     <message>
         <source>its embedded wall&apos;s extent</source>
         <translation>tās iegultās sienas apjoms</translation>
+    </message>
+    <message>
+        <source>its end condition (up to a face, a vertex or the next face) is not translated yet</source>
+        <translation>tās beigu nosacījums (līdz skaldnei, virsotnei vai nākamajai skaldnei) vēl nav tulkots</translation>
+    </message>
+    <message>
+        <source>its end condition was not read</source>
+        <translation>tās beigu nosacījums nav nolasīts</translation>
     </message>
     <message>
         <source>its end cuts cross</source>
@@ -50670,6 +52230,10 @@ ament_package()
         <translation>Tās skaldnes ir</translation>
     </message>
     <message>
+        <source>its faces are not on the stored bodies</source>
+        <translation>tās skaldnes nav uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
         <source>its faces are not the file&apos;s beyond %1: %2</source>
         <translation>Tās skaldnes nav failu ārpus %1: %2</translation>
     </message>
@@ -50682,8 +52246,32 @@ ament_package()
         <translation>Tās skaldnes neaizveras</translation>
     </message>
     <message>
+        <source>its faces do not lie on its sketch plane: its side is not read</source>
+        <translation>tās skaldnes neatrodas tās skices plaknē: tās puse nav nolasīta</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>tās sejas ir vērstas pretēji no FreeCAD (parakstītais apjoms %1 pret FreeCAD %2)</translation>
+    </message>
+    <message>
+        <source>its faces lean both ways from the neutral plane: one pull direction does not draft them</source>
+        <translation>tās skaldnes sliecas abos virzienos no neitrālās plaknes: viens vilkšanas virziens tās nenoslīpina</translation>
+    </message>
+    <message>
+        <source>its faces lie on both sides of its sketch</source>
+        <translation>tās skaldnes atrodas abās tās skices pusēs</translation>
+    </message>
+    <message>
+        <source>its faces moved differently: its motion is not read</source>
+        <translation>tās skaldnes pārvietojās atšķirīgi: tās kustība nav nolasīta</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show a plate&apos;s two sides: its thickness is not read</source>
+        <translation>tās skaldnes uz saglabātajiem ķermeņiem neuzrāda plāksnes divas puses: tās biezums nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show its side</source>
+        <translation>tās skaldnes uz saglabātajiem ķermeņiem neuzrāda tās pusi</translation>
     </message>
     <message>
         <source>its faces share %1 edges in the history state</source>
@@ -50700,6 +52288,10 @@ ament_package()
     <message>
         <source>its faces sized to the thread&apos;s diameter by a tube</source>
         <translation>Tās skaldnes izmēri atbilst vītnes diametram ar cauruli</translation>
+    </message>
+    <message>
+        <source>its faces sized to the thread&apos;s diameter up to the cones at their ends</source>
+        <translation>tās skaldnes, kas izmērītas pēc vītnes diametra, līdz konusiem to galos</translation>
     </message>
     <message>
         <source>its faces were not decoded</source>
@@ -50722,6 +52314,10 @@ ament_package()
         <translation>Tās skaldnes netika lasīta</translation>
     </message>
     <message>
+        <source>its faces&apos; distance is no sheet thickness the file keeps: a plate is not what it made</source>
+        <translation>tās skaldņu attālums nav datnē glabāts loksnes biezums: tā neizveidoja plāksni</translation>
+    </message>
+    <message>
         <source>its far end ends inside</source>
         <translation>Tā tālais gals beidzas iekšā</translation>
     </message>
@@ -50732,6 +52328,14 @@ ament_package()
     <message>
         <source>its favorite</source>
         <translation>Pievienot savu favorītu</translation>
+    </message>
+    <message>
+        <source>its feature id was not read</source>
+        <translation>tās modelēšanas darbības ID nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its feature is gone</source>
+        <translation>tā elementa vairs nav</translation>
     </message>
     <message>
         <source>its features made no body</source>
@@ -50772,6 +52376,10 @@ ament_package()
     <message>
         <source>its format is not %1</source>
         <translation>Tās formāts nav %1</translation>
+    </message>
+    <message>
+        <source>its four sides are not two on each of two components</source>
+        <translation>tās četras puses nav pa divām uz katra no diviem komponentiem</translation>
     </message>
     <message>
         <source>its frame is not the file&apos;s</source>
@@ -50902,12 +52510,28 @@ ament_package()
         <translation>Tās veids netika lasīts</translation>
     </message>
     <message>
+        <source>its knots and multiplicities do not match</source>
+        <translation>tās mezgli un daudzkārtības nesakrīt</translation>
+    </message>
+    <message>
+        <source>its knots decrease</source>
+        <translation>tās mezgli samazinās</translation>
+    </message>
+    <message>
+        <source>its knots do not fit its control points</source>
+        <translation>tās mezgli neatbilst tās kontrolpunktiem</translation>
+    </message>
+    <message>
         <source>its knots do not fit its poles</source>
         <translation>Tās mezgli neder tās stabiņiem</translation>
     </message>
     <message>
         <source>its landing type is not read</source>
         <translation>Tās nolaišanās tips nav lasīts</translation>
+    </message>
+    <message>
+        <source>its length %1 mm is no value the file keeps</source>
+        <translation>tās garums %1 mm nav datnē glabāta vērtība</translation>
     </message>
     <message>
         <source>its length is measured from no virtual sharp of the bend</source>
@@ -50946,12 +52570,24 @@ ament_package()
         <translation>tās līnija</translation>
     </message>
     <message>
+        <source>its line %1 is not in its sketch</source>
+        <translation>tās līnija %1 nav tās skicē</translation>
+    </message>
+    <message>
         <source>its line has no direction</source>
         <translation>Tās līnijai nav virziena</translation>
     </message>
     <message>
+        <source>its line is not in its sketch</source>
+        <translation>tās līnija nav tās skicē</translation>
+    </message>
+    <message>
         <source>its line was not read</source>
         <translation>Tās rinda netika nolasīta</translation>
+    </message>
+    <message>
+        <source>its lines were not decoded</source>
+        <translation>tās līnijas nav atšifrētas</translation>
     </message>
     <message>
         <source>its lines&apos; sketch is in another component</source>
@@ -51006,8 +52642,16 @@ ament_package()
         <translation>Tās materiālais virziens netika dekodēts</translation>
     </message>
     <message>
+        <source>its material is not on one side of its lines</source>
+        <translation>tās materiāls nav vienā tās līniju pusē</translation>
+    </message>
+    <message>
         <source>its material lies `%1` the faces, where MitCad&apos;s Convert to Sheet Metal keeps it behind the face</source>
         <translation>Tās materiāls atrodas `%1` sejas, kur MitCad Convert to Sheet Metal saglabā to aiz sejas</translation>
+    </message>
+    <message>
+        <source>its material&apos;s side was not decoded</source>
+        <translation>tās materiāla puse nav atšifrēta</translation>
     </message>
     <message>
         <source>its member did not come in</source>
@@ -51076,6 +52720,10 @@ ament_package()
     <message>
         <source>its neighbor&apos;s type gives no mullion profile</source>
         <translation>Tās kaimiņa tips nedod mullion profilu</translation>
+    </message>
+    <message>
+        <source>its neutral plane was not read</source>
+        <translation>tās neitrālā plakne nav nolasīta</translation>
     </message>
     <message>
         <source>its new component is not in the design</source>
@@ -51182,6 +52830,10 @@ ament_package()
         <translation>Tās atvere sienā %1 nav sagriezta: %2</translation>
     </message>
     <message>
+        <source>its operation (%1) is not translated yet</source>
+        <translation>tās operācija (%1) vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>its origin is not three numbers</source>
         <translation>Tās izcelsme nav trīs numuri</translation>
     </message>
@@ -51192,6 +52844,10 @@ ament_package()
     <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>Pārējo skaldni pavedieni sākas beigās, kas ir vistuvāk viņu izvēlēm</translation>
+    </message>
+    <message>
+        <source>its outer surface lies %1 mm beyond the end wall&apos;s end: only the material inside is read</source>
+        <translation>tās ārējā virsma atrodas %1 mm aiz gala sienas gala: nolasīts tikai iekšpusē esošais materiāls</translation>
     </message>
     <message>
         <source>its own %1 links are not followed</source>
@@ -51250,6 +52906,10 @@ ament_package()
         <translation>Tās ceļš nav projektā iekļautais ceļš</translation>
     </message>
     <message>
+        <source>its path is not a sketch, a helix or a composite curve</source>
+        <translation>tās trajektorija nav skice, skrūves līnija vai salikta līkne</translation>
+    </message>
+    <message>
         <source>its path is not read</source>
         <translation>Tās ceļš nav nolasīts</translation>
     </message>
@@ -51286,6 +52946,10 @@ ament_package()
         <translation>Tās ceļa līknes ne visas lasīt (%1)</translation>
     </message>
     <message>
+        <source>its path&apos;s sketch has no curves</source>
+        <translation>tās trajektorijas skicē nav līkņu</translation>
+    </message>
+    <message>
         <source>its pick is not a planar face or a datum plane</source>
         <translation>Tās izvēle nav plakana skaldnes vai datu plakne</translation>
     </message>
@@ -51296,6 +52960,10 @@ ament_package()
     <message>
         <source>its pick is not there: %1</source>
         <translation>Tās pick nav tur: %1</translation>
+    </message>
+    <message>
+        <source>its pieces do not join end to end</source>
+        <translation>tās posmi nesavienojas galu galā</translation>
     </message>
     <message>
         <source>its place is not a point</source>
@@ -51326,8 +52994,20 @@ ament_package()
         <translation>Tās izvietojums uz plaknes</translation>
     </message>
     <message>
+        <source>its placement sketch was not read</source>
+        <translation>tās novietojuma skice nav nolasīta</translation>
+    </message>
+    <message>
+        <source>its plane faces the other way</source>
+        <translation>tā plakne ir pavērsta uz otru pusi</translation>
+    </message>
+    <message>
         <source>its plane has no extent</source>
         <translation>Tās plakne nav apjoma</translation>
+    </message>
+    <message>
+        <source>its plane is not this sketch&apos;s (%1 mm off)</source>
+        <translation>tā plakne nav šīs skices plakne (%1 mm nobīde)</translation>
     </message>
     <message>
         <source>its plane on the assembly</source>
@@ -51336,6 +53016,10 @@ ament_package()
     <message>
         <source>its plane was not read</source>
         <translation>Tās plakne netika nolasīta</translation>
+    </message>
+    <message>
+        <source>its plane was not read (a face of the body, whose geometry the file does not keep there)</source>
+        <translation>tās plakne nav nolasīta (ķermeņa skaldne, kuras ģeometriju datne tur neglabā)</translation>
     </message>
     <message>
         <source>its plane, another component&apos;s</source>
@@ -51422,6 +53106,10 @@ ament_package()
         <translation>tā profilam nav slēgtas cilpas;</translation>
     </message>
     <message>
+        <source>its profile has no curve</source>
+        <translation>tās profilam nav līknes</translation>
+    </message>
+    <message>
         <source>its profile is %1 sketch texts the file no longer has%2</source>
         <translation>Tā profils ir %1 skiču teksti failam vairs nav%2</translation>
     </message>
@@ -51436,6 +53124,10 @@ ament_package()
     <message>
         <source>its profile is not found in the section drawn on the line</source>
         <translation>Tās profils nav atrodams uz līnijas uzzīmētajā sekcijā</translation>
+    </message>
+    <message>
+        <source>its profile is the face as the file keeps it: the face picked is no longer in the design</source>
+        <translation>tā profils ir skaldne tādā veidā, kā to glabā fails: izvēlētās skaldnes dizainā vairs nav</translation>
     </message>
     <message>
         <source>its profile lies in none of its sketches</source>
@@ -51472,6 +53164,18 @@ ament_package()
     <message>
         <source>its profile&apos;s family is not read</source>
         <translation>Tās profila ģimene nav lasāma</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first arc has no radius</source>
+        <translation>tās profila pirmajam lokam nav rādiusa</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first line has no length</source>
+        <translation>tās profila pirmajai līnijai nav garuma</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s sketch was not read</source>
+        <translation>tās profila skice nav nolasīta</translation>
     </message>
     <message>
         <source>its profile&apos;s x to the %1 of its path, its y %2 (by its %3)</source>
@@ -51524,6 +53228,10 @@ ament_package()
     <message>
         <source>its record was not decoded</source>
         <translation>Tās ieraksts netika atšifrēts</translation>
+    </message>
+    <message>
+        <source>its record was not read</source>
+        <translation>tās ieraksts nav nolasīts</translation>
     </message>
     <message>
         <source>its rectangle</source>
@@ -51654,6 +53362,14 @@ ament_package()
         <translation>Tās saglabātais acs: %1</translation>
     </message>
     <message>
+        <source>its second count was not read</source>
+        <translation>tās otrais skaits nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its second direction or taper is not read: only its first side is taken</source>
+        <translation>tās otrais virziens vai konusveidība nav nolasīta: ņemta tikai pirmā puse</translation>
+    </message>
+    <message>
         <source>its section does not evaluate</source>
         <translation>Tās sadaļa nevērtē</translation>
     </message>
@@ -51714,6 +53430,10 @@ ament_package()
         <translation>Tās lapas ķermenis netika atšifrēts, un ir vairāki</translation>
     </message>
     <message>
+        <source>its sheet has no chain</source>
+        <translation>tās loksnei nav ķēdes</translation>
+    </message>
+    <message>
         <source>its sheet has no rules</source>
         <translation>Tās lapai nav noteikumu</translation>
     </message>
@@ -51728,6 +53448,14 @@ ament_package()
     <message>
         <source>its side byte %1 is not known</source>
         <translation>Tās sānu bait %1 nav zināms</translation>
+    </message>
+    <message>
+        <source>its side was not seen on the stored bodies: inwards is taken</source>
+        <translation>tās puse nav redzama uz saglabātajiem ķermeņiem: ņemts virziens uz iekšu</translation>
+    </message>
+    <message>
+        <source>its sides along the edge were not seen within the sheet&apos;s width (%1 in %2..%3)</source>
+        <translation>tās puses gar malu nav redzamas loksnes platumā (%1 diapazonā %2..%3)</translation>
     </message>
     <message>
         <source>its sides start in different components</source>
@@ -51752,6 +53480,10 @@ ament_package()
     <message>
         <source>its sketch did not evaluate</source>
         <translation>Tās skice nav novērtēta</translation>
+    </message>
+    <message>
+        <source>its sketch has no drawn curves</source>
+        <translation>tās skicē nav zīmētu līkņu</translation>
     </message>
     <message>
         <source>its sketch has no line `%1`</source>
@@ -51816,6 +53548,10 @@ ament_package()
     <message>
         <source>its source was removed</source>
         <translation>Tā avots tika noņemts</translation>
+    </message>
+    <message>
+        <source>its spacing was not read</source>
+        <translation>tās atstarpe nav nolasīta</translation>
     </message>
     <message>
         <source>its splitting tool was not decoded</source>
@@ -51946,6 +53682,18 @@ ament_package()
         <translation>Tā teksts ir tukšs</translation>
     </message>
     <message>
+        <source>its thickness and side from its faces on the stored bodies</source>
+        <translation>tās biezums un puse no tās skaldnēm uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>its thickness is not read</source>
+        <translation>tās biezums nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its thickness was not decoded</source>
+        <translation>tās biezums nav atšifrēts</translation>
+    </message>
+    <message>
         <source>its thickness was not read</source>
         <translation>Tā biezums netika nolasīts</translation>
     </message>
@@ -51986,8 +53734,16 @@ ament_package()
         <translation>tā laikam jābūt lielākam par 0 un ne vairāk kā %1 sekundēm</translation>
     </message>
     <message>
+        <source>its tool is not a sketch&apos;s curves: a split by faces is not translated yet</source>
+        <translation>tās rīks nav skices līknes: sadalīšana ar skaldnēm vēl nav tulkota</translation>
+    </message>
+    <message>
         <source>its tool was not decoded</source>
         <translation>Tās rīks netika atšifrēts</translation>
+    </message>
+    <message>
+        <source>its tools as the file keeps them: the items that made them are no longer in the design</source>
+        <translation>tā instrumenti tādi, kādus tos glabā fails: vienumu, kas tos izveidoja, dizainā vairs nav</translation>
     </message>
     <message>
         <source>its top follows %1&apos;s lower surface</source>
@@ -52016,6 +53772,10 @@ ament_package()
     <message>
         <source>its transform is not a rotation</source>
         <translation>Tās transformācija nav rotācija</translation>
+    </message>
+    <message>
+        <source>its transform was not read</source>
+        <translation>tās transformācija nav nolasīta</translation>
     </message>
     <message>
         <source>its tread %1 is not deeper than its nosing profile (%2 mm)</source>
@@ -52142,16 +53902,60 @@ ament_package()
         <translation>Tās siena nāca kā %1</translation>
     </message>
     <message>
+        <source>its wall square to the end wall was not seen on the stored bodies</source>
+        <translation>tās siena, kas perpendikulāra gala sienai, nav redzama uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
         <source>its wall thickness was not decoded</source>
         <translation>tā sienas biezums netika atšifrēts</translation>
+    </message>
+    <message>
+        <source>its wall thickness was not read</source>
+        <translation>tās sienas biezums nav nolasīts</translation>
+    </message>
+    <message>
+        <source>its wall was not found on the stored bodies</source>
+        <translation>tās siena netika atrasta uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s far end was not seen on the stored bodies</source>
+        <translation>tās sienas tālākais gals nav redzams uz saglabātajiem ķermeņiem</translation>
     </message>
     <message>
         <source>its wall&apos;s location line has no length</source>
         <translation>Tās sienas atrašanās vietas līnijai nav garuma</translation>
     </message>
     <message>
+        <source>its wall&apos;s side is not told apart on the stored bodies</source>
+        <translation>tās sienas puse nav atšķirama uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>its walls are not of one thickness</source>
+        <translation>tās sienām nav viena biezuma</translation>
+    </message>
+    <message>
         <source>its walls cannot be made square to the sheet, so the body is no longer sheet metal: %1</source>
         <translation>Tās sienas nevar padarīt taisnstūrveida uz loksnes, tāpēc korpuss vairs nav lokšņu metāla: %1</translation>
+    </message>
+    <message>
+        <source>its walls&apos; distance is not a thickness the file keeps</source>
+        <translation>tās sienu attālums nav datnē glabāts biezums</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines are not one chain</source>
+        <translation>tās sienu līnijas neveido vienu ķēdi</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines branch</source>
+        <translation>tās sienu līnijas sazarojas</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines close: an open profile was expected</source>
+        <translation>tās sienu līnijas noslēdzas: bija gaidīts vaļējs profils</translation>
+    </message>
+    <message>
+        <source>its width does not start at its sketch plane</source>
+        <translation>tās platums nesākas skices plaknē</translation>
     </message>
     <message>
         <source>its width extent&apos;s definition was not found</source>
@@ -52172,6 +53976,14 @@ ament_package()
     <message>
         <source>its width of %1 mm does not cover the %2 mm of the faces</source>
         <translation>tā platums %1 mm neaptver skaldni platumu %2 mm,</translation>
+    </message>
+    <message>
+        <source>its width of type %1 is not known</source>
+        <translation>tās platuma tips %1 nav zināms</translation>
+    </message>
+    <message>
+        <source>its width was not seen on the stored bodies</source>
+        <translation>tās platums nav redzams uz saglabātajiem ķermeņiem</translation>
     </message>
     <message>
         <source>its x values run from %1 to %2, not from about 0 to 1</source>
@@ -52438,6 +54250,18 @@ ament_package()
         <translation>library_sources[%1]: avots %2 ir uzskaitīts vairāk nekā vienu reizi</translation>
     </message>
     <message>
+        <source>library_textures[%1]: %2 is listed more than once</source>
+        <translation>library_textures[%1]: %2 ir norādīts vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: image %3 is not in `images`</source>
+        <translation>library_textures[%1]: %2: attēla %3 nav `images`</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: the image is not embedded</source>
+        <translation>library_textures[%1]: %2: attēls nav iegults</translation>
+    </message>
+    <message>
         <source>lid ear</source>
         <translation>vāka auss</translation>
     </message>
@@ -52560,6 +54384,10 @@ ament_package()
     <message>
         <source>linear dimension</source>
         <translation>lineārā dimensija</translation>
+    </message>
+    <message>
+        <source>linear pattern</source>
+        <translation>lineārs raksts</translation>
     </message>
     <message>
         <source>lines %1 vanish at this distance</source>
@@ -53550,6 +55378,10 @@ ament_package()
         <translation>no Document.xml: nav FreeCAD dokuments</translation>
     </message>
     <message>
+        <source>no Douglas fir set: a flat-sawn softwood</source>
+        <translation>nav Duglasa egles komplekta: tangenciāli zāģēta skujkoku koksne</translation>
+    </message>
+    <message>
         <source>no From selected: an end face or an end edge of the board</source>
         <translation>no No atlasītās vietas: plāksnes gala virsma vai gala mala</translation>
     </message>
@@ -53568,6 +55400,10 @@ ament_package()
     <message>
         <source>no Kerf Cuts feature is being previewed</source>
         <translation>Nav Kerf Cuts līdzekļa priekšskatījuma</translation>
+    </message>
+    <message>
+        <source>no MDF set: the finest chipboard</source>
+        <translation>nav MDF komplekta: smalkākā skaidu plātne</translation>
     </message>
     <message>
         <source>no MitCad project</source>
@@ -53634,6 +55470,10 @@ ament_package()
         <translation>nav WebSocket adreses</translation>
     </message>
     <message>
+        <source>no XT header</source>
+        <translation>nav XT galvenes</translation>
+    </message>
+    <message>
         <source>no address of a remote repository was given</source>
         <translation>netika norādīta attālinātā repozitorija adrese</translation>
     </message>
@@ -53644,6 +55484,10 @@ ament_package()
     <message>
         <source>no angle dimension</source>
         <translation>Nav leņķa dimensijas</translation>
+    </message>
+    <message>
+        <source>no appearance %1</source>
+        <translation>nav izskata %1</translation>
     </message>
     <message>
         <source>no author for the version: set user.name and user.email in git&apos;s configuration, or the name and email in MitCad&apos;s settings</source>
@@ -53790,12 +55634,20 @@ ament_package()
         <translation>bez kastes</translation>
     </message>
     <message>
+        <source>no brass set: a clean gold of brass&apos;s hue</source>
+        <translation>nav misiņa komplekta: tīrs zelts misiņa nokrāsā</translation>
+    </message>
+    <message>
         <source>no byte order mark</source>
         <translation>nav baitu kārtības atzīmes</translation>
     </message>
     <message>
         <source>no category</source>
         <translation>Nav kategorijas</translation>
+    </message>
+    <message>
+        <source>no cedar set: the closest reddish veneer</source>
+        <translation>nav ciedra komplekta: tuvākais sarkanīgais finieris</translation>
     </message>
     <message>
         <source>no cell inside the boundary has points</source>
@@ -53880,6 +55732,10 @@ ament_package()
     <message>
         <source>no component %1</source>
         <translation>bez sastāvdaļas %1</translation>
+    </message>
+    <message>
+        <source>no component is where the file places a side of it</source>
+        <translation>neviens komponents neatrodas tur, kur datne novieto tās pusi</translation>
     </message>
     <message>
         <source>no component libraries are set up here</source>
@@ -53984,6 +55840,18 @@ ament_package()
     <message>
         <source>no counterbore diameter</source>
         <translation>Bez preturbuma diametra</translation>
+    </message>
+    <message>
+        <source>no counterdrill angle</source>
+        <translation>nav padziļinājuma urbuma leņķa</translation>
+    </message>
+    <message>
+        <source>no counterdrill depth</source>
+        <translation>nav padziļinājuma urbuma dziļuma</translation>
+    </message>
+    <message>
+        <source>no counterdrill diameter</source>
+        <translation>nav padziļinājuma urbuma diametra</translation>
     </message>
     <message>
         <source>no countersink angle</source>
@@ -54218,6 +56086,14 @@ ament_package()
         <translation>Nav ieraksta ar nosaukumu %1</translation>
     </message>
     <message>
+        <source>no eucalyptus set: okoume, a plywood veneer</source>
+        <translation>nav eikalipta komplekta: okumē, saplākšņa finieris</translation>
+    </message>
+    <message>
+        <source>no eucalyptus set: the closest pale reddish veneer</source>
+        <translation>nav eikalipta komplekta: tuvākais gaišais sarkanīgais finieris</translation>
+    </message>
+    <message>
         <source>no expression</source>
         <translation>nav izteiksmes</translation>
     </message>
@@ -54330,8 +56206,16 @@ ament_package()
         <translation>Nav iezīme ir nosaukts %1</translation>
     </message>
     <message>
+        <source>no feature of the history could be replayed: the stored bodies come in</source>
+        <translation>nevienu vēstures modelēšanas darbību nevarēja atkārtot: tiek ielādēti saglabātie ķermeņi</translation>
+    </message>
+    <message>
         <source>no feature was added: %1</source>
         <translation>Neviena funkcija tika pievienota: %1</translation>
+    </message>
+    <message>
+        <source>no features</source>
+        <translation>nav modelēšanas darbību</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -54400,6 +56284,10 @@ ament_package()
     <message>
         <source>no free appearance name for %1</source>
         <translation>Nav bezmaksas izskatu nosaukums %1</translation>
+    </message>
+    <message>
+        <source>no free edge of the opening is near the point</source>
+        <translation>punkta tuvumā nav atvēruma brīvas šķautnes</translation>
     </message>
     <message>
         <source>no geometry</source>
@@ -54658,6 +56546,10 @@ ament_package()
         <translation>nav %1. rindas</translation>
     </message>
     <message>
+        <source>no line of its sketch carries its walls on the stored bodies</source>
+        <translation>neviena tās skices līnija nenes tās sienas uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
         <source>no line or arc drawn in the view is there</source>
         <translation>Skatā nav uzzīmēta līnija vai loks</translation>
     </message>
@@ -54762,6 +56654,10 @@ ament_package()
         <translation>nav spoguļa plaknes</translation>
     </message>
     <message>
+        <source>no names</source>
+        <translation>nav nosaukumu</translation>
+    </message>
+    <message>
         <source>no neutral plane</source>
         <translation>nav neitrālas plaknes</translation>
     </message>
@@ -54844,6 +56740,10 @@ ament_package()
     <message>
         <source>no other curve crosses this curve and no point lies on it, so there is nowhere to break it</source>
         <translation>Neviena cita līkne nešķērso šo līkni un neviens punkts uz tās nav, tāpēc to nevar pārtraukt</translation>
+    </message>
+    <message>
+        <source>no outline</source>
+        <translation>nav kontūras</translation>
     </message>
     <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
@@ -54930,6 +56830,10 @@ ament_package()
         <translation>nav plakana skaldnes caur savu pozīciju</translation>
     </message>
     <message>
+        <source>no plane</source>
+        <translation>nav plaknes</translation>
+    </message>
+    <message>
         <source>no plane fits the region</source>
         <translation>Neviena plakne neatbilst reģionam</translation>
     </message>
@@ -54952,6 +56856,10 @@ ament_package()
     <message>
         <source>no point is kept on the sketch plane</source>
         <translation>Skices plaknē netiek saglabāts neviens punkts</translation>
+    </message>
+    <message>
+        <source>no point of its placement sketch lies on a hole of the stored bodies</source>
+        <translation>neviens tās novietojuma skices punkts neatrodas uz saglabāto ķermeņu cauruma</translation>
     </message>
     <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
@@ -55186,12 +57094,28 @@ ament_package()
         <translation>nav plāksnes parametru</translation>
     </message>
     <message>
+        <source>no slot of its width lies at a point of its placement sketch in the stored bodies</source>
+        <translation>saglabātajos ķermeņos nevienā tās novietojuma skices punktā nav tās platuma rievas</translation>
+    </message>
+    <message>
         <source>no slot system</source>
         <translation>nav laika nišu sistēmas</translation>
     </message>
     <message>
+        <source>no slot was read</source>
+        <translation>nav nolasīta neviena rieva</translation>
+    </message>
+    <message>
         <source>no smooth curve fits the path</source>
         <translation>Neviena gluda līkne neietilpst ceļā</translation>
+    </message>
+    <message>
+        <source>no smooth curve keeps the direction of the path at its ends within the tolerance: set the ends to Position or raise the tolerance</source>
+        <translation>neviena gluda līkne neglabā ceļa virzienu tā galos pielaides robežās: iestatiet galus uz Pozīcija vai palieliniet pielaidi</translation>
+    </message>
+    <message>
+        <source>no smooth spline runs through the points in their order</source>
+        <translation>neviens gluds splains neiet cauri punktiem to secībā</translation>
     </message>
     <message>
         <source>no solution was found from the current positions (a relation cannot be solved where its curve has no length or extent); the largest error is %1 mm</source>
@@ -55236,6 +57160,14 @@ ament_package()
     <message>
         <source>no spline runs through the curve&apos;s points: %1</source>
         <translation>Nav spline iet caur līknes punktiem: %1</translation>
+    </message>
+    <message>
+        <source>no spline through %1 with the ends %2 and %3</source>
+        <translation>nav splaina caur %1 ar galiem %2 un %3</translation>
+    </message>
+    <message>
+        <source>no spruce set: a light softwood</source>
+        <translation>nav egles komplekta: viegla skujkoku koksne</translation>
     </message>
     <message>
         <source>no stair run</source>
@@ -55316,6 +57248,10 @@ ament_package()
     <message>
         <source>no such library</source>
         <translation>Nav šādas bibliotēkas</translation>
+    </message>
+    <message>
+        <source>no such node</source>
+        <translation>šāda mezgla nav</translation>
     </message>
     <message>
         <source>no such point</source>
@@ -55870,6 +57806,10 @@ ament_package()
         <translation>nav run, kas ir lasīt</translation>
     </message>
     <message>
+        <source>not a sketch that evaluated</source>
+        <translation>nav skice, kas ir aprēķināta</translation>
+    </message>
+    <message>
         <source>not a solid extrusion</source>
         <translation>nav cieta ekstrūzija</translation>
     </message>
@@ -55990,40 +57930,952 @@ ament_package()
         <translation>Nav id no MitCad Mākonis</translation>
     </message>
     <message>
+        <source>not imploded data</source>
+        <translation>nav implodēti dati</translation>
+    </message>
+    <message>
+        <source>not mapped</source>
+        <translation>nav kartēts</translation>
+    </message>
+    <message>
+        <source>not neutral binary XT data (%1)</source>
+        <translation>nav neitrāli binārie XT dati (%1)</translation>
+    </message>
+    <message>
+        <source>not placed</source>
+        <translation>nav novietots</translation>
+    </message>
+    <message>
+        <source>not valid</source>
+        <translation>nederīgs</translation>
+    </message>
+    <message>
+        <source>nothing was copied to paste: copy bodies or components first</source>
+        <translation>nav nokopēts nekas, ko ielīmēt: vispirms nokopējiet ķermeņus vai komponentus</translation>
+    </message>
+    <message>
+        <source>on a face of %1</source>
+        <translation>uz skaldnes %1</translation>
+    </message>
+    <message>
+        <source>on the plane of the sketch whose profile it is drawn on</source>
+        <translation>tās skices plaknē, uz kuras profila tā ir uzzīmēta</translation>
+    </message>
+    <message>
+        <source>only 3MF files take the occurrences sent whole</source>
+        <translation>tikai 3MF faili pieņem veselas nosūtītos gadījumus</translation>
+    </message>
+    <message>
+        <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
+        <translation>tikai Whitworth vītnei (BSW, BSF, G) ir noapaļotas virsotnes un pamati</translation>
+    </message>
+    <message>
         <source>only a linear, a diameter or an angle dimension has its arrows inside or outside by choice</source>
         <translation>tikai lineāram, diametra vai leņķa izmēram bultas pēc izvēles ir iekšpusē vai ārpusē</translation>
+    </message>
+    <message>
+        <source>only a modeled thread has rounded crests and roots</source>
+        <translation>tikai modelētai vītnei ir noapaļotas virsotnes un pamati</translation>
+    </message>
+    <message>
+        <source>only one point can be a profile at each end of the path</source>
+        <translation>katrā ceļa galā tikai viens punkts var būt profils</translation>
     </message>
     <message>
         <source>options are for a design file or a library part, not for a STEP, IGES or circuit board file</source>
         <translation>opcijas ir modeļa failam vai bibliotēkas detaļai, nevis STEP, IGES vai shēmas plates failam</translation>
     </message>
     <message>
+        <source>other feature</source>
+        <translation>cita modelēšanas darbība</translation>
+    </message>
+    <message>
+        <source>outer boundary length %1 mm</source>
+        <translation>ārējās robežas garums %1 mm</translation>
+    </message>
+    <message>
+        <source>pick two points or more for the curve to run through</source>
+        <translation>atlasiet divus vai vairāk punktus, caur kuriem līknei jāiet</translation>
+    </message>
+    <message>
+        <source>point %1 turns back on itself</source>
+        <translation>punkts %1 atgriežas pats uz sevi</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 are both at %3</source>
+        <translation>punkti %1 un %2 abi atrodas pie %3</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 need %3 mm of the %4 mm between them</source>
+        <translation>punktiem %1 un %2 vajadzīgi %3 mm no %4 mm starp tiem</translation>
+    </message>
+    <message>
+        <source>points are both at %1</source>
+        <translation>abi punkti atrodas pie %1</translation>
+    </message>
+    <message>
+        <source>points need %1 mm of the %2 mm between them</source>
+        <translation>punktiem vajadzīgi %1 mm no %2 mm starp tiem</translation>
+    </message>
+    <message>
+        <source>profiles raised on a face</source>
+        <translation>uz skaldnes paceltie profili</translation>
+    </message>
+    <message>
+        <source>projection of %1 of %2: %3</source>
+        <translation>%1 projekcija no %2: %3</translation>
+    </message>
+    <message>
+        <source>projection of %1: an open edge&apos;s projection names its body</source>
+        <translation>%1 projekcija: atvērtas šķautnes projekcija nosauc tās ķermeni</translation>
+    </message>
+    <message>
+        <source>record container</source>
+        <translation>ierakstu konteiners</translation>
+    </message>
+    <message>
+        <source>replayed, its result is the stored bodies</source>
+        <translation>atkārtota, tās rezultāts ir saglabātie ķermeņi</translation>
+    </message>
+    <message>
+        <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>plīsuma mala %1 atrodas vietā, kur divas loksnes sienas nesaskaras bez locījuma starp tām</translation>
+    </message>
+    <message>
+        <source>several stored bodies carry the moved body&apos;s faces</source>
+        <translation>vairāki saglabātie ķermeņi nes pārvietotā ķermeņa skaldnes</translation>
+    </message>
+    <message>
+        <source>sheet metal</source>
+        <translation>lokšņu metāls</translation>
+    </message>
+    <message>
+        <source>sketch pattern</source>
+        <translation>skices raksts</translation>
+    </message>
+    <message>
+        <source>ruled bands</source>
+        <translation>lineārās joslas</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge names its body once: the source&apos;s body and the command&apos;s are not the same</source>
+        <translation>atvērtas šķautnes sketch.project nosauc tās ķermeni vienreiz: avota ķermenis un komandas ķermenis nav viens un tas pats</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body</source>
+        <translation>atvērtas šķautnes sketch.project ir vajadzīgs tās ķermenis</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body, &quot;body&quot;: &quot;F2.b0&quot;</source>
+        <translation>atvērtas šķautnes sketch.project ir vajadzīgs tās ķermenis, &quot;body&quot;: &quot;F2.b0&quot;</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge of a surface projects it; a section of it is not made</source>
+        <translation>virsmas atvērtas šķautnes sketch.project to projicē; tās griezums netiek veidots</translation>
+    </message>
+    <message>
+        <source>start or end given with the straight form</source>
+        <translation>sākums vai beigas norādītas taisnajai formai</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: a face of the edge is in no state of its component&apos;s history (an item suppressed before it would make it)</source>
+        <translation>apspiests failā: malas skaldne nav nevienā tās komponenta vēstures stāvoklī (agrāk apspiests elements to izveidotu)</translation>
+    </message>
+    <message>
+        <source>stored body</source>
+        <translation>saglabātais ķermenis</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: the deepest are left out</source>
+        <translation>apakšmontāžas ir ligzdotas pārāk dziļi: dziļākās ir izlaistas</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: it comes in suppressed, without its definition (%1)</source>
+        <translation>apslāpēta datnē: tiek ielādēta apslāpēta, bez definīcijas (%1)</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: left out of the history, its definition not read</source>
+        <translation>apslāpēta datnē: izlaista no vēstures, tās definīcija nav nolasīta</translation>
+    </message>
+    <message>
+        <source>surface finish symbol %1</source>
+        <translation>virsmas apdares simbols %1</translation>
+    </message>
+    <message>
+        <source>surface knit</source>
+        <translation>virsmu sašūšana</translation>
+    </message>
+    <message>
+        <source>surface offset</source>
+        <translation>virsmas nobīde</translation>
+    </message>
+    <message>
+        <source>texture: it has no image: give the base color or another map an image, or remove the texture</source>
+        <translation>tekstūra: tai nav attēla: bāzes krāsai vai citai kartei piešķiriet attēlu vai noņemiet tekstūru</translation>
+    </message>
+    <message>
+        <source>the %1 a point is %2 mm off its support %3</source>
+        <translation>%1: punkts ir %2 mm no sava atbalsta %3</translation>
+    </message>
+    <message>
+        <source>the %1 at %2 has its neighbour along the normal of %3</source>
+        <translation>%1 pie %2 kaimiņš atrodas gar %3 normāli</translation>
+    </message>
+    <message>
+        <source>the %1 of a curve on a face takes `end` only with a curve</source>
+        <translation>virsmā esošas līknes %1 pieņem `end` tikai kopā ar līkni</translation>
+    </message>
+    <message>
+        <source>the %1 of the curve on the face is held but meets nothing</source>
+        <translation>virsmā esošās līknes %1 ir fiksēts, bet neko nesastop</translation>
+    </message>
+    <message>
+        <source>the %1 point %2 is %3 mm off its support %4</source>
+        <translation>%1 punkts %2 ir %3 mm no sava atbalsta %4</translation>
+    </message>
+    <message>
+        <source>the %1&apos;s support %2 has no normal there</source>
+        <translation>%1 atbalstam %2 tur nav normāles</translation>
+    </message>
+    <message>
+        <source>the XT data ends early</source>
+        <translation>XT dati beidzas pārāk agri</translation>
+    </message>
+    <message>
+        <source>the bend radius (a plate has no bend: the thickness)</source>
+        <translation>lieces rādiuss (plāksnei nav liekuma: biezums)</translation>
+    </message>
+    <message>
+        <source>the blend&apos;s end in the sketch: %1</source>
+        <translation>savienojuma gals skicē: %1</translation>
+    </message>
+    <message>
+        <source>the bodies share no open edges to sew; to join solids use Combine</source>
+        <translation>ķermeņiem nav kopīgu atvērtu malu, ko sašūt; cietos ķermeņus apvieno ar komandu Apvienot</translation>
+    </message>
+    <message>
+        <source>the bodies it joins are one already: the extrusions it unites joined them</source>
+        <translation>ķermeņi, ko tā savieno, jau ir viens: tos savienoja izvilkumi, ko tā apvieno</translation>
+    </message>
+    <message>
+        <source>the body is not shown anywhere in the design</source>
+        <translation>ķermenis nekur modelī nav parādīts</translation>
+    </message>
+    <message>
+        <source>the body it moves was not found among the stored bodies</source>
+        <translation>tās pārvietotais ķermenis netika atrasts starp saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>the body&apos;s center of mass cannot be measured: %1</source>
+        <translation>ķermeņa masas centru nevar izmērīt: %1</translation>
+    </message>
+    <message>
+        <source>the closest smooth curve with at most %1 control points is %2 off the path, more than the tolerance of %3: raise the tolerance or Maximum Control Points</source>
+        <translation>tuvākā gludā līkne ar ne vairāk kā %1 kontrolpunktiem atrodas %2 no ceļa, vairāk nekā pielaide %3: palieliniet pielaidi vai Maksimālo kontrolpunktu skaitu</translation>
+    </message>
+    <message>
+        <source>the chosen assembly lists no components</source>
+        <translation>izvēlētajā montāžā nav uzskaitīts neviens komponents</translation>
+    </message>
+    <message>
+        <source>the color %1 was not made: %2</source>
+        <translation>krāsa %1 netika izveidota: %2</translation>
+    </message>
+    <message>
+        <source>the color of a body was not set: %1</source>
+        <translation>ķermeņa krāsa netika iestatīta: %1</translation>
+    </message>
+    <message>
+        <source>the color of body %1 was not set: %2</source>
+        <translation>ķermeņa %1 krāsa netika iestatīta: %2</translation>
+    </message>
+    <message>
+        <source>the colors of faces of a body were not set: %1</source>
+        <translation>ķermeņa skaldņu krāsas netika iestatītas: %1</translation>
+    </message>
+    <message>
+        <source>the colors of faces of body %1 were not set: %2</source>
+        <translation>ķermeņa %1 skaldņu krāsas netika iestatītas: %2</translation>
+    </message>
+    <message>
+        <source>the configuration taken keeps no bodies: the file was saved without that configuration&apos;s geometry</source>
+        <translation>izmantotā konfigurācija neglabā ķermeņus: datne saglabāta bez šīs konfigurācijas ģeometrijas</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>elementa kopijas, kas veido jaunu ķermeni, nesatur materiālu, no kā veidot ķermeņus</translation>
+    </message>
+    <message>
+        <source>the corner angle must be from 0 to 180 degrees</source>
+        <translation>stūra leņķim jābūt no 0 līdz 180 grādiem</translation>
+    </message>
+    <message>
+        <source>the curve on a face links %1, which none of its ends meets</source>
+        <translation>līkne uz skaldnes sasaista %1, ko nesatiek neviens tās gals</translation>
+    </message>
+    <message>
+        <source>the curve on a face links a body that is not the one of its face or of an edge or a vertex its ends meet</source>
+        <translation>līkne uz skaldnes sasaista ķermeni, kas nav tās skaldnes vai šķautnes vai virsotnes, ko satiek tās gali, ķermenis</translation>
+    </message>
+    <message>
+        <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
+        <translation>virsmā esošās līknes %1 ir brīvs: tas nepieņem līkni, galu, punktu vai apgriešanu</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets has no pieces</source>
+        <translation>līknei, ko %1 sastop, nav daļu</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets is closed or has no direction at its %2</source>
+        <translation>līkne, ko %1 sastop, ir slēgta vai tai nav virziena pie %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets: %2</source>
+        <translation>līkne, ko %1 sastop: %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 of the curve on the face meets: %2</source>
+        <translation>līkne, ko virsmā esošās līknes %1 sastop: %2</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no curves now: pick it again</source>
+        <translation>līknei, ko līknes beigas sastop, tagad nav līkņu: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>līknei, ko līknes beigas sastop, tur nav gala ar virzienu: slēgtai līknei nav gala, ko sastapt; izvēlieties atvērtu līkni</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no result now: pick it again</source>
+        <translation>līknei, ko līknes beigas sastop, tagad nav rezultāta: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no curves now: pick it again</source>
+        <translation>līknei, ko līknes sākums sastop, tagad nav līkņu: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>līknei, ko līknes sākums sastop, tur nav gala ar virzienu: slēgtai līknei nav gala, ko sastapt; izvēlieties atvērtu līkni</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no result now: pick it again</source>
+        <translation>līknei, ko līknes sākums sastop, tagad nav rezultāta: izvēlieties to vēlreiz</translation>
     </message>
     <message>
         <source>the edge extension whose lines crossed there is gone</source>
         <translation>malas pagarinājums, kura līnijas tur krustojās, ir pazudis</translation>
     </message>
     <message>
+        <source>the edge is not one curve in the sketch&apos;s plane: pick an edge that is not seen end on</source>
+        <translation>šķautne nav viena līkne skices plaknē: izvēlieties šķautni, kas nav redzama no gala</translation>
+    </message>
+    <message>
+        <source>the face has no outline to lay flat</source>
+        <translation>skaldnei nav kontūras, ko izklāt</translation>
+    </message>
+    <message>
+        <source>the face it wraps onto was not found on the stored bodies</source>
+        <translation>skaldne, uz kuras tā aptin, netika atrasta uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>the face its end condition goes up to was not found on the stored bodies</source>
+        <translation>skaldne, līdz kurai iet tās beigu nosacījums, netika atrasta uz saglabātajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>the face&apos;s outline laid flat: %1</source>
+        <translation>skaldnes kontūra, izklāta plaknē: %1</translation>
+    </message>
+    <message>
+        <source>the face&apos;s surface is not supported: a vertex blend stored without its surface</source>
+        <translation>skaldnes virsma netiek atbalstīta: virsotnes noapaļojums, kas saglabāts bez virsmas</translation>
+    </message>
+    <message>
+        <source>the file is read-only</source>
+        <translation>fails ir tikai lasāms</translation>
+    </message>
+    <message>
+        <source>the faces it offsets lie on more than one body</source>
+        <translation>tās nobīdītās skaldnes atrodas uz vairāk nekā viena ķermeņa</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not decoded</source>
+        <translation>tās nobīdītās skaldnes nav atšifrētas</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not read</source>
+        <translation>tās nobīdītās skaldnes nav nolasītas</translation>
+    </message>
+    <message>
+        <source>the feature history is not used: %1</source>
+        <translation>modelēšanas darbību vēsture netiek izmantota: %1</translation>
+    </message>
+    <message>
+        <source>the features it copies were not found</source>
+        <translation>tās kopētās modelēšanas darbības netika atrastas</translation>
+    </message>
+    <message>
+        <source>the features it copies were not read</source>
+        <translation>tās kopētās modelēšanas darbības nav nolasītas</translation>
+    </message>
+    <message>
+        <source>the file chosen for it</source>
+        <translation>tai izvēlētā datne</translation>
+    </message>
+    <message>
+        <source>the file is neither of the two known containers</source>
+        <translation>datne nav neviens no diviem zināmajiem konteineriem</translation>
+    </message>
+    <message>
+        <source>the file keeps no list of its components</source>
+        <translation>datne neglabā savu komponentu sarakstu</translation>
+    </message>
+    <message>
+        <source>the file keeps no state %1</source>
+        <translation>datne neglabā stāvokli %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s container is damaged: %1</source>
+        <translation>datnes konteiners ir bojāts: %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s schema is neither the base schema nor embedded in it</source>
+        <translation>datnes shēma nav ne pamatshēma, ne tajā iegulta</translation>
+    </message>
+    <message>
+        <source>the first and the last point have no corner: a corner radius belongs to an inner point</source>
+        <translation>pirmajam un pēdējam punktam nav stūra: stūra rādiuss attiecas uz iekšēju punktu</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points (at most %2) is %3 mm off, tolerance %4 mm</source>
+        <translation>piemērojums ar %1 kontrolpunktiem (ne vairāk kā %2) novirzās par %3 mm, pielaide %4 mm</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points turns back at an end kept tangent</source>
+        <translation>piemērojums ar %1 kontrolpunktiem pagriežas atpakaļ galā, kas paturēts kā pieskare</translation>
+    </message>
+    <message>
+        <source>the font %1 its text asks for is not installed, and a substitute font&apos;s letters stand in for its own</source>
+        <translation>teksta pieprasītais fonts %1 nav instalēts, un aizstājējfonta burti stājas viņa paša burtu vietā</translation>
+    </message>
+    <message>
+        <source>the fonts %1 its texts ask for are not installed, and a substitute font&apos;s letters stand in for their own</source>
+        <translation>tekstu pieprasītie fonti %1 nav instalēti, un aizstājējfonta burti stājas viņu pašu burtu vietā</translation>
+    </message>
+    <message>
+        <source>the free edge of %1</source>
+        <translation>%1 brīvā mala</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are %2 edges</source>
+        <translation>atlasītās %1 brīvās malas ir %2 malas</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are not one point on one opening</source>
+        <translation>izvēlētās %1 brīvās šķautnes nav viens punkts uz viena atvēruma</translation>
+    </message>
+    <message>
+        <source>the geometry kernel finds it not valid</source>
+        <translation>ģeometrijas kodols to uzskata par nederīgu</translation>
+    </message>
+    <message>
+        <source>the history holds no feature that makes a body</source>
+        <translation>vēsturē nav modelēšanas darbības, kas izveido ķermeni</translation>
+    </message>
+    <message>
+        <source>the history&apos;s design is not well formed: %1</source>
+        <translation>vēstures modelis nav pareizi veidots: %1</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not built</source>
+        <translation>importētais ķermenis, no kura sākas vēsture, netika izveidots</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not read</source>
+        <translation>importētais ķermenis, no kura sākas vēsture, nav nolasīts</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
+        <translation>iekšējā profila nobīde panāk, ka caurums no %1 mm sasniedz skaldnes kontūru, kas skaldni atvērtu vai sadalītu: izmantojiet mazāku nobīdi</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline, which would open up or split the face: use a smaller offset</source>
+        <translation>iekšējā profila nobīde panāk, ka caurums sasniedz skaldnes kontūru, kas skaldni atvērtu vai sadalītu: izmantojiet mazāku nobīdi</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline from %1 mm on, which would open up or split the profile: use a smaller offset</source>
+        <translation>iekšējā profila nobīde panāk, ka caurums no %1 mm sasniedz profila kontūru, kas profilu atvērtu vai sadalītu: izmantojiet mazāku nobīdi</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline, which would open up or split the profile: use a smaller offset</source>
+        <translation>iekšējā profila nobīde panāk, ka caurums sasniedz profila kontūru, kas profilu atvērtu vai sadalītu: izmantojiet mazāku nobīdi</translation>
+    </message>
+    <message>
+        <source>the joint would move a component from where the file places it</source>
+        <translation>savienojums pārvietotu komponentu no vietas, kur to novieto datne</translation>
+    </message>
+    <message>
+        <source>the joint: %1</source>
+        <translation>savienojums: %1</translation>
+    </message>
+    <message>
         <source>the license %1 is not one MitCad accepts for shared libraries</source>
         <translation>licence %1 nav tāda, ko MitCad pieņem koplietojamām bibliotēkām</translation>
+    </message>
+    <message>
+        <source>the loop&apos;s curves, cut near an end</source>
+        <translation>kontūras līknes, nogrieztas tuvu galam</translation>
+    </message>
+    <message>
+        <source>the mate does not hold where the file places its components</source>
+        <translation>sasaiste neizpildās tur, kur datne novieto tās komponentus</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 free motions of a kind no joint has</source>
+        <translation>sasaistes atstāj %1 brīvas kustības, kādu nav nevienam savienojumam</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 slides without turns, which no joint has</source>
+        <translation>sasaistes atstāj %1 bīdes bez rotācijām, kādu nav nevienam savienojumam</translation>
+    </message>
+    <message>
+        <source>the mates leave a screw motion, which no joint has</source>
+        <translation>sasaistes atstāj skrūves kustību, kādas nav nevienam savienojumam</translation>
+    </message>
+    <message>
+        <source>the mates leave a turn and slides no joint has</source>
+        <translation>sasaistes atstāj rotāciju un bīdes, kādu nav nevienam savienojumam</translation>
+    </message>
+    <message>
+        <source>the mates leave three turns, not about one point</source>
+        <translation>sasaistes atstāj trīs rotācijas, kas nav ap vienu punktu</translation>
+    </message>
+    <message>
+        <source>the missing file is a part, but the chosen file is not one</source>
+        <translation>trūkstošā datne ir detaļa, bet izvēlētā datne tāda nav</translation>
+    </message>
+    <message>
+        <source>the missing file is an assembly, but the chosen file is not one</source>
+        <translation>trūkstošā datne ir montāža, bet izvēlētā datne tāda nav</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across %1 edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>tīklu nevar orientēt: pāri %1 malām tā trijstūri nesaskan par pusi (virsma ar vienu pusi); Remonta Mesh noņem trijstūrus, kur virsma apvēršas uz otru pusi</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across 1 edge its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>tīklu nevar orientēt: pāri 1 malai tā trijstūri nesaskan par pusi (virsma ar vienu pusi); Remonta Mesh noņem trijstūrus, kur virsma apvēršas uz otru pusi</translation>
+    </message>
+    <message>
+        <source>the open edge cannot be reached from the sketch</source>
+        <translation>atvērto šķautni no skices nevar sasniegt</translation>
+    </message>
+    <message>
+        <source>the open edge is of another component: pick it where that component is shown</source>
+        <translation>atvērtā šķautne pieder citam komponentam: izvēlieties to tur, kur šis komponents ir parādīts</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s first end is no longer on its surface: pick the end again</source>
+        <translation>savienojuma pirmā gala atvērtā mala vairs nav uz tā virsmas: atlasiet galu vēlreiz</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s second end is no longer on its surface: pick the end again</source>
+        <translation>savienojuma otrā gala atvērtā mala vairs nav uz tā virsmas: atlasiet galu vēlreiz</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s first end are several edges: pick one edge near the end to join</source>
+        <translation>savienojuma pirmā gala atvērtās malas ir vairākas malas: atlasiet vienu malu pie gala, ko savienot</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s second end are several edges: pick one edge near the end to join</source>
+        <translation>savienojuma otrā gala atvērtās malas ir vairākas malas: atlasiet vienu malu pie gala, ko savienot</translation>
+    </message>
+    <message>
+        <source>the opening of an open edge names the faces it runs along</source>
+        <translation>atvērtas šķautnes atvērums nosauc skaldnes, gar kurām tā iet</translation>
+    </message>
+    <message>
+        <source>the part has no configuration &quot;%1&quot;: its active one is taken</source>
+        <translation>detaļai nav konfigurācijas „%1”: ņemta tās aktīvā konfigurācija</translation>
+    </message>
+    <message>
+        <source>the part keeps no bodies</source>
+        <translation>detaļa neglabā ķermeņus</translation>
+    </message>
+    <message>
+        <source>the part keeps no configuration</source>
+        <translation>detaļa neglabā konfigurāciju</translation>
+    </message>
+    <message>
+        <source>the part keeps no feature tree for its configuration</source>
+        <translation>detaļa neglabā modelēšanas darbību koku savai konfigurācijai</translation>
+    </message>
+    <message>
+        <source>the path turns straight back at the marked point: no arc rounds that corner; give it no radius or move a point</source>
+        <translation>ceļš pie atzīmētā punkta pagriežas taisni atpakaļ: neviens loks šo stūri neapaļo; nenorādiet rādiusu vai pārvietojiet punktu</translation>
+    </message>
+    <message>
+        <source>the point next to the marked tangent end lies straight off its support along the normal: there is no direction along the support to leave in; move a point or take Perpendicular</source>
+        <translation>punkts blakus atzīmētajam pieskarīgajam galam atrodas taisni ārpus sava atbalsta gar normāli: nav virziena gar atbalstu, kurā doties; pārvietojiet punktu vai izvēlieties Perpendikulāri</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
         <translation>apaļās virsmas griezumā izvēlētais punkts neatrodas uz nevienas tās daļas</translation>
     </message>
     <message>
+        <source>the point that picks an open edge is not finite</source>
+        <translation>punkts, kas izvēlas atvērtu šķautni, nav galīgs</translation>
+    </message>
+    <message>
+        <source>the point the %1 meets: %2</source>
+        <translation>punkts, ko %1 sastop: %2</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s end meets has no place now: pick it again</source>
+        <translation>punktam, ko līknes beigas sastop, tagad nav vietas: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s start meets has no place now: pick it again</source>
+        <translation>punktam, ko līknes sākums sastop, tagad nav vietas: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves, cut near an end</source>
+        <translation>profila līknes, nogrieztas tuvu galam</translation>
+    </message>
+    <message>
+        <source>the projection of the edge made %1 curves and used %2 the sketch had</source>
+        <translation>šķautnes projekcija izveidoja %1 līknes un izmantoja %2, kas bija skicei</translation>
+    </message>
+    <message>
+        <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
+        <translation>atzīmēto divu stūru rādiusi pārklājas: to loki kopā prasa vairāk nekā taisnais posms starp tiem; norādiet mazākus rādiusus</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at a point reaches %2 mm along each side; the shorter side is %3 mm</source>
+        <translation>rādiuss %1 mm pie punkta sniedzas %2 mm gar katru pusi; īsākā puse ir %3 mm</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at point %2 reaches %3 mm along each side; the shorter side is %4 mm</source>
+        <translation>rādiuss %1 mm pie punkta %2 sniedzas %3 mm gar katru pusi; īsākā puse ir %4 mm</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1</source>
+        <translation>rādiuss pie punkta ir %1</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1 mm</source>
+        <translation>rādiuss pie punkta ir %1 mm</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2</source>
+        <translation>rādiuss pie punkta %1 ir %2</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2 mm</source>
+        <translation>rādiuss pie punkta %1 ir %2 mm</translation>
+    </message>
+    <message>
+        <source>the radius at the marked corner does not fit: its arc would run past the end of a straight segment beside it; give a smaller radius</source>
+        <translation>rādiuss pie atzīmētā stūra neiederas: tā loks iziet aiz blakus esošā taisnā posma gala; norādiet mazāku rādiusu</translation>
+    </message>
+    <message>
         <source>the ray must be finite and have a direction</source>
         <translation>starim jābūt ierobežotam un ar virzienu</translation>
+    </message>
+    <message>
+        <source>the reliefs (round, of the thickness)</source>
+        <translation>atslogojumi (apaļi, biezuma lielumā)</translation>
+    </message>
+    <message>
+        <source>the replacement has no %1 that matches it by name or by place; the drawing reports it as not found until it is picked again</source>
+        <translation>aizvietotājam nav %1, kas tam atbilstu pēc nosaukuma vai vietas; zīmējums to ziņo kā neatrastu, līdz tas tiek atlasīts vēlreiz</translation>
+    </message>
+    <message>
+        <source>the replay was stopped before its end: the stored bodies come in</source>
+        <translation>atkārtošana apturēta pirms beigām: tiek ielādēti saglabātie ķermeņi</translation>
+    </message>
+    <message>
+        <source>the replayed history does not give the stored bodies: they come in as stored</source>
+        <translation>atkārtotā vēsture nedod saglabātos ķermeņus: tie tiek ielādēti, kā saglabāti</translation>
     </message>
     <message>
         <source>the repository is not a MitCad library at that version</source>
         <translation>repozitorijs šajā versijā nav MitCad bibliotēka</translation>
     </message>
     <message>
+        <source>the sketch&apos;s curves, cut near an end</source>
+        <translation>skices līknes, nogrieztas tuvu galam</translation>
+    </message>
+    <message>
+        <source>the sense of its directions was not read</source>
+        <translation>tās virzienu orientācija nav nolasīta</translation>
+    </message>
+    <message>
+        <source>the sense of its turn was not read</source>
+        <translation>tās pagrieziena virziens nav nolasīts</translation>
+    </message>
+    <message>
+        <source>the sketch it uses was not read</source>
+        <translation>tās izmantotā skice nav nolasīta</translation>
+    </message>
+    <message>
+        <source>the sketch it wraps was not read</source>
+        <translation>tās aptītā skice nav nolasīta</translation>
+    </message>
+    <message>
+        <source>the spacing of its second direction was not read</source>
+        <translation>tās otrā virziena atstarpe nav nolasīta</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face bends in two directions, so it cannot be unrolled flat: sketch on a plane, or on a face that is straight in one direction, such as a cylinder&apos;s, a cone&apos;s or a loft&apos;s to a point</source>
+        <translation>skices skaldne ir izliekta divos virzienos, tāpēc to nevar atritināt plakanu: skicējiet uz plaknes vai uz skaldnes, kas ir taisna vienā virzienā, piemēram, cilindra, konusa vai pārejas uz punktu skaldnes</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is flat, neither cylindrical nor conical: sketch on it as on a plane</source>
+        <translation>skices skaldne ir plakana, ne cilindriska, ne konusveida: skicējiet uz tās kā uz plaknes</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is made of straight lines but twists along them, so it cannot be unrolled flat</source>
+        <translation>skices skaldne sastāv no taisnēm, bet pa tām ir savīta, tāpēc to nevar atritināt plakanu</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is not known</source>
+        <translation>skices skaldne nav zināma</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>skices skaldne ir pārāk maza vai tās vidū nonāk līdz galotnei</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face: %1</source>
+        <translation>skices skaldne: %1</translation>
+    </message>
+    <message>
+        <source>the straight lines of faces</source>
+        <translation>skaldņu taisnes</translation>
+    </message>
+    <message>
+        <source>the support has no normal at the end</source>
+        <translation>atbalstam beigās nav normāles</translation>
+    </message>
+    <message>
+        <source>the surface has no open edge where it was picked: pick the edge again</source>
+        <translation>virsmai nav atvērtas šķautnes tur, kur tā tika izvēlēta: izvēlieties šķautni vēlreiz</translation>
+    </message>
+    <message>
+        <source>the surface it thickens was not found</source>
+        <translation>tās biezinātā virsma netika atrasta</translation>
+    </message>
+    <message>
+        <source>the surface of the open edge is not there before the sketch</source>
+        <translation>atvērtās šķautnes virsmas nav pirms skices</translation>
+    </message>
+    <message>
+        <source>the surfaces it knits were not decoded</source>
+        <translation>tās sašūtās virsmas nav atšifrētas</translation>
+    </message>
+    <message>
+        <source>the target body</source>
+        <translation>mērķa ķermenis</translation>
+    </message>
+    <message>
+        <source>the text form</source>
+        <translation>teksta forma</translation>
+    </message>
+    <message>
+        <source>the tool bodies</source>
+        <translation>instrumentu ķermeņi</translation>
+    </message>
+    <message>
+        <source>the union of target %1 and tools %2 lost %3: %4</source>
+        <translation>mērķa %1 un instrumentu %2 apvienojums zaudēja %3: %4</translation>
+    </message>
+    <message>
+        <source>the vertex its end condition goes up to was not read</source>
+        <translation>virsotne, līdz kurai iet tās beigu nosacījums, nav nolasīta</translation>
+    </message>
+    <message>
+        <source>there are not two bodies to knit</source>
+        <translation>nav divu ķermeņu, ko sašūt</translation>
+    </message>
+    <message>
+        <source>there is no body to change</source>
+        <translation>nav ķermeņa, ko mainīt</translation>
+    </message>
+    <message>
+        <source>there is no body to copy</source>
+        <translation>nav ķermeņa, ko kopēt</translation>
+    </message>
+    <message>
+        <source>there is no body to cut</source>
+        <translation>nav ķermeņa, ko griezt</translation>
+    </message>
+    <message>
+        <source>there is no body to drill</source>
+        <translation>nav ķermeņa, ko urbt</translation>
+    </message>
+    <message>
+        <source>there is no body to mirror</source>
+        <translation>nav ķermeņa, ko spoguļot</translation>
+    </message>
+    <message>
+        <source>there is no body to round</source>
+        <translation>nav ķermeņa, ko noapaļot</translation>
+    </message>
+    <message>
+        <source>there is no body to split</source>
+        <translation>nav ķermeņa, ko sadalīt</translation>
+    </message>
+    <message>
+        <source>there is no body to wrap onto</source>
+        <translation>nav ķermeņa, uz kura aptīt</translation>
+    </message>
+    <message>
+        <source>thin extrusion</source>
+        <translation>plānsienu izvilkums</translation>
+    </message>
+    <message>
+        <source>too many nodes</source>
+        <translation>pārāk daudz mezglu</translation>
+    </message>
+    <message>
+        <source>two nodes have the same index</source>
+        <translation>diviem mezgliem ir vienāds indekss</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place</source>
+        <translation>divi punkti pēc kārtas atrodas vienā vietā</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place: the curve cannot run from a point to itself; pick each point once or move one</source>
+        <translation>divi punkti pēc kārtas atrodas vienā vietā: līkne nevar iet no punkta uz to pašu punktu; atlasiet katru punktu vienu reizi vai pārvietojiet vienu</translation>
+    </message>
+    <message>
+        <source>vertex blend</source>
+        <translation>virsotnes noapaļojums</translation>
+    </message>
+    <message>
+        <source>where it was relative to the assembly</source>
+        <translation>kur tā atradās attiecībā pret montāžu</translation>
+    </message>
+    <message>
+        <source>where the assembly saved it</source>
+        <translation>kur montāža to saglabāja</translation>
+    </message>
+    <message>
+        <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
+        <translation>„%1“ nav karte: base_color, normal, roughness, metalness, occlusion vai displacement</translation>
+    </message>
+    <message>
         <source>not an installation key</source>
         <translation>Nav instalācijas atslēga</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a curve of a network names a feature that makes one, such as a blend curve or an intersection curve</source>
+        <translation>%1 (%2) neveido līkni: tīkla līkne norāda modelēšanas darbību, kas to veido, piemēram, maisījuma līkni vai krustojuma līkni</translation>
+    </message>
+    <message>
+        <source>%1 are two lines on top of each other</source>
+        <translation>%1 ir divas līnijas viena virs otras</translation>
+    </message>
+    <message>
+        <source>%1 close on themselves</source>
+        <translation>%1 noslēdzas paši sevī</translation>
+    </message>
+    <message>
+        <source>%1 has more than one end condition</source>
+        <translation>%1 ir vairāk nekā viens gala nosacījums</translation>
+    </message>
+    <message>
+        <source>%1 is not an end of %2</source>
+        <translation>%1 nav %2 gals</translation>
+    </message>
+    <message>
+        <source>%1 turn by more than the corner angle at every join</source>
+        <translation>%1 katrā savienojumā pagriežas vairāk par stūra leņķi</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol has no text of its own: its requirement is written over it</source>
+        <translation>%1: virsmas apdares simbolam nav sava teksta: tā prasība tiek rakstīta virs tā</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol on the sheet stands upright or at its rotation: it has no edge to stand square to</source>
+        <translation>%1: virsmas apdares simbols uz lapas stāv taisni vai savā rotācijā: tam nav malas, pret kuru tas varētu stāvēt taisnā leņķī</translation>
+    </message>
+    <message>
+        <source>. Edges that do not meet at a corner get walls of their own, which must clear each other: change the flange&apos;s angle, length or position, or put those edges in flanges of their own; where walls meet at a corner, a larger Corner Gap opens it.</source>
+        <translation>. Malām, kas nesaskaras stūrī, ir savas sienas, kurām jābūt brīvām vienai no otras: mainiet atloka leņķi, garumu vai pozīciju vai ievietojiet šīs malas atsevišķos atlokos; kur sienas saskaras stūrī, lielāka Stūra sprauga to atver.</translation>
+    </message>
+    <message>
+        <source>Convert to Curve takes joined lines, arcs, elliptical arcs, open splines and conics</source>
+        <translation>Konvertēt uz līkni pieņem savienotas līnijas, lokus, eliptiskus lokus, atvērtus splainus un koniskos griezumus</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners takes an open path: turn it off to convert a closed loop</source>
+        <translation>Paturēt asos stūrus attiecas uz atvērtu ceļu: izslēdziet, lai pārveidotu slēgtu cilpu</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60</source>
+        <translation>Maksimālajam kontrolpunktu skaitam jābūt veselam skaitlim no 4 līdz 60</translation>
+    </message>
+    <message>
+        <source>More than two of the flange&apos;s edges meet at one corner; at a corner two walls meet, so leave out the edges that would make a third.</source>
+        <translation>Vienā stūrī satiekas vairāk nekā divas atloka malas; stūrī satiekas divas sienas, tāpēc izlaidiet malas, kas veidotu trešo.</translation>
+    </message>
+    <message>
+        <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
+        <translation>Saglabāto modeļu Iegriezuma rieva vairs nav pieejama jauniem locījuma atvieglojumiem. Izvēlieties Taisnstūra, Apaļa vai Iegriezums (spraugas tips), kas neizņem materiālu.</translation>
+    </message>
+    <message>
+        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.</source>
+        <translation>Šis saglabātais locījuma atvieglojums Iegriezums izgriež taisnstūra rievu. Izvēlieties Taisnstūra, Apaļa vai Iegriezums, lai to aizstātu.</translation>
+    </message>
+    <message>
+        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
+        <translation>%1 nav gala, ko varētu bīdīt pa tā malu: bīdās datuma etiķetes trīsstūris, pielaides rāmja bultiņa, virsmas apdares simbola gals, metināšanas simbola bultiņa un piezīmes vai balona bultiņa</translation>
+    </message>
+    <message>
+        <source>a boundary curve is sketch curves, a body&apos;s edges, a feature&apos;s curve or a point, one of them</source>
+        <translation>robežlīkne ir skiču līknes, ķermeņa malas, modelēšanas darbības līkne vai punkts, viena no tām</translation>
+    </message>
+    <message>
+        <source>a boundary loop is made of sketch curves and edges; a feature&apos;s curve is a curve of a network</source>
+        <translation>robežcilpa sastāv no skiču līknēm un malām; modelēšanas darbības līkne ir tīkla līkne</translation>
+    </message>
+    <message>
+        <source>a closed fit has no ends to keep directions at</source>
+        <translation>slēgtam piemērojumam nav galu, kuros paturēt virzienus</translation>
+    </message>
+    <message>
+        <source>a closed loop has no ends to give end conditions to</source>
+        <translation>slēgtai cilpai nav galu, kuriem dot gala nosacījumus</translation>
+    </message>
+    <message>
+        <source>a closed path of lines converts only when it is three lines or more</source>
+        <translation>slēgts līniju ceļš tiek pārveidots tikai tad, ja līniju ir trīs vai vairāk</translation>
+    </message>
+    <message>
+        <source>a curve of the network has no curve</source>
+        <translation>tīkla līknei nav līknes</translation>
+    </message>
+    <message>
+        <source>a curve of the network is a feature that makes no curve</source>
+        <translation>tīkla līkne ir modelēšanas darbība, kas neveido līkni</translation>
+    </message>
+    <message>
+        <source>a curve of the network is not one continuous curve: its pieces do not join end to end</source>
+        <translation>tīkla līkne nav viena nepārtraukta līkne: tās daļas nesavienojas gals ar galu</translation>
+    </message>
+    <message>
+        <source>a rip edge lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>plīsuma mala atrodas vietā, kur divas loksnes sienas nesaskaras bez locījuma starp tām</translation>
+    </message>
+    <message>
+        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
+        <translation>velciet punktu (&quot;to&quot;) uz pozīciju vai līkni (&quot;by&quot;) par nobīdi, uz rādiusu (&quot;radius&quot;) vai no līknes punkta (&quot;from&quot;) uz pozīciju (&quot;to&quot;)</translation>
+    </message>
+    <message>
+        <source>drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or an edit_drawing_view, not %1</source>
+        <translation>drawing_snap piesaista add_drawing_annotation, edit_drawing_annotation vai edit_drawing_view, nevis %1</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -56476,6 +59328,10 @@ ament_package()
     <message>
         <source>nothing to make a block of: select sketch points and curves</source>
         <translation>Nav nekā, no kā veidot bloku: izvēlieties skices punktus un līknes</translation>
+    </message>
+    <message>
+        <source>nothing to mirror</source>
+        <translation>nav ko spoguļot</translation>
     </message>
     <message>
         <source>nothing to pattern</source>
@@ -56998,10 +59854,6 @@ ament_package()
         <translation>vienpusējs: tā otrais leņķis netiek izmantots</translation>
     </message>
     <message>
-        <source>only 3MF files take the occurrences to write and those sent whole</source>
-        <translation>Tikai 3MF faili veikt gadījumus, lai rakstītu un tie nosūtīti vesels</translation>
-    </message>
-    <message>
         <source>only 3MF, STL and OBJ files put the bodies on the print bed</source>
         <translation>Tikai 3MF, STL un OBJ faili novieto korpusus uz drukas gultas</translation>
     </message>
@@ -57144,10 +59996,6 @@ ament_package()
     <message>
         <source>only a line or an arc drawn in a view takes references, and only a hatch an angle and a spacing</source>
         <translation>Tikai līnija vai loks, kas uzzīmēts skatā, ņem atsauces, un tikai svītra leņķi un atstarpi</translation>
-    </message>
-    <message>
-        <source>only a linked design takes chosen parts; a copy takes the whole design</source>
-        <translation>Tikai saistītais dizains ietver izvēlētās daļas; kopija ietver visu dizainu</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -59608,10 +62456,6 @@ ament_package()
         <translation>gredzena zobrati</translation>
     </message>
     <message>
-        <source>rip edge %1 is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>rip edge %1 netiek uzņemts ar līkumiem, ko korpuss ir izveidojis; atstāj plaisas tukšas</translation>
-    </message>
-    <message>
         <source>rip edge %1 must lie between two of the converted faces, and not be a bend</source>
         <translation>rip edge %1 jāatrodas starp divām pārveidotajām skaldnēm, un tas nedrīkst būt līkums</translation>
     </message>
@@ -59622,10 +62466,6 @@ ament_package()
     <message>
         <source>rip edge %1: face %2 does not run from it</source>
         <translation>rip mala %1: skaldnes %2 nedarbojas no tā</translation>
-    </message>
-    <message>
-        <source>rip edges are not taken with the bends the body has formed; leave Rip Edges empty</source>
-        <translation>Rip malas netiek ņemtas kopā ar līkumiem, ko veidojis korpuss; atstāj Rip Edges tukšu</translation>
     </message>
     <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
@@ -60342,18 +63182,6 @@ ament_package()
     <message>
         <source>sheet domain trimming</source>
         <translation>lapas domēna apgriešana</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief must extend behind the tangent</source>
-        <translation>loksnes gala punkta reljefam jābūt aiz pieskāriens</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires a positive explicit clearance</source>
-        <translation>loksnes gala punkta atvieglojums prasa pozitīvu skaidru klīrensu</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires positive width and depth</source>
-        <translation>Loksnes gala punkta reljefam nepieciešams pozitīvs platums un dziļums</translation>
     </message>
     <message>
         <source>sheet flange bend angle must be nonzero and less than 360 degrees</source>
@@ -64176,12 +67004,24 @@ ament_package()
         <translation>Ķermenis nav pamatnes atloka loksne</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind a face outside the items and countersinks the conversion takes</source>
+        <translation>ķermenis nav vienmērīga biezuma plāksne aiz skaldnes ārpus vienumiem un koniskajiem padziļinājumiem, ko pārveidošana apstrādā</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind a face: the sheet of that face differs from it</source>
         <translation>Ķermenis nav vienāda biezuma plāksne aiz skaldnes: šīs skaldnes loksne atšķiras no tā</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind face %1 outside the items and countersinks the conversion takes</source>
+        <translation>ķermenis nav vienmērīga biezuma plāksne aiz skaldnes %1 ārpus vienumiem un koniskajiem padziļinājumiem, ko pārveidošana apstrādā</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind face %1: the sheet of that face differs from it</source>
         <translation>ķermenis nav vienāda biezuma plāksne aiz sejas %1: šīs sejas loksne atšķiras no tā</translation>
+    </message>
+    <message>
+        <source>the body is not a plate of even thickness behind the face, besides the items set aside and the countersunk holes: the sheet of that face differs from it elsewhere</source>
+        <translation>ķermenis nav vienmērīga biezuma plāksne aiz skaldnes, izņemot atliktos vienumus un caurumus ar koniskiem padziļinājumiem: šīs skaldnes loksne citur no tā atšķiras</translation>
     </message>
     <message>
         <source>the body is not a plate of even thickness behind the face: the sheet of that face differs from it</source>
@@ -64224,12 +67064,24 @@ ament_package()
         <translation>ķermenis nav plāksne ar tās likumu biezumu %1 mm aiz sejām (tā tilpums ir %2 mm³, seju laukums reizināts ar biezumu - %3 mm³): noņemiet katru priekšējo seju vai vispirms sadaliet ķermeni</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness across its formed bends, besides the walls ripped where they meet, the items set aside and the countersunk holes: faces or walls elsewhere that are not normal to the sheet keep it from converting</source>
+        <translation>ķermenis nav vienmērīga biezuma loksne pāri tā veidotajiem locījumiem, izņemot sienas, kas atdalītas ar plīsumu to saskares vietā, atliktos vienumus un caurumus ar koniskiem padziļinājumiem: skaldnes vai sienas citur, kas nav perpendikulāras loksnei, neļauj pārveidot</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ); faces or walls that are not normal to the sheet keep it from converting</source>
         <translation>ķermenis nav vienāda biezuma loksne visās tās veidotajās līknēs: plakano virsmu un līkumu loksnes tilpums ir %1 mm³, ķermeņa %2 mm³ (vai to masas centri atšķiras); sejas vai sienas, kas nav paralēlas lokšņu pārveidošanai</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness behind a face across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %1 mm³, the body %2 mm³)</source>
+        <translation>ķermenis nav vienmērīga biezuma loksne aiz skaldnes pāri tā veidotajiem locījumiem ārpus plīsumiem, vienumiem un koniskajiem padziļinājumiem, ko pārveidošana apstrādā (loksne %1 mm³, ķermenis %2 mm³)</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness behind a face across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ)</source>
         <translation>korpuss nav vienāda biezuma loksne aiz sejas pāri tās veidotajiem līkumiem: tā plakano virsmu un līkumu loksnes tilpums ir %1 mm³, korpusa - %2 mm³ (vai to masas centri atšķiras)</translation>
+    </message>
+    <message>
+        <source>the body is not a sheet of even thickness behind face %1 across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %2 mm³, the body %3 mm³)</source>
+        <translation>ķermenis nav vienmērīga biezuma loksne aiz skaldnes %1 pāri tā veidotajiem locījumiem ārpus plīsumiem, vienumiem un koniskajiem padziļinājumiem, ko pārveidošana apstrādā (loksne %2 mm³, ķermenis %3 mm³)</translation>
     </message>
     <message>
         <source>the body is not a sheet of even thickness behind face %1 across its formed bends: the sheet of its flat faces and bends has a volume of %2 mm³, the body %3 mm³ (or their centres of mass differ)</source>
@@ -66300,8 +69152,16 @@ ament_package()
         <translation>līkne %1</translation>
     </message>
     <message>
+        <source>the curve of %1 has no pieces</source>
+        <translation>%1 līknei nav daļu</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>%1 līkne šeit nav pieejama</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
+        <translation>%1 līkne nav viena nepārtraukta līkne: %2 un %3 nesavienojas gals ar galu</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -66310,10 +69170,6 @@ ament_package()
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>līkne no maisījuma otrā gala vairs nav tās skicē: izvēlieties galu vēlreiz</translation>
-    </message>
-    <message>
-        <source>the curve on a face links a body that is not the one of its face</source>
-        <translation>Līkne uz skaldnes savieno ķermeni, kas nav viens no tās skaldnes</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -69176,6 +72032,10 @@ ament_package()
         <translation>failu lasīt nav montāža šīs prognozes ir saistīti ar</translation>
     </message>
     <message>
+        <source>the file records no placement of it</source>
+        <translation>fails neieraksta tā izvietojumu</translation>
+    </message>
+    <message>
         <source>the file requires %1, which MitCad does not read</source>
         <translation>Failam ir nepieciešams %1, ko MitCad nelasa</translation>
     </message>
@@ -71940,10 +74800,6 @@ ament_package()
         <translation>Acs ķermeņa divi izvietojumi atšķiras</translation>
     </message>
     <message>
-        <source>the mesh cannot be oriented: its triangles do not agree on a side (a one-sided surface)</source>
-        <translation>režģi nevar orientēt: tā trijstūri nesakrīt vienā pusē (vienpusēja virsma)</translation>
-    </message>
-    <message>
         <source>the mesh container ends in its header</source>
         <translation>Acs konteiners beidzas ar savu galveni</translation>
     </message>
@@ -72820,6 +75676,10 @@ ament_package()
         <translation>gadījumi ir ligzdoti vairāk nekā %1 dziļumā</translation>
     </message>
     <message>
+        <source>the occurrences in %1 are not where the plane reflects those in %2</source>
+        <translation>eksemplāri %1 nav tur, kur plakne atspoguļo tos no %2</translation>
+    </message>
+    <message>
         <source>the occurrences of one captured position are placed in one component</source>
         <translation>vienas fiksētās pozīcijas gadījumi tiek ievietoti vienā komponentā;</translation>
     </message>
@@ -73150,6 +76010,10 @@ ament_package()
     <message>
         <source>the other document has no history, and %1 of its stored bodies have an entity of these names</source>
         <translation>Otrajam dokumentam nav vēstures, un %1 no tā saglabātajiem korpusiem ir šo nosaukumu entitāte</translation>
+    </message>
+    <message>
+        <source>the other document has no history, and %1 of its stored bodies have an entity of these names: their %2 places kept for the occurrence</source>
+        <translation>otram dokumentam nav vēstures, un %1 no tā uzglabātajiem korpusiem ir entītija ar šiem nosaukumiem: to %2 novietojumi saglabāti sastopamībai</translation>
     </message>
     <message>
         <source>the other part is not made from a library part</source>
@@ -80458,6 +83322,10 @@ ament_package()
         <translation>Timeline indekss %1 ir ārpus diapazona (0 līdz %2)</translation>
     </message>
     <message>
+        <source>timeline index %1, placements %2, a later captured position places it: %3</source>
+        <translation>laika skalas indekss %1, izvietojumi %2, vēlāka uzņemtā pozīcija to novieto: %3</translation>
+    </message>
+    <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>Timeline item %1 came in as stored bodies</translation>
     </message>
@@ -80968,6 +83836,18 @@ ament_package()
     <message>
         <source>two vertices of the cage have the same id</source>
         <translation>Divas virsotnes no būra ir tāds pats id</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
+        <translation>divas loksnes sienas pieguļ viena otrai ar skaldnēm: loksni tur nevar pārplēst</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet meet at a corner that neither ends at: a sheet cannot be ripped there</source>
+        <translation>divas loksnes sienas saskaras stūrī, kurā nebeidzas neviena no tām: loksni tur nevar pārplēst</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet pass through each other: a sheet cannot be ripped there</source>
+        <translation>divas loksnes sienas šķērso viena otru: loksni tur nevar pārplēst</translation>
     </message>
     <message>
         <source>two-sided: its second angle on the other side of the plane</source>
@@ -81774,6 +84654,18 @@ ament_package()
         <translation>sejas galu vai caurumu sienas nav normālas materiālam: loksne sagriež tos normāli, tāpat kā griešanas modelis, tāpēc tas atšķiras no ķermeņa par %1 mm³</translation>
     </message>
     <message>
+        <source>walls of the sheet meet without a bend between them: ripping them needs a Corner Gap above 0</source>
+        <translation>loksnes sienas saskaras bez locījuma starp tām: lai tās atdalītu, Stūra spraugai jābūt lielākai par 0</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at %1 places, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>loksnes sienas, kas saskaras bez locījuma starp tām, ar Stūra spraugu tiek atdalītas %1 vietās, katra siena tur tiek pārgriezta un blakus esošie locījumi beidzas tur, kur to ļauj plīsums</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>loksnes sienas, kas saskaras bez locījuma starp tām, ar Stūra spraugu tiek atdalītas vienā vietā, katra siena tur tiek pārgriezta un blakus esošie locījumi beidzas tur, kur to ļauj plīsums</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>brīdinājums: %1 saites %2 (komponents %3), ārpus projekta: citās projekta kopijās tā nav</translation>
     </message>
@@ -81822,6 +84714,10 @@ ament_package()
         <translation>Tas, kam mezgls bija pievienots, vairs neeksistē; mezgls paliek tur, kur tas bija</translation>
     </message>
     <message>
+        <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
+        <translation>izvēlētajā nav redzamu kopējamo ķermeņu: vispirms parādiet kopējamos ķermeņus</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>Nevar nolasīt to, kam tas ir piesprausts</translation>
     </message>
@@ -81844,6 +84740,14 @@ ament_package()
     <message>
         <source>where its thickness lies was not read</source>
         <translation>kur tā biezums atrodas netika lasīts</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
+        <translation>vietās, kur loksnes sienas saskaras bez locījuma, plīsums neatstāj vietas veidotam locījumam; samaziniet Stūra spraugu</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
+        <translation>vietās, kur loksnes sienas saskaras bez locījuma, plīsums aizņemtu veidotu locījumu pilnībā; samaziniet Stūra spraugu</translation>
     </message>
     <message>
         <source>whether it scales alike along every axis was not decoded</source>
@@ -82054,10 +84958,6 @@ ament_package()
     <message>
         <source>“%1” is no machine library: user or project</source>
         <translation>“%1” nav mašīnas bibliotēka: lietotājs vai projekts</translation>
-    </message>
-    <message>
-        <source>“%1” is no map: base_color, normal, roughness, metalness or occlusion</source>
-        <translation>“%1” nav karte: bāzes_krāsa, normāls, raupjums, metāliskums vai oklūzija</translation>
     </message>
     <message>
         <source>“%1” is no mount frame name (1 to 64 of letters, digits, _ - + .)</source>
@@ -82500,6 +85400,14 @@ ament_package()
         </translation>
     </message>
     <message numerus="yes">
+        <source>Removed %n triangles where the surface turned over onto its other side</source>
+        <translation>
+            <numerusform>Noņemto trijstūru skaits, kur virsma apvērsās uz otru pusi: %n</numerusform>
+            <numerusform>Noņemto trijstūru skaits, kur virsma apvērsās uz otru pusi: %n</numerusform>
+            <numerusform>Noņemto trijstūru skaits, kur virsma apvērsās uz otru pusi: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Removed %n triangles without area</source>
         <translation>
             <numerusform>Noņemti trijstūri bez laukuma (skaits: %n)</numerusform>
@@ -82857,6 +85765,14 @@ ament_package()
             <numerusform>Lielais rādiuss daļēji dublē pārējos ierobežojumus, tomēr samazina brīvības pakāpju skaitu par %n</numerusform>
             <numerusform>Lielais rādiuss daļēji dublē pārējos ierobežojumus, tomēr samazina brīvības pakāpju skaitu par %n</numerusform>
             <numerusform>Lielais rādiuss daļēji dublē pārējos ierobežojumus, tomēr samazina brīvības pakāpju skaitu par %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>the mesh cannot be oriented: across %n edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>
+            <numerusform>tīklu nevar orientēt: malu, pāri kurām tā trijstūri nesaskan par pusi, skaits ir %n (virsma ar vienu pusi); Remonta Mesh noņem trijstūrus, kur virsma apvēršas uz otru pusi</numerusform>
+            <numerusform>tīklu nevar orientēt: malu, pāri kurām tā trijstūri nesaskan par pusi, skaits ir %n (virsma ar vienu pusi); Remonta Mesh noņem trijstūrus, kur virsma apvēršas uz otru pusi</numerusform>
+            <numerusform>tīklu nevar orientēt: malu, pāri kurām tā trijstūri nesaskan par pusi, skaits ir %n (virsma ar vienu pusi); Remonta Mesh noņem trijstūrus, kur virsma apvēršas uz otru pusi</numerusform>
         </translation>
     </message>
     <message numerus="yes">

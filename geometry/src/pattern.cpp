@@ -399,7 +399,65 @@ bool free_form(const Shape& shape) {
 // exact union of all (a union whose near misses are united already).
 enum class Start { probe, exact };
 
-ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start = Start::probe) {
+ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start = Start::probe);
+
+// (mitcad#4219) A union that lost material, with the shapes it lost (those
+// of the shapes it was given of which it holds no solid, detail::
+// missing_inputs) where it knows them: none where it came out empty or
+// only held less volume than the largest of them. unite() names them in
+// its error (detail::lost_inputs_error), so that a Combine's message can
+// say which body it could not join: "the union lost material of the
+// shapes it joins" alone did not tell a reporter which of the bodies to
+// move.
+class LostMaterial : public std::runtime_error {
+public:
+  LostMaterial(const char* message, std::vector<const Shape*> lost)
+      : std::runtime_error(message), m_lost(std::move(lost)) {}
+
+  const std::vector<const Shape*>& lost() const { return m_lost; }
+
+private:
+  std::vector<const Shape*> m_lost;
+};
+
+constexpr const char* kLostMaterial = "the union lost material of the shapes it joins";
+
+// The shapes of `shapes` at the indices `indices`.
+std::vector<const Shape*> shapes_at(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& indices) {
+  std::vector<const Shape*> out;
+  for (const std::size_t i : indices) {
+    if (i < shapes.size()) {
+      out.push_back(shapes[i]);
+    }
+  }
+  return out;
+}
+
+// The union of `next` (united), some of which are unions of others made on
+// the way (`made_of`: each such union with the shapes it was made of): a
+// union that lost one of those lost the shapes it was made of (mitcad#4219),
+// so that the shapes it names are the caller's.
+ShapePtr united_of(const std::vector<const Shape*>& next,
+                   const std::vector<std::pair<const Shape*, std::vector<const Shape*>>>& made_of, double within,
+                   Start start) {
+  try {
+    return united(next, within, start);
+  } catch (const LostMaterial& failure) {
+    std::vector<const Shape*> lost;
+    for (const Shape* shape : failure.lost()) {
+      const auto made = std::find_if(made_of.begin(), made_of.end(),
+                                     [shape](const auto& entry) { return entry.first == shape; });
+      if (made == made_of.end()) {
+        lost.push_back(shape);
+      } else {
+        lost.insert(lost.end(), made->second.begin(), made->second.end());
+      }
+    }
+    throw LostMaterial(failure.what(), std::move(lost));
+  }
+}
+
+ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start) {
   if (shapes.size() == 1) {
     return std::make_shared<Shape>(*shapes.front());
   }
@@ -440,7 +498,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   if (elementary.size() > 1 && !rest.empty() && rest.size() <= kFewFreeForm) {
     const ShapePtr first = united(elementary, within);
     rest.insert(rest.begin(), first.get());
-    return united(rest, within);
+    return united_of(rest, {{first.get(), elementary}}, within, Start::probe);
   }
   // (mitcad#1278) Shapes that meet only within micrometres, a vertex of
   // one near a face of the other but not on it (detail::near_misses: two
@@ -488,15 +546,17 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         }
       }
       std::vector<const Shape*> next;
+      std::vector<std::pair<const Shape*, std::vector<const Shape*>>> made_of;
       for (std::size_t i = 0; i < shapes.size(); ++i) {
         const std::size_t k = spot_of[i];
         if (k == spots.size()) {
           next.push_back(shapes[i]);
         } else if (spots[k].front() == i) {
           next.push_back(mended[k].get());
+          made_of.emplace_back(mended[k].get(), shapes_at(shapes, spots[k]));
         }
       }
-      return united(next, within, Start::exact);
+      return united_of(next, made_of, within, Start::exact);
     }
   }
   // The union, whether OCCT left edges or faces of it unused (a face it
@@ -704,11 +764,13 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         }
         repaired[k] = united(members, within);
       });
-      for (const ShapePtr& spot : repaired) {
-        next.push_back(spot.get());
+      std::vector<std::pair<const Shape*, std::vector<const Shape*>>> made_of;
+      for (std::size_t k = 0; k < repaired.size(); ++k) {
+        next.push_back(repaired[k].get());
+        made_of.emplace_back(repaired[k].get(), shapes_at(reaching, spots[k]));
       }
       if (next.size() < shapes.size()) {
-        return united(next, within, Start::exact);
+        return united_of(next, made_of, within, Start::exact);
       }
     }
   }
@@ -734,7 +796,8 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     }
     std::vector<ShapePtr> halves(parts.size());
     detail::parallel_jobs(parts.size(), [&](std::size_t k) { halves[k] = united(parts[k], within); });
-    return united({halves[0].get(), halves[1].get()}, within, Start::exact);
+    return united_of({halves[0].get(), halves[1].get()},
+                     {{halves[0].get(), parts[0]}, {halves[1].get(), parts[1]}}, within, Start::exact);
   };
   // (mitcad#2053) A wrong union of shapes some of which lie wholly inside
   // others (detail::contained_inputs) is made again of the others,
@@ -764,10 +827,11 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       }
       try {
         ShapePtr result = united(outside, within, Start::exact);
-        if (material.missing(result->occt(), std::max(kTolerance, within)).empty()) {
+        const std::vector<std::size_t> left = material.missing(result->occt(), std::max(kTolerance, within));
+        if (left.empty()) {
           return result;
         }
-        without_inside = std::make_exception_ptr(std::runtime_error("the union lost material of the shapes it joins"));
+        without_inside = std::make_exception_ptr(LostMaterial(kLostMaterial, shapes_at(shapes, left)));
       } catch (const Cancelled&) {
         throw;
       } catch (...) {
@@ -835,8 +899,12 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       }
     }
     if (lost_in(exact)) {
-      throw std::runtime_error(exact.empty ? "the union of the shapes gave an empty result"
-                                           : "the union lost material of the shapes it joins");
+      if (exact.empty) {
+        throw std::runtime_error("the union of the shapes gave an empty result");
+      }
+      // The shapes it misses (mitcad#4219); none known where only its
+      // volume fell short.
+      throw LostMaterial(kLostMaterial, shapes_at(shapes, exact.missing));
     }
     const detail::FaceNamer& taken =
         detail::is_valid(exact.merged->result()) && merged_holds(exact) ? *exact.merged : *exact.plain;
@@ -863,7 +931,21 @@ ShapePtr unite(const std::vector<const Shape*>& shapes, double within) {
   for (const Shape* shape : shapes) {
     detail::require_surfaces(shape->occt(), "union");
   }
-  return detail::run("union", [&] { return united(shapes, within); });
+  return detail::run("union", [&] {
+    try {
+      return united(shapes, within);
+    } catch (const LostMaterial& failure) {
+      // The shapes it lost by their places among those given (mitcad#4219):
+      // in the error's detail and as points inside them.
+      std::vector<std::size_t> lost;
+      for (std::size_t i = 0; i < shapes.size(); ++i) {
+        if (std::find(failure.lost().begin(), failure.lost().end(), shapes[i]) != failure.lost().end()) {
+          lost.push_back(i);
+        }
+      }
+      throw std::runtime_error(detail::lost_inputs_error(shapes, lost, failure.what()));
+    }
+  });
 }
 
 FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {

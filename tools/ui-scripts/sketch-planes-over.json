@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The reported square tube (mitcad#4299, GitHub mitcad/Mitcad#1376), tools/ui-sketch-planes-over-test.sh: a 40 x 40 mm square centered on the origin extruded 40 mm up into Body1 (F1.b0), its middle 36 x 36 mm cut out through it, so that the origin's planes at their size on the screen lie inside the tube's walls."},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-20,-20],"length":40,"width":40,"height":40,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,-1],"normal":[0,0,1]},"corner":[-18,-18],"length":36,"width":36,"height":42,"operation":"cut"}},
+  {"expect":{"instances":1,"world_volume":12160}}
+]

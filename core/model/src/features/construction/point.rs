@@ -15,6 +15,8 @@ use crate::datum::{
     CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, OriginDatum, PathParameter,
     SurfaceGeometry, Vec3,
 };
+use crate::exchange::BodyKind;
+use crate::features::geom_ref::Resolver;
 use crate::features::place_at::{Form, PlaceAt};
 use crate::features::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
@@ -104,6 +106,11 @@ pub enum PointDefinition<P = ParamId> {
     /// more points (vertices, sketch points, construction points, fixed
     /// points), whatever their order, found again on every recompute.
     Average { points: Vec<GeomRef> },
+    /// Point at Body Center of Mass (mitcad#4148): the volume centroid of
+    /// one solid body at uniform density (its material is not used), found
+    /// again on every recompute, so it follows the body's edits and moves;
+    /// a body of another component through `links`.
+    BodyCenter { body: GeomRef },
 }
 
 fn no_place<P>() -> Option<Box<PlaceAt<P>>> {
@@ -195,6 +202,7 @@ impl<P> ConstructionPointDef<P> {
             D::Average { points } => D::Average {
                 points: points.clone(),
             },
+            D::BodyCenter { body } => D::BodyCenter { body: body.clone() },
         };
         Ok(ConstructionPointDef {
             definition,
@@ -227,6 +235,7 @@ impl<P> ConstructionPointDef<P> {
             D::Coordinates { frame, .. } => vec![(frame, Want::Plane)],
             D::AlongPath { .. } | D::Fixed { .. } => Vec::new(),
             D::Average { points } => points.iter().map(|p| (p, Want::Point)).collect(),
+            D::BodyCenter { body } => vec![(body, Want::Body)],
         }
     }
 }
@@ -398,12 +407,49 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
                 // Checked: two or more.
                 scale(sum, 1.0 / points.len().max(1) as f64)
             }
+            D::BodyCenter { body } => body_center(ctx, body)?,
         };
         Ok(FeatureOutput {
             datum: Some(finite(Datum::Point(DatumPoint { point }))?),
             ..FeatureOutput::default()
         })
     }
+}
+
+/// What a point at a body's center of mass says of a body without volume
+/// (mitcad#4148).
+const NO_VOLUME: &str =
+    "a point at a body's center of mass needs a solid body; the body picked has no volume";
+
+/// The volume centroid of a body at uniform density (mitcad#4148): the body
+/// as the feature reads it (one of another component moved into the
+/// feature's coordinates by its link). A surface or mesh body, or one
+/// without volume, is refused.
+fn body_center<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: &GeomRef) -> Result<Vec3, String> {
+    // Checked: a body reference.
+    let GeomRef::Body(uid) = body else {
+        return Err("a point at a body's center of mass needs a solid body".to_owned());
+    };
+    let shape = Resolver::shape(ctx, *uid)?;
+    match ctx.kernel.body_kind(&shape) {
+        Ok(BodyKind::Sheet) => {
+            return Err("a point at a body's center of mass needs a solid body; the body picked is a surface body".to_owned());
+        }
+        Ok(BodyKind::Mesh) => {
+            return Err("a point at a body's center of mass needs a solid body; the body picked is a mesh body".to_owned());
+        }
+        Ok(BodyKind::Empty) => return Err(NO_VOLUME.to_owned()),
+        // A solid, or a kernel that cannot tell: the volume tells.
+        Ok(BodyKind::Solid) | Err(_) => {}
+    }
+    let mass = ctx
+        .kernel
+        .mass_properties(&shape)
+        .map_err(|e| format!("the body's center of mass cannot be measured: {e}"))?;
+    if !mass.volume.is_finite() || mass.volume.abs() <= LINEAR * LINEAR * LINEAR {
+        return Err(NO_VOLUME.to_owned());
+    }
+    Ok(mass.center)
 }
 
 /// The point `along` (x, y, z) from a frame's origin along its x and y axes

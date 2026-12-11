@@ -92,6 +92,17 @@ public:
   // hidden at 0): Tab steps through them (mitcad#656).
   QStringList boxKeys() const;
   std::optional<QPoint> boxCentre(const QString& key) const;
+  // Where a value editor for input `key` opens when the first key is typed
+  // into its panel field (mitcad#4142): the knob of its first arrow or ring
+  // drawn in the view (`overBox` false), or the centre of that handle's
+  // value box when it shows one (`overBox` true, as a click on the box
+  // gives). None while the handles are hidden, or when the input has no
+  // arrow or ring drawn in the view.
+  struct EditorAnchor {
+    QPoint at;
+    bool overBox = false;
+  };
+  std::optional<EditorAnchor> editorAnchor(const QString& key) const;
   bool isDragging() const { return m_drag >= 0; }
   // Whether a press at the position (the view's coordinates) goes to a
   // handle or a value box (a drag or a click of the overlay's own).

@@ -708,6 +708,31 @@ fn cuts_leave_out_copies_that_stay_away_from_the_bodies() {
 }
 
 #[test]
+fn copies_kept_to_the_bodies_reach_the_copies_of_those_bodies() {
+    // mitcad#2930: the block's extrusion (a new body) and a hole through it
+    // patterned together 100 along x, the hole's copies kept to the bodies
+    // it changed: the block's copy (x 100..160) is the copy of the body the
+    // hole cut, and the hole's copy at x = 110 cuts it.
+    let mut b = block();
+    let (cut, _) = hole(&mut b.doc);
+    let uid = add(
+        &mut b.doc,
+        json!({"type": "rectangular_pattern",
+               "objects": {"type": "features", "features": ["F2", cut]},
+               "direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 2,
+                              "distance": 100},
+               "distance_type": "spacing", "original_bodies": true}),
+    );
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    let copy = uids(&b.doc)
+        .into_iter()
+        .find(|u| u.starts_with(&uid.to_string()))
+        .expect("the block's copy is a body");
+    let history = shape(&b.doc, &copy).history;
+    assert!(history.contains("cut("), "{history}");
+}
+
+#[test]
 fn copies_of_features_can_keep_to_the_bodies_the_feature_changed() {
     let mut b = block();
     let (cut, _) = hole(&mut b.doc);
@@ -3494,4 +3519,45 @@ fn non_uniform_scales_take_positive_factors_on_each_axis() {
         assert!(edited.contains("greater than zero"), "{edited}");
         assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [54.0, 40.0, 20.0]);
     }
+}
+
+#[test]
+fn circular_copies_of_new_body_features_join_their_body() {
+    // mitcad#2929: the block's own extrusion (a new body) turned half round
+    // a z axis through (40, 20): the copy over [20, 80] in x joins the
+    // block with `combine` (as a path pattern's, mitcad#673), a body of its
+    // own without it.
+    let pattern = |combine: bool| {
+        json!({"type": "circular_pattern", "objects": {"type": "features", "features": ["F2"]},
+               "axis": {"type": "fixed", "origin": [40, 20, 0], "direction": [0, 0, 1]},
+               "quantity": 2, "angle": std::f64::consts::TAU, "combine": combine})
+    };
+    let mut b = block();
+    let apart = add(&mut b.doc, pattern(false));
+    assert_eq!(status(&b.doc, apart), FeatureStatus::Ok);
+    assert_eq!(uids(&b.doc).len(), 2);
+    let mut b = block();
+    let joined = add(&mut b.doc, pattern(true));
+    assert_eq!(status(&b.doc, joined), FeatureStatus::Ok);
+    assert_eq!(uids(&b.doc), ["F2.b0"]);
+    assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [80.0, 40.0, 20.0]);
+    assert!(shape(&b.doc, "F2.b0").history.starts_with("join("));
+    // Not for faces.
+    let error = b
+        .doc
+        .add_feature(
+            &def(json!({"type": "circular_pattern",
+                        "objects": {"type": "faces", "body": "F2.b0", "faces": ["F2:side(c1)"]},
+                        "axis": {"type": "fixed", "origin": [40, 20, 0], "direction": [0, 0, 1]},
+                        "quantity": 2, "angle": std::f64::consts::TAU, "combine": true})),
+            None,
+        )
+        .map(|_| ())
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("combine applies to bodies and features"),
+        "{error}"
+    );
 }

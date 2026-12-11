@@ -35,7 +35,8 @@
 #      (mitcad#2278), one degree of freedom along it.
 #   7. A design (mitcad-cli, mitcad#736): a block and a sketch on XZ through
 #      it. Intersect (a shortcut of the test's) takes the block picked in the
-#      browser: its section, linked. Extrude1 made 30 high: the sketch has
+#      browser: its section, linked, at once (mitcad#4128); Enter closes
+#      Intersect. Extrude1 made 30 high: the sketch has
 #      no warning and the section's corner is at the new top.
 #   8. A design (mitcad-cli, mitcad#904): Sketch1 with a line and a circle
 #      on XY, Sketch2 on XY after it. Project in Sketch2: its selection
@@ -47,7 +48,7 @@
 #      (30, 0) of radius 5, and Sketch3 lies on XZ. Intersect in Sketch3: its
 #      selection filter has the row for other sketches' curves and points,
 #      Sketch1 is drawn (Sketch2's projection does not hide it), Sketch1
-#      picked in the browser goes in whole, and OK gives two fixed
+#      picked in the browser goes in whole, and gives at once two fixed
 #      points where its circle crosses XZ (x = 25 and 35); the saved design
 #      has them as one linked section of the circle.
 #
@@ -77,7 +78,7 @@ Ui-ExpectLog 'Sketch finished' 'sketch finished'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the new profile'
-Ui-Step 'type the distance 20'           { Ui-Type '20' }
+Ui-Step 'type the distance 20'           { Ui-TypeIn 'Panel Extrude input distance' '20' }
 Ui-Step 'confirm (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance 20' 'extrusion built'
 
@@ -365,11 +366,12 @@ Ui-Step 'intersect (Shift+F7)'           { Ui-Key 'shift+F7' }
 Ui-ExpectLog 'Browser Root/Bodies/Body1 at' 'Body1 in the browser'
 Ui-Step 'pick Body1 in the browser'      { Ui-ClickLogged 'Browser Root/Bodies/Body1' }
 Ui-ExpectNew 'Intersect Geometry: 1 body' 'the body went to Intersect'
-Ui-ExpectNew 'Preview Intersect: ok' 'the section previewed' 30
+# Each pick goes into the sketch at once (mitcad#4128).
+Ui-ExpectNew 'Intersected 1 item(s)' 'the section added at once' 30
 Ui-WaitIdle
 Ui-FocusMain
-Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Intersected 1 item(s)' 'the section kept'
+Ui-Step 'close Intersect (Enter)'        { Ui-Key 'Return' }
+Ui-ExpectNew 'Closed Intersect after 1' 'Intersect closed, the section kept'
 Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'Sketch2 finished'
@@ -504,12 +506,12 @@ Expect-Sketch1Drawn 'Sketch1 drawn before it is picked (Sketch2''s projection do
 Ui-ExpectLog 'Browser Root/Sketches/Sketch1 at' 'Sketch1 in the browser'
 Ui-Step 'pick Sketch1 in the browser'    { Ui-ClickLogged 'Browser Root/Sketches/Sketch1' }
 Ui-ExpectNew 'Intersect Geometry: 1 sketch' 'Sketch1 went to Intersect'
-Ui-ExpectNew 'Preview Intersect: ok' 'the crossings previewed' 30
+Ui-ExpectNew 'Intersected 1 item(s): sketch F1' 'the crossings added at once, the log names the sketch' 30
 Ui-WaitIdle
 Ui-FocusMain
 Ui-Mark
-Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Intersected 1 item(s): sketch F1' 'the log names the intersected sketch'
+Ui-Step 'close Intersect (Enter)'        { Ui-Key 'Return' }
+Ui-ExpectNew 'Closed Intersect after 1' 'Intersect closed, the crossings kept'
 # The fit before Intersect saw nothing of Sketch3: the points come in view.
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-Sync

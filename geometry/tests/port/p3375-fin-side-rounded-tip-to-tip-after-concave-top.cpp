@@ -125,9 +125,21 @@ void print_faults(const TopoDS_Shape& shape) {
 // Writes a shape as BREP into the folder MITCAD_PORT_3375_DUMP names, if
 // any (for the OCCT lab).
 void dump(const TopoDS_Shape& shape, const char* name) {
-  const char* folder = std::getenv("MITCAD_PORT_3375_DUMP");
-  if (folder != nullptr && !shape.IsNull()) {
-    const std::string path = std::string(folder) + "/" + name;
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_PORT_3375_DUMP") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  if (const char* value = std::getenv("MITCAD_PORT_3375_DUMP")) {
+    folder = value;
+  }
+#endif
+  if (!folder.empty() && !shape.IsNull()) {
+    const std::string path = folder + "/" + name;
     std::printf("written %s: %d\n", path.c_str(), BRepTools::Write(shape, path.c_str()) ? 1 : 0);
   }
 }

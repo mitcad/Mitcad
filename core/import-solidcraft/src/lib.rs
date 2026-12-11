@@ -28,6 +28,8 @@
 //! - Snap points of construction references (the centre or middle of an
 //!   edge, a face or a sketch curve, [`snaps`], mitcad#3967): the edge or
 //!   sketch point MitCad resolves to that point, else the point fixed.
+//! - The file's colours of bodies, faces and components as document
+//!   appearances ([`appearances`], mitcad#4191).
 
 mod assembly;
 mod features;
@@ -65,6 +67,10 @@ mod snaps;
 // Tests of the sketch offsets' outlines and corner roles (mitcad#3985).
 #[cfg(test)]
 mod sketch_offsets_tests;
+// The file's colours as document appearances (mitcad#4191).
+mod appearances;
+#[cfg(test)]
+mod appearances_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -77,8 +83,8 @@ use mitcad_solidcraft::{Design, Feature, SolidcraftFile};
 use serde_json::Value;
 
 pub use report::{
-    BodyReport, CheckReport, FeatureReport, JointReport, NewerReport, Outcome, ParameterReport,
-    SketchReport, SolidcraftReport,
+    AppearanceReport, BodyReport, CheckReport, FeatureReport, JointReport, NewerReport, Outcome,
+    ParameterReport, SketchReport, SolidcraftReport,
 };
 // A design's file: its extensions (`.sc`, `.solidcraft`, `.solvecraft`)
 // and the format key check of a `.sc` file, which other programs use too
@@ -296,6 +302,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         self.params.make_rest(self.doc, &mut self.report);
         assembly::joints(self);
         self.visibility();
+        // The file's colours (mitcad#4191), on the bodies at the end of
+        // the history.
+        self.apply_appearances();
         // Point clouds (format 43): point cloud items of the design
         // (mitcad#2240).
         point_clouds::import_clouds(
@@ -924,6 +933,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 } else {
                     None
                 },
+                appearance: self
+                    .doc
+                    .body_appearance(instance.body)
+                    .and_then(|id| self.doc.appearance(id))
+                    .map(|a| a.name.clone()),
             });
         }
         self.report.bodies = out;
@@ -946,7 +960,11 @@ fn transform_of(o: &mitcad_solidcraft::Occurrence) -> Transform {
 /// design as `solidcraft-cli eval` prints it (`body_count`, `total.volume_mm3`,
 /// `bodies[].volume_mm3`/`bbox`, `timeline`, `params`, `sketches`), or a
 /// hand-written subset of it; volumes within 0.1 % (`volume_tolerance`,
-/// relative), boxes within 0.01 mm (`bbox_tolerance`).
+/// relative), boxes within 0.01 mm (`bbox_tolerance`). The file's colours
+/// (mitcad#4191): `bodies[].appearance` (the name of the body's own
+/// appearance, null for none), `appearances[]` (one made of `color`, with
+/// its `name`, `opacity`, `bodies` and number of `faces` where given) and
+/// `appearance_count`.
 pub fn check(report: &SolidcraftReport, expected: &Value) -> CheckReport {
     // SolidCraft's evaluation measures every placed body (its builds before
     // components measured the root's only: `"scope": "root"`).
@@ -1044,6 +1062,77 @@ pub fn check(report: &SolidcraftReport, expected: &Value) -> CheckReport {
             failures.push(format!(
                 "{name}: box {:?} .. {:?}, expected {} .. {}",
                 ours.bbox_min, ours.bbox_max, bbox["min"], bbox["max"]
+            ));
+        }
+        // Its appearance's name (mitcad#4191); null: none of its own.
+        if let Some(look) = b.get("appearance")
+            && look.as_str() != ours.appearance.as_deref()
+        {
+            failures.push(format!(
+                "{name}: appearance {}, expected {look}",
+                ours.appearance.as_deref().unwrap_or("none")
+            ));
+        }
+    }
+    // The appearances the file's colours made (mitcad#4191): each by its
+    // colour, with its name, opacity and bodies where given.
+    for a in expected
+        .get("appearances")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        checks += 1;
+        let color: Option<Vec<u64>> = a
+            .get("color")
+            .and_then(Value::as_array)
+            .map(|c| c.iter().filter_map(Value::as_u64).collect());
+        let found = report.appearances.iter().find(|x| {
+            color
+                .as_ref()
+                .is_none_or(|c| c.as_slice() == &x.color.map(u64::from)[..])
+                && a.get("name")
+                    .and_then(Value::as_str)
+                    .is_none_or(|n| n == x.name)
+        });
+        let Some(ours) = found else {
+            failures.push(format!("no appearance {a}"));
+            continue;
+        };
+        if let Some(o) = a.get("opacity").and_then(Value::as_f64)
+            && (ours.opacity - o).abs() > 0.005
+        {
+            failures.push(format!(
+                "appearance {}: opacity {}, expected {o}",
+                ours.name, ours.opacity
+            ));
+        }
+        for body in a
+            .get("bodies")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if !ours.bodies.iter().any(|b| b == body) {
+                failures.push(format!("appearance {}: not on body {body}", ours.name));
+            }
+        }
+        if let Some(n) = a.get("faces").and_then(Value::as_u64)
+            && ours.faces as u64 != n
+        {
+            failures.push(format!(
+                "appearance {}: on {} faces, expected {n}",
+                ours.name, ours.faces
+            ));
+        }
+    }
+    if let Some(n) = expected.get("appearance_count").and_then(Value::as_u64) {
+        checks += 1;
+        if report.appearances.len() as u64 != n {
+            failures.push(format!(
+                "{} appearances made, expected {n}",
+                report.appearances.len()
             ));
         }
     }

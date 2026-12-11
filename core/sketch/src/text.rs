@@ -13,7 +13,8 @@
 //!   rectangle cuts holes in it and the letters' counters are islands. The
 //!   contour is a composite curve: its pieces (lines and Bézier curves)
 //!   become the edges of profile faces, so an extruded letter has a face
-//!   per piece (`side(t5.g0.c0)#k`).
+//!   per piece (`side(t5.g0.c0)#k`), or per edge where its stored glyphs
+//!   take several pieces as one edge (`StoredGlyph::edges`, mitcad#2930).
 //! - A glyph whose contours overlap (strokes drawn over each other, as some
 //!   fonts draw a T or an R) is first merged into the outline of the area
 //!   the font fills (`text_overlap`, mitcad#3465): no edges inside a letter,
@@ -42,6 +43,10 @@ use crate::topo::CurveId;
 pub struct PlacedContour {
     pub id: CurveId,
     pub parts: Vec<Curve2>,
+    /// How many of its pieces make each edge of a profile face, in order
+    /// (the text's stored edges, [`crate::StoredGlyph::edges`],
+    /// mitcad#2930); empty: an edge per piece.
+    pub edges: Vec<usize>,
 }
 
 /// A text laid out: the font its outlines come from and its contours.
@@ -92,9 +97,31 @@ impl TextOutline {
                     uid: c.id.clone(),
                     curve: composite(&c.parts)?,
                     parts: c.parts.clone(),
+                    edges: c.edges.clone(),
                 })
             })
             .collect()
+    }
+
+    /// Takes the stored edges of the text's glyphs (`stored`, the outlines
+    /// it was laid out from, [`crate::StoredGlyph::edges`], mitcad#2930):
+    /// each contour's where they add up to its pieces.
+    pub fn take_edges(&mut self, stored: &StoredGlyphs) {
+        for c in &mut self.contours {
+            let CurveId::Glyph { glyph, contour, .. } = &c.id else {
+                continue;
+            };
+            let Some(edges) = stored
+                .glyphs
+                .get(*glyph as usize)
+                .and_then(|g| g.edges.get(*contour as usize))
+            else {
+                continue;
+            };
+            if edges.iter().all(|&n| n > 0) && edges.iter().sum::<usize>() == c.parts.len() {
+                c.edges = edges.clone();
+            }
+        }
     }
 
     /// The text as laid out before the overlapping strokes of its glyphs
@@ -132,12 +159,14 @@ pub fn request(text: &SketchText) -> FontRequest<'_> {
 ///
 /// Outlines that are the design's own ([`StoredGlyphs::own`], mitcad#3875:
 /// a `.f3d` file's letters drawn by another version of the installed
-/// font) are used whether the font is installed or not.
+/// font) are used whether the font is installed or not. So are outlines
+/// the file drew the text with (`as_drawn`, mitcad#2930: the `.sldprt`
+/// import): they take the font's place where it is installed too.
 pub fn stored_glyphs(text: &SketchText, font: &FontGlyphs) -> Option<FontGlyphs> {
     let stored = text
         .glyphs
         .as_ref()
-        .filter(|g| (font.fallback || g.own) && g.fit(text))?;
+        .filter(|g| (font.fallback || g.own || g.as_drawn) && g.fit(text))?;
     let unit = if text.cap_height && font.cap_height > 0.0 {
         1.0 / font.cap_height
     } else {
@@ -294,12 +323,14 @@ pub fn to_stored(text: &SketchText, font: &FontGlyphs) -> StoredGlyphs {
                     })
                     .collect(),
                 runs: Vec::new(),
+                edges: Vec::new(),
             })
             .collect(),
         ascender: font.ascender * unit,
         descender: font.descender * unit,
         line_spacing: font.line_spacing * unit,
         own: false,
+        as_drawn: false,
     }
 }
 
@@ -443,6 +474,69 @@ pub fn composite(parts: &[Curve2]) -> Option<Curve2> {
         }
     }
     knots.extend(std::iter::repeat_n(controls.len() as f64, degree + 1));
+    Some(Curve2::Nurbs(Nurbs {
+        degree,
+        control,
+        weights: Vec::new(),
+        knots,
+    }))
+}
+
+/// One edge made of several pieces end to end (a text's stored edges,
+/// [`crate::StoredGlyph::edges`], mitcad#2930): one clamped B-spline of
+/// their highest degree. Where two quadratic pieces meet tangentially (the
+/// control points on either side of their joint on one line with it,
+/// within `1e-9` of their distances) the spline runs on smoothly (C1, one
+/// knot, the joint no control point); elsewhere it turns there (the knot
+/// repeated, the joint a control point). The same points as the pieces'.
+/// None for no pieces, a piece that is no line or Bézier curve, or a gap.
+pub fn edge_curve(parts: &[Curve2]) -> Option<Curve2> {
+    let controls: Vec<Vec<P2>> = parts.iter().map(bezier).collect();
+    if controls.is_empty() || controls.iter().any(|c| c.len() < 2) {
+        return None;
+    }
+    let degree = controls.iter().map(|c| c.len() - 1).max()?;
+    let raised: Vec<Vec<P2>> = controls.iter().map(|c| elevate(c, degree)).collect();
+    let mut control = raised[0].clone();
+    let mut knots = vec![0.0; degree + 1];
+    // The parameter at the joint, and the length of the last span.
+    let (mut u, mut span) = (0.0, 1.0);
+    for pair in raised.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let joint = b[0];
+        let size = 1.0 + joint[0].abs() + joint[1].abs();
+        if dist(a[degree], joint) > 1e-9 * size {
+            return None;
+        }
+        u += span;
+        let (before, after) = (sub(joint, a[degree - 1]), sub(b[1], joint));
+        let (lb, la) = (dist(joint, a[degree - 1]), dist(b[1], joint));
+        let tangent = degree == 2
+            && lb > 1e-12 * size
+            && la > 1e-12 * size
+            && (before[0] * after[1] - before[1] * after[0]).abs() <= 1e-9 * lb * la
+            && before[0] * after[0] + before[1] * after[1] > 0.0;
+        if tangent {
+            // The joint divides the control points beside it as the spans'
+            // lengths do.
+            control.pop();
+            control.extend_from_slice(&b[1..]);
+            knots.push(u);
+            span *= la / lb;
+        } else {
+            control.extend_from_slice(&b[1..]);
+            knots.extend(std::iter::repeat_n(u, degree));
+            span = 1.0;
+        }
+    }
+    u += span;
+    knots.extend(std::iter::repeat_n(u, degree + 1));
+    if degree == 1 && control.len() == 2 {
+        return Some(Curve2::Line {
+            a: control[0],
+            b: control[1],
+        });
+    }
     Some(Curve2::Nurbs(Nurbs {
         degree,
         control,
@@ -1118,6 +1212,7 @@ fn placed_outline(
                         contour: j as u32,
                     },
                     parts,
+                    edges: Vec::new(),
                 });
                 continue;
             }
@@ -1210,6 +1305,21 @@ pub fn check(text: &SketchText, index: &EntityIndex<'_>) -> Result<(), String> {
         if !pieces_ok {
             return Err(format!(
                 "{what}: its stored glyphs are not finite Bézier pieces of two to four points"
+            ));
+        }
+        // Each contour's edges, where given, take its pieces one or more at
+        // a time (mitcad#2930).
+        let edges_ok = stored.glyphs.iter().all(|g| {
+            g.edges.is_empty()
+                || (g.edges.len() == g.contours.len()
+                    && g.edges.iter().zip(&g.contours).all(|(e, c)| {
+                        e.is_empty()
+                            || (e.iter().all(|&n| n > 0) && e.iter().sum::<usize>() == c.len())
+                    }))
+        });
+        if !edges_ok {
+            return Err(format!(
+                "{what}: its stored glyphs' edges do not take each contour's pieces"
             ));
         }
     }

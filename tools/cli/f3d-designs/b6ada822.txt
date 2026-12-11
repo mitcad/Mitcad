@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A turned part saved with its timeline marker after its first sketch,
+# without history (13 items, mitcad#4019, rank 19 of the fallback chain):
+# every item after the marker comes in as a rolled-back feature with its
+# definition. The radial hole's cut (#10) after the rounding of the axial
+# hole's rim at the tip (#8) lost the whole body: the rounding's contact
+# edges meet the revolved face's seam vertex 2e-5 of the angle past the
+# seam, within the vertex's tolerance, and OCCT's wire explorer and wire
+# splitter took the two points for two (port patch 4019). The rounding
+# of the hole's edge (#11) and the circular pattern of the hole and its
+# rounding (#12) come in with it, the pattern's inputs read: the
+# rolled-back rounding is repeated on the copies (mitcad#4026).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12

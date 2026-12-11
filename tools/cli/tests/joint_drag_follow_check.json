@@ -1,0 +1,4 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Checks the stored design of joint drags that follow the pointer (mitcad#4150; tools/cli/tests/joint_drag_follow.json builds it) before tools/ui-joint-drag-follow-test.sh opens it: its planar joint Joint1 is there and satisfied."},
+  {"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "state": "satisfied"}]}}}
+]

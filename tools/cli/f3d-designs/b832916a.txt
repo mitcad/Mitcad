@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# A bin with a pattern of 372 ribs along a path (21 items, mitcad#642):
+# a stored body was healed from its base, the states of all the
+# pattern's copies built in a chain (4 359 s to open); the face merge of
+# its cut by an extrusion going down was invalid (port patch 1040, then
+# Extrude9 and the rounding Fillet4 after it come in parametric); healing
+# its large stored bodies searched their long wires' edges by number
+# (port patch 1050). The extrusion before the pattern looks ahead no
+# further than its own state (it built two of the copies' states), the
+# faces' measures skip the faces far from a change, a cut down the wall
+# that lies on its state by its faces tries no other definitions, and
+# the pattern, which does not translate, is not tried again from its
+# last copy but one (mitcad#658). The last cut keeps the combined body's
+# 18 lumps together and is parametric. Reading it converts only the
+# bodies of the states the replay asks for, not those of the copies'
+# 372 states (mitcad#675). It opens in about 44 s in a release build
+# (37 s while the pattern fell back);
+# the limit catches the chain of states coming back.
+# Combine2 omits 31 stale selections of copies the file no longer has,
+# with inferred inputs; the other 17 are kept as its tools and their
+# consumed history bodies are retired (mitcad#674). The pattern is
+# parametric (mitcad#673): its path decoded at the right place, the
+# original placed on the closed outline by its ribs' centre, the copies
+# turned along it and joined to the body as the file keeps one.
+# Nothing falls back.
+parametric: Extrude8,Fillet3,PathPattern3,Extrude9,Extrude10,Extrude11,Extrude12,Chamfer1,Fillet4,Extrude18,Extrude19,Fillet5,Chamfer6,R-Pattern3,Combine2,Extrude20
+inferred: Extrude7,Combine2
+time limit: 375

@@ -9,8 +9,9 @@
 # tools/ui-scripts/pick-list-sketch-plane.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/pick-list-sketch-plane.json: a body
 # over the origin planes, Plane1 inside it), in the Floating and the Docked
-# layout. A click over XY sketches on the body's top face in front of it,
-# as before; a press held there lists the planes behind the face; the XY
+# layout. A click over XY sketches on XY, which the view draws over the
+# body's top face while the pick lasts (mitcad#4299); a press held there
+# lists the face and the planes behind it; the XY
 # row and Plane1's start one sketch each on that plane, the face's row one
 # on the face, and with the body Transparent the XY row one sketch and, in
 # Create 3D Sketch, one 3D sketch on XY.
@@ -38,7 +39,7 @@ for layout in floating docked; do
   MITCAD_TEST_INPUT=$here/ui-scripts/pick-list-sketch-plane.mitcad-ui MITCAD_TEST_STEP_MS=100 \
     ui_run_app "pick-list-sketch-plane-$layout" --ui=qt --no-recovery --no-mcp --no-native-dialogs \
     "--chrome=$layout" --open "$design"
-  ui_expect_log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}]' "a click over XY still sketches on the face in front ($layout)"
+  ui_expect_log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}]' "the face's row sketches on the face; a click over XY on XY, mitcad#4299 ($layout)"
   ui_expect_log '^Pick list chose plane xy ' "the XY row chosen from the list ($layout)"
   ui_expect_log '^Sketch started on xy, origin ' "a sketch started on XY behind the top face ($layout)"
   ui_expect_log '^Sketch started on F2, origin ' "a sketch started on Plane1 behind the top face ($layout)"
@@ -48,7 +49,7 @@ for layout in floating docked; do
   else
     ui_pass "no listed plane refused for the face in front ($layout)"
   fi
-  # One click on the face, then five rows chosen: six sketches, one each.
+  # One click on XY, then five rows chosen: six sketches, one each.
   chosen=$(grep -cE '^Pick list chose ' "$UI_LOG_FILE")
   started=$(grep -cE '^(3D s|S)ketch started on ' "$UI_LOG_FILE")
   if [ "$chosen" = 5 ] && [ "$started" = 6 ]; then

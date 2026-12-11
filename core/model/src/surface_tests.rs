@@ -287,6 +287,65 @@ fn a_patch_refuses_what_it_cannot_fill() {
 }
 
 #[test]
+fn stitch_refuses_solids_that_share_no_open_edges() {
+    // mitcad#4246: a solid has no open edges, so the sewing joins no two of
+    // these bodies. Stitch fails naming Combine instead of giving separate
+    // pieces as one body, and the bodies stay as they were.
+    let (mut doc, sketch, a, b) = two_rectangles();
+    for region in [&a, &b] {
+        let solid = add(
+            &mut doc,
+            json!({"type": "extrude", "operation": "new_body",
+                   "profiles": [{"sketch": sketch, "region": region}],
+                   "extent": {"type": "distance", "distance": 5}}),
+        );
+        ok(&doc, solid);
+    }
+    let uids = |doc: &Document<MockKernel>| -> Vec<BodyUid> {
+        doc.bodies().iter().map(|b| b.uid).collect()
+    };
+    let solids = [body("F2.b0"), body("F3.b0")];
+    assert_eq!(uids(&doc), solids);
+    let stitch = add(
+        &mut doc,
+        json!({"type": "stitch", "bodies": ["F2.b0", "F3.b0"], "tolerance": 0.01}),
+    );
+    let message = failure(&doc, stitch);
+    assert!(
+        message.contains(crate::KernelError::STITCH_NOTHING_SEWN),
+        "{message}"
+    );
+    assert!(message.contains("Combine"), "{message}");
+    assert_eq!(uids(&doc), solids);
+    for solid in solids {
+        assert_eq!(kind(&doc, solid), BodyKind::Solid);
+    }
+    assert_eq!(specs(&doc, "stitch"), ["stitch(2 bodies, 0.01)"]);
+    // A surface body and a solid: the solid's edges are not open either.
+    let patch = add(&mut doc, patch_of(sketch, &[&a]));
+    ok(&doc, patch);
+    let sheet = *uids(&doc).last().expect("the patch's body");
+    assert!(!solids.contains(&sheet));
+    assert_eq!(kind(&doc, sheet), BodyKind::Sheet);
+    let mixed = add(
+        &mut doc,
+        json!({"type": "stitch", "bodies": [sheet, "F2.b0"], "tolerance": 0.01}),
+    );
+    assert!(
+        failure(&doc, mixed).contains(crate::KernelError::STITCH_NOTHING_SEWN),
+        "{}",
+        failure(&doc, mixed)
+    );
+    assert!(doc.bodies().iter().any(|b| b.uid == sheet));
+    // A single solid is no refusal: there is nothing to join it to.
+    let single = add(
+        &mut doc,
+        json!({"type": "stitch", "bodies": ["F3.b0"], "tolerance": 0}),
+    );
+    ok(&doc, single);
+}
+
+#[test]
 fn stitch_sews_bodies_into_the_first() {
     let (mut doc, sketch, a, b) = two_rectangles();
     add(&mut doc, patch_of(sketch, &[&a, &b]));

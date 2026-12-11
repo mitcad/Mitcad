@@ -179,6 +179,14 @@ fillets, with no contradictory raw options. These are eligibility counts,
 not final `read` counts: the old dump does not retain every considered
 replay edge needed to establish uniqueness.
 
+A construction plane is `read` where its first definition, from the
+entities the file names outright, lies where the file has it. A plane
+along a path counts too (mitcad#4177; before, every such plane was
+`inferred`): its first definition is the path in the file's order from
+the start of its first entity at the file's distance; the path the other
+way round or the distance from its other end, which the import keeps when
+only they put the plane in the file's place, are `inferred`.
+
 Other paths remain `unknown` unless a known inference applies. In
 particular, no native extrusion in the snapshot has a decoded
 `isThinExtrude`, and the profile mapper combines exact and heuristic

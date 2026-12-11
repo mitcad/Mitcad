@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# A knob with a seal in a component of its own (28 items, mitcad#4068,
+# the twelfth link of the other chain): the knob's top has a ring groove
+# whose walls lean outwards, and the seal's ring, drawn on the top across
+# the groove, is extruded down to the knob's far side (#21) before the
+# knob is cut away from it. The sweep is parted into three columns along
+# the groove's top edges; the middle one's piece held the groove and the
+# knob's material under it in one, its one point lay in the groove, and
+# the column was left out (249.45 mm3 against the file's 438.79): the
+# extrusion fell back. A piece is inside where a point just inside any
+# of its faces is now, and the extrusion's side is read from where the
+# knob lies. Every item parametric but the seal's occurrence (#19),
+# which only places it. The seal's body is the stored one; the knob's
+# is 8.8e-5 off the stored body as read (770.920 mm3 against 770.852;
+# the file's own measure of it is 770.904, the stored body's spline
+# faces as read lose the rest), hence 2e-4.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#20,#21,#22,#23,#24,#25,#26,#27
+volume tolerance: 2e-4

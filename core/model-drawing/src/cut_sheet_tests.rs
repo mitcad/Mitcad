@@ -583,3 +583,204 @@ fn a_spline_turned_on_the_sheet_keeps_its_degree_and_moves_its_poles() {
         );
     }
 }
+
+/// A ring of 100 and 90 (mitcad#4263, GitHub mitcad/Mitcad#1478) seen
+/// along its axis as the projection gives it: each rim twice (top and
+/// bottom), the bottom ones from another seam, and the walls' seams seen
+/// end on. Its material lies between the rims only.
+fn ring_edges(center: P2) -> Vec<ViewEdge> {
+    let mut edges = Vec::new();
+    for start in [0.0, 1.0] {
+        edges.push(arc(center, 50.0, start, start + TAU));
+        edges.push(arc(center, 45.0, start, start + TAU));
+    }
+    for r in [50.0, 45.0] {
+        let seam = [center[0] + r, center[1]];
+        edges.push(line(seam, seam));
+    }
+    edges
+}
+
+#[test]
+fn a_ring_is_one_outer_loop_and_one_inner_written_on_both_layers() {
+    for center in [[0.0, 0.0], [150.0, 20.0]] {
+        let outline = silhouette(&ring_edges(center), |points: &[P2]| {
+            Ok(points
+                .iter()
+                .map(|p| (45.0..50.0).contains(&dist(*p, center)))
+                .collect())
+        })
+        .unwrap();
+        assert_eq!(
+            (outline.outer(), outline.inner()),
+            (1, 1),
+            "{center:?}: {outline:?}"
+        );
+        let (lo, hi) = outline.bounds().unwrap();
+        assert!(
+            near(hi[0] - lo[0], 100.0) && near(hi[1] - lo[1], 100.0),
+            "{lo:?} {hi:?}"
+        );
+        // As Export Face as DXF places it: its box from the origin.
+        let part = PlacedPart {
+            marks: Vec::new(),
+            process: SheetProcess::Metal,
+            id: 1,
+            name: "Ring".to_owned(),
+            loops: placed(&outline, [50.0, 50.0], 0.0),
+            bends: Vec::new(),
+        };
+        let text = mitcad_dxf::write_string(
+            &dxf(std::slice::from_ref(&part), false),
+            &mitcad_dxf::WriteOptions::default(),
+        )
+        .unwrap();
+        let back = mitcad_dxf::read_str(&text).unwrap();
+        let mut circles: Vec<(String, f64)> = back
+            .entities
+            .iter()
+            .filter_map(|e| match &e.geometry {
+                mitcad_dxf::Geometry::Circle { center, radius } => {
+                    assert!(near(center.x, 50.0) && near(center.y, 50.0), "{center:?}");
+                    Some((e.layer.clone(), *radius))
+                }
+                _ => None,
+            })
+            .collect();
+        circles.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        assert_eq!(back.entities.len(), 2, "{text}");
+        assert_eq!(circles.len(), 2, "{text}");
+        assert!(
+            circles[0].0 == CUT_INNER && near(circles[0].1, 45.0),
+            "{circles:?}"
+        );
+        assert!(
+            circles[1].0 == CUT_OUTER && near(circles[1].1, 50.0),
+            "{circles:?}"
+        );
+    }
+}
+
+/// A projection's line as the hidden-line removal may give it: hidden.
+fn hidden(mut edge: ViewEdge) -> ViewEdge {
+    edge.visible = false;
+    edge
+}
+
+/// The material of a disc of `radius` at `center`, less a hole of `hole`
+/// (0 for none).
+fn disc_material(
+    center: P2,
+    radius: f64,
+    hole: f64,
+) -> impl FnMut(&[P2]) -> Result<Vec<bool>, String> {
+    move |points: &[P2]| {
+        Ok(points
+            .iter()
+            .map(|p| dist(*p, center) < radius && dist(*p, center) > hole)
+            .collect())
+    }
+}
+
+/// Whether a loop is arcs of one circle that sweep `sweep` in all.
+fn round_loop(l: &OutlineLoop, center: P2, radius: f64, sweep: f64) -> bool {
+    let mut total = 0.0;
+    for piece in &l.pieces {
+        let Piece::Arc {
+            center: c,
+            radius: r,
+            sweep: s,
+            ..
+        } = piece
+        else {
+            return false;
+        };
+        if !(near(c[0], center[0]) && near(c[1], center[1]) && near(*r, radius)) {
+            return false;
+        }
+        total += s;
+    }
+    near(total, sweep)
+}
+
+#[test]
+fn a_disc_whose_rims_the_projection_calls_hidden_is_still_its_circle() {
+    // mitcad#4235 (GitHub #1448): a disc of 5 at (30, 55), 5 thick, from an
+    // extrude of several regions, seen along its end face's normal, was
+    // refused on macOS. Its wall is edge-on there, where the hidden-line
+    // removal may call both rims hidden: with only the visible lines,
+    // nothing was left.
+    let center = [30.0, 55.0];
+    let edges = vec![
+        hidden(arc(center, 2.5, 0.0, TAU)),
+        hidden(arc(center, 2.5, 0.0, TAU)),
+        // The wall's seam seen end on.
+        hidden(line([32.5, 55.0], [32.5, 55.0])),
+    ];
+    let outline = silhouette(&edges, disc_material(center, 2.5, 0.0)).unwrap();
+    assert_eq!((outline.outer(), outline.inner()), (1, 0), "{outline:?}");
+    let outer = &outline.loops[0];
+    assert!(outer.outer);
+    let (lo, hi) = bounds(std::slice::from_ref(outer)).unwrap();
+    assert!(
+        near(lo[0], 27.5) && near(lo[1], 52.5) && near(hi[0], 32.5) && near(hi[1], 57.5),
+        "{lo:?} {hi:?}"
+    );
+    assert!(round_loop(outer, center, 2.5, TAU), "{outer:?}");
+    // The same when one rim is called visible and the other hidden, the
+    // way the projection gives it on Linux.
+    let edges = vec![
+        arc(center, 2.5, 0.0, TAU),
+        hidden(arc(center, 2.5, 0.0, TAU)),
+    ];
+    let outline = silhouette(&edges, disc_material(center, 2.5, 0.0)).unwrap();
+    assert_eq!((outline.outer(), outline.inner()), (1, 0), "{outline:?}");
+    assert!(
+        round_loop(&outline.loops[0], center, 2.5, TAU),
+        "{outline:?}"
+    );
+}
+
+#[test]
+fn a_ring_whose_outer_rims_are_called_hidden_keeps_its_outer_circle() {
+    // mitcad#4235: a ring of 20 and 10 whose outer rims came hidden lost
+    // its outer outline in the exported SVG.
+    let center = [0.0, 0.0];
+    let edges = vec![
+        hidden(arc(center, 10.0, 0.0, TAU)),
+        hidden(arc(center, 10.0, 0.0, TAU)),
+        arc(center, 5.0, 0.0, TAU),
+        hidden(arc(center, 5.0, 0.0, TAU)),
+    ];
+    let outline = silhouette(&edges, disc_material(center, 10.0, 5.0)).unwrap();
+    assert_eq!((outline.outer(), outline.inner()), (1, 1), "{outline:?}");
+    // Counter-clockwise round the outer circle, clockwise round the hole.
+    assert!(
+        round_loop(&outline.loops[0], center, 10.0, TAU),
+        "{outline:?}"
+    );
+    assert!(
+        round_loop(&outline.loops[1], center, 5.0, -TAU),
+        "{outline:?}"
+    );
+}
+
+#[test]
+fn hidden_lines_inside_the_material_are_no_cuts() {
+    // The plate's hidden lines (a pocket from the far side, a cross hole's
+    // wall) split its material in regions with material on both sides.
+    let mut edges = plate_edges();
+    edges.push(hidden(arc([50.0, 40.0], 6.0, 0.0, TAU)));
+    edges.push(hidden(line([0.0, 50.0], [100.0, 50.0])));
+    edges.push(hidden(line([0.0, 54.0], [100.0, 54.0])));
+    let outline = silhouette(&edges, classify).unwrap();
+    assert_eq!(outline.outer(), 1, "{outline:?}");
+    assert_eq!(outline.inner(), 3, "{outline:?}");
+    assert!(near(outline.loops[0].signed_area(), 6000.0));
+    assert_eq!(
+        outline.loops[0].pieces.len(),
+        4,
+        "{:?}",
+        outline.loops[0].pieces
+    );
+}

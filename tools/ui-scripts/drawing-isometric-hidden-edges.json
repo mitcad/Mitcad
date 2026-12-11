@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-isometric-hidden-edges.mitcad-ui (mitcad#4116): a 40 x 30 x 20 block (F2.b0). Drawing1 (D1, A3) has its isometric view (view 1) with its box's middle at (80, 170), its front view (view 2) at (180, 170) and a section of the front view across its middle (view 3) at (260, 170), all at 1:1 and without a style of their own: Hidden Edges off. Seen from the isometric view, three of the block's edges are hidden. All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso", "at": [80, 170], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [180, 170], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 2,
+   "line": [[180, 150], [180, 190]], "at": [260, 170]}
+]

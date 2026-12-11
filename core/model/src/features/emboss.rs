@@ -269,6 +269,19 @@ impl<K: Kernel> Evaluate<K> for EmbossDef {
                         .to_owned(),
                 );
             }
+            // A general cone or cylinder (mitcad#4290) has no axis to move
+            // the profiles along or about.
+            if development.surface.ruled().is_some()
+                && [offsets.along, offsets.around, offsets.rotation]
+                    .iter()
+                    .any(|offset| *offset != 0.0)
+            {
+                return Err(
+                    "a sketch on a face that is neither cylindrical nor conical is embossed where \
+                     it lies: no offset along or about an axis, and no rotation"
+                        .to_owned(),
+                );
+            }
             let axis = Axis {
                 origin: development.origin,
                 direction: development.axis,

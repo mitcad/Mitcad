@@ -57,6 +57,11 @@
 //                         Geom_OffsetSurface of the basis
 //   surface 11 unknown    no data: a face the reader could not decode; the
 //                         builder leaves it out (not counted as failed)
+//   surface 12 vertex blend  no data: a vertex blend stored without its
+//                         surface (mitcad#3992); the builder makes it after
+//                         the other faces, as a plate through the face's
+//                         edges, its normal turned the way the faces
+//                         beside them run
 //
 // A face's point loops (Body::point_loops[first_point_loop ...]) are
 // vertices where the face closes up at a singular point of its surface
@@ -172,6 +177,11 @@ struct BuildOptions {
   std::vector<std::shared_ptr<const Healed>> bases;
   // The smallest body (faces) that keeps and reuses what was healed.
   std::size_t reuse_min_faces = kMinReuseFaces;
+  // The edges of a face on a walked rolling-ball surface that run along one
+  // of its contact lines (its iso lines u = first and u = last) get that
+  // iso line as their curve on the face, not healing's projection (set by
+  // the builder for a body that is not valid otherwise, mitcad#2929).
+  bool contact_isos = false;
 };
 
 struct BuildReport {

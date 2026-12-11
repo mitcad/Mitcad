@@ -1,0 +1,60 @@
+## SPDX-License-Identifier: MIT
+## The winget installer manifest's template (make-manifests.py; lines that
+## start with two hashes stay out of the manifest).
+##
+## The facts below come from packaging/windows/NSIS.template.in and
+## cmake/Packaging.cmake (docs/development.md#winget):
+## - ProductCode is the uninstall entry's key name, Software\Microsoft\
+##   Windows\CurrentVersion\Uninstall\Mitcad (CPACK_PACKAGE_INSTALL_REGISTRY_KEY
+##   follows CPACK_PACKAGE_INSTALL_DIRECTORY "Mitcad"), under HKCU for the
+##   current user and HKLM (32-bit view) for all users; DisplayVersion is
+##   the version, DisplayName "MitCad <version>".
+## - nullsoft gives /S (silent) and /D=<dir> (install location) itself; the
+##   custom switch only names the scope. Without /D the installer takes the
+##   folder registered in that scope, else %LOCALAPPDATA%\Programs\Mitcad
+##   or Program Files\Mitcad.
+## - For all users the installer runs as the user and starts itself again
+##   elevated (runas), hence elevatesSelf.
+## - Exit codes: 1 cancelled, 3 programs from the installation are running
+##   (nothing changed), 1223 the elevation was refused.
+# yaml-language-server: $$schema=https://aka.ms/winget-manifest.installer.${manifest_version}.schema.json
+
+PackageIdentifier: ${identifier}
+PackageVersion: ${version}
+InstallerType: nullsoft
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ProductCode: Mitcad
+FileExtensions:
+- mitcad
+ExpectedReturnCodes:
+- InstallerReturnCode: 1
+  ReturnResponse: cancelledByUser
+- InstallerReturnCode: 3
+  ReturnResponse: packageInUse
+- InstallerReturnCode: 1223
+  ReturnResponse: cancelledByUser
+AppsAndFeaturesEntries:
+- DisplayName: MitCad ${version}
+  Publisher: MitCad developers
+  DisplayVersion: ${version}
+  ProductCode: Mitcad
+ReleaseDate: ${release_date}
+Installers:
+- Architecture: x64
+  Scope: user
+  InstallerUrl: ${url}
+  InstallerSha256: ${sha256}
+  InstallerSwitches:
+    Custom: /CurrentUser
+- Architecture: x64
+  Scope: machine
+  InstallerUrl: ${url}
+  InstallerSha256: ${sha256}
+  InstallerSwitches:
+    Custom: /AllUsers
+  ElevationRequirement: elevatesSelf
+ManifestType: installer
+ManifestVersion: ${manifest_version}

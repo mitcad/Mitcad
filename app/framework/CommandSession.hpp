@@ -1026,6 +1026,14 @@ private:
   // InputDef::enabled and the presenter's). The value editor opens and the
   // handoff goes only to such a field (mitcad#3828, mitcad#3917).
   bool fieldTakesKeyboard(const QString& key) const;
+  // The first key typed into value input `key`'s panel field while the
+  // panel or the session gave it the keyboard (mitcad#4142,
+  // CommandPresenter::Actions::givenValueTyped): the value editor opens at
+  // the input's arrow or ring shown in the 3D View (over its value box when
+  // it shows one), `text` replacing its whole text. False, and nothing
+  // opens, without such a handle, while the field cannot take the keyboard,
+  // a drag is under way or a value editor is open.
+  bool typeAtHandle(const QString& key, const QString& text);
   QString m_dragFocusKey;
   QPointer<QWidget> m_dragFocusFrom; // what had the keyboard at the release
   // Tab in the field: the next handle's value box (`back`: the previous).
@@ -1041,6 +1049,9 @@ private:
   void markValueBox(bool invalid);
   bool valueBoxRefuses() const;
   QPointer<QLineEdit> m_valueBox;
+  // The widget that had the keyboard as typing opened the value box
+  // (typeAtHandle, mitcad#4142): its keys go on to the box until it closes.
+  QPointer<QWidget> m_typedFrom;
   QString m_valueBoxKey;
   QString m_valueBoxBefore;
   bool m_valueBoxInvalid = false;
@@ -1373,6 +1384,14 @@ private:
   QPointer<OcctViewer> m_planeDragViewer;
   std::optional<gp_Ax3> m_planeDragPlane;
   std::optional<gp_Pnt> m_planeDragFrom;
+  // A left drag the command takes over the items under the pointer
+  // (CommandDef::itemDragged, mitcad#4145; CommandSessionHover.cpp), on the
+  // same hook of the view: whether one is held, the item under each place.
+  bool itemDragPressed(const QPointF& position);
+  void itemDragMoved(const QPointF& position);
+  void finishItemDrag(const SelectionItem& under);
+  SelectionItem itemUnder(const QPointF& position);
+  bool m_itemDragHeld = false;
 
   // Visibility changes while the panel is open (mitcad#295;
   // CommandSessionVisibility.cpp), in their order, to run again where the

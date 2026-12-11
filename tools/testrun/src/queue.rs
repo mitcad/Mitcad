@@ -105,6 +105,68 @@ const UI_UNKNOWN_WALL: f64 = 600.0;
 /// waits until one of those two is free again, or starts on the machine of
 /// the runs when it is calm there (`World::here`), never on a third node.
 const SENSITIVE_NODES: usize = 2;
+/// How long a client keeps trying to reach a queue whose socket does not
+/// take the connection (mitcad#4054): the service ends when its program has
+/// been replaced and its user service starts the new one at once, so that
+/// a client asking in between waits for it rather than placing its own
+/// tests for the rest of its run.
+#[cfg(unix)]
+const CONNECT_GRACE: Duration = Duration::from_secs(5);
+/// How long a service that has just started places nothing while a node
+/// of the cluster has no reading of its agent yet (mitcad#4054): without
+/// one a node takes nothing, and the clients' ready entries would all
+/// start on the machine of the runs.
+pub const WARM_UP: Duration = Duration::from_secs(10);
+
+/// The sources of the placement rules: the queue's decision and the run's
+/// own rules it applies (`rules_id`).
+const RULE_SOURCES: [&str; 4] = [
+    include_str!("queue.rs"),
+    include_str!("schedule.rs"),
+    include_str!("cluster.rs"),
+    include_str!("concurrency.rs"),
+];
+
+/// The build of the placement rules (mitcad#4054): the first 12 hex digits
+/// of the SHA-256 of their sources. The service names its own in each
+/// answer and its ping line, and a client compares it with its own
+/// (`rules_note`): the service decides where and when every entry of a
+/// queued check starts, so a service built before a change of the rules
+/// keeps the old ones whatever runner the check uses. bundle-dev-695 and
+/// -696 ran the runner of mitcad#4038 through a service built eight days
+/// and every queue change before: the checks' long entries still waited
+/// three minutes for the priority lane after the compile gate.
+pub fn rules_id() -> String {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let mut sources: Vec<u8> = Vec::new();
+        for source in RULE_SOURCES {
+            sources.extend_from_slice(source.as_bytes());
+            sources.push(0);
+        }
+        let mut id = crate::fingerprint::digest(&sources);
+        id.truncate(12);
+        id
+    })
+    .clone()
+}
+
+/// What a client says when the queue decides by another build of the
+/// placement rules than its own (`theirs`, empty from a service built
+/// before mitcad#4054; `ours`); None when they are the same.
+pub fn rules_note(theirs: &str, ours: &str) -> Option<String> {
+    if theirs == ours {
+        return None;
+    }
+    let build = if theirs.is_empty() {
+        "a build from before mitcad#4054, which names none".to_owned()
+    } else {
+        format!("rules {theirs}")
+    };
+    Some(format!(
+        "Placement: the cluster's test queue decides by other placement rules ({build}) than this runner's (rules {ours}): its placements follow its own build; `mitcad-testrun --queue-install` of this runner installs it as the queue's program (mitcad#4054)"
+    ))
+}
 
 fn unix_now() -> u64 {
     SystemTime::now()
@@ -381,6 +443,11 @@ pub struct Reply {
     /// update (`concurrency::update_room`), which so counts the other
     /// checks' UI entries on a node or on the machine of the runs too.
     pub beside: BTreeMap<String, usize>,
+    /// The service's build of the placement rules (`rules_id`) and its
+    /// program (`--queue-install` replaces it); both empty from a service
+    /// built before mitcad#4054.
+    pub rules: String,
+    pub program: String,
 }
 
 /// A cluster node as the service sees it: its agent's last reading (None
@@ -1155,9 +1222,20 @@ struct Client {
 #[derive(Default)]
 pub struct Service {
     clients: Vec<Client>,
+    /// Its program, as its answers name it (`Reply::program`).
+    pub program: String,
+    /// Until when it places nothing while a node has no reading yet
+    /// (`WARM_UP`; None: it places at once).
+    pub warm_until: Option<Instant>,
 }
 
 impl Service {
+    /// Whether no client is known: the service may end without leaving a
+    /// check's runs without their queue (`serve`, a replaced program).
+    pub fn idle(&self) -> bool {
+        self.clients.is_empty()
+    }
+
     /// Answers a request. `alive`: whether a client's process still runs.
     pub fn handle(
         &mut self,
@@ -1168,6 +1246,8 @@ impl Service {
     ) -> Reply {
         let mut reply = Reply {
             format: FORMAT,
+            rules: rules_id(),
+            program: self.program.clone(),
             ..Reply::default()
         };
         match request {
@@ -1251,6 +1331,12 @@ impl Service {
                 self.clients.len() - 1
             }
         };
+        // Just started (its program replaced, or its service restarted):
+        // a node without a reading of its agent yet takes nothing, so the
+        // entries wait for the readings rather than all starting here.
+        if self.warming(nodes, now) {
+            return Vec::new();
+        }
         let asks: Vec<Ask> = self
             .clients
             .iter()
@@ -1291,7 +1377,15 @@ impl Service {
             .retain(|k| alive(k.ask.pid) && now.saturating_duration_since(k.seen) < SILENT);
     }
 
-    /// The ping's line.
+    /// Whether it places nothing now (`warm_until`, `WARM_UP`): it has just
+    /// started and a node has no reading yet.
+    pub fn warming(&self, nodes: &[NodeView], now: Instant) -> bool {
+        self.warm_until.is_some_and(|until| now < until)
+            && nodes.iter().any(|n| n.reading.is_none())
+    }
+
+    /// The ping's line, with its build of the placement rules
+    /// (`rules_id`, mitcad#4054).
     pub fn line(&self) -> String {
         let mut checks: Vec<&str> = self.clients.iter().map(|k| k.ask.check.as_str()).collect();
         checks.sort_unstable();
@@ -1299,7 +1393,8 @@ impl Service {
         let ready: usize = self.clients.iter().map(|k| k.ask.ready.len()).sum();
         let running: usize = self.clients.iter().map(|k| k.ask.running.len()).sum();
         format!(
-            "the test queue (format {FORMAT}): {} checks, {} clients, {ready} entries waiting, {running} running",
+            "the test queue (format {FORMAT}, rules {}): {} checks, {} clients, {ready} entries waiting, {running} running",
+            rules_id(),
             checks.len(),
             self.clients.len()
         )
@@ -1428,11 +1523,29 @@ fn identity(o: &Options, default: &str) -> (String, u64) {
     (check, since)
 }
 
-/// One request and its answer; an answer with an error is an error.
+/// One request and its answer; an answer with an error is an error. A
+/// socket that does not take the connection is tried again for
+/// `CONNECT_GRACE` (mitcad#4054: the service restarting with a replaced
+/// program); one that takes it and does not answer is not.
 #[cfg(unix)]
 pub fn exchange(path: &Path, request: &Request) -> Result<Reply, String> {
+    exchange_within(path, request, CONNECT_GRACE)
+}
+
+/// `exchange`, trying to connect for at most `grace`.
+#[cfg(unix)]
+fn exchange_within(path: &Path, request: &Request, grace: Duration) -> Result<Reply, String> {
     use std::os::unix::net::UnixStream;
-    let stream = UnixStream::connect(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let since = Instant::now();
+    let stream = loop {
+        match UnixStream::connect(path) {
+            Ok(stream) => break stream,
+            Err(e) if since.elapsed() >= grace => {
+                return Err(format!("{}: {e}", path.display()));
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
     let _ = stream.set_read_timeout(Some(ASK_TIMEOUT));
     let _ = stream.set_write_timeout(Some(ASK_TIMEOUT));
     let text = serde_json::to_string(request).map_err(|e| e.to_string())?;
@@ -1461,6 +1574,12 @@ pub fn exchange(_path: &Path, _request: &Request) -> Result<Reply, String> {
 
 /// Whether the queue answers in this format; its line.
 pub fn ping(path: &Path) -> Result<String, String> {
+    ping_reply(path).map(|reply| reply.note)
+}
+
+/// Whether the queue answers in this format; its whole answer (its line,
+/// its build of the rules and its program).
+pub fn ping_reply(path: &Path) -> Result<Reply, String> {
     let reply = exchange(path, &Request::Ping)?;
     if reply.format != FORMAT {
         return Err(format!(
@@ -1468,15 +1587,20 @@ pub fn ping(path: &Path) -> Result<String, String> {
             reply.format
         ));
     }
-    Ok(reply.note)
+    Ok(reply)
 }
 
-/// `--queue-ping`: the queue's line, or why it does not answer.
+/// `--queue-ping`: the queue's line, or why it does not answer; a second
+/// line when it decides by other placement rules than this runner's
+/// (`rules_note`, mitcad#4054).
 pub fn ping_command(o: &Options) -> u8 {
     let path = socket_path(o.queue_socket.as_deref());
-    match ping(&path) {
-        Ok(line) => {
-            println!("{line} ({})", path.display());
+    match ping_reply(&path) {
+        Ok(reply) => {
+            println!("{} ({})", reply.note, path.display());
+            if let Some(note) = rules_note(&reply.rules, &rules_id()) {
+                println!("{note}");
+            }
             0
         }
         Err(e) => {
@@ -1486,13 +1610,107 @@ pub fn ping_command(o: &Options) -> u8 {
     }
 }
 
-/// A run's side (`--queue`): its check, its client and its process.
+/// Copies `program` to `target` through a file beside it and a rename
+/// (mitcad#4054, `--queue-install`): the running service keeps the program
+/// it started with, and nothing sees half a program. False when `target`
+/// already is that program.
+pub fn install(program: &Path, target: &Path) -> Result<bool, String> {
+    let new = fs::read(program).map_err(|e| format!("cannot read {}: {e}", program.display()))?;
+    if fs::read(target).is_ok_and(|old| old == new) {
+        return Ok(false);
+    }
+    let name = target
+        .file_name()
+        .ok_or_else(|| format!("{} names no file", target.display()))?;
+    let mut partial_name = std::ffi::OsString::from(".");
+    partial_name.push(name);
+    partial_name.push(format!(".install-{}", std::process::id()));
+    let partial = target.with_file_name(partial_name);
+    // fs::copy keeps the program's permissions (executable).
+    fs::copy(program, &partial).map_err(|e| format!("cannot write {}: {e}", partial.display()))?;
+    fs::rename(&partial, target).map_err(|e| {
+        format!(
+            "cannot put {} in place of {}: {e}",
+            partial.display(),
+            target.display()
+        )
+    })?;
+    Ok(true)
+}
+
+/// `--queue-install`: installs this runner as the queue's program (the one
+/// its answer names, else `--queue-program FILE`); the service, built from
+/// mitcad#4054 on, ends once no check asks it and its user service starts
+/// the new program (`serve`). Exit 0 when installed or already the same, 2
+/// otherwise.
+pub fn install_command(o: &Options) -> u8 {
+    let path = socket_path(o.queue_socket.as_deref());
+    let reply = ping_reply(&path);
+    let named = reply
+        .as_ref()
+        .ok()
+        .map(|r| r.program.clone())
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from);
+    let Some(target) = o.queue_program.clone().or(named) else {
+        let why = match &reply {
+            Ok(_) => "it is a build from before mitcad#4054, which does not name it".to_owned(),
+            Err(e) => format!("it does not answer: {e}"),
+        };
+        eprintln!(
+            "mitcad-testrun: the test queue at {} does not name its program ({why}); give it with --queue-program FILE",
+            path.display()
+        );
+        return 2;
+    };
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(e) => {
+            eprintln!("mitcad-testrun: this runner's program: {e}");
+            return 2;
+        }
+    };
+    match install(&program, &target) {
+        Ok(false) => {
+            println!(
+                "the test queue's program {} already is this runner (rules {})",
+                target.display(),
+                rules_id()
+            );
+            0
+        }
+        Ok(true) => {
+            let next = match &reply {
+                Ok(r) if !r.program.is_empty() => {
+                    "the queue starts it once no check asks it (its user service starts the new program)"
+                }
+                _ => {
+                    "the queue running now does not watch its program: restart its service once (it watches from this build on)"
+                }
+            };
+            println!(
+                "installed this runner (rules {}) as the test queue's program {}; {next}",
+                rules_id(),
+                target.display()
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("mitcad-testrun: {e}");
+            2
+        }
+    }
+}
+
+/// A run's side (`--queue`): its check, its client and its process, and
+/// the queue's build of the placement rules (`Reply::rules`).
 pub struct Link {
     path: PathBuf,
     pub check: String,
     pub since: u64,
     pub client: String,
     pid: u32,
+    rules: String,
 }
 
 impl Link {
@@ -1501,7 +1719,7 @@ impl Link {
     /// caller names none (the build tree).
     pub fn open(o: &Options, client: &str, default_check: &str) -> Result<Link, String> {
         let path = socket_path(o.queue_socket.as_deref());
-        ping(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let reply = ping_reply(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let (check, since) = identity(o, default_check);
         Ok(Link {
             path,
@@ -1509,17 +1727,24 @@ impl Link {
             since,
             client: client.to_owned(),
             pid: o.queue_pid.unwrap_or_else(std::process::id),
+            rules: reply.rules,
         })
     }
 
-    /// The run's line on its placement.
+    /// The run's line on its placement; a second one when the queue
+    /// decides by other placement rules than this runner's (`rules_note`,
+    /// mitcad#4054).
     pub fn line(&self) -> String {
-        format!(
+        let line = format!(
             "Placement: through the cluster's test queue ({}), as {} of the check {} (mitcad#2906)",
             self.path.display(),
             self.client,
             self.check
-        )
+        );
+        match rules_note(&self.rules, &rules_id()) {
+            Some(note) => format!("{line}\n{note}"),
+            None => line,
+        }
     }
 
     /// The entries to start now, and where; and the UI entries beside each
@@ -1822,7 +2047,7 @@ pub fn serve(o: &Options) -> u8 {
         let _ = fs::create_dir_all(dir);
     }
     if path.exists() {
-        if ping(&path).is_ok() {
+        if exchange_within(&path, &Request::Ping, Duration::ZERO).is_ok() {
             eprintln!(
                 "mitcad-testrun: a test queue already answers at {}",
                 path.display()
@@ -1850,9 +2075,23 @@ pub fn serve(o: &Options) -> u8 {
         nodes: Vec::new(),
         refreshed: None,
     };
-    let mut service = Service::default();
+    // Its program (mitcad#4054): replaced by `--queue-install`, the service
+    // ends once no check asks it, and its user service (Restart=always)
+    // starts the new one.
+    let program = std::env::current_exe().ok();
+    let started_as = program.as_deref().and_then(Stamp::of);
+    let mut replaced = false;
+    let mut service = Service {
+        program: program
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        warm_until: Some(Instant::now() + WARM_UP),
+        ..Service::default()
+    };
     println!(
-        "testrun: the test queue answers at {}; its state in {}",
+        "testrun: the test queue (rules {}) answers at {}; its state in {}",
+        rules_id(),
         path.display(),
         state.display()
     );
@@ -1877,7 +2116,51 @@ pub fn serve(o: &Options) -> u8 {
             service.drop_gone(now, &alive);
             write_state(&state, &service.state(&agents.views(now)));
             written = Some(now);
+            if !replaced
+                && let (Some(program), Some(start)) = (&program, &started_as)
+                && start.replaced_by(Stamp::of(program).as_ref())
+            {
+                replaced = true;
+                println!(
+                    "testrun: the test queue's program {} was replaced; the queue ends once no check asks it",
+                    program.display()
+                );
+            }
+            if replaced && service.idle() {
+                println!("testrun: no check asks the test queue: it ends for its new program");
+                return 0;
+            }
         }
+    }
+}
+
+/// What tells that a program file was replaced: its size, its time and
+/// its file (inode).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub len: u64,
+    pub modified: Option<SystemTime>,
+    pub file: u64,
+}
+
+impl Stamp {
+    pub fn of(path: &Path) -> Option<Stamp> {
+        let meta = fs::metadata(path).ok()?;
+        #[cfg(unix)]
+        let file = std::os::unix::fs::MetadataExt::ino(&meta);
+        #[cfg(not(unix))]
+        let file = 0;
+        Some(Stamp {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+            file,
+        })
+    }
+
+    /// Whether the file now (`now`, None while there is none: being put in
+    /// place) is another one than at the start.
+    pub fn replaced_by(&self, now: Option<&Stamp>) -> bool {
+        now.is_some_and(|now| now != self)
     }
 }
 
@@ -2887,5 +3170,175 @@ mod tests {
         assert_eq!(check["hosts"][LOCAL], 1);
         assert_eq!(check["waiting"][0], "waits");
         assert_eq!(state["nodes"][0]["entries"], 1);
+    }
+
+    #[test]
+    fn the_answers_name_the_services_rules_and_program() {
+        // mitcad#4054: bundle-dev-695 and -696 ran the runner of mitcad#4038
+        // through a service built before it; nothing told so.
+        let id = rules_id();
+        assert_eq!(id.len(), 12);
+        assert!(id.chars().all(|c| c.is_ascii_hexdigit()), "{id}");
+        assert_eq!(rules_id(), id);
+        let mut service = Service {
+            program: "/home/user/.local/bin/mitcad-testrun".to_owned(),
+            ..Service::default()
+        };
+        let reply = service.handle(Request::Ping, &[], Instant::now(), &|_| true);
+        assert_eq!(reply.rules, id);
+        assert_eq!(reply.program, "/home/user/.local/bin/mitcad-testrun");
+        assert!(
+            reply.note.contains(&format!("rules {id}")),
+            "{}",
+            reply.note
+        );
+        let a = ask("bundle-1", 100, "ctest", vec![entry("t", 1, 1.0)]);
+        let reply = service.handle(Request::from(a), &[], Instant::now(), &|_| true);
+        assert_eq!(reply.rules, id);
+        // A service built before names none: its answer still parses.
+        let old: Reply = serde_json::from_str(r#"{"format":1,"start":[],"note":"x"}"#).unwrap();
+        assert!(old.rules.is_empty() && old.program.is_empty());
+    }
+
+    #[test]
+    fn a_client_says_when_the_queue_has_other_rules() {
+        assert_eq!(rules_note("0123456789ab", "0123456789ab"), None);
+        let other = rules_note("0123456789ab", "ba9876543210").unwrap();
+        assert!(other.contains("rules 0123456789ab"), "{other}");
+        assert!(
+            other.contains("this runner's (rules ba9876543210)"),
+            "{other}"
+        );
+        assert!(other.contains("--queue-install"), "{other}");
+        let old = rules_note("", "ba9876543210").unwrap();
+        assert!(old.contains("before mitcad#4054"), "{old}");
+    }
+
+    #[test]
+    fn a_service_just_started_waits_for_the_nodes_readings() {
+        // mitcad#4054: a service started again (its program replaced) has
+        // no node reading for a moment; without one a node takes nothing
+        // and every ready entry would start on the machine of the runs.
+        let now = Instant::now();
+        let mut unread = node("node-b", 12, 20);
+        unread.reading = None;
+        let nodes = vec![node("node-a", 12, 20), unread];
+        let mut service = Service {
+            warm_until: Some(now + WARM_UP),
+            ..Service::default()
+        };
+        assert!(service.warming(&nodes, now));
+        let a = ask("bundle-1", 100, "ctest", vec![entry("t", 1, 1.0)]);
+        let reply = service.handle(Request::from(a.clone()), &nodes, now, &|_| true);
+        assert!(reply.start.is_empty(), "{:?}", reply.start);
+        // The client is known meanwhile: the service is not idle.
+        assert!(!service.idle());
+        // Every node read: it places.
+        let read = vec![node("node-a", 12, 20), node("node-b", 12, 20)];
+        assert!(!service.warming(&read, now));
+        let reply = service.handle(Request::from(a.clone()), &read, now, &|_| true);
+        assert_eq!(reply.start.len(), 1);
+        // After the warm-up it places without a node's reading too.
+        let mut late = Service {
+            warm_until: Some(now),
+            ..Service::default()
+        };
+        assert!(!late.warming(&nodes, now + Duration::from_secs(1)));
+        let reply = late.handle(
+            Request::from(a),
+            &nodes,
+            now + Duration::from_secs(1),
+            &|_| true,
+        );
+        assert_eq!(reply.start.len(), 1);
+    }
+
+    #[test]
+    fn an_entry_of_nearly_five_minutes_goes_ahead_of_the_lane() {
+        // mitcad#4054: in bundle-dev-695 and -696 a corpus entry predicted
+        // 298.7 s (it ran 262 and 366 s) was not a long entry at 300 s and
+        // started with the rest after the lane, three minutes after the
+        // compile gate; the check's tail after the gate is some ten minutes.
+        let nodes = vec![node("node-a", 12, 20)];
+        let mut ready: Vec<Entry> = (0..20)
+            .map(|i| Entry {
+                lane: true,
+                score: 5.0,
+                ..entry(&format!("lane.{i}"), 1, 60.0)
+            })
+            .collect();
+        ready.push(entry("corpus", 3, 298.7));
+        let mut a = ask("bundle-1", 100, "ctest", ready);
+        nothing_here(&mut a);
+        let mut service = Service::default();
+        let reply = service.handle(Request::from(a), &nodes, Instant::now(), &|_| true);
+        assert_eq!(
+            reply.start.first().map(|g| g.name.as_str()),
+            Some("corpus"),
+            "{:?}",
+            reply.start
+        );
+    }
+
+    #[test]
+    fn the_runner_is_installed_through_a_file_beside_the_queues_program() {
+        let dir = std::env::temp_dir().join(format!(
+            "mitcad-testrun-queue-install-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let runner = dir.join("runner");
+        let target = dir.join("mitcad-testrun");
+        fs::write(&runner, b"new build").unwrap();
+        // None there yet: it is put in place.
+        assert_eq!(install(&runner, &target), Ok(true));
+        assert_eq!(fs::read(&target).unwrap(), b"new build");
+        // The same program: nothing to do.
+        assert_eq!(install(&runner, &target), Ok(false));
+        // An older one is replaced, by a new file (the running service
+        // keeps its own), and no partial file is left beside it.
+        fs::write(&target, b"old build").unwrap();
+        let before = Stamp::of(&target).unwrap();
+        assert_eq!(install(&runner, &target), Ok(true));
+        assert_eq!(fs::read(&target).unwrap(), b"new build");
+        assert!(before.replaced_by(Stamp::of(&target).as_ref()));
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["mitcad-testrun", "runner"]);
+        assert!(install(&dir.join("none"), &target).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_replaced_program_is_told_from_its_start() {
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let start = Stamp {
+            len: 2_408_536,
+            modified: Some(at),
+            file: 7,
+        };
+        assert!(!start.replaced_by(Some(&start.clone())));
+        // Being put in place: not yet.
+        assert!(!start.replaced_by(None));
+        for now in [
+            Stamp {
+                file: 8,
+                ..start.clone()
+            },
+            Stamp {
+                len: 2_500_000,
+                ..start.clone()
+            },
+            Stamp {
+                modified: Some(at + Duration::from_secs(60)),
+                ..start.clone()
+            },
+        ] {
+            assert!(start.replaced_by(Some(&now)), "{now:?}");
+        }
     }
 }

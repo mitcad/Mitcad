@@ -65,6 +65,7 @@ const SettingsRule kRules[] = {
     {"view/keepZoomOnFaces", "navigation", PathKind::None},
     {"view/turntableSpeed", "navigation", PathKind::None}, // View › Turntable (mitcad#3249)
     {"mouseGestures/", "navigation", PathKind::None},      // the mouse gestures (mitcad#3225)
+    {"view/middleClickAccepts", "navigation", PathKind::None}, // Middle click accepts (mitcad#4136)
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},
@@ -118,6 +119,7 @@ const SettingsRule kRules[] = {
     {"view/selectionColor", "preferences", PathKind::None},
     {"view/selectedLineWidth", "preferences", PathKind::None},
     {"view/hoverColor", "preferences", PathKind::None}, // mitcad#3270
+    {"view/selectedFaceColor", "preferences", PathKind::None}, // mitcad#4295
     {"view/menuBar", "preferences", PathKind::None},
     {"view/windowMenuBar", "preferences", PathKind::None},
     {"view/smallCircles", "preferences", PathKind::None},
@@ -134,6 +136,7 @@ const SettingsRule kRules[] = {
     {"browser/showEyePlace", "preferences", PathKind::None},
     {"timeline/presentation", "preferences", PathKind::None}, // mitcad#2427
     {"browser/rowSpacing", "preferences", PathKind::None},    // mitcad#2513
+    {"timeline/historyRowSpacing", "preferences", PathKind::None}, // mitcad#4121
     {"browser/highlightActiveComponent", "preferences", PathKind::None}, // mitcad#2618
     {"browser/showDesignPolicy", "preferences", PathKind::None},         // mitcad#4042
     {"view/compactView", "preferences", PathKind::None},                // mitcad#3093
@@ -257,6 +260,8 @@ const SettingsRule kRules[] = {
     // layouts (mitcad#3663): the Timeline's visibility, which the Docked
     // arrangement's timelineDock entry no longer decides alone.
     {"view/timelineHidden", "layout", PathKind::None},
+    // The command search's width, dragged at its right edge (mitcad#4112).
+    {"commandSearch/width", "layout", PathKind::None},
     // Not here: the window's place (mainWindow/, mitcad#1710) and the Docked
     // layout's kept dock arrangement (dockState/, mitcad#2070). They name
     // this machine's screens, and Qt warns against restoreState with data
@@ -281,7 +286,8 @@ const char* const kSlicerCompanions[] = {"print/slicerName", "print/slicerArgume
 // are, rather than taking them back to their defaults with the rest of the
 // group. The Docked panels' arrangement is one whole: a file with any of it
 // replaces all of it.
-const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/", "view/timelineHidden"};
+const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/", "view/timelineHidden",
+                                         "commandSearch/width"};
 
 bool matches(const char* rule, const QString& key) {
   const QLatin1String text(rule);

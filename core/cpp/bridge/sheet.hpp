@@ -56,4 +56,8 @@ SheetDevelopedFace sheet_face_development(const geometry::Shape& shape, rust::Sl
                                           double neutral_depth, double thickness);
 SheetFaceBending sheet_face_bending(const geometry::Shape& shape, rust::Str face);
 
+// A cylindrical or conical face laid flat at its own surface (mitcad#4131,
+// Export Face as DXF).
+SheetDevelopedFace face_own_development(const geometry::Shape& shape, rust::Str face);
+
 } // namespace mitcad::bridge

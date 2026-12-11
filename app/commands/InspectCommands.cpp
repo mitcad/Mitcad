@@ -133,6 +133,8 @@
     QT_TRANSLATE_NOOP("Choice", "Single Reference"),
     QT_TRANSLATE_NOOP("Choice", "Two Faces"),
     QT_TRANSLATE_NOOP("Choice", "Two Points"),
+    // Measure's Points on Faces (mitcad#4114).
+    QT_TRANSLATE_NOOP("Choice", "Points on Faces"),
 };
 
 namespace mitcad {
@@ -313,10 +315,28 @@ Inspection::Value boundaryRow(double length, const LengthFormat& unit) {
   return row;
 }
 
+// A planar face's Outer and Inner under its Total boundary length
+// (mitcad#4132): its outer boundary alone and its holes' boundaries added
+// together, when the measure query gives them (a planar face with holes).
+void addBoundarySplitRows(std::vector<Inspection::Value>& values, const QJsonObject& item, const LengthFormat& unit) {
+  const QJsonValue outer = item.value(QStringLiteral("outer_boundary_length"));
+  const QJsonValue inner = item.value(QStringLiteral("inner_boundary_length"));
+  if (!outer.isDouble() || !inner.isDouble()) {
+    return;
+  }
+  Inspection::Value outerRow = valueRow(QObject::tr("Outer"), lengthInUnit(outer.toDouble(), unit));
+  outerRow.tip = QObject::tr("The length of the face's outer boundary alone");
+  values.push_back(outerRow);
+  Inspection::Value innerRow = valueRow(QObject::tr("Inner"), lengthInUnit(inner.toDouble(), unit));
+  innerRow.tip = QObject::tr("The boundaries of all the face's holes added together");
+  values.push_back(innerRow);
+}
+
 // What the measure query says of one selection as the rows of its group in
 // the panel (mitcad#1010): Diameter, Radius, a toroidal face's Inner
 // diameter, Outer diameter and Tube radius (mitcad#3101), a body's Volume and
-// Surface area, a face's Area and Total boundary length, an edge's Length (a
+// Surface area, a face's Area and Total boundary length (a planar face with
+// holes its Outer and Inner under it, mitcad#4132), an edge's Length (a
 // full circle's Circumference, an arc's Arc length and Chord length), a
 // point's X, Y and Z (mitcad#3551), the axis through its point and its
 // direction, as they apply; a circle without an axis its centre.
@@ -355,6 +375,7 @@ std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const Len
   add("area", body ? QObject::tr("Surface area") : QObject::tr("Area"), &areaInUnit);
   if (item.value(QStringLiteral("boundary_length")).isDouble()) {
     values.push_back(boundaryRow(item.value(QStringLiteral("boundary_length")).toDouble(), unit));
+    addBoundarySplitRows(values, item, unit);
   }
   // An edge's Length; a circle's by what it is: a trimmed arc's sweep is
   // under a whole turn (mitcad#3551).
@@ -856,6 +877,9 @@ QStringList measurePickInputs(const CommandState& state) {
   }
   if (filter == QStringLiteral("sketch")) {
     return {QStringLiteral("sketch_a"), QStringLiteral("sketch_b")};
+  }
+  if (filter == QStringLiteral("points")) { // mitcad#4114
+    return {QStringLiteral("point_a"), QStringLiteral("point_b")};
   }
   return {QStringLiteral("a"), QStringLiteral("b")};
 }
@@ -1461,6 +1485,16 @@ bool isCurveShape(const TopoDS_Shape& shape) {
   return !shape.IsNull() && TopExp_Explorer(shape, TopAbs_EDGE).More() && !TopExp_Explorer(shape, TopAbs_FACE).More();
 }
 
+// Measure's lengths: the design's unit and display (mitcad#1165,
+// mitcad#3252), with "Also show in inches|millimeters" on each length,
+// area and volume also in the other unit (mitcad#4288: "25.4 mm (1.000
+// in)"); coordinates stay in the design's unit alone.
+LengthFormat measureLengthFormat(const CommandContext& context) {
+  LengthFormat format = context.lengthFormat();
+  format.otherUnit = measureOtherUnitSetting();
+  return format;
+}
+
 // Two faces' Total area and two edges' Total length (mitcad#3551): the sum
 // of the picks' own values, a row of the pair's under the others.
 Inspection::Value totalRow(const QString& name, const QString& value) {
@@ -1482,7 +1516,7 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
     result.error = QObject::tr("The selection is not there any more.");
     return result;
   }
-  const LengthFormat unit = context.lengthFormat();
+  const LengthFormat unit = measureLengthFormat(context);
   // A pick's rows: a sketch curve's or point's by what it is, in the shown
   // coordinates (mitcad#3702), a 2D sketch line's angle in its own sketch;
   // a body's edge or vertex as the view shows it.
@@ -1643,6 +1677,159 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
 }
 
 // ---------------------------------------------------------------------------
+// Measure's Points on Faces (mitcad#4114, app/COMMANDS.md "Measure's Points
+// on Faces"): each pick is the point where its click hit a face, with no
+// snap to the face's vertices, edges or the sketches on it; two such points
+// give their straight Distance with Δx, Δy and Δz, as two fixed points do
+// (mitcad#3611), and the click after the pair starts a new one.
+
+const QString kPointsFilter = QStringLiteral("points");
+const QString kClickPoint1 = QStringLiteral("point_a");
+const QString kClickPoint2 = QStringLiteral("point_b");
+// Set (a state text, not an input) while Point 2 completes the pair that
+// Point 1 started: the next click on a face is the next pair's Point 1.
+const QString kClickPointsPaired = QStringLiteral("points_paired");
+
+bool pointsOnFaces(const CommandState& state) {
+  return state.choice(QStringLiteral("filter")) == kPointsFilter;
+}
+
+// Where a pick's click hit its face, in the design's coordinates: the
+// `measure` query's `at`, placed by the pick's occurrence and the explode
+// view shown, as the click's callout is placed (mitcad#3551); none without
+// a click.
+std::optional<gp_Pnt> clickedPoint(const SelectionItem& item, const CommandContext& context) {
+  if (!item.at) {
+    return std::nullopt;
+  }
+  const std::array<double, 3>& at = *item.at;
+  QJsonObject request{{QStringLiteral("query"), QStringLiteral("measure")},
+                      {QStringLiteral("a"), measureRef(item)},
+                      {QStringLiteral("a_at"), QJsonArray{at[0], at[1], at[2]}}};
+  if (const QJsonObject exploded = context.shownExplode(); !exploded.isEmpty()) {
+    request.insert(QStringLiteral("explode"), exploded);
+  }
+  const QJsonObject answer = context.queryObject(request);
+  return jsonPoint(answer.value(QStringLiteral("a")).toObject().value(QStringLiteral("at")));
+}
+
+// A clicked point's group: "Point 1: on spherical face" with its X, Y and
+// Z, each painting the point while the pointer is over it.
+Inspection::Group clickedPointGroup(int number, const SelectionItem& item, const gp_Pnt& p,
+                                    const CommandContext& context, const LengthFormat& unit) {
+  Inspection::Group group;
+  group.title = QObject::tr("Point %1: on %2").arg(number).arg(pickKind(item, context));
+  const std::array<std::pair<QString, double>, 3> coordinates = {
+      std::make_pair(QObject::tr("X"), p.X()), std::make_pair(QObject::tr("Y"), p.Y()),
+      std::make_pair(QObject::tr("Z"), p.Z())};
+  for (const auto& [name, value] : coordinates) {
+    Inspection::Value row = valueRow(name, coordinateRowText(value, unit));
+    row.places = pointPlaces(p);
+    group.values.push_back(row);
+  }
+  return group;
+}
+
+// Point 1 alone, or Point 1 and Point 2: their Distance first, larger, with
+// Δx, Δy and Δz under it, then each point's group; in the view the line
+// between them with a dot at each end, the marks 1 and 2, the components'
+// path and the callouts (mitcad#3551); Point 1 alone its dot and mark 1.
+Inspection measureClickedPoints(const CommandState& state, const CommandContext& context) {
+  Inspection result;
+  result.record.inputs = QStringList{kClickPoint1, kClickPoint2};
+  result.record.clicks = true;
+  const Selection& firsts = state.items(kClickPoint1);
+  if (firsts.isEmpty()) {
+    return result;
+  }
+  const SelectionItem& first = firsts.first();
+  const Selection& seconds = state.items(kClickPoint2);
+  const SelectionItem* second = seconds.isEmpty() ? nullptr : &seconds.first();
+  const std::optional<gp_Pnt> p = clickedPoint(first, context);
+  const std::optional<gp_Pnt> q = second != nullptr ? clickedPoint(*second, context) : std::nullopt;
+  if (!p || (second != nullptr && !q)) {
+    result.error = QObject::tr("Where the face was clicked is not known: click the face again.");
+    return result;
+  }
+  const LengthFormat unit = measureLengthFormat(context);
+  const QString unitName = unit.unit.isEmpty() ? QStringLiteral("mm") : unit.unit;
+  QStringList lines;
+  // In mm for the UI tests, as Measure's other log lines.
+  QStringList log{QStringLiteral("point 1 %1").arg(pointText(*p))};
+  TopoDS_Compound drawn;
+  BRep_Builder builder;
+  builder.MakeCompound(drawn);
+  if (q) {
+    const double distance = p->Distance(*q);
+    const QString between = QObject::tr("From %1 to %2").arg(pointTextIn(*p, unit), pointTextIn(*q, unit));
+    Inspection::Value distanceRow = valueRow(QObject::tr("Distance"), lengthInUnit(distance, unit));
+    distanceRow.main = true;
+    distanceRow.tip = between;
+    distanceRow.places = segmentPlaces(*p, *q);
+    result.values.push_back(distanceRow);
+    // The same components in the rows and the view.
+    const std::array<MeasureComponent, 3> components = measureComponents(*p, *q, unit);
+    insertComponentRows(result.values, components);
+    addDistanceReadout(result.readout, *p, *q, distanceReadoutRow(result.values.front()), components);
+    addDimension(builder, drawn, *p, *q);
+    lines << QStringLiteral("<b>%1: %2</b>").arg(QObject::tr("Distance"), lengthInUnit(distance, unit));
+    lines << QObject::tr("Δx %1, Δy %2, Δz %3 %4")
+                 .arg(coordinateInUnit(q->X() - p->X(), unit), coordinateInUnit(q->Y() - p->Y(), unit),
+                      coordinateInUnit(q->Z() - p->Z(), unit), unitName);
+    lines << between;
+    log << QStringLiteral("point 2 %1").arg(pointText(*q)) << QStringLiteral("distance %1").arg(n(distance))
+        << QStringLiteral("delta %1").arg(pointText(gp_Pnt(q->XYZ() - p->XYZ())));
+    result.record.values << QStringLiteral("%1 %2").arg(QObject::tr("Distance"), lengthInUnit(distance, unit));
+  } else {
+    // Point 1 alone: its dot and mark 1 until Point 2 is clicked.
+    result.readout.first = *p;
+    addDimension(builder, drawn, *p, *p);
+    lines << QObject::tr("Position: %1").arg(pointTextIn(*p, unit));
+    result.record.values << QStringLiteral("%1 %2").arg(QObject::tr("Position"), pointTextIn(*p, unit));
+  }
+  result.groups.push_back(clickedPointGroup(1, first, *p, context, unit));
+  if (q) {
+    result.groups.push_back(clickedPointGroup(2, *second, *q, context, unit));
+  }
+  // The last point's callout with its X, Y and Z, at the point.
+  Inspection::Group& last = result.groups.back();
+  addPickCallout(result.readout, last, q ? 2 : 1, calloutNames(last.values, false), q ? *q : *p);
+  // Another spot on the same face is another measurement: its callouts
+  // placed afresh.
+  result.readout.identity = readoutIdentity(first, second) + QLatin1Char('\n') + pointText(*p) +
+                            (q ? QLatin1Char('\n') + pointText(*q) : QString());
+  TopoDS_Iterator anything(drawn);
+  if (anything.More()) {
+    result.shape = drawn;
+    result.measurementWire = true;
+  }
+  result.text = lines.join(QStringLiteral("<br>"));
+  result.log = log.join(QStringLiteral(", "));
+  // For the history (mitcad#648): "Point on Face of Body1 ↔ Point on Face
+  // of Body1", its main value and "Point ↔ Point".
+  result.record.picked = QObject::tr("Point on %1").arg(pickedName(first, context));
+  result.record.kinds = QObject::tr("Point");
+  if (second != nullptr) {
+    result.record.picked += QStringLiteral(" ↔ ") + QObject::tr("Point on %1").arg(pickedName(*second, context));
+    result.record.kinds += QStringLiteral(" ↔ ") + QObject::tr("Point");
+  }
+  result.record.main = mainValue(result);
+  return result;
+}
+
+// Point 2's click (mitcad#4114): with the pair complete, the next pair's
+// Point 1, Point 2 emptied for its click; else Point 2, where it was
+// clicked now (also on the face it holds already).
+void clickPoint2(const SelectionItem& item, CommandState& state, const CommandContext&) {
+  if (!state.text(kClickPointsPaired).isEmpty()) {
+    state.setItems(kClickPoint1, Selection{item});
+    state.setItems(kClickPoint2, Selection());
+  } else {
+    state.setItems(kClickPoint2, Selection{item});
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Measure
 
 CommandDef measureCommand() {
@@ -1681,13 +1868,16 @@ CommandDef measureCommand() {
   const auto sketches = [](const CommandState& s) {
     return s.choice(QStringLiteral("filter")) == QStringLiteral("sketch");
   };
-  const auto geometry = [bodies, sketches](const CommandState& s) { return !bodies(s) && !sketches(s); };
+  const auto geometry = [bodies, sketches](const CommandState& s) {
+    return !bodies(s) && !sketches(s) && !pointsOnFaces(s);
+  };
   const SelectFilter sketchKinds = SelectKind::SketchCurve | SelectKind::SketchPoint;
   def.inputs = {
       choiceInput(QStringLiteral("filter"), QObject::tr("Selection Filter"),
                   {{QStringLiteral("geometry"), QStringLiteral("Faces, Edges and Vertices")},
                    {QStringLiteral("bodies"), QStringLiteral("Bodies")},
-                   {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")}},
+                   {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")},
+                   {kPointsFilter, QStringLiteral("Points on Faces")}},
                   QStringLiteral("geometry")),
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withVisible(geometry)
@@ -1706,6 +1896,22 @@ CommandDef measureCommand() {
       selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1)
           .withVisible(sketches)
           .withActiveAfterPreselection(),
+      // Points on Faces (mitcad#4114): the points where two clicks hit
+      // faces, the point under the pointer marked instead of the face; a
+      // new pick of Point 1 opens a pair, Point 2's completes it, and the
+      // click after it starts the next pair (clickPoint2).
+      selectionInput(kClickPoint1, QObject::tr("Point 1"), SelectKind::Face, 1, 1)
+          .withVisible(pointsOnFaces)
+          .withClickPoints()
+          .withOnChange([](CommandState& s, const CommandContext&) { s.setText(kClickPointsPaired, QString()); }),
+      selectionInput(kClickPoint2, QObject::tr("Point 2"), SelectKind::Face, 0, 1)
+          .withVisible(pointsOnFaces)
+          .withClickPoints()
+          .withOnPick(clickPoint2, true)
+          .withOnChange([](CommandState& s, const CommandContext&) {
+            s.setText(kClickPointsPaired,
+                      s.items(kClickPoint2).isEmpty() ? QString() : QStringLiteral("paired"));
+          }),
       // The coordinates of the positions, directions and Δx, Δy, Δz
       // (mitcad#3702): the design's, or the sketch's own while every pick
       // is of one sketch occurrence; shown only then.
@@ -1741,6 +1947,9 @@ CommandDef measureCommand() {
   // Annotate menu add are undo steps of their own outside the panel.
   def.closeOnly = true;
   def.inspect = [bodies, sketches](const CommandState& state, const CommandContext& context) {
+    if (pointsOnFaces(state)) {
+      return measureClickedPoints(state, context); // mitcad#4114
+    }
     Inspection result;
     // The inputs that hold the picks, also for the history (mitcad#648).
     const QStringList inputs = bodies(state)     ? QStringList{QStringLiteral("body_a"), QStringLiteral("body_b")}
@@ -1782,7 +1991,7 @@ CommandDef measureCommand() {
     std::optional<gp_Pnt> lastEnd;
     // Shown in the design's unit (mitcad#1165) and its display of lengths
     // (mitcad#3252); the log stays in mm.
-    const LengthFormat unit = context.lengthFormat();
+    const LengthFormat unit = measureLengthFormat(context);
     const auto delta = [&unit](double millimetres) { return coordinateInUnit(millimetres, unit); };
     parts << describeMeasured(answer.value(QStringLiteral("a")).toObject(), log, unit);
     if (answer.contains(QStringLiteral("b"))) {
@@ -2551,16 +2760,28 @@ CommandDef sectionCommand() {
   def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
     SelectionItem plane = itemOf(analysis.value(QStringLiteral("plane")), context);
     if (plane.isValid()) {
+      bool resolved = true;
       if (analysis.value(QStringLiteral("occurrence")).isString()) {
         plane.occurrence = analysis.value(QStringLiteral("occurrence")).toString();
       } else {
         // Older saved analyses had no occurrence. Resolve only an
         // unambiguous component; never silently pick a repeated instance.
-        plane.occurrence = context.queryObject({{QStringLiteral("query"), QStringLiteral("section_plane")},
-            {QStringLiteral("plane"), analysis.value(QStringLiteral("plane"))}})
-                               .value(QStringLiteral("occurrence")).toString();
+        // Refused (the plane's body or sketch deleted since, or a repeated
+        // component), the plane is left to pick again instead of the
+        // refusal ending the application (mitcad#4158).
+        try {
+          plane.occurrence = context.queryObject({{QStringLiteral("query"), QStringLiteral("section_plane")},
+              {QStringLiteral("plane"), analysis.value(QStringLiteral("plane"))}})
+                                 .value(QStringLiteral("occurrence")).toString();
+        } catch (const std::exception& refused) {
+          resolved = false;
+          qInfo().noquote() << QStringLiteral("Section Analysis: the saved plane left unpicked: %1")
+                                   .arg(QString::fromUtf8(refused.what()));
+        }
       }
-      state.items(QStringLiteral("plane")) = {plane};
+      if (resolved) {
+        state.items(QStringLiteral("plane")) = {plane};
+      }
     }
     state.setText(QStringLiteral("offset"), lengthText(analysis.value(QStringLiteral("offset")).toDouble(), context));
     state.setChecked(QStringLiteral("flip"), analysis.value(QStringLiteral("flip")).toBool());

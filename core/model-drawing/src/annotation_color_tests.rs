@@ -30,6 +30,7 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         view_box,
         text: 3.5,
         standard: Standard::Iso,
+        separator: crate::DecimalSeparator::Point,
     }
 }
 

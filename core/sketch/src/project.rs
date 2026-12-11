@@ -2579,6 +2579,19 @@ fn settle_pairs(
 /// starting from the last one's solution, as a dimension change is (the
 /// solver's continuation); one solve when they moved little or a step
 /// does not solve.
+///
+/// The steps are first those of the sketch's size alone
+/// ([`FollowSteps::by_size`]), as up to 0.84. The finer steps that an
+/// aligned distance shorter than a step asks for (mitcad#3766) are taken
+/// only when those come out with such a distance turned round, or do not
+/// solve (mitcad#4248): a solve whose fixed geometry is not exact (a linked
+/// curve whose end lies a few millionths of a millimetre off its arc) ends a
+/// few millionths of a millimetre elsewhere after other steps, and a
+/// reported design whose sketch on a face followed a 5 mm move with a
+/// 0.2 mm distance in it came out so after 16 steps instead of one: a sweep
+/// of its profile then joined a 0.2 mm side face into its neighbour on the
+/// same plane, and nine later features failed. Designs keep the result
+/// they were built on.
 pub fn solve_followed(
     def: &SketchDef,
     followed: &SketchDef,
@@ -2586,6 +2599,30 @@ pub fn solve_followed(
     name: &dyn Fn(ParamId) -> String,
 ) -> Result<Solved, SolveError> {
     let steps = follow_steps(def, followed);
+    let solved = solve_followed_in(def, followed, steps.by_size, value, name);
+    let turned = match &solved {
+        Ok(solved) => distance_turned(def, solved),
+        Err(_) => true,
+    };
+    if steps.by_reach > steps.by_size
+        && turned
+        && let Some(stepped) = solve_in_steps(def, followed, steps.by_reach, value, name)
+    {
+        return Ok(stepped);
+    }
+    solved
+}
+
+/// [`solve_followed`] in `steps` steps: one solve when that is one or a
+/// step does not solve, and finer steps after one solve that put an arc on
+/// the other side of its chord.
+fn solve_followed_in(
+    def: &SketchDef,
+    followed: &SketchDef,
+    steps: usize,
+    value: &mut dyn FnMut(ParamId) -> Result<f64, String>,
+    name: &dyn Fn(ParamId) -> String,
+) -> Result<Solved, SolveError> {
     if steps > 1
         && let Some(solved) = solve_in_steps(def, followed, steps, value, name)
     {
@@ -2659,14 +2696,61 @@ fn flipped(before: &BTreeMap<EntityUid, f64>, now: &BTreeMap<EntityUid, f64>) ->
     })
 }
 
+/// Whether a driving aligned distance between two points of `def` points
+/// the other way in `solved` than in the stored sketch (mitcad#3766,
+/// mitcad#4248): such a distance has no side, and a point held 0.5 mm from
+/// the end of a projected line that moved 1.2 mm in a step came out 0.5 mm
+/// on the other side of it.
+fn distance_turned(def: &SketchDef, solved: &Solved) -> bool {
+    let stored: HashMap<EntityUid, P2> = def
+        .entities
+        .iter()
+        .filter_map(|e| match e.kind {
+            EntityKind::Point { at } => Some((e.id, at)),
+            _ => None,
+        })
+        .collect();
+    def.dimensions
+        .iter()
+        .filter(|d| d.value.is_some())
+        .any(|d| match d.kind {
+            DimensionKind::Distance { a, b } => {
+                let (Some(&a0), Some(&b0), Some(&a1), Some(&b1)) = (
+                    stored.get(&a),
+                    stored.get(&b),
+                    solved.points.get(&a),
+                    solved.points.get(&b),
+                ) else {
+                    return false;
+                };
+                let (before, now) = (sub(b0, a0), sub(b1, a1));
+                norm(before) > 1e-6 && dot2(before, now) < 0.0
+            }
+            _ => false,
+        })
+}
+
+/// The steps of [`solve_followed`] (mitcad#4248).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FollowSteps {
+    /// One for each tenth of the sketch's size the farthest point moves,
+    /// at most 16: the steps up to 0.84, taken first.
+    pub by_size: usize,
+    /// As many again where a step also moves less than half the shortest
+    /// aligned distance the driving dimensions hold between two points
+    /// (mitcad#3766), at most 16; at least `by_size`.
+    pub by_reach: usize,
+}
+
 /// The steps of [`solve_followed`]: one for each tenth of the sketch's
-/// size the farthest point moves, at most 16. A step also moves less than
-/// half the shortest aligned distance its driving dimensions hold between
-/// two points (mitcad#3766): such a distance has no side, and a point held
-/// 0.5 mm from the end of a projected line that moved 1.2 mm in a step
-/// came out 0.5 mm on the other side of it, off the line's piece, and the
-/// triangle it closed was no profile any more.
-fn follow_steps(def: &SketchDef, followed: &SketchDef) -> usize {
+/// size the farthest point moves, at most 16; and the finer ones in which a
+/// step also moves less than half the shortest aligned distance its
+/// driving dimensions hold between two points (mitcad#3766): such a
+/// distance has no side, and a point held 0.5 mm from the end of a
+/// projected line that moved 1.2 mm in a step came out 0.5 mm on the other
+/// side of it, off the line's piece, and the triangle it closed was no
+/// profile any more.
+pub(crate) fn follow_steps(def: &SketchDef, followed: &SketchDef) -> FollowSteps {
     let at = |e: &Entity| match e.kind {
         EntityKind::Point { at } => Some(at),
         _ => None,
@@ -2686,8 +2770,12 @@ fn follow_steps(def: &SketchDef, followed: &SketchDef) -> usize {
         .filter_map(|(old, new)| Some(dist(at(old)?, at(new)?)))
         .fold(0.0, f64::max);
     if !(size.is_finite() && size > 0.0) {
-        return 1;
+        return FollowSteps {
+            by_size: 1,
+            by_reach: 1,
+        };
     }
+    let count = |step: f64| ((farthest / step).ceil() as usize).clamp(1, 16);
     let points: HashMap<EntityUid, P2> = def
         .entities
         .iter()
@@ -2703,8 +2791,11 @@ fn follow_steps(def: &SketchDef, followed: &SketchDef) -> usize {
         })
         .filter(|d| *d > 1e-6)
         .fold(f64::INFINITY, f64::min);
-    let step = (0.1 * size).min(0.5 * reach);
-    ((farthest / step).ceil() as usize).clamp(1, 16)
+    let by_size = count(0.1 * size);
+    FollowSteps {
+        by_size,
+        by_reach: count((0.1 * size).min(0.5 * reach)).max(by_size),
+    }
 }
 
 fn solve_in_steps(

@@ -65,6 +65,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import library_previews as previews  # noqa: E402
 import library_tags  # noqa: E402
 import connector_holes  # noqa: E402
+import library_keep  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
@@ -2907,7 +2908,7 @@ def box_preview(low, high):
     return png(SIZE, SIZE, raster(polygons))
 
 
-def preview(ctx, design, made, mcp_bounds):
+def preview(ctx, design, made, mcp_bounds, part_id):
     if made["kind"] == "section":
         return section_preview(made["curves"])
     if ctx.render:
@@ -2917,7 +2918,17 @@ def preview(ctx, design, made, mcp_bounds):
                      check=False)
         if result.returncode == 0 and os.path.isfile(target) and os.path.getsize(target) <= 512 << 10:
             with open(target, "rb") as f:
-                return f.read()
+                image = f.read()
+            # A part drawn as a speck in an empty tile (mitcad#4275): the
+            # view framed far more than the part; a warning (an error with
+            # --strict), the picture kept for a look.
+            try:
+                problem = previews.framing_problem(image)
+            except previews.PreviewError as e:
+                problem = f"the picture cannot be read ({e})"
+            if problem:
+                previews.warn(f"{part_id}: the preview is framed wrongly: {problem}")
+            return image
     return box_preview(*mcp_bounds)
 
 
@@ -3524,8 +3535,11 @@ def studio_preview(ctx, design, entry):
     except previews.PreviewError as e:
         previews.warn(f"{entry['id']}: the preview was not rendered ({e}); drawn instead")
         return None
+    image, same = library_keep.keep_picture(old, image)
+    if same and how != "kept":
+        how = f"kept, the same picture as {how}"
     print(f"preview {entry['id']}: {how} ({entry.get('appearance')})")
-    if how.startswith("rendered without"):
+    if "rendered without" in how:
         previews.PROBLEMS.append(f"{entry['id']}: {how}")
     return image
 
@@ -3575,19 +3589,26 @@ def make_part(ctx, mcp, entry):
     path = f"{category}/{entry['id']}.mitcad"
     target = os.path.join(ctx.out, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copyfile(design, target)
+    # The library's design and pictures are kept where the new ones hold
+    # and show the same (mitcad#4270: a rewritten copy stays in the
+    # library's history, which every Fetch gets).
+    if library_keep.copy_design(ctx.cli, design, target, ctx.scratch):
+        print(f"design {entry['id']}: kept (the same design)")
     os.makedirs(os.path.join(ctx.out, "previews"), exist_ok=True)
     # A timber board's rows each from its end (mitcad#484); the part's
     # picture its default row's.
     by_row = row_previews(ctx, mcp, design, entry)
     # A fastener in the studio (mitcad#526): one picture per part, its rows
-    # differing in size only.
-    image = studio_preview(ctx, design, entry) if is_fastener(entry) and not by_row else None
+    # differing in size only. Rendered from the library's design, so that
+    # a kept design keeps its picture without a render (its key).
+    image = studio_preview(ctx, target, entry) if is_fastener(entry) and not by_row else None
     if by_row:
         image = by_row.get(entry.get("default") or entry["rows"][0]["name"])
     elif image is None:
-        image = preview(ctx, design, made, design_bounds(mcp, ctx, design) if made["kind"] != "section" else None)
+        image = preview(ctx, design, made, design_bounds(mcp, ctx, design) if made["kind"] != "section" else None,
+                        entry["id"])
     preview_path = f"previews/{entry['id']}.png"
+    image, _ = library_keep.keep_picture(library_keep.read_old(os.path.join(ctx.out, preview_path)), image)
     with open(os.path.join(ctx.out, preview_path), "wb") as f:
         f.write(image)
     component = {"id": entry["id"], "path": path, "category": category, "name": entry["name"]}
@@ -3600,6 +3621,7 @@ def make_part(ctx, mcp, entry):
         component["row_previews"] = {}
         for row, data in by_row.items():
             row_path = f"previews/{entry['id']}-{row}.png"
+            data, _ = library_keep.keep_picture(library_keep.read_old(os.path.join(ctx.out, row_path)), data)
             with open(os.path.join(ctx.out, row_path), "wb") as f:
                 f.write(data)
             component["row_previews"][row] = row_path

@@ -196,7 +196,7 @@ impl DraftDef {
         before: Option<&K::Shape>,
     ) -> Result<([f64; 3], [f64; 3]), String> {
         let not_planar = || "the fixed plane of the draft is not a planar face".to_owned();
-        match resolve_tool(ctx, &self.plane, self.offset, None)? {
+        match resolve_tool(ctx, &self.plane, self.offset, None, &[])? {
             Resolved::Plane { origin, normal } => Ok((origin, normal)),
             Resolved::Face { shape, face } => {
                 let on = match (&self.plane, before) {
@@ -261,7 +261,7 @@ impl<K: Kernel> Evaluate<K> for DraftDef {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
         let fixed_edges = ctx.require_edges(self.body, &shape, &self.fixed_edges)?;
-        let plane = resolve_tool(ctx, &self.plane, self.offset, None)?;
+        let plane = resolve_tool(ctx, &self.plane, self.offset, None, &[])?;
         let spec = DraftSpec {
             faces: &faces,
             plane: plane.input(),

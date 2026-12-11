@@ -252,6 +252,9 @@ impl FaceMap {
             Self::Curved(d) => match d.surface {
                 DevelopedSurface::Cylinder { .. } => DecalSurface::Cylinder,
                 DevelopedSurface::Cone { .. } => DecalSurface::Cone,
+                // (Decals lie on cylinders and cones of revolution only; a
+                // general one, mitcad#4290, is no decal's face.)
+                DevelopedSurface::Ruled(_) => DecalSurface::Plane,
             },
         }
     }
@@ -490,6 +493,8 @@ fn decal_mesh(
     let (unrolled, middle) = match map {
         FaceMap::Plane(_) => (Unrolled::Flat, placement.center),
         FaceMap::Curved(d) => match d.surface {
+            // (Not a decal's face, mitcad#4290.)
+            DevelopedSurface::Ruled(_) => (Unrolled::Flat, placement.center),
             DevelopedSurface::Cylinder { radius } => (
                 Unrolled::Around {
                     period: TAU * radius,

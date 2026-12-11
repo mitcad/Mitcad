@@ -229,6 +229,9 @@ pub mod ffi {
         ) -> Result<SheetDevelopedFace>;
         /// How the face bends (mitcad#2435).
         fn sheet_face_bending(shape: &Shape, face: &str) -> Result<SheetFaceBending>;
+        /// A cylindrical or conical face laid flat at its own surface
+        /// (mitcad#4131).
+        fn face_own_development(shape: &Shape, face: &str) -> Result<SheetDevelopedFace>;
     }
 }
 
@@ -742,6 +745,22 @@ pub fn face_development(
     let names: Vec<String> = faces.iter().map(ToString::to_string).collect();
     let developed = ffi::sheet_face_development(occt(shape)?, &names, neutral_depth, thickness)
         .map_err(failed)?;
+    read_development(developed)
+}
+
+/// The face of `shape` on a cylinder or cone laid flat at its own surface
+/// (mitcad#4131).
+pub fn own_face_development(
+    shape: &SharedPtr<Shape>,
+    face: &FaceName,
+) -> Result<SheetFaceDevelopment, KernelError> {
+    let developed = ffi::face_own_development(occt(shape)?, &face.to_string()).map_err(failed)?;
+    read_development(developed)
+}
+
+fn read_development(
+    developed: ffi::SheetDevelopedFace,
+) -> Result<SheetFaceDevelopment, KernelError> {
     Ok(SheetFaceDevelopment {
         oblique: developed.oblique.then_some(ObliqueCircle {
             centre: developed.centre,

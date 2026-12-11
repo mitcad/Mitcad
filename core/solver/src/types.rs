@@ -795,7 +795,9 @@ pub enum DragGoal {
         point: PointId,
         target: [f64; 2],
     },
-    /// Radius of a circle (arcs: drag an end point instead).
+    /// Radius of a circle (arcs: drag an end point instead), or the minor
+    /// radius of an ellipse or an elliptical arc (mitcad#3899), whose ends
+    /// then keep their ellipse parameters as far as the constraints allow.
     Radius {
         entity: EntityId,
         target: f64,

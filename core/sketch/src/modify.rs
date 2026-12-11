@@ -208,6 +208,31 @@ fn rigid_motion(pairs: &[(P2, P2)], turn: &Map2, selected: bool, tolerance: f64)
     .then_some(motion)
 }
 
+/// An ellipse's axes where it is now (mitcad#3899): its centre, the unit
+/// direction of its major axis `u` and the one a quarter turn from it `n`,
+/// and the radius along each.
+#[derive(Debug, Clone, Copy)]
+struct EllipseFrame {
+    center: P2,
+    u: P2,
+    n: P2,
+    major: f64,
+    minor: f64,
+}
+
+impl EllipseFrame {
+    /// Its point at ellipse parameter `t`.
+    fn point(&self, t: f64) -> P2 {
+        add(
+            self.center,
+            add(
+                scale(self.u, self.major * t.cos()),
+                scale(self.n, self.minor * t.sin()),
+            ),
+        )
+    }
+}
+
 /// What a drag pulls on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DragTarget {
@@ -217,6 +242,12 @@ pub enum DragTarget {
     By(EntityUid, P2),
     /// A circle's radius.
     Radius(EntityUid, f64),
+    /// A curve grabbed at a point of it (`from`) toward a position (`to`,
+    /// mitcad#3899): its points by the offset, as [`DragTarget::By`]. An
+    /// ellipse or an elliptical arc dragged alone then takes what its
+    /// held points leave with its radii, so its grabbed point follows the
+    /// pointer as far as the constraints allow.
+    Grab(EntityUid, P2, P2),
 }
 
 impl SketchEdit<'_> {
@@ -236,11 +267,34 @@ impl SketchEdit<'_> {
             .collect()
     }
 
+    /// A point a projection made for itself, not as a point of its own
+    /// curves (mitcad#4128): a vertex projected, or where the sketch's plane
+    /// crosses an edge. Curves joined to it later (another pick's section
+    /// through that point) do not take it when they are deleted; deleting
+    /// it by name still does.
+    fn projected_on_its_own(&self, point: EntityUid) -> bool {
+        self.def
+            .projections
+            .iter()
+            .chain(&self.def.unlinked_projections)
+            .any(|p| {
+                p.entities.iter().any(|r| r.is_point() && r.uid() == point)
+                    && !p.entities.iter().any(|r| {
+                        !r.is_point()
+                            && self
+                                .def
+                                .entity(r.uid())
+                                .is_some_and(|e| e.kind.points().contains(&point))
+                    })
+            })
+    }
+
     // Deleting.
 
     /// Deletes entities, texts, constraints and dimensions. A deleted point
     /// takes the curves that use it; a deleted curve takes its points no
-    /// other curve uses; constraints and dimensions on deleted entities go
+    /// other curve uses, except a point a projection made for itself
+    /// (`projected_on_its_own`, mitcad#4128); constraints and dimensions on deleted entities go
     /// too. A pattern's copy deleted leaves its instance out of the
     /// pattern, the rest of that instance plain sketch geometry
     /// ([`SketchEdit::skip_deleted_copies`], mitcad#2007). A deleted
@@ -320,7 +374,7 @@ impl SketchEdit<'_> {
                     .users(p)
                     .iter()
                     .any(|u| *u != c && !entities.contains(u));
-                if !still_used {
+                if !still_used && !self.projected_on_its_own(p) {
                     entities.insert(p);
                 }
             }
@@ -912,6 +966,15 @@ impl SketchEdit<'_> {
     /// drag), and stores the result. What a derived offset computes pulls
     /// its source chain by as much (see [`SketchEdit::moved_points`]).
     pub fn drag(&mut self, targets: &[DragTarget]) -> Result<(), String> {
+        if let [DragTarget::Grab(c, from, to)] = *targets
+            && self.computing_offset(c).is_none()
+            && matches!(
+                self.curve(c)?.kind,
+                EntityKind::Ellipse { .. } | EntityKind::EllipticalArc { .. }
+            )
+        {
+            return self.drag_ellipse_rim(c, from, to);
+        }
         let mut goals = Vec::new();
         for target in targets {
             match *target {
@@ -928,6 +991,13 @@ impl SketchEdit<'_> {
                 }
                 DragTarget::By(c, by) => {
                     self.curve(c)?;
+                    for p in self.moved_points(c)? {
+                        goals.push(Goal::Point(p, add(self.at(p)?, by)));
+                    }
+                }
+                DragTarget::Grab(c, from, to) => {
+                    self.curve(c)?;
+                    let by = sub(to, from);
                     for p in self.moved_points(c)? {
                         goals.push(Goal::Point(p, add(self.at(p)?, by)));
                     }
@@ -956,6 +1026,113 @@ impl SketchEdit<'_> {
     /// outside it holds it back.
     pub fn drag_together(&mut self, entities: &[Ref], by: P2) -> Result<(), String> {
         self.move_entities(entities, &Map2::translation(by))
+    }
+
+    /// The rim of an ellipse or an elliptical arc dragged from `from` (a
+    /// point of it) toward `to` (mitcad#3899, GitHub mitcad/Mitcad#1348).
+    /// First its points are pulled by the offset, as any curve's: a free
+    /// curve moves with the pointer. Where its centre or major point is
+    /// held and the grabbed point stays short of the pointer, its radii
+    /// take the rest in a second solve of the same drag: the point at the
+    /// grabbed ellipse parameter goes to the pointer along each axis, the
+    /// minor radius by its goal, the major one by the major point along
+    /// its axis, with the centre held where it is. A radius a dimension
+    /// drives or the constraints hold stays; a grab near the end of an
+    /// axis leaves the other axis's radius (a pull along it cannot change
+    /// it). The radii may cross: the curve stays an ellipse with its axes
+    /// in the order its dimensions name them. An elliptical arc's ends
+    /// keep their ellipse parameters as far as the constraints allow.
+    fn drag_ellipse_rim(&mut self, c: EntityUid, from: P2, to: P2) -> Result<(), String> {
+        let Some(before) = self.ellipse_frame(c)? else {
+            return Ok(());
+        };
+        // The grabbed point's ellipse parameter.
+        let d = sub(from, before.center);
+        let t = (dot(d, before.n) / before.minor).atan2(dot(d, before.u) / before.major);
+        let by = sub(to, from);
+        let mut goals = Vec::new();
+        for p in self.moved_points(c)? {
+            goals.push(Goal::Point(p, add(self.at(p)?, by)));
+        }
+        let start = self.def.clone();
+        self.drag_goals(&goals)?;
+        let Some(mut now) = self.ellipse_frame(c)? else {
+            return Ok(());
+        };
+        // At the pointer (to the solve's accuracy): the curve went with it.
+        let near = 1e-6 * before.major.max(before.minor).max(1.0);
+        if dist(now.point(t), to) <= near {
+            return Ok(());
+        }
+        // The ellipse itself stayed (its centre and major point held): the
+        // pull only slid an elliptical arc's free ends along it. The radii
+        // take the drag from where it started, so the ends keep their
+        // places on the ellipse.
+        if dist(now.center, before.center) <= near
+            && dist(scale(now.u, now.major), scale(before.u, before.major)) <= near
+        {
+            self.def = start;
+            now = before;
+        }
+        // The pointer in the moved ellipse's axes; each radius that puts
+        // the grabbed parameter's point there along its axis, kept
+        // positive. A grab within this of an axis's end leaves the other
+        // radius as it is.
+        const ALONG: f64 = 0.2;
+        const SMALLEST: f64 = 1e-3;
+        let local = sub(to, now.center);
+        let (x, y) = (dot(local, now.u), dot(local, now.n));
+        let (cos, sin) = (t.cos(), t.sin());
+        let (EntityKind::Ellipse { center, major, .. }
+        | EntityKind::EllipticalArc { center, major, .. }) = self.curve(c)?.kind
+        else {
+            return Ok(());
+        };
+        let mut goals = vec![Goal::Point(center, now.center)];
+        let major_to = if cos.abs() >= ALONG {
+            (x / cos).max(SMALLEST)
+        } else {
+            now.major
+        };
+        goals.push(Goal::Point(major, add(now.center, scale(now.u, major_to))));
+        if sin.abs() >= ALONG {
+            goals.push(Goal::Radius(c, (y / sin).max(SMALLEST)));
+        }
+        self.drag_goals(&goals)
+    }
+
+    /// Where an ellipse or an elliptical arc is now: its centre, major and
+    /// minor radius and axis directions; None for another curve or one
+    /// without a major axis.
+    fn ellipse_frame(&self, c: EntityUid) -> Result<Option<EllipseFrame>, String> {
+        let (EntityKind::Ellipse {
+            center,
+            major,
+            minor_radius,
+        }
+        | EntityKind::EllipticalArc {
+            center,
+            major,
+            minor_radius,
+            ..
+        }) = self.curve(c)?.kind
+        else {
+            return Ok(None);
+        };
+        let center_at = self.at(center)?;
+        let axis = sub(self.at(major)?, center_at);
+        let length = norm(axis);
+        if length <= 0.0 || minor_radius <= 0.0 {
+            return Ok(None);
+        }
+        let u = unit(axis);
+        Ok(Some(EllipseFrame {
+            center: center_at,
+            u,
+            n: perp(u),
+            major: length,
+            minor: minor_radius,
+        }))
     }
 
     fn drag_goals(&mut self, goals: &[Goal]) -> Result<(), String> {
@@ -2854,7 +3031,10 @@ impl SketchEdit<'_> {
     /// lines (a virtual sharp): the lines' shared end point when they
     /// had one, else a new point. Constraints on it stay, and a length
     /// dimension of either line becomes the distance from its far end to
-    /// the corner, so the dimensions mean what they did.
+    /// the corner, so the dimensions mean what they did. Constraints that
+    /// hold a line's middle or its length move to the line between its
+    /// far end and the corner ([`SketchEdit::keep_full_side`],
+    /// mitcad#4086).
     fn keep_corner(&mut self, corner: &Corner, a: EntityUid, b: EntityUid) -> EntityUid {
         let shared = corner.end_a == corner.end_b && self.def.entity(corner.end_a).is_some();
         let p = if shared {
@@ -2864,10 +3044,14 @@ impl SketchEdit<'_> {
             }
             p
         } else {
-            for old in [corner.end_a, corner.end_b] {
+            let p = self.add_point(corner.point);
+            for (line, old) in [(a, corner.end_a), (b, corner.end_b)] {
+                // A full side kept at an earlier corner of the line ends
+                // at this corner now (mitcad#4086).
+                self.move_full_sides(line, old, p);
                 self.drop_if_unused(old);
             }
-            self.add_point(corner.point)
+            p
         };
         for line in [a, b] {
             self.add_constraint(ConstraintKind::Coincident {
@@ -2891,8 +3075,111 @@ impl SketchEdit<'_> {
                     d.kind = DimensionKind::Distance { a: far, b: p };
                 }
             }
+            self.keep_full_side(line, far, p);
         }
         p
+    }
+
+    /// Keeps what constraints hold of a line's whole extent when a fillet
+    /// or chamfer trims it at a corner (mitcad#4086): a Midpoint on it, its
+    /// midpoint named by another constraint (`c4:mid`), an Equal length,
+    /// a Symmetric of the line as a curve and an Equal Spacing anchor at
+    /// its middle. They move to a new construction line from the line's
+    /// `far` end to the kept `corner` (the full side), so that they hold
+    /// what they held before the trim: the line's points and the points
+    /// they hold stay where they were, and the sketch keeps its degrees of
+    /// freedom (the full side's ends are points the sketch has). The full
+    /// side is made only when a constraint needs it. A later fillet or
+    /// chamfer at the line's other corner keeps that corner on the far end
+    /// (the shared point stays, [`SketchEdit::move_full_sides`] otherwise),
+    /// so the full side runs between the two kept corners.
+    fn keep_full_side(&mut self, line: EntityUid, far: EntityUid, corner: EntityUid) {
+        let held: Vec<usize> = (0..self.def.constraints.len())
+            .filter(|&i| carry_extent(&mut self.def.constraints[i].kind.clone(), line, line))
+            .collect();
+        if held.is_empty() {
+            return;
+        }
+        let forward = matches!(
+            self.def.entity(line).map(|e| &e.kind),
+            Some(EntityKind::Line { start, .. }) if *start == far
+        );
+        let (start, end) = if forward {
+            (far, corner)
+        } else {
+            (corner, far)
+        };
+        let side = self.id();
+        let mut entity = Entity::new(
+            side,
+            EntityKind::Line {
+                start,
+                end,
+                centerline: false,
+            },
+        );
+        entity.construction = true;
+        self.push(entity);
+        for i in held {
+            carry_extent(&mut self.def.constraints[i].kind, line, side);
+        }
+    }
+
+    /// Moves the full sides of `line` ([`SketchEdit::keep_full_side`])
+    /// that end at its old end `old` to the new corner point `new`: a
+    /// fillet or chamfer at a corner whose lines share no end replaces the
+    /// ends there with one new point (mitcad#4086). A full side is a
+    /// construction line from `old` to a point on `line` (its other end or
+    /// a point held on it). A distance dimension from `old` to such a point
+    /// (a length dimension an earlier corner of the line made a distance)
+    /// moves with them, so it is not lost with the old end.
+    fn move_full_sides(&mut self, line: EntityUid, old: EntityUid, new: EntityUid) {
+        let line_ends = match self.def.entity(line).map(|e| &e.kind) {
+            Some(EntityKind::Line { start, end, .. }) => [*start, *end],
+            _ => return,
+        };
+        let on_line = |q: EntityUid| {
+            line_ends.contains(&q)
+                || self.def.constraints.iter().any(|c| {
+                    c.kind
+                        == ConstraintKind::Coincident {
+                            point: Ref::Point(q),
+                            entity: Ref::Curve(line),
+                        }
+                })
+        };
+        let sides: Vec<EntityUid> = self
+            .def
+            .entities
+            .iter()
+            .filter(|e| e.construction && e.id != line)
+            .filter_map(|e| match e.kind {
+                EntityKind::Line { start, end, .. } if start == old => Some((e.id, end)),
+                EntityKind::Line { start, end, .. } if end == old => Some((e.id, start)),
+                _ => None,
+            })
+            .filter(|&(_, other)| on_line(other))
+            .map(|(id, _)| id)
+            .collect();
+        let distances: Vec<usize> = (0..self.def.dimensions.len())
+            .filter(|&i| match self.def.dimensions[i].kind {
+                DimensionKind::Distance { a, b } if a == old => on_line(b),
+                DimensionKind::Distance { a, b } if b == old => on_line(a),
+                _ => false,
+            })
+            .collect();
+        for side in sides {
+            self.move_end(side, old, new);
+        }
+        for i in distances {
+            if let DimensionKind::Distance { a, b } = &mut self.def.dimensions[i].kind {
+                for end in [a, b] {
+                    if *end == old {
+                        *end = new;
+                    }
+                }
+            }
+        }
     }
 
     /// Replaces a line's end at a corner with a new point.
@@ -3830,7 +4117,9 @@ impl SketchEdit<'_> {
     /// Keeps the shared end of two curves whose corner a fillet rounds as a
     /// point on both (mitcad#1192), as [`SketchEdit::keep_corner`] does for
     /// two lines: constraints on it stay, and a length dimension of a line
-    /// becomes the distance from its other end to the corner. `curves` are
+    /// becomes the distance from its other end to the corner; constraints
+    /// that hold a line's middle or its length move to its full side
+    /// ([`SketchEdit::keep_full_side`], mitcad#4086). `curves` are
     /// the two curves with their old ends at the corner and their new ends
     /// at the fillet. Two old ends held together (two points,
     /// [`SketchEdit::held_ends`]) stay so, each on its own curve.
@@ -3855,6 +4144,7 @@ impl SketchEdit<'_> {
                     d.kind = DimensionKind::Distance { a: far, b: p };
                 }
             }
+            self.keep_full_side(curve, far, p);
         }
     }
 
@@ -5090,6 +5380,56 @@ type FilletCorner = (EntityUid, EntityUid, Option<EntityUid>);
 /// The curve, the part taken from its corner and its whole extent.
 /// For a conic these are parameter spans, otherwise millimetres.
 type FilletTake = (EntityUid, f64, f64);
+
+/// Moves what a constraint holds of `line`'s whole extent onto `side`,
+/// the line's full side ([`SketchEdit::keep_full_side`], mitcad#4086): a
+/// Midpoint on it, its midpoint named anywhere (`c4:mid`), an Equal
+/// length, a Symmetric of it as a curve (its ends mirrored) and an Equal
+/// Spacing anchor at its middle. What holds the infinite line (a point on
+/// it, an axis, a direction, Parallel, Horizontal) stays. Whether the
+/// constraint held any (with `side` the same as `line`, a test that
+/// changes nothing).
+fn carry_extent(kind: &mut ConstraintKind, line: EntityUid, side: EntityUid) -> bool {
+    fn swap(r: &mut Ref, from: Ref, to: Ref) -> bool {
+        let hit = *r == from;
+        if hit {
+            *r = to;
+        }
+        hit
+    }
+    let mid = |r: &mut Ref| swap(r, Ref::Mid(line), Ref::Mid(side));
+    // A curve that stands for the whole line: its ends, or its middle as
+    // an anchor of an equal spacing.
+    let whole = |r: &mut Ref| swap(r, Ref::Curve(line), Ref::Curve(side)) | mid(r);
+    match kind {
+        ConstraintKind::Midpoint { curve, .. } => {
+            let hit = *curve == line;
+            if hit {
+                *curve = side;
+            }
+            hit
+        }
+        ConstraintKind::Equal { a, b } => {
+            let mut hit = false;
+            for c in [a, b] {
+                if *c == line {
+                    *c = side;
+                    hit = true;
+                }
+            }
+            hit
+        }
+        ConstraintKind::Symmetric { a, b, axis, .. } => whole(a) | whole(b) | mid(axis),
+        ConstraintKind::EqualSpacing { anchors, .. } => {
+            anchors.iter_mut().fold(false, |hit, r| whole(r) | hit)
+        }
+        ConstraintKind::Coincident { point, entity } => mid(point) | mid(entity),
+        ConstraintKind::HorizontalPoints { a, b } | ConstraintKind::VerticalPoints { a, b } => {
+            mid(a) | mid(b)
+        }
+        _ => false,
+    }
+}
 
 fn can_fillet(kind: &EntityKind) -> bool {
     matches!(

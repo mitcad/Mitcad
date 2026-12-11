@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A square tube's cap (16 items, mitcad#4018, the twelfth link of the
+# fillet and chamfer fallback chain): eight tabs on the tube's inner
+# walls (a strip 1 deep and 2 wide ending in an arrow tip 3 deep), the
+# concave edges of their feet with the walls chamfered 2.99 (#15),
+# wider than the tabs: the chamfers are cut by the tabs' sides. Each
+# wall's face runs on along the chamfer's contact past the tabs to its
+# tangent edges with the tube's rounded inside corners, which the
+# kernel took for the chamfer's continuation, and the chamfer came out
+# invalid and fell back; the face at the edge's end cuts the chamfer
+# first now (port patch 4018).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15
+volume tolerance: 1e-5

@@ -30,7 +30,8 @@ QString csvOf(const QVector<ListTable>& tables);
 
 // The tables as a plain-text table: a header row with the column names,
 // each column padded with spaces to its widest cell and two spaces between
-// columns, numbers right-aligned (a column whose cells are all numbers has
+// columns, numbers right-aligned (lengths in fractional inches too, `1
+// 1/2"`, mitcad#4287; a column whose cells are all numbers has
 // its name right-aligned too), no spaces at a line's end; a blank line
 // between tables, each table's heading before it when there are several (as
 // csvOf); every line ending in CRLF. A cell's line breaks and tabs become

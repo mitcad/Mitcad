@@ -22,6 +22,11 @@
 // - Create Sketch and Redefine Sketch Plane take such a face as
 //   `{"face", "body", "developed": {"angle"}}`, the angle putting the
 //   sketch's origin where the face was clicked (developedPlane).
+// - A general cone (straight lines through one apex) or general cylinder
+//   (parallel straight lines), such as a loft from an arc to a point or an
+//   extruded open curve, is developed by the model too (mitcad#4290); the
+//   view's map of it is the model's sampled `lattice`, drawn between the
+//   samples.
 
 #include <functional>
 #include <optional>
@@ -47,7 +52,11 @@ namespace mitcad::sketch {
 
 class SketchSurface {
 public:
-  enum class Kind { Cylinder, Cone };
+  // GeneralCone and GeneralCylinder: faces of straight lines through one
+  // apex or parallel ones that are no cone or cylinder of revolution
+  // (mitcad#4290); their axis is the face's line at the sketch's origin
+  // and their radius the face's size.
+  enum class Kind { Cylinder, Cone, GeneralCone, GeneralCylinder };
 
   // The `surface` of the `sketch` or `sketch_surface` query; none for a
   // sketch on a plane (null, or `kind` plane) and for a description it
@@ -97,6 +106,11 @@ private:
   // radial direction to the carrier origin and the direction around, and
   // a cone's distance along the generator from the apex to the origin.
   void prepare();
+  // A general face's (mitcad#4290): whether it is one, and the lattice's
+  // point or normal at a sketch point, bilinear between the samples and
+  // continued straight beyond them.
+  bool general() const { return m_kind == Kind::GeneralCone || m_kind == Kind::GeneralCylinder; }
+  gp_XYZ sampled(const std::vector<gp_XYZ>& samples, const V2& p) const;
 
   Kind m_kind = Kind::Cylinder;
   gp_Pnt m_origin;
@@ -110,6 +124,13 @@ private:
   gp_Dir m_x{1.0, 0.0, 0.0};
   gp_Dir m_y{0.0, 1.0, 0.0};
   double m_rho0 = 0.0;
+  // A general face's lattice (mitcad#4290): `m_count` by `m_count` sketch
+  // points at equal steps from `m_from` to `m_to`, row by row along x.
+  V2 m_from;
+  V2 m_to;
+  int m_count = 0;
+  std::vector<gp_XYZ> m_points;
+  std::vector<gp_XYZ> m_normals;
 };
 
 // The points of a polyline in the sketch with points put between them, at
@@ -124,7 +145,10 @@ std::vector<V2> densified(const std::vector<V2>& points, double step, bool close
 TopoDS_Shape wrappedFace(const TopoDS_Shape& flat, const SketchSurface& surface);
 
 // Whether a picked face is one a sketch can lie on in its developed
-// coordinates: a cylindrical or conical face.
+// coordinates: a cylindrical or conical face, or a free-form one that the
+// model develops when it is made of straight lines through one apex or
+// parallel ones and refuses in words otherwise (mitcad#4290). A sphere or
+// torus is not.
 bool isDevelopedFace(const SelectionItem& item);
 
 // The angle about a face's axis (radians) of the place `at`, as

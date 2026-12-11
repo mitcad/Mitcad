@@ -658,6 +658,12 @@ public:
   // The combs as last read, in sketch coordinates (z = 0); empty while the
   // option is off.
   const CurvatureCombDrawing& curvatureComb() const { return m_comb; }
+  // A command's preview combs these curves whatever the option says
+  // (mitcad#4133: Convert to Curve's Show Curvature on the previewed
+  // splines); empty: the option's combs again.
+  void setPreviewCurvatureComb(const QStringList& curves);
+  // Whether combs are drawn: the option, or a command's preview combs.
+  bool curvatureCombShown() const { return m_showComb || !m_previewComb.isEmpty(); }
   // Filled regions are rebuilt after a geometry drag, while curves stay live.
   bool draggingGeometry() const { return m_dragging && m_dragDimension.isEmpty(); }
   // A tip of a fit point spline's tangent handle (mitcad#2627): the
@@ -1377,6 +1383,8 @@ private:
   // combs are read from, the combs, the scale kept through a drag and the
   // line last logged.
   bool m_showComb = false;
+  // The curves a command's preview combs (mitcad#4133).
+  QStringList m_previewComb;
   QJsonObject m_combSketch;
   CurvatureCombDrawing m_comb;
   double m_combScale = 0.0;

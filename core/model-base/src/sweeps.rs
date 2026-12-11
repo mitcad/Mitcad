@@ -119,6 +119,14 @@ pub struct SweepSpec<'a> {
     /// instead of keeping its angle to it (mitcad#539): the path's Frenet
     /// frame, or towards a curve beside the path. `None`: the default.
     pub path_frame: Option<PathFrame<'a>>,
+    /// Points as profiles (mitcad#4115): a point at the path's start
+    /// (`tips[0]`) or its end (`tips[1]`), as the path runs, within 0.01 mm
+    /// of it. The sweep covers the whole path on that side of the profile
+    /// and narrows to a sharp tip at the point there, as a loft's point
+    /// section along a centre line does: each side of the profile is swept
+    /// on its own and the sides are fused. One profile without holes; not
+    /// with taper, end scale, guide rails or guide surfaces.
+    pub tips: [Option<[f64; 3]>; 2],
 }
 
 /// A sweep's frame along its path (mitcad#539, [`SweepSpec::path_frame`]). Only

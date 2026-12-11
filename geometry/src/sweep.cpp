@@ -617,7 +617,7 @@ SweepFace offset_sweep_face(const SweepFace& input, double distance) {
   const TopoDS_Face source = TopoDS::Face(input.face.Oriented(TopAbs_FORWARD));
   // The area is offset on a copy without locations (`unlocated`).
   std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> made;
-  const OffsetArea area = offset_area(unlocated(source, made, cannot), distance, split);
+  const OffsetArea area = offset_area(unlocated(source, made, cannot), distance, split, "face");
   const TopoDS_Wire& outer = area.outer;
   const std::vector<TopoDS_Wire>& holes = area.holes;
   // The outlines' offset edges, each with the edge of the source face it
@@ -646,9 +646,10 @@ SweepFace offset_sweep_face(const SweepFace& input, double distance) {
   }
   SweepFace result{maker.Face(), {}, input.regions};
   exact_offset_pcurves(result.face);
-  // An offset OCCT made wrongly (an inward one whose holes break through
-  // the outline left as one crossing outline) is refused in words, not
-  // swept into an invalid solid.
+  // An offset OCCT made wrongly is refused in words, not swept into an
+  // invalid solid. (An inward one whose holes break through the outline,
+  // once left as one crossing outline, offset_area refuses as a hole
+  // reaching the outline, mitcad#4079.)
   if (!BRepCheck_Analyzer(result.face).IsValid()) {
     throw std::invalid_argument(cannot);
   }
@@ -1746,6 +1747,309 @@ ShapePtr closing_taper(const Shape& solid, const std::vector<bool>& leaned, cons
   return namer.shape();
 }
 
+// A taper that closes a profile of lines and arcs that is the common part
+// of its sides' half-planes and whole circles (mitcad#4080: a circle cut
+// by a line, the arc's side the material, leaning in by 0.3 degrees over
+// 50 mm, closes 47.75 mm from the start). Moving each side in by the same
+// distance moves in that common part, so the section at a height is the
+// common part of the sides moved in there: the solid is the common of the
+// cones the leaned arcs make (from the near cap to their apex, or to the
+// far end) and the half-spaces of the leaned planes. It ends where the
+// profile closes (a point or a ridge), as the extrusion does in the stored
+// designs; OCCT's draft cannot build it, and taken as the prism less bands
+// it left nothing. Null when a side is no plane along the pull or no
+// cylinder about an axis along it with the material inside, when the
+// profile is not that common part (a slot's arcs: its straight part lies
+// outside each arc's circle), for a widening taper, a polygon or a whole
+// circle (closing_taper and closing_cone take them), and when the profile
+// does not close within the extrusion: the draft takes those.
+ShapePtr closing_round_taper(const Shape& solid, const std::vector<bool>& leaned, const gp_Pln& neutral,
+                             const gp_Dir& pull, double angle) {
+  if (!(angle < 0.0)) {
+    return nullptr;
+  }
+  const double slope = std::tan(-angle);
+  const gp_XYZ origin = neutral.Location().XYZ();
+  const gp_XYZ along = pull.XYZ();
+  const Bnd_Box box = bounds_of(solid.occt());
+  const double scale = std::max(1.0, diagonal(box));
+  const double tolerance = 1.0e-9 * scale;
+  const double snug = 1.0e-7 * scale;
+  // A point's foot on the neutral plane.
+  const auto foot_of = [&](const gp_XYZ& p) { return p - along * (p - origin).Dot(along); };
+
+  struct FlatSide {
+    int face;
+    gp_XYZ normal;  // outwards, unit
+    gp_XYZ through; // a point of the face's plane on the neutral plane
+  };
+  struct RoundSide {
+    int face;
+    gp_XYZ centre; // the axis on the neutral plane
+    double radius;
+  };
+  std::vector<FlatSide> flats;
+  std::vector<RoundSide> rounds;
+  int near_cap = -1;
+  double near_height = std::numeric_limits<double>::infinity();
+  try {
+    OCC_CATCH_SIGNALS
+    for (int i = 0; i < solid.face_count(); ++i) {
+      const TopoDS_Face& face = solid.face(i);
+      const BRepAdaptor_Surface surface(face);
+      if (surface.GetType() == GeomAbs_Plane) {
+        const gp_Pln plane = surface.Plane();
+        gp_XYZ normal = plane.Axis().Direction().XYZ();
+        if (face.Orientation() == TopAbs_REVERSED) {
+          normal.Reverse();
+        }
+        const gp_XYZ through = plane.Location().XYZ();
+        if (leaned[static_cast<std::size_t>(i)]) {
+          if (std::abs(normal.Dot(along)) > 1.0e-6) {
+            return nullptr;
+          }
+          flats.push_back({i, normal, foot_of(through)});
+        } else {
+          if (std::abs(std::abs(normal.Dot(along)) - 1.0) > 1.0e-6) {
+            return nullptr;
+          }
+          const double height = std::abs((through - origin).Dot(along));
+          if (height < near_height) {
+            near_height = height;
+            near_cap = i;
+          }
+        }
+        continue;
+      }
+      if (surface.GetType() != GeomAbs_Cylinder || !leaned[static_cast<std::size_t>(i)]) {
+        return nullptr;
+      }
+      const gp_Cylinder cylinder = surface.Cylinder();
+      const gp_Ax1& axis = cylinder.Axis();
+      if (!axis.Direction().IsParallel(pull, 1.0e-9)) {
+        return nullptr;
+      }
+      // The material lies inside the cylinder (a hole's wall widens).
+      const double u = (surface.FirstUParameter() + surface.LastUParameter()) / 2.0;
+      const double v = (surface.FirstVParameter() + surface.LastVParameter()) / 2.0;
+      const gp_Pnt point = surface.Value(u, v);
+      const gp_Vec direction(axis.Direction());
+      const gp_Pnt foot =
+          axis.Location().Translated(direction * gp_Vec(axis.Location(), point).Dot(direction));
+      if (foot.Distance(point) <= Precision::Confusion()) {
+        return nullptr;
+      }
+      const double step = std::min(1.0e-3, 1.0e-3 * cylinder.Radius());
+      BRepClass3d_SolidClassifier inside(solid.occt(),
+                                         point.Translated(gp_Vec(point, foot).Normalized() * step),
+                                         Precision::Confusion());
+      if (inside.State() != TopAbs_IN) {
+        return nullptr;
+      }
+      rounds.push_back({i, foot_of(axis.Location().XYZ()), cylinder.Radius()});
+    }
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  if (rounds.empty() || flats.size() + rounds.size() < 2 || near_cap < 0 || near_height > tolerance) {
+    return nullptr;
+  }
+  // No two sides on one circle or in one plane (each side its own cone or
+  // half-space, its faces named by it alone).
+  for (std::size_t i = 0; i < rounds.size(); ++i) {
+    for (std::size_t j = i + 1; j < rounds.size(); ++j) {
+      if ((rounds[i].centre - rounds[j].centre).Modulus() < snug &&
+          std::abs(rounds[i].radius - rounds[j].radius) < snug) {
+        return nullptr;
+      }
+    }
+  }
+  for (std::size_t i = 0; i < flats.size(); ++i) {
+    for (std::size_t j = i + 1; j < flats.size(); ++j) {
+      if (flats[i].normal.Dot(flats[j].normal) > 1.0 - 1.0e-9 &&
+          std::abs(flats[i].normal.Dot(flats[j].through - flats[i].through)) < snug) {
+        return nullptr;
+      }
+    }
+  }
+  // The profile is the common part of the half-planes and circles: every
+  // point of its outline (the near cap's edges, sampled) lies in each of
+  // them (it lies on its own side's line or circle, so on the common
+  // part's outline: a profile inside a convex region whose outline lies on
+  // that region's outline is that region). How far the extrusion runs.
+  double height = 0.0;
+  gp_XYZ sum(0.0, 0.0, 0.0); // of the samples, for a point inside the profile
+  int count = 0;
+  try {
+    OCC_CATCH_SIGNALS
+    for (TopExp_Explorer v(solid.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
+      height = std::max(height, (BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ() - origin).Dot(along));
+    }
+    for (TopExp_Explorer e(solid.face(near_cap), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const BRepAdaptor_Curve curve(edge);
+      constexpr int samples = 16;
+      for (int k = 0; k <= samples; ++k) {
+        const double t = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / samples;
+        const gp_XYZ p = foot_of(curve.Value(t).XYZ());
+        sum += p;
+        ++count;
+        for (const FlatSide& flat : flats) {
+          if (flat.normal.Dot(p - flat.through) > snug) {
+            return nullptr;
+          }
+        }
+        for (const RoundSide& arc : rounds) {
+          if ((p - arc.centre).Modulus() > arc.radius + snug) {
+            return nullptr;
+          }
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  if (!(height > tolerance) || count == 0) {
+    return nullptr;
+  }
+  // (A point inside the profile, a convex one: each cone's seam is put on
+  // the far side of its axis from it, where the other sides cut it away.)
+  const gp_XYZ middle = sum / static_cast<double>(count);
+
+  // The cones and half-spaces, in common.
+  const double reach = 8.0 * scale;
+  std::vector<gp_XYZ> leaned_normals;
+  for (const FlatSide& flat : flats) {
+    gp_XYZ n = flat.normal + along * slope;
+    n.Normalize();
+    leaned_normals.push_back(n);
+  }
+  TopoDS_Shape built;
+  try {
+    OCC_CATCH_SIGNALS
+    const auto common = [](const TopoDS_Shape& a, const TopoDS_Shape& b) -> TopoDS_Shape {
+      BRepAlgoAPI_Common operation(a, b);
+      if (!operation.IsDone() || operation.HasErrors()) {
+        return TopoDS_Shape();
+      }
+      return operation.Shape();
+    };
+    for (const RoundSide& arc : rounds) {
+      // To the apex, or to the far end where the apex lies past it.
+      const double apex = arc.radius / slope;
+      const double top = std::min(apex, height);
+      const double top_radius = apex <= height ? 0.0 : arc.radius - slope * height;
+      const gp_XYZ away = arc.centre - middle;
+      const gp_Ax2 frame = away.Modulus() > snug ? gp_Ax2(gp_Pnt(arc.centre), pull, gp_Dir(away))
+                                                  : gp_Ax2(gp_Pnt(arc.centre), pull);
+      BRepPrimAPI_MakeCone cone(frame, arc.radius, top_radius, top);
+      cone.Build();
+      if (!cone.IsDone()) {
+        return nullptr;
+      }
+      built = built.IsNull() ? cone.Shape() : common(built, cone.Shape());
+      if (built.IsNull()) {
+        return nullptr;
+      }
+    }
+    for (std::size_t i = 0; i < flats.size(); ++i) {
+      // The half-space as a block behind the leaned plane, far larger than
+      // the solid.
+      const Polygon square = square_in(flats[i].through, leaned_normals[i], reach);
+      BRepBuilderAPI_MakePolygon outline;
+      for (const gp_XYZ& p : square) {
+        outline.Add(gp_Pnt(p));
+      }
+      outline.Close();
+      BRepBuilderAPI_MakeFace face(outline.Wire(), true);
+      if (!face.IsDone()) {
+        return nullptr;
+      }
+      BRepPrimAPI_MakePrism block(face.Face(), gp_Vec(leaned_normals[i] * (-2.0 * reach)));
+      block.Build();
+      if (!block.IsDone()) {
+        return nullptr;
+      }
+      built = common(built, block.Shape());
+      if (built.IsNull()) {
+        return nullptr;
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+
+  // One valid solid that ends before the far end (else the draft, as
+  // before).
+  TopoDS_Shape closed;
+  int solids = 0;
+  for (TopExp_Explorer s(built, TopAbs_SOLID); s.More(); s.Next(), ++solids) {
+    closed = s.Current();
+  }
+  if (solids != 1 || !is_valid(closed)) {
+    return nullptr;
+  }
+  GProp_GProps volume;
+  BRepGProp::VolumeProperties(closed, volume);
+  double reached = -std::numeric_limits<double>::infinity();
+  for (TopExp_Explorer v(closed, TopAbs_VERTEX); v.More(); v.Next()) {
+    reached = std::max(reached, (BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ() - origin).Dot(along));
+  }
+  if (!(volume.Mass() > tolerance * scale * scale) || !(reached < height - std::max(1.0e-6, 1.0e-7 * scale))) {
+    return nullptr;
+  }
+
+  // Each face named by the side whose leaned surface it lies on, the near
+  // cap's by the near cap.
+  FaceNamer namer(closed);
+  try {
+    OCC_CATCH_SIGNALS
+    for (TopExp_Explorer f(closed, TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(f.Current());
+      const BRepAdaptor_Surface surface(face);
+      double u0 = 0.0;
+      double u1 = 0.0;
+      double v0 = 0.0;
+      double v1 = 0.0;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      const gp_XYZ p = surface.Value((u0 + u1) / 2.0, (v0 + v1) / 2.0).XYZ();
+      const double z = (p - origin).Dot(along);
+      int from = -1;
+      if (surface.GetType() == GeomAbs_Plane) {
+        const gp_XYZ normal = surface.Plane().Axis().Direction().XYZ();
+        if (std::abs(std::abs(normal.Dot(along)) - 1.0) < 1.0e-6 && std::abs(z) < snug) {
+          from = near_cap;
+        }
+        for (std::size_t i = 0; i < flats.size() && from < 0; ++i) {
+          if (std::abs(std::abs(normal.Dot(leaned_normals[i])) - 1.0) < 1.0e-6 &&
+              std::abs((p - flats[i].through).Dot(leaned_normals[i])) < snug) {
+            from = flats[i].face;
+          }
+        }
+      } else if (surface.GetType() == GeomAbs_Cone) {
+        for (std::size_t i = 0; i < rounds.size() && from < 0; ++i) {
+          const gp_XYZ off = foot_of(p) - rounds[i].centre;
+          if (std::abs(off.Modulus() - (rounds[i].radius - slope * z)) < snug) {
+            from = rounds[i].face;
+          }
+        }
+      }
+      if (from < 0) {
+        return nullptr;
+      }
+      for (const std::string& name : solid.face_names(from)) {
+        namer.add(face, name);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  return namer.shape();
+}
+
 // The draft of the leaned faces (below; a closing cone or convex prism
 // built as it closes).
 ShapePtr tapered_draft(const Shape& solid, const std::vector<bool>& leaned, const gp_Pln& neutral,
@@ -2544,11 +2848,16 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
         });
   }
   // A circle or a convex profile the taper closes ends where it closes,
-  // as before (tapered_draft takes them first too).
+  // as before (tapered_draft takes them first too); so does one of lines
+  // and arcs that is the common part of their lines and circles
+  // (mitcad#4080).
   if (ShapePtr closed = closing_cone(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
   if (ShapePtr closed = closing_taper(solid, leaned, neutral, pull, angle)) {
+    return closed;
+  }
+  if (ShapePtr closed = closing_round_taper(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
   // A profile with holes: the draft, else (where it fails, or its walls
@@ -3083,6 +3392,9 @@ ShapePtr tapered_draft(const Shape& solid, const std::vector<bool>& leaned, cons
   if (ShapePtr closed = closing_taper(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
+  if (ShapePtr closed = closing_round_taper(solid, leaned, neutral, pull, angle)) {
+    return closed;
+  }
   check_cone_apexes(solid, leaned, neutral, pull, angle);
   BRepOffsetAPI_DraftAngle draft(solid.occt());
   for (int i = 0; i < solid.face_count(); ++i) {
@@ -3605,6 +3917,54 @@ bool runs_into(const TopoDS_Shape& piece, const TopoDS_Shape& solid) {
   return volume_of(common.Shape()) > 1.0e-6 * (1.0 + volume_of(piece));
 }
 
+// True when some of the piece lies inside the solid `inside` classifies: a
+// point inside the piece (its centre, or one just inside the middle of each
+// of its faces, as interior_point() takes them) lies inside the solid.
+// Where the split leaves the solid's material and the space beside it in
+// one piece, the piece's faces bound both parts, so a point just inside one
+// of the faces around the material finds it (mitcad#4068).
+bool holds_any_of(const TopoDS_Shape& piece, BRepClass3d_SolidClassifier& inside) {
+  const auto in_solid = [&inside](const gp_Pnt& point) {
+    inside.Perform(point, Precision::Confusion());
+    return inside.State() == TopAbs_IN;
+  };
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(piece, props);
+  BRepClass3d_SolidClassifier own(piece, props.CentreOfMass(), Precision::Confusion());
+  if (own.State() == TopAbs_IN && in_solid(props.CentreOfMass())) {
+    return true;
+  }
+  const double step = 1.0e-3 * std::max(1.0, diagonal(bounds_of(piece)));
+  for (TopExp_Explorer f(piece, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const gp_Pnt2d middle((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    if (BRepTopAdaptor_FClass2d(face, Precision::Confusion()).Perform(middle) != TopAbs_IN) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(face);
+    gp_Pnt point;
+    gp_Vec du;
+    gp_Vec dv;
+    surface.D1(middle.X(), middle.Y(), point, du, dv);
+    gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() <= Precision::Confusion()) {
+      continue;
+    }
+    normal.Normalize();
+    if (face.Orientation() == TopAbs_REVERSED) {
+      normal.Reverse();
+    }
+    const gp_Pnt candidate = point.Translated(normal * -step);
+    own.Perform(candidate, Precision::Confusion());
+    if (own.State() == TopAbs_IN && in_solid(candidate)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The error of a target that leaves parts of the profile without an end
 // (GitHub mitcad/Mitcad#674, mitcad#2538), in words: a part that runs into
 // the target's body without meeting the target (the body's faces it meets
@@ -3712,7 +4072,17 @@ ShapePtr trimmed(const Shape& sweep, const Target& target, const TopoDS_Shape& t
   if (target.kind == Target::Kind::Body && target.through) {
     // Up to the last piece inside the body, in the order along the sweep;
     // where the profile starts inside the body and is parted into columns,
-    // each column's own.
+    // each column's own. A piece is inside where its one point is, or else
+    // where any point just inside one of its faces is (mitcad#4068): the
+    // split may leave the body's material and the space beside it in one
+    // piece (a ring under a profile that spans a groove whose top edges the
+    // column walls run along: the groove's faces did not part the column),
+    // and such a ring's one point (its centre lies outside it, on the axis)
+    // fell in the groove, so the column had no piece inside and was left
+    // out. (OCCT's common of such a piece with the body is empty: their
+    // faces coincide.) A piece that reaches the sweep's far end lies past
+    // the body (the sweep runs a body's whole length past it) and is not
+    // looked at again.
     BRepClass3d_SolidClassifier inside(tool);
     std::vector<double> last;
     std::vector<double> position;
@@ -3727,7 +4097,9 @@ ShapePtr trimmed(const Shape& sweep, const Target& target, const TopoDS_Shape& t
         last.resize(column_of[i] + 1, -std::numeric_limits<double>::infinity());
       }
       inside.Perform(interior_point(pieces[i]->occt()), Precision::Confusion());
-      if (inside.State() == TopAbs_IN) {
+      const bool held = inside.State() == TopAbs_IN ||
+                        (count_named(*pieces[i], unreached) == 0 && holds_any_of(pieces[i]->occt(), inside));
+      if (held) {
         last[column_of[i]] = std::max(last[column_of[i]], position.back());
       }
     }

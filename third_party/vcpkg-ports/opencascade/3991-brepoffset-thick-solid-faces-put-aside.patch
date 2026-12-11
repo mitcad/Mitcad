@@ -49,6 +49,17 @@ the other way (BRepOffset_MakeLoops::SetBossRimTraces). Only with an
 inside offset and sharp joins (GeomAbs_Intersection); joins by arcs and
 outside offsets are as before.
 
+A notch across the outer edge of such a cap (mitcad#4139: blind holes and
+a square notch across the edge of a block's removed top, the holes put
+aside): the cap was met on its surface enlarged past all its bounds, so
+the section of the notched side's offset ran on across the notch instead
+of stopping where the cap's outline turns; the cap's image closed on its
+own, apart from the wall, and the thick solid was not done. Now only the
+cap's wires holding an edge toward faces put aside or a boss's rim are
+left out (those holes filled, ContextIntByInt); where the outer wire holds
+none, the cap keeps that bound. Enlarged as before where the outer wire
+holds one (the wall of a hole or a boss, the block's sides put aside).
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3991.
 
@@ -102,7 +113,7 @@ index 9c062314..1364f065 100644
  
    theCommands.Add("glue",
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
-index 6cd97359..339f4dd6 100644
+index 6cd97359..23d54cab 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 @@ -2569,6 +2569,31 @@ static NCollection_List<TopoDS_Shape> ownPieces(
@@ -162,7 +173,7 @@ index 6cd97359..339f4dd6 100644
      if (ExtentContext)
      {
        WCF = TopoDS::Face(MES(CF));
-@@ -2631,6 +2667,28 @@ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2631,6 +2667,68 @@ void BRepOffset_Inter3d::ContextIntByInt(
      else
      {
        WCF = CF;
@@ -179,19 +190,59 @@ index 6cd97359..339f4dd6 100644
 +      // meet the cap's surface inside the rim, mitcad#3991)
 +      if (bTowardNoCap || !aRims.IsEmpty())
 +      {
-+        // (EnLargeFace tells whether it changed the surface; the face is
-+        // made in any case)
-+        TopoDS_Face aLarge;
-+        BRepOffset_Tool::EnLargeFace(CF, aLarge, false, false, true, true, true, 2);
-+        if (!aLarge.IsNull())
++        // Only the cap's wires holding such an edge are left out (the holes
++        // of the faces put aside and the bosses' rims filled); where its
++        // outer wire holds none, the cap keeps that bound, so the sections
++        // of the offsets along its outline stop where the outline turns (a
++        // notch across the cap's edge, mitcad#4139). Enlarged where the
++        // outer wire holds one.
++        const TopoDS_Face              aFwd       = TopoDS::Face(CF.Oriented(TopAbs_FORWARD));
++        const TopoDS_Wire              aOuter     = BRepTools::OuterWire(aFwd);
++        bool                           bOuterLeft = aOuter.IsNull();
++        NCollection_List<TopoDS_Shape> aKeptWires;
++        for (TopoDS_Iterator aItW(aFwd); aItW.More(); aItW.Next())
 +        {
-+          WCF = aLarge;
++          bool bLeft = false;
++          for (TopExp_Explorer aExpW(aItW.Value(), TopAbs_EDGE); aExpW.More() && !bLeft; aExpW.Next())
++          {
++            bLeft = aTowardNoCap.Contains(aExpW.Current()) || aRims.Contains(aExpW.Current());
++          }
++          if (!bLeft)
++          {
++            aKeptWires.Append(aItW.Value());
++          }
++          else if (aItW.Value().IsSame(aOuter))
++          {
++            bOuterLeft = true;
++          }
++        }
++        if (!bOuterLeft)
++        {
++          TopoDS_Face aFilled = TopoDS::Face(aFwd.EmptyCopied());
++          for (it.Initialize(aKeptWires); it.More(); it.Next())
++          {
++            B.Add(aFilled, it.Value());
++          }
++          // (oriented as the cap: the sections' sides follow it)
++          aFilled.Orientation(CF.Orientation());
++          WCF = aFilled;
++        }
++        else
++        {
++          // (EnLargeFace tells whether it changed the surface; the face is
++          // made in any case)
++          TopoDS_Face aLarge;
++          BRepOffset_Tool::EnLargeFace(CF, aLarge, false, false, true, true, true, 2);
++          if (!aLarge.IsNull())
++          {
++            WCF = aLarge;
++          }
 +        }
 +      }
      }
  
      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> VEmap;
-@@ -2656,6 +2714,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2656,6 +2754,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
          // faces connected by the edge
          //
          E = *(TopoDS_Edge*)&aS;
@@ -202,7 +253,7 @@ index 6cd97359..339f4dd6 100644
          if (!Analyse.HasAncestor(E))
          {
            //----------------------------------------------------------------
-@@ -2834,6 +2896,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2834,6 +2936,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
            LOE.Append(OE);
            BRepOffset_Tool::Inter3D(WCF, NF, LInt1, LInt2, Side, E, CF, F);
            SetDone(NF, CF);
@@ -213,7 +264,7 @@ index 6cd97359..339f4dd6 100644
            if (!EAcross.IsNull() && !LInt1.IsEmpty() && !SectionInsideCap(LInt1, CF, E))
            {
              LInt1.Clear();
-@@ -2958,6 +3024,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2958,6 +3064,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
            {
              NCollection_List<TopoDS_Shape> LInt1, LInt2;
              BRepOffset_Tool::Inter3D(WCF, NF, LInt1, LInt2, Side, E, CF, F);
@@ -224,7 +275,7 @@ index 6cd97359..339f4dd6 100644
              if (!LInt1.IsEmpty() && !sectionStoredOn(myAsDes, CF, LInt1))
              {
                Store(CF, NF, LInt1, LInt2);
-@@ -3020,6 +3090,8 @@ void BRepOffset_Inter3d::ContextIntByArc(
+@@ -3020,6 +3130,8 @@ void BRepOffset_Inter3d::ContextIntByArc(
      const TopoDS_Face& CF = TopoDS::Face(ContextFaces(j));
      myTouched.Add(CF);
    }
@@ -233,7 +284,7 @@ index 6cd97359..339f4dd6 100644
  
    Message_ProgressScope aPS(theRange, "Intersecting with deepening faces", ContextFaces.Extent());
    for (j = 1; j <= ContextFaces.Extent(); j++, aPS.Next())
-@@ -3033,6 +3105,10 @@ void BRepOffset_Inter3d::ContextIntByArc(
+@@ -3033,6 +3145,10 @@ void BRepOffset_Inter3d::ContextIntByArc(
      for (exp.Init(CF.Oriented(TopAbs_FORWARD), TopAbs_EDGE); exp.More(); exp.Next())
      {
        const TopoDS_Edge& E = TopoDS::Edge(exp.Current());

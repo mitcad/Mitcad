@@ -38,6 +38,7 @@
 #include "SelectionCreate.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
+#include "../platform/PresentDiagnostics.hpp"
 #include "../platform/WindowsFrame.hpp"
 
 namespace mitcad {
@@ -132,6 +133,10 @@ private:
 };
 
 } // namespace
+
+QAbstractButton* newPanelCloseButton(QWidget* parent) {
+  return new TitleButton(TitleButton::Glyph::Close, parent);
+}
 
 WindowColors windowColors(const QPalette& palette) {
   WindowColors colors;
@@ -699,6 +704,12 @@ void WindowStyle::applyFrame() {
   // destroyed at the end, with a WinIdChange; DWM then answered E_HANDLE).
   QWidget* host = m_window != nullptr ? m_window->window() : nullptr;
   if (host == nullptr || !m_shown || host->internalWinId() == 0 || !host->testAttribute(Qt::WA_WState_Created)) {
+    return;
+  }
+  if (present::diagSwitch("NO_WINDOW_FRAME")) {
+    // A diagnosis of the window's presentation (mitcad#2874): no DWM
+    // attributes on the window.
+    qInfo().noquote() << QStringLiteral("Window frame: not applied (MITCAD_DIAG_NO_WINDOW_FRAME)");
     return;
   }
   const WindowColors colors = windowColors();

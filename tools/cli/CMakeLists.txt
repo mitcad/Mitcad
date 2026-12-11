@@ -1089,7 +1089,8 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/solidcraft-corpus.cmake")
   set_tests_properties(solidcraft.corpus PROPERTIES SKIP_REGULAR_EXPRESSION "SolidCraft corpus: skipped")
 
-  # Single .f3d designs checked item by item (mitcad#311), found by their
+  # Single .f3d designs checked item by item (mitcad#311; one row file each
+  # in f3d-designs/, read when the test runs, mitcad#4252), found by their
   # content ids under MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP and the
   # `-reported` folders beside them (mitcad#1175): the items
   # named come in parametric, none after a retry on the file's exact state,
@@ -4282,6 +4283,85 @@ if(BUILD_TESTING)
     SKIP_REGULAR_EXPRESSION "drawing railing reported: skipped" TIMEOUT 300)
 endif()
 
+# The .sldprt and .sldasm import (mitcad#2929) on the reader's test files:
+# a 10 mm cube of the record container (its volume, valid, its box holding
+# its geometry), a pin in its two configurations of a compound file (the
+# active one and one named), a cube an imported feature keeps, and an
+# assembly of them: four part files, three imported and one missing, a
+# sub-assembly, five occurrences placed (the suppressed one left out), each
+# part within the box the assembly stores for it; --list-files names the
+# missing file without importing.
+if(BUILD_TESTING)
+  set(dir_sldprt "${CMAKE_CURRENT_BINARY_DIR}/sldprt")
+  add_test(NAME cli.sldprt_files COMMAND mitcad-cli import-sldprt --write-test "${dir_sldprt}")
+  set_tests_properties(cli.sldprt_files PROPERTIES FIXTURES_SETUP cli_sldprt)
+  add_test(NAME cli.import_sldprt_part
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Block.SLDPRT" --save "${dir_sldprt}/Block.mitcad" --check)
+  set_tests_properties(cli.import_sldprt_part PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "Imported Block\\.SLDPRT \\(record container, configuration Default, from its partition\\): 1 bodies.*Block: valid solid, 6 faces, volume 1000\\.000.*holds its own geometry: pass.*pass")
+  add_test(NAME cli.import_sldprt_configurations
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Pin.sldprt" --check)
+  set_tests_properties(cli.import_sldprt_configurations PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "Imported Pin\\.sldprt \\(compound file, configuration Long, from its partition\\): 1 bodies.*Pin: valid solid, 3 faces, volume 3141\\.59")
+  add_test(NAME cli.import_sldprt_configuration_named
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Pin.sldprt" --configuration Short --check)
+  set_tests_properties(cli.import_sldprt_configuration_named PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "configuration Short, from its partition.*volume 785\\.39")
+  add_test(NAME cli.import_sldprt_imported_feature
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Imported.sldprt" --check)
+  set_tests_properties(cli.import_sldprt_imported_feature PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "from its imported features\\): 1 bodies.*volume 8000\\.000")
+  add_test(NAME cli.import_sldprt_assembly
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Top.SLDASM" --save "${dir_sldprt}/Top.mitcad")
+  set_tests_properties(cli.import_sldprt_assembly PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "Imported Top\\.SLDASM \\(record container\\): 4 part files \\(3 imported, 1 missing, 0 failed\\), 1 sub-assemblies, 5 occurrences placed.*Gone\\.sldprt: missing \\(not found\\).*boxes: 3 of 3 parts within their stored boxes")
+  add_test(NAME cli.import_sldprt_list_files
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Top.SLDASM" --list-files)
+  # The listing's keys come in alphabetical order: found_by before name.
+  set_tests_properties(cli.import_sldprt_list_files PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "\"found_by\": \"missing\",[^}]*\"name\": \"Gone\\.sldprt\".*\"missing\": 1")
+  # The mates as joints (mitcad#2930): a coincident mate a planar joint (its
+  # frame on the cube's face), a concentric and a coincident mate between
+  # the same parts a revolute one, a distance mate between the cubes' faces
+  # a planar joint on both faces, each holding where the file places the
+  # parts; a mate that does not hold there and a tangent mate are listed.
+  add_test(NAME cli.import_sldprt_mates
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Mated.SLDASM" --save "${dir_sldprt}/Mated.mitcad")
+  set_tests_properties(cli.import_sldprt_mates PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
+    "Imported Mated\\.SLDASM \\(compound file\\): 2 part files \\(2 imported, 0 missing, 0 failed\\), 0 sub-assemblies, 4 occurrences placed.*mates: 6 read, 4 in 3 joints \\(planar, revolute, planar\\), 2 not mapped; frames on faces: 3 of 6 sides.*Coincident3 \\(coincident\\): the mate does not hold where the file places its components.*Tangent1 \\(tangent\\): a tangent mate has no joint counterpart yet.*pass")
+  # The parts under MITCAD_SLDPRT_CORPUS (sldprt-corpus.cmake), counted by
+  # outcome: skipped without it. In parts that run beside each other, each
+  # part's file under its own time limit (about 1600 parts; with the
+  # feature histories replayed, mitcad#2930, a few take minutes each). The
+  # files over 1 MB (about a fifth of the parts, two thirds of the time,
+  # every part over its time limit among them) run in sixteen tests,
+  # sldprt.corpus.9 to .24; the others in eight, .1 to .8. Under a check's
+  # load a test's runner may hold its other children back for memory and
+  # run its parts one after another; even so each test stays well within
+  # its 1500 s (twelve tests of every twelfth part had two over it).
+  set(sldprt_large_bytes 1000000)
+  set(sldprt_small_shards 8)
+  set(sldprt_large_shards 16)
+  math(EXPR sldprt_shards "${sldprt_small_shards} + ${sldprt_large_shards}")
+  foreach(sldprt_test RANGE 1 ${sldprt_shards})
+    if(sldprt_test GREATER sldprt_small_shards)
+      set(sldprt_size large)
+      math(EXPR sldprt_shard "${sldprt_test} - ${sldprt_small_shards}")
+      set(sldprt_of ${sldprt_large_shards})
+    else()
+      set(sldprt_size small)
+      set(sldprt_shard ${sldprt_test})
+      set(sldprt_of ${sldprt_small_shards})
+    endif()
+    add_test(NAME sldprt.corpus.${sldprt_test}
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_shard}" "-DSHARDS=${sldprt_of}"
+              "-DSIZE=${sldprt_size}" "-DLARGE=${sldprt_large_bytes}"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus.cmake")
+    set_tests_properties(sldprt.corpus.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped")
+  endforeach()
+endif()
+
 # Gear Drive's worm drive (mitcad#2827): a worm and a wheel of 30 teeth in a
 # housing, changed in place to 40 teeth keeping their ids, the worm driven a
 # quarter turn turning the wheel by the ratio of its teeth to the starts.
@@ -5417,6 +5497,16 @@ if(BUILD_TESTING)
   endif()
 endif()
 
+# Blend Curve and Blend Surface between open edges of two simple surfaces
+# (mitcad#4096, GitHub mitcad/Mitcad#1389): two Extrudes of open sketch
+# lines apart, a Tangent and a Curvature blend between their top open edges
+# (a pipe along each), both following the surfaces made higher, and Blend
+# Surface between their facing open side edges in both orders.
+if(BUILD_TESTING)
+  add_test(NAME cli.blend_open_edges_4096
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/blend_open_edges_4096.json")
+endif()
+
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on
 # Windows they find them through PATH, as app.unit does. Last in the file, so
 # that tests added below the old place get it too (0.66.0-rc1: the knife edge
@@ -5434,6 +5524,18 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/boundary-network-arcs-reported-test.cmake")
   set_tests_properties(cli.boundary_network_arcs_reported PROPERTIES
     SKIP_REGULAR_EXPRESSION "boundary network arcs reported: skipped" TIMEOUT 600)
+endif()
+
+# The .sldprt feature history on single corpus parts (mitcad#2930): fillets
+# and chamfers on circular edges, a mirror of features
+# (sldprt-history-files-test.cmake); skipped without MITCAD_SLDPRT_CORPUS.
+if(BUILD_TESTING)
+  add_test(NAME sldprt.history_files
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-history-files"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-history-files-test.cmake")
+  set_tests_properties(sldprt.history_files PROPERTIES
+    SKIP_REGULAR_EXPRESSION "sldprt history files: skipped" TIMEOUT 900)
 endif()
 
 if(BUILD_TESTING AND WIN32)

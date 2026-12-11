@@ -562,3 +562,78 @@ fn only_a_linked_design_is_edited_in_place() {
     );
     let _ = std::fs::remove_dir_all(&pair.dir);
 }
+
+/// Makes `path` read-only or writable again, as a project's access does.
+#[allow(clippy::permissions_set_readonly_false)]
+fn set_read_only(path: &Path, read_only: bool) {
+    let mut permissions = std::fs::metadata(path).unwrap().permissions();
+    permissions.set_readonly(read_only);
+    std::fs::set_permissions(path, permissions).unwrap();
+}
+
+#[test]
+fn a_source_whose_write_access_is_revoked_keeps_its_pending_edits() {
+    // mitcad#2781: write access to the shared source taken away after its
+    // edit in place began. The source's save is refused and its file stays
+    // as it was; Finish is refused while the edits are pending; ended
+    // keeping them, they stay in the source's document; the holder's Save
+    // writes the holder only; with access back, the source saves them.
+    let pair = pair("2781-read-only-source");
+    let mut holder = open(&pair.holder);
+    let mut linked = open(&pair.part);
+    let saved = std::fs::read(&pair.part).unwrap();
+    pair.begin(&mut linked, &holder);
+    block(&mut linked, 30.0);
+    set_read_only(&pair.part, true);
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(&pair.part)
+        .is_ok()
+    {
+        // A user the file system lets write anyway: nothing to check here.
+        set_read_only(&pair.part, false);
+        let _ = std::fs::remove_dir_all(&pair.dir);
+        return;
+    }
+    let refused = linked
+        .save_file(&pair.part, FileFormat::Single)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("cannot write"), "{refused}");
+    assert_eq!(std::fs::read(&pair.part).unwrap(), saved);
+    assert!(linked.is_modified());
+    assert!(linked.in_place_mode().is_some());
+    assert_eq!(linked.component_bodies(ComponentUid::ROOT).len(), 2);
+
+    let request = json!({"component": pair.component.to_string(), "base": pair.base()});
+    let refused = finish_edit_in_place(&mut holder, &mut linked, &request.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("Save or discard"), "{refused}");
+    assert!(linked.in_place_mode().is_some());
+
+    let request = json!({"component": pair.component.to_string(), "base": pair.base(),
+                         "keep_pending": true});
+    let answer: Value = serde_json::from_str(
+        &finish_edit_in_place(&mut holder, &mut linked, &request.to_string()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(answer["saved"], json!(false), "{answer}");
+    assert_eq!(answer["label"], Value::Null, "{answer}");
+    assert!(linked.in_place_mode().is_none());
+    assert!(linked.is_modified(), "the pending edits stay recoverable");
+    assert_eq!(linked.component_bodies(ComponentUid::ROOT).len(), 2);
+    assert_eq!(holder.component_bodies(pair.component).len(), 1);
+    assert_eq!(holder.undo_depth(), 0);
+
+    holder.save_file(&pair.holder, FileFormat::Single).unwrap();
+    assert_eq!(std::fs::read(&pair.part).unwrap(), saved);
+
+    set_read_only(&pair.part, false);
+    linked.save_file(&pair.part, FileFormat::Single).unwrap();
+    assert_eq!(
+        open(&pair.part).component_bodies(ComponentUid::ROOT).len(),
+        2
+    );
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}

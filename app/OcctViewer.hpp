@@ -337,6 +337,15 @@ struct HighlightDisplay {
   // Production callers keep the normal transparent, bounded presentation.
   bool opaqueWholeBody = false;
   bool wholeBodyBoundaries = true;
+  // The fill of a face's, feature's, profile's, plane's, body's or
+  // component's highlight (mitcad#4295, Preferences › Display › Selected
+  // face color); its boundary lines, an edge's, a curve's and a point's
+  // highlight stay in `color`. Invalid (the default) fills in `color`. Set
+  // by the idle selection's callers only (MainWindow::updateIdleHighlights).
+  QColor fillColor = QColor();
+
+  // The colour the faces are filled with: fillColor, or color.
+  QColor fill() const { return fillColor.isValid() ? fillColor : color; }
 };
 
 // How bodies are drawn (U5).
@@ -500,6 +509,14 @@ public:
     std::function<bool(const QString&)> available;
   };
   void setMouseGestureHooks(MouseGestureHooks hooks) { m_gestureHooks = std::move(hooks); }
+  // Middle click accepts (mitcad#4136, NavigationSettings::middleClickAccepts):
+  // `accepts` tells whether the window takes a still middle click as its
+  // OK now (a command panel open, a sketch tool drawing). While the
+  // preference is on and it does, such a click emits middleClickAccepted
+  // instead of the mapping's own middle click (middleClicked), and a
+  // middle double-click it begins does nothing more (no home view, no
+  // fit). Without the hook, or with the preference off, as before.
+  void setMiddleClickAccepts(std::function<bool()> accepts) { m_middleClickAccepts = std::move(accepts); }
   // The guide while a gesture is dragged (hidden otherwise), for UI tests.
   const MouseGestureGuide* mouseGestureGuide() const { return m_gestureGuide; }
   // The action of the pointer move gesture under way (mitcad#2784), None
@@ -1174,6 +1191,28 @@ public:
   // the face's refusal, MainWindow::refusePlanePick). Off, the mark goes.
   // Logs "View plane hover cue: plane xy" and "View plane hover cue: none".
   void setPlanePickCue(bool on);
+  // While Create Sketch or Create 3D Sketch waits for a plane (mitcad#4299,
+  // GitHub mitcad/Mitcad#1376): the origin planes XY, XZ and YZ a click
+  // picks (the root's, or the active component's at its occurrence; not
+  // the root's drawn pale then) are drawn over the bodies, see-through in
+  // their own colours with their outlines, in a layer of their own without
+  // depth (as the sketch regions on offer are, setProfilesFirst), at either
+  // size and in either style; their hover and the plane pick cue are drawn
+  // there too. A click or the hover inside a plane's drawn square takes the
+  // plane before the faces and bodies in front of it (PickContext.hpp's
+  // setPickAhead), and setPlanesBehind and setPlanesByDepth do not move
+  // them back; construction planes keep their rule. Elsewhere a click takes
+  // what it took before; the pick list still lists all by depth. Off, the
+  // planes are drawn and picked as before. Logs "View origin planes over
+  // the bodies: xy, xz, yz" (the planes drawn in that layer now; "none"
+  // while none is shown) or "off" when it changes, also as the datums are
+  // drawn anew, and "Pick priority: origin plane <uid> before a nearer
+  // item" for a click it decided.
+  void setOriginPlanesOver(bool on);
+  // Whether `item` is an origin plane drawn over the bodies now
+  // (setOriginPlanesOver): a click takes it where it is drawn, whatever
+  // lies in front of it.
+  bool drawsOriginPlaneOver(const SelectionItem& item) const;
   // While Move/Copy's Origin Point or Target Point takes the picks
   // (InputDef::pickCloseUp, mitcad#3544, GitHub mitcad/Mitcad#1191; `input`
   // names the input, empty when none does; view/PointPickCueView.cpp):
@@ -1224,7 +1263,13 @@ public:
   // sketch region there (PickContext.hpp's setPickYield), so that a path
   // or rail drawn across a profile, or a small circle's own curve, does not
   // take the click meant for the region; a curve where no region is under
-  // the cursor is picked as before.
+  // the cursor is picked as before. A sketch point, of any sketch, gives
+  // way to the regions under the cursor the same way (mitcad#4179: Sweep's
+  // and Loft's Profiles also take points, and a circle's center or the
+  // points of a path drawn across a small profile took every click meant
+  // for its region); a sketch point where no region is under the cursor,
+  // such as a tip at the path's end, and the vertices, construction points
+  // and the origin keep their place.
   void setCurvesBehindProfiles(bool on) { m_curvesBehindProfiles = on; }
 
   // The rendered view (docs/rendering.md): the image fills the view
@@ -1650,6 +1695,21 @@ public:
   // edge or face under the mouse, drawn as the hover draws that one (edges
   // in a compound) and not pickable; null takes it away.
   void setHoverChain(const TopoDS_Shape& shape);
+  // Whether the face, edge or vertex under the mouse is highlighted (on by
+  // default). Off while an input takes the points where clicks hit faces
+  // (InputDef::clickPoints, mitcad#4114: Measure's Points on Faces): the
+  // view still finds what is under the mouse (the hover's item, its point,
+  // the picks), but OCCT draws no highlight of it, and the point pick cue
+  // (setPointPickCue) marks the point a click takes instead. Logs "View
+  // hover highlight: shown" / "hidden" when it changes.
+  void setHoverHighlightShown(bool shown);
+  // Whether a face's point under the mouse (a pick's `at`, the hover's
+  // point, the point pick cue) is where the line of sight through the
+  // pointer's pixel meets the face exactly (on for InputDef::clickPoints,
+  // mitcad#4114) rather than the point OCCT's pick found: OCCT takes the
+  // face's point nearest the eye within the pick's pixel tolerance, on a
+  // sloped face up to the tolerance's pixels away from the pointer.
+  void setExactFacePicks(bool exact) { m_exactFacePicks = exact; }
   // The bodies a browser row under the pointer stands for (mitcad#1022):
   // the body `body` placed by `occurrence`, or with an empty `body` every
   // body of the occurrence and of the occurrences in it; none when `shown`
@@ -1703,8 +1763,17 @@ public:
   // on the plane, on none of them, the middle of their box is shown there
   // instead. Logged "Sketch plane centred on the origin: origin at x,y; free
   // area centre at x,y" ("on the view's middle", "on the sketch's face"),
-  // in window coordinates.
+  // in window coordinates. The view moves there as the other camera moves
+  // do (moveCamera, mitcad#4293): with Smooth view transitions on it glides
+  // there ("Sketch view glide started", then "Sketch view glide ended: n
+  // frame(s) between the views"), otherwise it jumps; the logs give the
+  // camera it goes to, also while it glides.
   void lookAtSketchPlane(bool saveCamera = true, const TopoDS_Shape& face = TopoDS_Shape());
+  // Input to the sketch (a press, a wheel step, a key) while the view
+  // glides into it ends the glide at its end first, so that the input
+  // works on the sketch's view (mitcad#4293); any other glide is left as
+  // it is.
+  void endSketchGlideForInput();
   // A 3D sketch uses the model projection without restoring a saved view.
   void useModelCameraProjection();
   // Puts the saved view back in the view's aspect now, with the height it
@@ -2132,6 +2201,10 @@ signals:
   // available (mitcad#3225, setMouseGestureHooks): emitted once, from the
   // release; connect queued, so that the view's input has ended.
   void mouseGestureCommand(const QString& id);
+  // A still middle click the window takes as its OK (mitcad#4136,
+  // setMiddleClickAccepts): emitted once, from the release; connect
+  // queued, so that the view's input has ended.
+  void middleClickAccepted();
 
 protected:
   // Shift anywhere in the window widens a scope's clicks (setPickScope).
@@ -2392,6 +2465,21 @@ private:
   void bindGestures();
   // Starts a smooth camera move to `end` (or jumps when not animating).
   void moveCamera(const occ::handle<Graphic3d_Camera>& end);
+  // The glide into a sketch (lookAtSketchPlane, mitcad#4293): noted once
+  // moveCamera started it, its clock restarted at its first frame and its
+  // frames between the views counted (stepSketchGlide, before and after
+  // OCCT moves the camera in a frame), its end logged once
+  // (finishSketchGlide: "ended", "ended at its end", "taken over by
+  // another camera move", ...).
+  void startSketchGlide();
+  void stepSketchGlide(bool beforeFrame);
+  void finishSketchGlide(const QString& how);
+  bool m_sketchGlide = false;
+  bool m_sketchGlideClockPending = false;
+  int m_sketchGlideBetween = 0;
+  // Its play speed: 1, or for UI tests MITCAD_TEST_SKETCH_GLIDE_PERCENT
+  // over 100.
+  double m_sketchGlideSpeed = 1.0;
   void fitCamera(const occ::handle<Graphic3d_Camera>& camera) const;
   // The origin planes' box (m_originBox) in the camera's direction, at a
   // visible height that does not depend on the view's size or the cards
@@ -2577,6 +2665,10 @@ private:
   // The line an edge's or a curve's highlight is drawn with, for the log
   // (setSelectionLook).
   void noteHighlightLine(SelectKind kind, const occ::handle<AIS_Shape>& object);
+  // The fill and boundary lines (none when it draws none) a face's, a
+  // feature's, a profile's, a plane's, a body's or a component's highlight
+  // is drawn with, for the log (mitcad#4295).
+  void noteHighlightFill(SelectKind kind, const Quantity_Color& fill, const std::optional<Quantity_Color>& boundary);
   // Sets the cube's size and place (device pixel ratio, insets) and shows it
   // again.
   void applyCubePlacement();
@@ -2703,6 +2795,9 @@ private:
   std::optional<std::array<double, 3>> pickedPoint(const occ::handle<SelectMgr_EntityOwner>& owner) const;
   // The same in the design's coordinates.
   std::optional<gp_Pnt> pickedWorldPoint(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // The main selector's point of its pick `rank` in the design's
+  // coordinates: OCCT's, or with setExactFacePicks a face's exact one.
+  gp_Pnt pickedPointOf(int rank) const;
   // Ends a drag of a component (mitcad#55), cancelled or where it is.
   void endOccurrenceDrag(const QPointF& position, bool cancelled);
   // True (and logged) when the view has no window because its graphics
@@ -3010,6 +3105,7 @@ private:
   // setPickFilter's test, or setPickScope's (m_scoped).
   PickTest m_pickTest;
   bool m_pickingSuspended = false;
+  bool m_exactFacePicks = false; // setExactFacePicks (mitcad#4114)
   // setUnselectable's (mitcad#3244): "<occurrence>\n<owner>" of each.
   QSet<QString> m_unselectable;
   // Its whole occurrences (mitcad#3292, kind Component): their paths.
@@ -3409,6 +3505,18 @@ private:
   // empty space (navigationMiddleDoubleClickFitsOnEmpty). Cleared by every
   // other middle press, a double-click's release and a cut-off input.
   std::optional<bool> m_middleClickOnModel;
+  // Middle click accepts (mitcad#4136): the window's hook, and whether the
+  // last still middle click was taken as OK, so that a double-click it
+  // begins does nothing more. Cleared by every other middle press and the
+  // double-click's release; a cut-off input keeps it, as the OK it gave
+  // may cut off the view's input before the second click comes.
+  std::function<bool()> m_middleClickAccepts;
+  bool m_middleClickAccepted = false;
+  // Whether a still middle click is the window's OK now (the preference
+  // on and the hook taking it).
+  bool middleClickIsOk() const {
+    return m_navigation.middleClickAccepts && m_middleClickAccepts && m_middleClickAccepts();
+  }
   // An orbit goes on past the edge of the screen, on the screen it began.
   OrbitWrap m_orbitWrap;
   QPointer<QScreen> m_orbitScreen;
@@ -3649,6 +3757,10 @@ private:
   // last logged.
   QString m_drawnHighlightLine;
   QString m_loggedHighlightLine;
+  // The last face or body highlight's fill and boundaries drawn ("View
+  // highlight fill:", mitcad#4295), and as last logged.
+  QString m_drawnHighlightFill;
+  QString m_loggedHighlightFill;
   double m_cubeBaseSize = 0.0;   // the cube's size and font height at ratio 1
   double m_cubeBaseFont = 0.0;
   // The cube's corner at 100 % (widget pixels), its size in percent
@@ -3735,6 +3847,22 @@ private:
   occ::handle<AIS_Shape> m_planeHoverCue;
   occ::handle<AIS_Shape> m_planeHoverSource;
   QString m_loggedPlaneHoverCue;
+  // setOriginPlanesOver (mitcad#4299): on; the origin planes a click picks
+  // among the datums (made by setDatums), the layer they are drawn in over
+  // the bodies while it is on, and their hover's style there.
+  bool m_originPlanesOver = false;
+  std::vector<occ::handle<AIS_Shape>> m_originPlanes;
+  Graphic3d_ZLayerId m_originPlaneLayer = Graphic3d_ZLayerId_UNKNOWN;
+  occ::handle<Prs3d_Drawer> m_originPlaneHover;
+  QString m_loggedOriginPlanesOver = QStringLiteral("off");
+  // Logs the planes drawn over the bodies when that changed.
+  void logOriginPlanesOver();
+  // Whether the owner is one of m_originPlanes while they are drawn over
+  // the bodies.
+  bool isOriginPlaneOver(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // An origin plane in the layer over the bodies with its hover there, or
+  // back in the default layer with the hover it had (setOriginPlanesOver).
+  void placeOriginPlane(const occ::handle<AIS_Shape>& plane);
   // setBrowserHover (mitcad#1022): what the row stands for, the shadows
   // drawn of the bodies' presentations (in sight and through the others),
   // and what they were made from (each presentation with its placement),
@@ -3896,6 +4024,9 @@ private:
   void openPickList();
   void closePickList(const QString& why);
   void hoverPickListRow(int row);
+  // The hover's look drawn through the bodies (mitcad#4237): a copy of the
+  // highlight style in the Browser hover's layer, without a depth test.
+  occ::handle<Prs3d_Drawer> hoverThroughStyle(const occ::handle<Prs3d_Drawer>& style) const;
   void choosePickListRow(int row, Qt::KeyboardModifiers modifiers);
   QString pickListWords(const SelectionItem& item) const;
   std::function<QString(const SelectionItem&)> m_pickListNames;

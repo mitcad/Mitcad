@@ -17,7 +17,7 @@ const KNEE: P2 = [100.0, 98.0];
 
 fn drawn(edge: &EdgeBreak, knee: P2) -> Group {
     let mut g = Group::new("edge-break-symbol");
-    edge_break_symbol(&mut g, TIP, knee, edge, H);
+    edge_break_symbol(&mut g, TIP, knee, edge, crate::DecimalSeparator::Point, H);
     g
 }
 
@@ -166,6 +166,7 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         view_box: Bounds::empty(),
         text: H,
         standard: crate::Standard::Iso,
+        separator: crate::DecimalSeparator::Point,
     }
 }
 
@@ -238,4 +239,45 @@ fn the_annotation_keeps_only_its_own_requirement() {
     let (mut either, _) = on_edge();
     either.edge_break = Some(EdgeBreak::sign_only(EdgeDeviation::Either));
     assert!(either.check().unwrap_err().contains("both limits"));
+}
+
+/// A drawing's Decimal Separator (mitcad#4149): with Comma the limits are
+/// written `±0,05`, `+0,3` over `-0,1`, through the layout's frame too;
+/// with Point as before; a sign alone stays a sign.
+#[test]
+fn the_limits_take_the_drawings_decimal_separator() {
+    use crate::DecimalSeparator::{Comma, Point};
+    let words = |edge: &EdgeBreak, separator| {
+        let mut g = Group::new("edge-break-symbol");
+        edge_break_symbol(&mut g, TIP, KNEE, edge, separator, H);
+        texts(&g).into_iter().map(|(t, _)| t).collect::<Vec<_>>()
+    };
+    let sharp = EdgeBreak::sized(EdgeDeviation::Either, 0.05);
+    assert_eq!(words(&sharp, Comma), ["±0,05"]);
+    assert_eq!(words(&sharp, Point), ["±0.05"]);
+    let either = EdgeBreak {
+        deviation: EdgeDeviation::Either,
+        upper: Some(0.3),
+        lower: Some(-0.1),
+    };
+    assert_eq!(words(&either, Comma), ["+0,3", "-0,1"]);
+    assert_eq!(words(&either, Point), ["+0.3", "-0.1"]);
+    assert_eq!(
+        words(&EdgeBreak::sign_only(EdgeDeviation::Passing), Comma),
+        ["+"]
+    );
+    // Laid out as an annotation: the frame's separator.
+    let map = ViewMap::new(1.0, [0.0, 0.0], [50.0, 50.0]);
+    let (mut annotation, seen) = on_edge();
+    annotation.edge_break = Some(sharp);
+    let comma = Frame {
+        separator: Comma,
+        ..frame(&map)
+    };
+    let laid = annotate::lay_out(&annotation, &seen, &comma, None, &[]).unwrap();
+    let drawn: Vec<String> = texts(&laid.group).into_iter().map(|(t, _)| t).collect();
+    assert_eq!(drawn, ["±0,05"]);
+    let laid = annotate::lay_out(&annotation, &seen, &frame(&map), None, &[]).unwrap();
+    let drawn: Vec<String> = texts(&laid.group).into_iter().map(|(t, _)| t).collect();
+    assert_eq!(drawn, ["±0.05"]);
 }

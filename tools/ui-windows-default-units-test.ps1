@@ -98,7 +98,7 @@ Ui-ExpectLog 'Sketch finished' 'sketch finished'
 Ui-Mark
 Ui-Step 'extrude (E)'                      { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the new profile'
-Ui-Step 'type the distance 1'              { Ui-Type '1' }
+Ui-Step 'type the distance 1'              { Ui-TypeIn 'Panel Extrude input distance' '1' }
 Ui-ExpectNew 'Extrude Distance: 1 = 1 in' "the extrude's distance is in inches" 30
 Ui-Step 'confirm (Enter)'                  { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance ' 'extrusion built' 30

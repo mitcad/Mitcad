@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A dial's housing (34 items, mitcad#4030, the ninth link of the other
+# chain): two signs of straight lines were texts of a sketch on its
+# bottom, deleted after the three extrusions that use them (a 0.5 mm
+# cut, #22; a 3 mm cut deepening it, #25; 2 mm bodies of their own,
+# #26). The file has no profile of theirs; each reads its profile from
+# its result in the history, in the sketch's plane (inferred), with the
+# file's distance and operation.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33
+inferred: #22,#25,#26

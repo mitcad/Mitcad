@@ -167,7 +167,7 @@ impl ProfileLoop {
     /// Per segment, whether the loop runs through it against its own
     /// direction (mitcad#1587): each segment is joined to the end of the
     /// one before it, the first one runs toward the second.
-    pub(crate) fn reversed(&self) -> Vec<bool> {
+    pub fn reversed(&self) -> Vec<bool> {
         let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
         let ends = |segment: &ProfileSegment| {
             let samples = segment.geometry.sample();

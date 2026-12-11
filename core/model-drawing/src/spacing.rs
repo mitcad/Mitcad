@@ -334,6 +334,7 @@ mod tests {
             view_box,
             text: 3.5,
             standard: crate::Standard::Iso,
+            separator: crate::DecimalSeparator::Point,
         }
     }
 

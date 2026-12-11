@@ -70,6 +70,8 @@
 #include "report/ReportCenter.hpp"
 #include "tutorials/TutorialChoice.hpp"
 
+#include "platform/PresentDiagnostics.hpp"
+
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeMacWindow.hpp"
 #endif
@@ -451,6 +453,8 @@ void MainWindow::updateStartPage(const QString& tab) {
     if (m_paintWatch != nullptr) {
       m_paintWatch->arm(QStringLiteral("after the Start page was left"));
     }
+    // And what the screen shows then (Windows, mitcad#2874).
+    mitcad::present::checkScreen(this, QStringLiteral("after the Start page was left"));
   }
 #ifdef MITCAD_MACOS_NATIVE_UI
   if (m_nativeWindow) {

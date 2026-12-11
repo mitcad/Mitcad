@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Measure's Points on Faces (mitcad#4114): Body1 (F1.b0), a sphere of diameter 20 centred at the origin joined with a sphere of diameter 10 centred at (12, 0, 0), two curved faces of one body. From the top the large sphere's face shows at (0, 6, 8) and (0, -6, 8) (6^2 + 8^2 = 10^2), the small one's at (12, 3, 4) and (12, -3, 4) (3^2 + 4^2 = 5^2; the spheres meet at x = 9.125): 13 mm apart with dx 12, dy -3 and dz -4 mm."},
+  {"cmd":"add_feature","def":{"type":"sphere","plane":"xy","center":[0,0],"diameter":20,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"sphere","plane":"xy","center":[12,0],"diameter":10,"operation":"join","participants":["F1.b0"]}},
+  {"expect":{"bodies":1}}
+]

@@ -20,4 +20,4 @@ StartupWMClass=Mitcad
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;
 Keywords=CAD;3D;model;parametric;sketch;
-MimeType=application/x-mitcad;model/step;model/iges;model/x-brep;model/x-serp;model/stl;model/obj;model/3mf;model/gltf-binary;model/gltf+json;image/vnd.dxf;image/svg+xml;application/x-extension-fcstd;model/x-f3d;model/x-ipt;model/x-ifc;model/x-rvt;model/x-solidcraft;image/vnd.dwg;model/x-3dm;application/x-kicad-pcb;x-scheme-handler/mitcad;
+MimeType=application/x-mitcad;model/step;model/iges;model/x-brep;model/x-serp;model/stl;model/obj;model/3mf;model/gltf-binary;model/gltf+json;image/vnd.dxf;image/svg+xml;application/x-extension-fcstd;model/x-f3d;model/x-ipt;model/x-ifc;model/x-rvt;model/x-solidcraft;image/vnd.dwg;model/x-3dm;application/x-kicad-pcb;model/x-sldprt;x-scheme-handler/mitcad;

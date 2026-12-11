@@ -187,7 +187,7 @@ Write-Host '--- One profile, one body'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started with the closed profile'
-Ui-Step 'type the distance 10'           { Ui-Type '10' }
+Ui-Step 'type the distance 10'           { Ui-TypeIn 'Panel Extrude input distance' '10' }
 Ui-Step 'confirm (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'New body Body1 (F2.b0): volume' 'the closed spline extruded as one profile'
 if (@(Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }).Count -gt 0) { Ui-Fail 'a recompute failed' }

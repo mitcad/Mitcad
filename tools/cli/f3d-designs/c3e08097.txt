@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# An enclosure of two halves round a circuit board (63 items, three
+# components, two designs referred to; mitcad#4123, the fourteenth link
+# of the other fallback chain). Two sketches (#11, #13) dimension their
+# lines 0.5 mm from linked lines of the board's edges 0.0457 mm off the
+# sketch's plane, a distance the file keeps in space; held in the plane,
+# the corner holders (#15) came 2.1 µm off the file's, the lid's sketch
+# (#17) projected from them no longer met its own lines, its largest
+# region was open and Extrude2 (#18) touched no body. Every item
+# parametric but the inserts, rigid groups and occurrences (#0 to #3,
+# #14, #41: no geometry) and #25 (its change built as #61); #15's and
+# #22's inputs inferred, #37's unknown, as before. Since mitcad#4212
+# Extrude4 (#22) cuts from the switch's top face its reference names (a
+# face of the board document's stored bodies, found through the switch's
+# occurrence) and comes within 1.3e-10 of its history state; before, the
+# last sketch (#21, placed on the neighbouring switch) came within 1.4e-4
+# and the lid was brought to the file's state after it. The stored bodies'
+# volumes within 3e-6; the lid has 68 faces against the file's 66 (the
+# rounded corners of #15 and #18 stay two faces each where the file has
+# one).
+parametric: #4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#61,#26,#27,#62,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60
+inferred: #15,#22,#37
+volume tolerance: 1e-5

@@ -698,6 +698,14 @@ bool MainWindow::saveToProject() {
     showHint(tr("Finish the current command before saving."));
     return false;
   }
+  // Edit in Place: Save writes the linked source, which has its place
+  // already (mitcad#4278).
+  if (m_inPlaceHolder) {
+    qInfo().noquote() << QStringLiteral("Save to Project: refused during Edit in Place of %1")
+                             .arg(QFileInfo(m_inPlaceFile).fileName());
+    showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
+    return false;
+  }
   const QString path = m_filePath;
   // The project picker, as Save As has it (mitcad#176): the design's own
   // project and folder, else the panel's selection. Its own file is no

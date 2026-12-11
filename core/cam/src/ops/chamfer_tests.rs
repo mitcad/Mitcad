@@ -51,7 +51,12 @@ fn line(a: [f64; 2], b: [f64; 2]) -> Contour {
 }
 
 fn edge(contour: Contour, top: f64, side: Side) -> ChamferEdge {
-    ChamferEdge { contour, top, side }
+    ChamferEdge {
+        contour,
+        top,
+        side,
+        heights: Vec::new(),
+    }
 }
 
 /// The cutting moves' ends at height `z`.

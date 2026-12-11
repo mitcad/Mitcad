@@ -18,7 +18,7 @@
 //! | align | axes (axes, cylinders, circles) | concentric (`offset` apart, parallel) |
 //! | align | point and plane, point and axis, axis and plane | on it (`offset` off it) |
 //! | angle | planes or axes | the angle between the normals or axes (`flip` turns a over) |
-//! | center | a (and a2); b and b2 | a's point (the middle of a and a2) on the plane midway between b and b2; with b alone on b's normal through its middle (on its axis); `parallel`: a held parallel to b (planar faces' normals along each other, an axis along the planes or along b's axis) |
+//! | center | a (and a2); b and b2 | a's point (the middle of a and a2) on the plane midway between b and b2 (faces across each other: the plane that halves their angle, mitcad#4256); with b alone on b's normal through its middle (on its axis); `parallel`: a held parallel to b (planar faces' normals along each other, an axis along the planes or along b's axis) |
 //! | tangent | plane, cylinder or sphere pairs | touching outside (`flip`: inside) |
 //! | insert | circle, circle | centres together, `offset` along b's normal, planes facing (`flip`: the same way); `lock_rotation`: a's x axis at `angle` about b's |
 //! | insert_axis | circle, circle or cylinder | a's centre on b's axis, depth free; `lock_rotation` as insert |
@@ -257,6 +257,46 @@ fn middle(a: &Transform, b: &Transform) -> Transform {
     }
 }
 
+/// The plane midway between two planar faces across each other
+/// (mitcad#4256: a profile centred on a wedge, its middle plane on the
+/// plane that halves the wedge's angle): of the two planes that halve the
+/// angles between them, the one with the faces' origins on its two sides
+/// (the one along the difference of their normals where both or neither
+/// are), through the line they meet in, its origin there nearest the
+/// middle of their origins and its x axis along that line. None for
+/// faces along each other.
+fn bisector(b: &Transform, b2: &Transform) -> Option<Transform> {
+    let [o1, _, _, n1] = frame_parts(b);
+    let [o2, _, _, n2] = frame_parts(b2);
+    let c = dot(n1, n2);
+    let det = 1.0 - c * c;
+    if det <= 1e-12 {
+        return None;
+    }
+    // The point of the line the planes meet in nearest the origins'
+    // middle: the middle moved across the line (along the normals) onto
+    // both planes.
+    let mid: Vec3 = std::array::from_fn(|i| 0.5 * (o1[i] + o2[i]));
+    let r1 = dot(n1, sub(o1, mid));
+    let r2 = dot(n2, sub(o2, mid));
+    let (s, t) = ((r1 - c * r2) / det, (r2 - c * r1) / det);
+    let p: Vec3 = std::array::from_fn(|i| mid[i] + s * n1[i] + t * n2[i]);
+    let apart = |m: Vec3| dot(m, sub(o1, p)) * dot(m, sub(o2, p)) < 0.0;
+    let minus = unit(sub(n1, n2))?;
+    let plus = unit(mitcad_vec3::add(n1, n2))?;
+    let z = if !apart(minus) && apart(plus) {
+        plus
+    } else {
+        minus
+    };
+    let x = unit(cross(n1, n2))?;
+    let y = cross(z, x);
+    Some(Transform {
+        linear: std::array::from_fn(|r| [x[r], y[r], z[r]]),
+        translation: p,
+    })
+}
+
 /// Why a row's references do not fit its type, and the reference that does
 /// not fit (`a`, `a2`, `b` or `b2`) when it is one of them: the panels show
 /// the message at that reference's field (mitcad#3495).
@@ -282,7 +322,9 @@ impl std::fmt::Display for RowMisfit {
 }
 
 /// A center row: a's point (the middle of a and a2) on the plane midway
-/// between b and b2, else on b's normal (axis) through its middle. With
+/// between b and b2 (two faces across each other: the plane that halves
+/// their angle, [`bisector`]), else on b's normal (axis) through its
+/// middle. With
 /// `parallel` (mitcad#3495: a width between two faces that also holds the
 /// direction) a is held parallel to b: two planar faces' normals along each
 /// other (one plane and the planes: two turns), an axis along the planes, a
@@ -340,31 +382,31 @@ fn center_spec(
             if b2.kind != K::Plane {
                 return Err(RowMisfit::at("b2", PLANAR));
             }
-            if !along(b, b2) {
-                return Err(RowMisfit::at(
-                    "b2",
-                    "the two faces of a center are not parallel",
-                ));
-            }
-            // The same face twice, or two faces in one plane, have no
-            // width to center in (mitcad#3530).
-            let apart = dot(sub(b2.frame.translation, b.frame.translation), z(b)).abs();
-            let size = b
-                .frame
-                .translation
-                .iter()
-                .chain(&b2.frame.translation)
-                .fold(1.0_f64, |m, v| m.max(v.abs()));
-            if apart <= LINEAR * size {
-                return Err(RowMisfit::at(
-                    "b2",
-                    "the two faces of a center lie in one plane, so there is no width between them",
-                ));
-            }
-            (
-                middle(&b.frame, &b2.frame),
-                vec![P::OriginZ(Amount::Fixed(0.0))],
-            )
+            let plane = if along(b, b2) {
+                // The same face twice, or two faces in one plane, have no
+                // width to center in (mitcad#3530).
+                let apart = dot(sub(b2.frame.translation, b.frame.translation), z(b)).abs();
+                let size = b
+                    .frame
+                    .translation
+                    .iter()
+                    .chain(&b2.frame.translation)
+                    .fold(1.0_f64, |m, v| m.max(v.abs()));
+                if apart <= LINEAR * size {
+                    return Err(RowMisfit::at(
+                        "b2",
+                        "the two faces of a center lie in one plane, so there is no width between them",
+                    ));
+                }
+                middle(&b.frame, &b2.frame)
+            } else {
+                // Faces across each other: the plane that halves their
+                // angle (mitcad#4256).
+                bisector(&b.frame, &b2.frame).ok_or_else(|| {
+                    RowMisfit::at("b2", "the two faces of a center are not parallel")
+                })?
+            };
+            (plane, vec![P::OriginZ(Amount::Fixed(0.0))])
         }
         None => (b.frame, vec![P::OriginX, P::OriginY]),
     };

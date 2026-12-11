@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Alt during a drawing sheet's tool or drag opens no menu (mitcad#4184, the
+# sheet's part of mitcad#4101), on tools/ui-scripts/drawing-section-drag.json:
+# a plate's top view at 2:1 (view 1), its holes' centres at A (150, 130) and
+# B (210, 170) on the sheet; a straight section (view 2, its line from
+# (210, 110) to (210, 190)).
+# Run by tools/ui-drawing-alt-drag-menu-test.sh in the Docked and the
+# Floating layout.
+#   1. Section View: a click near A snaps onto it; Alt held while the line
+#      follows the pointer (no button held) and released: no menu by the
+#      keys (DrawingSheetView's own moves, as no button is held); the second
+#      click near B with Alt held is placed where it is clicked, not snapped
+#      (dragsFreely), and Alt released after it opens no menu; Alt held while
+#      the view to place follows the pointer and released: no menu. Esc drops
+#      the picks and ends the tool.
+#   2. No tool: view 2 selected, its second corner dragged near B with Alt
+#      pressed during the drag and still held at the release, released after
+#      it: dropped where it is dropped, not snapped onto B, and no menu.
+#   3. Alt pressed and released alone afterwards still opens the ☰ menu.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 3 at '
+wait-idle
+
+# 1. Section View: Alt while its line and its view follow the pointer.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+mark
+drawing-sheet-click 150.4 130.3
+wait-log '^Drawing point 1 at 150\.0,130\.0 \(snapped\)$'
+wait-idle
+mark
+key-down alt
+drawing-sheet-move 170 140 alt
+drawing-sheet-move 190 150 alt
+key-up alt
+wait-idle
+expect-no-log '^Menus by the keys'
+mark
+key-down alt
+drawing-sheet-move 205 165 alt
+drawing-sheet-click 210.4 170.3 alt
+key-up alt
+wait-log '^Drawing point 2 at '
+wait-log '^Drawing placing view'
+wait-idle
+expect-no-log '^Drawing point 2 at .*\(snapped\)$'
+expect-no-log '^Drawing point 2 at 210\.0,170\.0'
+expect-no-log '^Menus by the keys'
+mark
+key-down alt
+drawing-sheet-move 300 250 alt
+drawing-sheet-move 320 260 alt
+key-up alt
+wait-idle
+expect-no-log '^Menus by the keys'
+mark
+key Escape
+wait-log '^Drawing picks dropped: '
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+expect-no-log '^Drawing command: (?=.*"cmd":"add_drawing_view")'
+
+# 2. The straight section's second corner dragged with Alt pressed during
+#    the drag and held through the release.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected$'
+wait-idle
+drawing-sheet-pointer press 210 190
+drawing-sheet-pointer move 210 186
+mark
+key-down alt
+drawing-sheet-pointer move 211 180 alt
+drawing-sheet-pointer move 211.5 171.2 alt
+drawing-sheet-pointer release 211.5 171.2 alt
+key-up alt
+wait-log '^Drawing view 2 section line corner 1 dragged to '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+wait-idle
+expect-no-log '^Drawing point snapped to '
+expect-no-log '^Drawing view 2 section line corner 1 dragged to 210\.0,170\.0$'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Menus by the keys'
+
+# 3. Alt alone: the ☰ menu.
+mark
+key-down alt
+key-up alt
+wait-log '^Menus by the keys \(Alt\): '
+wait-log '^Context menu: File \| Edit \| View'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'
+quit

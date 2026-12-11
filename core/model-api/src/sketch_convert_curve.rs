@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
@@ -21,26 +22,97 @@ use mitcad_model::ids::{EntityUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::notice;
 use mitcad_model::sketch::Ref;
-use mitcad_model::sketch::to_curve::CurveChain;
+use mitcad_model::sketch::point_fit::MAX_CONTROL;
+use mitcad_model::sketch::to_curve::{
+    ConvertOptions, CurveChain, EndCondition, MIN_CONTROL_POINTS,
+};
 use mitcad_model::topo::{CurveId, RegionKey};
 
 const LABEL: &str = "Convert to Curve in {sketch}";
 
+/// One of `endpoint_conditions` (mitcad#4133): an end point of the path
+/// and `position` or `tangent`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EndpointConditionInput {
+    #[serde(with = "mitcad_model::sketch::internal::point_serde")]
+    point: EntityUid,
+    condition: String,
+}
+
+/// The command's options, checked before anything changes: Maximum
+/// Control Points a whole number from 4 to 60, an end condition
+/// `position` or `tangent`; the rest is checked with the path.
+pub(super) fn options(
+    tolerance: Option<f64>,
+    keep_originals: bool,
+    max_control_points: Option<f64>,
+    keep_corners: bool,
+    corner_angle: Option<f64>,
+    endpoint_conditions: &[EndpointConditionInput],
+) -> Result<ConvertOptions, ApiError> {
+    let max_control_points = match max_control_points {
+        None => None,
+        Some(n)
+            if n.fract() == 0.0
+                && (MIN_CONTROL_POINTS as f64..=MAX_CONTROL as f64).contains(&n) =>
+        {
+            Some(n as usize)
+        }
+        Some(n) => {
+            return Err(ApiError(notice::said(
+                "Maximum Control Points must be a whole number from 4 to 60",
+                format!("max_control_points {n}"),
+            )));
+        }
+    };
+    let mut conditions = Vec::with_capacity(endpoint_conditions.len());
+    for c in endpoint_conditions {
+        let condition = EndCondition::parse(&c.condition).ok_or_else(|| {
+            ApiError(notice::said(
+                "an end condition is either Position or Tangent",
+                format!(
+                    "endpoint_conditions: {} for {}: position or tangent",
+                    c.condition,
+                    Ref::Point(c.point)
+                ),
+            ))
+        })?;
+        conditions.push((c.point, condition));
+    }
+    let options = ConvertOptions {
+        tolerance,
+        keep_originals,
+        max_control_points,
+        keep_corners,
+        corner_angle,
+        endpoint_conditions: conditions,
+    };
+    options.check().map_err(ApiError)?;
+    Ok(options)
+}
+
 /// Runs Convert to Curve: the editing commands' result with `made` (the
-/// spline), `replaced` (the pieces in path order), `removed_points`,
-/// `dropped` (the constraints and dimensions among the pieces that went),
-/// `closed`, `tolerance`, `deviation` and `control_points`.
+/// splines), `replaced` (the pieces converted, in path order),
+/// `removed_points`, `dropped` (the constraints and dimensions among the
+/// pieces that went), `moved` (Tangent relations moved to a spline),
+/// `closed`, `kept_originals`, `tolerance`, `deviation` and
+/// `control_points` (the largest of the splines'), `end_conditions` and
+/// `stretches` (mitcad#4133: each stretch's pieces, spline, deviation and
+/// control points, or `unchanged` for a piece left as it was).
 pub(super) fn convert_to_curve<K: Kernel>(
     doc: &mut Document<K>,
     sketch: FeatureUid,
     curves: &[EntityUid],
-    tolerance: Option<f64>,
+    options: ConvertOptions,
 ) -> Result<Value, ApiError> {
     // The path, found and checked on a copy: nothing changes yet.
-    let chain = doc.check_sketch_edit(sketch, LABEL, |edit| edit.curve_chain(curves))?;
+    let chain = doc.check_sketch_edit(sketch, LABEL, |edit| {
+        edit.curve_chain_with(curves, &options)
+    })?;
     refuse_later_uses(doc, sketch, &chain)?;
     let (made, report) = doc.edit_sketch(sketch, LABEL, |edit| {
-        edit.convert_to_curve(curves, tolerance)
+        edit.convert_to_curve_with(curves, &options)
     })?;
     let def = match doc.feature(sketch).map(|f| &f.def) {
         Some(FeatureDef::Sketch(def)) => Some(def),
@@ -50,8 +122,32 @@ pub(super) fn convert_to_curve<K: Kernel>(
     let curve_names = |ids: &[EntityUid]| -> Vec<String> {
         ids.iter().map(|c| Ref::Curve(*c).to_string()).collect()
     };
-    value["made"] = json!([Ref::Curve(made.spline).to_string()]);
+    value["made"] = json!(curve_names(&made.splines));
     value["replaced"] = json!(curve_names(&made.replaced));
+    value["moved"] = json!(made.moved.iter().map(|k| k.to_string()).collect::<Vec<_>>());
+    value["kept_originals"] = json!(made.kept_originals);
+    value["end_conditions"] = if made.closed {
+        json!([])
+    } else {
+        json!([
+            chain.end_conditions[0].name(),
+            chain.end_conditions[1].name()
+        ])
+    };
+    value["stretches"] = json!(
+        made.stretches
+            .iter()
+            .map(|s| match s.spline {
+                Some(spline) => json!({
+                    "pieces": curve_names(&s.pieces),
+                    "spline": Ref::Curve(spline).to_string(),
+                    "deviation": s.deviation,
+                    "control_points": s.control_points,
+                }),
+                None => json!({"pieces": curve_names(&s.pieces), "unchanged": true}),
+            })
+            .collect::<Vec<_>>()
+    );
     value["removed_points"] = json!(
         made.removed_points
             .iter()
@@ -83,7 +179,10 @@ fn refuse_later_uses<K: Kernel>(
     sketch: FeatureUid,
     chain: &CurveChain,
 ) -> Result<(), ApiError> {
-    let curves: BTreeSet<EntityUid> = chain.pieces.iter().map(|(c, _)| *c).collect();
+    // The pieces that become splines: those left as they are between
+    // sharp corners stay what they are (mitcad#4133); with Keep Originals
+    // the converted ones turn construction, which changes the profile too.
+    let curves: BTreeSet<EntityUid> = chain.converted_pieces().into_iter().collect();
     let mut names: BTreeSet<String> = curves.iter().map(|c| Ref::Curve(*c).to_string()).collect();
     names.extend(
         chain

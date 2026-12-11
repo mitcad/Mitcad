@@ -74,6 +74,9 @@ struct ToImport {
     /// [`ReferenceCache`]'s key.
     key: String,
     options: TimelineOptions,
+    /// Whether the file is of another version of the document than the one
+    /// the design uses ([`Found::note`], mitcad#4035).
+    other_version: bool,
     result: Mutex<Option<(ImportedOrWhy, bool)>>,
 }
 
@@ -233,9 +236,18 @@ pub(crate) struct References {
     entries: Vec<ReferenceReport>,
     /// What looking for the files said.
     warnings: Vec<String>,
+    /// The documents imported from a file of another version than the one
+    /// the design uses (mitcad#4035).
+    other_versions: Vec<String>,
 }
 
 impl References {
+    /// The documents (URNs) imported from a file of another version than
+    /// the one the design uses (`mitcad_import::Options::other_versions`).
+    pub(crate) fn other_versions(&self) -> &[String] {
+        &self.other_versions
+    }
+
     /// The documents imported, by their URNs, for the design's import.
     pub(crate) fn sources(&self) -> HashMap<String, Referenced<'_, OcctKernel>> {
         self.loaded
@@ -474,6 +486,7 @@ fn plan_references(
             design: found.design,
             key: this,
             options,
+            other_version: found.note.is_some(),
             result: Mutex::new(None),
         })));
     }
@@ -652,6 +665,7 @@ impl crate::Document {
                 mut entry,
                 urn,
                 file,
+                other_version,
                 result,
                 ..
             } = task;
@@ -676,6 +690,9 @@ impl crate::Document {
                     entry.item_notes = imported.item_notes.clone();
                     entry.joints = (imported.joints != mitcad_import::JointReport::default())
                         .then(|| imported.joints.clone());
+                    if other_version {
+                        out.other_versions.push(urn.clone());
+                    }
                     out.loaded.push(Loaded {
                         urn,
                         name: entry.name.clone().unwrap_or_else(|| stem_name(&file)),
@@ -754,23 +771,27 @@ fn import_reference(
 /// [`crate::Document::load_references`] finds them), opened, with the GUIDs
 /// its inputs name their entities with (lower case) and its keys for them:
 /// for the entities it names in them (`mitcad_f3d_design::resolve_external_inputs`).
-/// `label` is the design's label in its file.
+/// `label` is the design's label in its file. With them, the URNs of the
+/// derives' source designs whose files were found only at another version
+/// than the one the derives name (mitcad#4185).
 pub(crate) fn external_files(
     path: &str,
     label: &str,
     options: &TimelineOptions,
     dump: &Dump,
-) -> Vec<(String, String, mitcad_f3d_file::F3dFile)> {
+) -> (Vec<(String, String, mitcad_f3d_file::F3dFile)>, Vec<String>) {
     let mut documents = external_documents(dump);
     // The derives' source designs, for their placements (mitcad#324).
-    for d in mitcad_import::derive::source_documents(dump) {
+    let sources = mitcad_import::derive::source_documents(dump);
+    for d in &sources {
         if !documents.iter().any(|x| x.urn == d.urn) {
-            documents.push(d);
+            documents.push(d.clone());
         }
     }
     let mut out = Vec::new();
+    let mut other_versions = Vec::new();
     if documents.is_empty() {
-        return out;
+        return (out, other_versions);
     }
     let mut resolver = Resolver::new(
         Path::new(path),
@@ -790,6 +811,18 @@ pub(crate) fn external_files(
         let Some(file) = found.file else {
             continue;
         };
+        // A derive's source design found only at another version: the
+        // version the derive was made in is not at hand (mitcad#4185).
+        if found.note.is_some() && sources.iter().any(|s| s.urn == d.urn) {
+            if mitcad_import::tracing() {
+                eprintln!(
+                    "import: a derive's source design {}: {}",
+                    d.urn,
+                    found.note.as_deref().unwrap_or_default()
+                );
+            }
+            other_versions.push(d.urn.clone());
+        }
         let Ok(designs) = mitcad_f3d_design::package(&file) else {
             continue;
         };
@@ -805,7 +838,7 @@ pub(crate) fn external_files(
             out.push((guid, d.key.clone().unwrap_or_default(), f));
         }
     }
-    out
+    (out, other_versions)
 }
 
 /// The derives of the design `label` of `path` (timeline indices) made in a

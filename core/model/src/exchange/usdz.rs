@@ -78,7 +78,9 @@ impl Materials {
         }
         let index = self.materials.len();
         let mut texture = None;
-        if let Some(t) = &appearance.texture {
+        // Only the base colour image is written; a set without one
+        // (mitcad#4093: other maps only) writes the colour.
+        if let Some(t) = appearance.texture.as_ref().filter(|t| t.has_base_image()) {
             match texture_image(t, folder) {
                 Ok((data, extension)) => {
                     texture = Some(self.images.len());

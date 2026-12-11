@@ -836,7 +836,7 @@ pub fn keep_out(listed: Vec<Listed>, kept_out: &[String]) -> (Vec<Listed>, Vec<(
 }
 
 /// A file name for a node's files.
-fn file_name(host: &str) -> String {
+pub fn file_name(host: &str) -> String {
     host.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
@@ -1554,7 +1554,7 @@ mod tests {
         );
         // Before (an entry not long) the short one went to node 1.
         let mut shorter = long.clone();
-        shorter.prediction.wall = 250.0;
+        shorter.prediction.wall = 200.0;
         let without = [shorter, short.clone()];
         assert_eq!(place(&without, &movable, &hosts, &caps), Some((1, 1)));
         // With node 1 alone, the short one waits rather than taking its

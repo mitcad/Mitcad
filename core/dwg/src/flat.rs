@@ -108,6 +108,7 @@ fn space(
                 height,
                 rotation,
                 value,
+                ..
             } => Geometry::Text(Text {
                 position: p(*position),
                 height: *height,

@@ -10,7 +10,11 @@
 // and the widgets that take Enter themselves, so that Enter does not
 // repeat the last command there; the command Repeat's own key
 // (mitcad#2052): such a widget gets it as a key press, the view keeps it
-// for the log, no key bound and a disabled Repeat take nothing.
+// for the log, no key bound and a disabled Repeat take nothing; Alt used by
+// a drag or a gesture, or pressed while a popup is open, opens no menu, and
+// a menu opened by the keys highlights its first entry without opening its
+// submenu (mitcad#4101); Alt+E's submenu opens in the same call as the ☰
+// menu (mitcad#4208).
 #include "UnitTests.hpp"
 #include "framework/EnterRepeat.hpp"
 #include "framework/MenuBarReveal.hpp"
@@ -18,6 +22,7 @@
 #include <cstdio>
 
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -26,6 +31,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
@@ -242,6 +248,131 @@ void repeatKeyTests() {
   CHECK(keys.takeKey().isEmpty());
 }
 
+// Alt during a pointer gesture (mitcad#4101, GitHub mitcad/Mitcad#1407):
+// a move with a button held and Alt, a gesture's own call, and Alt pressed
+// while a popup is open leave Alt no longer alone (its release opens no
+// menu); Alt with a plain move stays alone.
+void gestureTests() {
+  if (!MenuBarSettings::offered()) {
+    return;
+  }
+  QWidget window;
+  auto* bar = new QMenuBar(&window);
+  bar->addMenu(QStringLiteral("&File"));
+  auto* view = new QWidget(&window);
+  MenuBarReveal& reveal = MenuBarReveal::instance();
+  reveal.watch(bar, [](QMenu*, const QString&) {}); // the application's filter on
+  // Alt as the platforms deliver it: QKeyEvent::modifiers() flips a
+  // modifier key's own modifier, so the press made without Alt reads as
+  // Alt held and the release made with it as none.
+  const auto altDown = [view] {
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Alt, Qt::NoModifier);
+    QCoreApplication::sendEvent(view, &press);
+  };
+  const auto altUp = [view] {
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Alt, Qt::AltModifier);
+    QCoreApplication::sendEvent(view, &release);
+  };
+  const auto move = [view](Qt::MouseButtons buttons) {
+    QMouseEvent event(QEvent::MouseMove, QPointF(5, 5), QPointF(5, 5), QPointF(5, 5), Qt::NoButton, buttons,
+                      Qt::AltModifier);
+    QCoreApplication::sendEvent(view, &event);
+  };
+
+  altDown();
+  CHECK(reveal.altPressedAlone());
+  move(Qt::NoButton); // the pointer nudged while Alt is pressed: still alone
+  CHECK(reveal.altPressedAlone());
+  move(Qt::LeftButton); // a drag with Alt held: the drag's
+  CHECK(!reveal.altPressedAlone());
+  altUp();
+
+  altDown();
+  CHECK(reveal.altPressedAlone());
+  reveal.altUsedByGesture(); // a sketch tool placing with Alt held
+  CHECK(!reveal.altPressedAlone());
+  altUp();
+
+  // A popup open: Alt closes it rather than opening the menus.
+  QMenu popup;
+  popup.addAction(QStringLiteral("Entry"));
+  popup.popup(QPoint(0, 0));
+  if (QApplication::activePopupWidget() == &popup) {
+    altDown();
+    CHECK(!reveal.altPressedAlone());
+    altUp();
+  }
+  popup.hide();
+  altDown();
+  CHECK(reveal.altPressedAlone());
+  altUp();
+  CHECK(!reveal.altPressedAlone());
+}
+
+// A menu opened by the keys has its first entry active, and the submenu
+// under that entry stays closed (mitcad#4101: one popup at a time).
+void firstEntryTests() {
+  QMenu menu;
+  QMenu* file = menu.addMenu(QStringLiteral("&File"));
+  file->addAction(QStringLiteral("&New Design…"));
+  QMenu* edit = menu.addMenu(QStringLiteral("&Edit"));
+  edit->addAction(QStringLiteral("&Undo"));
+  menu.popup(QPoint(0, 0));
+  mitcad::activateFirstEntry(menu);
+  CHECK(menu.activeAction() == file->menuAction());
+  CHECK(!file->isVisible());
+  // Again with another entry active (its submenu open): back to the
+  // first, that submenu closed and File's not opened.
+  menu.setActiveAction(edit->menuAction());
+  mitcad::activateFirstEntry(menu);
+  CHECK(menu.activeAction() == file->menuAction());
+  CHECK(!file->isVisible());
+  CHECK(!edit->isVisible());
+  menu.hide();
+  // A hidden menu: marked only.
+  QMenu hidden;
+  QAction* first = hidden.addAction(QStringLiteral("&Open…"));
+  mitcad::activateFirstEntry(hidden);
+  CHECK(hidden.activeAction() == first);
+}
+
+// The ☰ menu opened by Alt+E has Edit open beside it when the call returns,
+// with no turn of the event loop between, on every platform (mitcad#4208:
+// on native Wayland a submenu opened a turn later asks for its grab with a
+// key the compositor no longer takes, and closes at once). Asked again while
+// open, the menu closes and opens again with the other submenu; Alt alone
+// opens no submenu.
+void submenuTests() {
+  QMenuBar bar;
+  QMenu* file = bar.addMenu(QStringLiteral("&File"));
+  file->addAction(QStringLiteral("&New Design…"));
+  QMenu* edit = bar.addMenu(QStringLiteral("&Edit"));
+  edit->addAction(QStringLiteral("&Undo"));
+  mitcad::MenuBarButton button(&bar, 16);
+  auto* menu = button.findChild<QMenu*>(QStringLiteral("menuBarButtonMenu"));
+  CHECK(menu != nullptr);
+  if (menu == nullptr) {
+    return;
+  }
+  button.openMenu(edit);
+  CHECK(menu->isVisible());
+  CHECK(menu->activeAction() == edit->menuAction());
+  CHECK(edit->isVisible());
+  CHECK(!file->isVisible());
+  button.openMenu(file);
+  CHECK(menu->isVisible());
+  CHECK(menu->activeAction() == file->menuAction());
+  CHECK(file->isVisible());
+  CHECK(!edit->isVisible());
+  button.openMenu();
+  CHECK(menu->isVisible());
+  CHECK(menu->activeAction() == file->menuAction());
+  CHECK(!file->isVisible());
+  CHECK(!edit->isVisible());
+  menu->hide();
+  CHECK(!menu->isVisible());
+}
+
 } // namespace
 
 int menuBarTests() {
@@ -262,6 +393,9 @@ int menuBarTests() {
   entryTests();
   focusTests();
   repeatKeyTests();
+  gestureTests();
+  firstEntryTests();
+  submenuTests();
   QSettings().remove(MenuBarSettings::settingsKey());
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);

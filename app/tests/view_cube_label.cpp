@@ -127,6 +127,29 @@ int viewCubeLabelTests() {
             QStringLiteral("%1: within the face").arg(what));
     }
   }
+
+  // Every face in capitals whatever case its translation has (mitcad#4264,
+  // GitHub mitcad/Mitcad#1477): a lower-case or mixed one is upper-cased with
+  // its accents, one in capitals and one in a script without case stay.
+  const QString faces[][2] = {
+      {QStringLiteral("V\u00e4nster"), QStringLiteral("V\u00c4NSTER")},
+      {QStringLiteral("Botten"), QStringLiteral("BOTTEN")},
+      {QStringLiteral("Kairė"), QStringLiteral("KAIRĖ")},
+      {QStringLiteral("ľavá"), QStringLiteral("ĽAVÁ")},
+      {QStringLiteral("\u00d6VER"), QStringLiteral("\u00d6VER")},
+      {QStringLiteral("FRONT"), QStringLiteral("FRONT")},
+      {QStringLiteral("ΠΙΣΩ"), QStringLiteral("ΠΙΣΩ")},
+      {QStringLiteral("前"), QStringLiteral("前")},
+      {QStringLiteral("오른쪽"), QStringLiteral("오른쪽")},
+  };
+  for (const auto& [translated, shown] : faces) {
+    CHECK(viewCubeFaceName(translated) == shown,
+          QStringLiteral("%1 is shown as %2, not %3").arg(translated, shown, viewCubeFaceName(translated)));
+  }
+  // Upper-casing makes no other outline of a name already in capitals.
+  CHECK(viewCubeLabelPath(viewCubeFaceName(QStringLiteral("FRONT")), face, 100) ==
+            viewCubeLabelPath(QStringLiteral("FRONT"), face, 100),
+        QStringLiteral("FRONT keeps its outline"));
   return failures;
 }
 MITCAD_UNIT_TEST(viewCubeLabelTests);

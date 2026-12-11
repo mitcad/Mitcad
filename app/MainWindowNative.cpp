@@ -1257,6 +1257,7 @@ bool MainWindow::modelCommandAsync(const QJsonObject& request, QObject* context,
       noteKeptParameters(result.answer); // own parameters kept as user parameters (mitcad#1536)
       noteShownParents(name, result.answer); // hidden parents shown with what it added (mitcad#1995)
       noteRemarks(name, result.answer);      // what the feature's panel pointed out (mitcad#2810)
+      noteLinkMessages(name, result.answer); // own values a design linked with options lost (mitcad#4253)
       m_locks->activity();
     } else if (result.cancelled) {
       showHint(tr("Computation canceled."));

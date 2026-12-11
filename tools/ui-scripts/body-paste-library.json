@@ -1,0 +1,12 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Copy and Paste of bodies between designs (mitcad#4094), tools/ui-body-paste-test.sh: the hardware library copied from. Screw (F1.b0, 3 x 3 x 16 = 144 mm3) at the root's origin, and Nut:1 (C1) placed 20 mm up with its body Nut (F2.b0, 6 x 6 x 2.4 = 86.4 mm3) against the screw's axis. The root is active when the design opens."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-1.5, -1.5], "length": 3, "width": 3, "height": 16, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "Screw"},
+  {"cmd": "create_component", "name": "Nut", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 20]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-3, -3], "length": 6, "width": 6, "height": 2.4, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F2.b0", "name": "Nut"},
+  {"cmd": "activate_component", "component": "Root"}
+]

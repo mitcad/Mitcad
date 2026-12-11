@@ -1263,6 +1263,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δύο σημεία</translation>
     </message>
     <message>
+        <source>Points on Faces</source>
+        <translation>Σημεία σε έδρες</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Σταθερό</translation>
     </message>
@@ -1679,6 +1683,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κατά προσέγγιση</translation>
     </message>
     <message>
+        <source>Smallest Diameter</source>
+        <translation>Μικρότερη διάμετρος</translation>
+    </message>
+    <message>
+        <source>Largest Diameter</source>
+        <translation>Μεγαλύτερη διάμετρος</translation>
+    </message>
+    <message>
         <source>Profiles</source>
         <translation>Προφίλ</translation>
     </message>
@@ -1879,6 +1891,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Προσαρμογή στην έκταση</translation>
     </message>
     <message>
+        <source>Position</source>
+        <translation>Θέση</translation>
+    </message>
+    <message>
         <source>As Shown</source>
         <translation>Όπως εμφανίζεται</translation>
     </message>
@@ -1901,6 +1917,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Evenly Spaced</source>
         <translation>Ισοκατανεμημένα</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Σύμπτωση</translation>
     </message>
     <message>
         <source>Whole Image</source>
@@ -5485,14 +5505,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ποιότητα επιφάνειας</translation>
     </message>
     <message>
-        <source>Puts a surface finish symbol on a face</source>
-        <translation>Τοποθετεί σύμβολο ποιότητας επιφάνειας σε έδρα</translation>
-    </message>
-    <message>
-        <source>Click the edge of the face the symbol stands on</source>
-        <translation>Κάντε κλικ στην ακμή της έδρας πάνω στην οποία θα τοποθετηθεί το σύμβολο</translation>
-    </message>
-    <message>
         <source>Surface</source>
         <translation>Επιφάνεια</translation>
     </message>
@@ -5747,6 +5759,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Straight</source>
         <translation>Ευθεία</translation>
+    </message>
+    <message>
+        <source>Puts a surface finish symbol on a face or on the sheet</source>
+        <translation>Τοποθετεί σύμβολο ποιότητας επιφάνειας σε έδρα ή στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Click the edge of the face the symbol stands on, or the sheet for a general symbol</source>
+        <translation>Κάντε κλικ στην ακμή της έδρας στην οποία τοποθετείται το σύμβολο ή στο φύλλο για γενικό σύμβολο</translation>
     </message>
     <message>
         <source>Sketched</source>
@@ -6004,10 +6024,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Auto</source>
         <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>An isometric view shows no hidden edges</source>
-        <translation>Η ισομετρική όψη δεν εμφανίζει κρυφές ακμές</translation>
     </message>
     <message>
         <source>A section view shows no hidden edges</source>
@@ -6767,12 +6783,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η εισαγωγή γίνεται χωρίς αυτό το αρχείο. Οι παρουσίες του παραμένουν ως κενό εξάρτημα</translation>
     </message>
     <message>
-        <source>Assemblies (*.iam)</source>
-        <translation>Συναρμολογήσεις (*.iam)</translation>
+        <source>Assemblies (%1)</source>
+        <translation>Συναρμολογήσεις (%1)</translation>
     </message>
     <message>
-        <source>Parts (*.ipt)</source>
-        <translation>Τεμάχια (*.ipt)</translation>
+        <source>Parts (%1)</source>
+        <translation>Τεμάχια (%1)</translation>
     </message>
     <message>
         <source>Find %1</source>
@@ -8804,6 +8820,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μήκος (mm)</translation>
     </message>
     <message>
+        <source>Length (%1)</source>
+        <translation>Μήκος (%1)</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>Άκρο A</translation>
     </message>
@@ -8996,10 +9016,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλάτος %1</translation>
     </message>
     <message>
-        <source>%1; %2 mm thick; %3 m</source>
-        <translation>%1, πάχος %2 mm, %3 m</translation>
-    </message>
-    <message>
         <source>Bill of Materials</source>
         <translation>Κατάλογος υλικών</translation>
     </message>
@@ -9028,6 +9044,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μάζα (kg)</translation>
     </message>
     <message>
+        <source>Mass (%1)</source>
+        <translation>Μάζα (%1)</translation>
+    </message>
+    <message>
         <source>Item</source>
         <translation>Στοιχείο</translation>
     </message>
@@ -9038,6 +9058,82 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Ref</source>
         <translation>Αναφορά</translation>
+    </message>
+    <message>
+        <source>Mass Each (%1)</source>
+        <translation>Μάζα ανά τεμάχιο (%1)</translation>
+    </message>
+    <message>
+        <source>Actual (%1)</source>
+        <translation>Πραγματική διάσταση (%1)</translation>
+    </message>
+    <message>
+        <source>Running Feet (ft)</source>
+        <translation>Τρέχοντα πόδια (ft)</translation>
+    </message>
+    <message>
+        <source>Volume (board feet)</source>
+        <translation>Όγκος (πόδια ξυλείας)</translation>
+    </message>
+    <message>
+        <source>Cover Width (%1)</source>
+        <translation>Πλάτος κάλυψης (%1)</translation>
+    </message>
+    <message>
+        <source>Area Covered (ft²)</source>
+        <translation>Καλυπτόμενο εμβαδόν (ft²)</translation>
+    </message>
+    <message>
+        <source>Stock Length (%1)</source>
+        <translation>Μήκος ακατέργαστου τεμαχίου (%1)</translation>
+    </message>
+    <message>
+        <source>Pieces (%1, in cutting order; | between stock pieces)</source>
+        <translation>Τεμάχια (%1, με τη σειρά κοπής; | μεταξύ ακατέργαστων τεμαχίων)</translation>
+    </message>
+    <message>
+        <source>Offcut (%1)</source>
+        <translation>Υπόλοιπο κοπής (%1)</translation>
+    </message>
+    <message>
+        <source>Too Long for the Stock (%1)</source>
+        <translation>Πολύ μακρύ για το ακατέργαστο τεμάχιο (%1)</translation>
+    </message>
+    <message>
+        <source>Stock Lengths (%1)</source>
+        <translation>Μήκη ακατέργαστων τεμαχίων (%1)</translation>
+    </message>
+    <message>
+        <source>Width (%1)</source>
+        <translation>Πλάτος (%1)</translation>
+    </message>
+    <message>
+        <source>Height (%1)</source>
+        <translation>Ύψος (%1)</translation>
+    </message>
+    <message>
+        <source>Thickness (%1)</source>
+        <translation>Πάχος (%1)</translation>
+    </message>
+    <message>
+        <source>Area (in²)</source>
+        <translation>Εμβαδόν (in²)</translation>
+    </message>
+    <message>
+        <source>Size Before Banding (%1)</source>
+        <translation>Διαστάσεις πριν από την επένδυση ακμών (%1)</translation>
+    </message>
+    <message>
+        <source>Area (ft²)</source>
+        <translation>Εμβαδόν (ft²)</translation>
+    </message>
+    <message>
+        <source>Volume (ft³)</source>
+        <translation>Όγκος (ft³)</translation>
+    </message>
+    <message>
+        <source>%1; %2 thick; %3</source>
+        <translation>%1; πάχος %2; %3</translation>
     </message>
     <message>
         <source>Sheet Parts</source>
@@ -9052,8 +9148,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλάτος αναπτύγματος (mm)</translation>
     </message>
     <message>
+        <source>Flat Width (%1)</source>
+        <translation>Πλάτος αναπτύγματος (%1)</translation>
+    </message>
+    <message>
         <source>Flat Height (mm)</source>
         <translation>Ύψος αναπτύγματος (mm)</translation>
+    </message>
+    <message>
+        <source>Flat Height (%1)</source>
+        <translation>Ύψος αναπτύγματος (%1)</translation>
     </message>
     <message>
         <source>Bends</source>
@@ -9092,8 +9196,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μέγεθος (mm)</translation>
     </message>
     <message>
+        <source>Size (%1)</source>
+        <translation>Μέγεθος (%1)</translation>
+    </message>
+    <message>
         <source>Volume (mm³)</source>
         <translation>Όγκος (mm³)</translation>
+    </message>
+    <message>
+        <source>Volume (in³)</source>
+        <translation>Όγκος (in³)</translation>
     </message>
     <message>
         <source>Process</source>
@@ -12926,6 +13038,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σε ενδιάμεση θέση κατά μήκος της διαδρομής</translation>
     </message>
     <message>
+        <source>Point at Body Center of Mass</source>
+        <translation>Σημείο στο κέντρο μάζας του σώματος</translation>
+    </message>
+    <message>
+        <source>At the center of mass of a solid body, its density taken as even throughout</source>
+        <translation>Στο κέντρο μάζας ενός συμπαγούς σώματος, με την πυκνότητα ίση παντού</translation>
+    </message>
+    <message>
         <source>Length %1 and %2</source>
         <translation>Μήκος %1 και %2</translation>
     </message>
@@ -12940,6 +13060,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Distance %1</source>
         <translation>Απόσταση %1</translation>
+    </message>
+    <message>
+        <source>A solid body, of this component or another</source>
+        <translation>Ένα συμπαγές σώμα, αυτού του εξαρτήματος ή άλλου</translation>
     </message>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
@@ -15858,6 +15982,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πρόσθετο διάκενο σε κάθε παρειά, μετρημένο κάθετα προς την παρειά</translation>
     </message>
     <message>
+        <source>Rounded Crests and Roots</source>
+        <translation>Στρογγυλεμένες κορυφές και ρίζες</translation>
+    </message>
+    <message>
+        <source>Round the crests and roots as the Whitworth profile does; without extra clearance</source>
+        <translation>Στρογγυλεύει τις κορυφές και τις ρίζες όπως το προφίλ Whitworth· χωρίς επιπλέον διάκενο</translation>
+    </message>
+    <message>
         <source>Chamfer Ends</source>
         <translation>Λοξότμηση άκρων</translation>
     </message>
@@ -16640,6 +16772,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Δx %1, Δy %2, Δz %3 %4</source>
         <translation>Δx %1, Δy %2, Δz %3 %4</translation>
+    </message>
+    <message>
+        <source>Outer</source>
+        <translation>Εξωτερικό</translation>
+    </message>
+    <message>
+        <source>The length of the face&apos;s outer boundary alone</source>
+        <translation>Το μήκος μόνο του εξωτερικού ορίου της έδρας</translation>
+    </message>
+    <message>
+        <source>Inner</source>
+        <translation>Εσωτερικό</translation>
+    </message>
+    <message>
+        <source>The boundaries of all the face&apos;s holes added together</source>
+        <translation>Τα όρια όλων των οπών της έδρας, αθροισμένα</translation>
+    </message>
+    <message>
+        <source>Point %1: on %2</source>
+        <translation>Σημείο %1: στο %2</translation>
+    </message>
+    <message>
+        <source>Where the face was clicked is not known: click the face again.</source>
+        <translation>Δεν είναι γνωστό πού έγινε κλικ στην έδρα. Κάντε ξανά κλικ στην έδρα.</translation>
+    </message>
+    <message>
+        <source>Point on %1</source>
+        <translation>Σημείο στο %1</translation>
     </message>
     <message>
         <source>&lt;b&gt;Axis distance: %1&lt;/b&gt;</source>
@@ -17695,6 +17855,22 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An edge or axis of origin B&apos;s component that its Z axis points along</source>
         <translation>Ακμή ή άξονας του εξαρτήματος της αρχής B που ορίζει τη διεύθυνση του άξονα Z της</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>Μετατόπιση X</translation>
+    </message>
+    <message>
+        <source>Along the joint&apos;s X axis as Angle turns it</source>
+        <translation>Κατά μήκος του άξονα X του συνδέσμου, όπως τον στρέφει η Γωνία</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Μετατόπιση Y</translation>
+    </message>
+    <message>
+        <source>Along the joint&apos;s Y axis as Angle turns it</source>
+        <translation>Κατά μήκος του άξονα Y του συνδέσμου, όπως τον στρέφει η Γωνία</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -21583,12 +21759,80 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πώς συναντώνται τα δύο τοιχώματα σε αυτή τη γωνία, με παράκαμψη της ρύθμισης Λοξή ένωση του χείλους</translation>
     </message>
     <message>
+        <source>Curve Through Points</source>
+        <translation>Καμπύλη μέσω σημείων</translation>
+    </message>
+    <message>
+        <source>A spline or a straight path with corner radii through points picked in order</source>
+        <translation>Καμπύλη spline ή ευθύγραμμη διαδρομή με ακτίνες στις γωνίες, μέσω σημείων που επιλέγονται με τη σειρά</translation>
+    </message>
+    <message>
+        <source>Spline: smooth through every point; Straight: straight between them, corners rounded</source>
+        <translation>Spline: ομαλή μέσω κάθε σημείου · Ευθύ: ευθεία μεταξύ τους, με στρογγυλεμένες γωνίες</translation>
+    </message>
+    <message>
+        <source>Construction points, sketch points and vertices, in the order the curve runs through them</source>
+        <translation>Σημεία κατασκευής, σημεία σκαριφήματος και κορυφές, με τη σειρά που περνά από αυτά η καμπύλη</translation>
+    </message>
+    <message>
+        <source>How the spline leaves its first point: free, or perpendicular or tangent to a plane or face</source>
+        <translation>Πώς φεύγει η spline από το πρώτο της σημείο: ελεύθερα, ή κάθετα ή εφαπτομενικά σε επίπεδο ή έδρα</translation>
+    </message>
+    <message>
+        <source>Start Support</source>
+        <translation>Στήριξη αρχής</translation>
+    </message>
+    <message>
+        <source>The plane or face the start is perpendicular or tangent to</source>
+        <translation>Το επίπεδο ή η έδρα στην οποία η αρχή είναι κάθετη ή εφαπτομενική</translation>
+    </message>
+    <message>
+        <source>How the spline reaches its last point: free, or perpendicular or tangent to a plane or face</source>
+        <translation>Πώς φτάνει η spline στο τελευταίο της σημείο: ελεύθερα, ή κάθετα ή εφαπτομενικά σε επίπεδο ή έδρα</translation>
+    </message>
+    <message>
+        <source>End Support</source>
+        <translation>Στήριξη τέλους</translation>
+    </message>
+    <message>
+        <source>The plane or face the end is perpendicular or tangent to</source>
+        <translation>Το επίπεδο ή η έδρα στην οποία το τέλος είναι κάθετο ή εφαπτομενικό</translation>
+    </message>
+    <message>
+        <source>Corner Radii</source>
+        <translation>Ακτίνες γωνιών</translation>
+    </message>
+    <message>
+        <source>The arc rounding this corner; 0 leaves it sharp</source>
+        <translation>Το τόξο που στρογγυλεύει αυτή τη γωνία · με 0 η γωνία μένει αιχμηρή</translation>
+    </message>
+    <message>
         <source>Add Corner</source>
         <translation>Προσθήκη γωνίας</translation>
     </message>
     <message>
         <source>Corner %1</source>
         <translation>Γωνία %1</translation>
+    </message>
+    <message>
+        <source>A row for each inner point, in order: corner 1 is at the second point</source>
+        <translation>Μία γραμμή για κάθε εσωτερικό σημείο, με τη σειρά: η γωνία 1 βρίσκεται στο δεύτερο σημείο</translation>
+    </message>
+    <message>
+        <source>Pick two points or more, in the order the curve runs through them.</source>
+        <translation>Επιλέξτε δύο ή περισσότερα σημεία, με τη σειρά που περνά από αυτά η καμπύλη.</translation>
+    </message>
+    <message>
+        <source>The radius at point %1 is not a length.</source>
+        <translation>Η ακτίνα στο σημείο %1 δεν είναι μήκος.</translation>
+    </message>
+    <message>
+        <source>Pick the plane or face the start is perpendicular or tangent to.</source>
+        <translation>Επιλέξτε το επίπεδο ή την έδρα στην οποία η αρχή είναι κάθετη ή εφαπτομενική.</translation>
+    </message>
+    <message>
+        <source>Pick the plane or face the end is perpendicular or tangent to.</source>
+        <translation>Επιλέξτε το επίπεδο ή την έδρα στην οποία το τέλος είναι κάθετο ή εφαπτομενικό.</translation>
     </message>
     <message>
         <source>Corners whose walls meet otherwise than the flange&apos;s Miter says</source>
@@ -21915,10 +22159,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τοίχωμα που κάμπτεται προς τα επάνω κατά μήκος ευθύγραμμης ακμής του ελάσματος</translation>
     </message>
     <message>
-        <source>Straight edges or side faces of the sheet; edges connected at their ends meet mitered</source>
-        <translation>Ευθύγραμμες ακμές ή πλευρικές έδρες του ελάσματος. Στα κοινά άκρα των ακμών γίνεται λοξή ένωση</translation>
-    </message>
-    <message>
         <source>Angle From</source>
         <translation>Γωνία από</translation>
     </message>
@@ -22047,8 +22287,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το διάκενο μεταξύ δύο τοιχωμάτων εκεί όπου συναντώνται. 0 όταν εφάπτονται μόνο κατά μήκος γραμμής</translation>
     </message>
     <message>
-        <source>Select a straight edge of a flat face of the sheet.</source>
-        <translation>Επιλέξτε ευθύγραμμη ακμή επίπεδης έδρας του ελάσματος.</translation>
+        <source>The edge is curved; a flange goes on straight edges.</source>
+        <translation>Η ακμή είναι καμπύλη. Το χείλος τοποθετείται σε ευθείες ακμές.</translation>
+    </message>
+    <message>
+        <source>The edge runs through the sheet&apos;s thickness at a corner; pick an edge along the side of a flat face, or the side face.</source>
+        <translation>Η ακμή διασχίζει το πάχος της λαμαρίνας σε μια γωνία. Επιλέξτε μια ακμή κατά μήκος της πλευράς μιας επίπεδης έδρας ή την πλευρική έδρα.</translation>
+    </message>
+    <message>
+        <source>The edge lies on a bend; pick an edge along the side of a flat face of the sheet.</source>
+        <translation>Η ακμή βρίσκεται πάνω σε κάμψη. Επιλέξτε μια ακμή κατά μήκος της πλευράς μιας επίπεδης έδρας της λαμαρίνας.</translation>
+    </message>
+    <message>
+        <source>The edge is not along the outer side of a flat face of the sheet; pick such an edge, or the side face.</source>
+        <translation>Η ακμή δεν βρίσκεται κατά μήκος της εξωτερικής πλευράς μιας επίπεδης έδρας της λαμαρίνας. Επιλέξτε μια τέτοια ακμή ή την πλευρική έδρα.</translation>
+    </message>
+    <message>
+        <source>Edge %1: %2</source>
+        <translation>Ακμή %1: %2</translation>
+    </message>
+    <message>
+        <source>Straight edges or side faces of the sheet; touching edges meet mitered, others get separate walls</source>
+        <translation>Ευθείες ακμές ή πλευρικές έδρες της λαμαρίνας. Οι ακμές που εφάπτονται ενώνονται με λοξή ένωση, οι υπόλοιπες αποκτούν χωριστά τοιχώματα</translation>
     </message>
     <message>
         <source>Select edges of one sheet for one flange.</source>
@@ -22165,6 +22425,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>Το διάκενο μεταξύ δύο εδρών στο σχίσιμο ή στη ραφή κλειστής καμπύλης έδρας</translation>
+    </message>
+    <message>
+        <source>Countersinks</source>
+        <translation>Κωνικές βυθίσεις</translation>
+    </message>
+    <message>
+        <source>The diameter a countersunk hole through the sheet is cut at</source>
+        <translation>Η διάμετρος με την οποία κόβεται μια οπή με κωνική βύθιση μέσα από το έλασμα</translation>
     </message>
     <message>
         <source>New Rules: rules of its own, made with the sheet; or rules the design has</source>
@@ -23635,10 +23903,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τομή</translation>
     </message>
     <message>
-        <source>Where the sketch plane cuts bodies, faces, edges, curves, planes and axes</source>
-        <translation>Η τομή του επιπέδου σκαριφήματος με σώματα, έδρες, ακμές, καμπύλες, επίπεδα και άξονες</translation>
-    </message>
-    <message>
         <source>The curves follow the design when it changes</source>
         <translation>Οι καμπύλες ακολουθούν τις αλλαγές του μοντέλου</translation>
     </message>
@@ -23775,6 +24039,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Προβάλλει τις επιλογές μαζί, με προεπισκόπηση, Σύνδεση προβολής και άλλες επιλογές</translation>
     </message>
     <message>
+        <source>Each picked body, face, edge, curve, plane or axis is intersected at once</source>
+        <translation>Κάθε επιλεγμένο σώμα, έδρα, ακμή, καμπύλη, επίπεδο ή άξονας τέμνεται αμέσως</translation>
+    </message>
+    <message>
+        <source>Intersect with Options…</source>
+        <translation>Τομή με επιλογές…</translation>
+    </message>
+    <message>
+        <source>Intersects the picks together, previewed, with Projection Link and Position</source>
+        <translation>Τέμνει μαζί τις επιλογές, με προεπισκόπηση, με σύνδεσμο προβολής και θέση</translation>
+    </message>
+    <message>
         <source>Turns off, or on again, whether projected geometry follows its source</source>
         <translation>Απενεργοποιεί ή ενεργοποιεί ξανά την παρακολούθηση της πηγής από την προβαλλόμενη γεωμετρία</translation>
     </message>
@@ -23835,8 +24111,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μια κλειστή καμπύλη δεν έχει άκρο για ένωση. Επιλέξτε γραμμή, τόξο ή ανοιχτή καμπύλη spline.</translation>
     </message>
     <message>
-        <source>Pick the curve near the end to join</source>
-        <translation>Επιλέξτε την καμπύλη κοντά στο άκρο που θα ενωθεί</translation>
+        <source>Pick a curve or a model edge near the end to join</source>
+        <translation>Επιλέξτε μια καμπύλη ή μια ακμή του μοντέλου κοντά στο άκρο που θα ενωθεί</translation>
     </message>
     <message>
         <source>Curve 1</source>
@@ -24291,12 +24567,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το κείμενο είναι κενό.</translation>
     </message>
     <message>
+        <source>%1 (Auto)</source>
+        <translation>%1 (Αυτόματα)</translation>
+    </message>
+    <message>
+        <source>Deviation %1 of tolerance %2; control points: %3</source>
+        <translation>Απόκλιση %1 από ανοχή %2· σημεία ελέγχου: %3</translation>
+    </message>
+    <message>
+        <source>Tolerance %1</source>
+        <translation>Ανοχή %1</translation>
+    </message>
+    <message>
+        <source>Curve %1: deviation %2; control points: %3</source>
+        <translation>Καμπύλη %1: απόκλιση %2· σημεία ελέγχου: %3</translation>
+    </message>
+    <message>
         <source>Convert to Curve…</source>
         <translation>Μετατροπή σε καμπύλη…</translation>
     </message>
     <message>
-        <source>Replaces joined lines, or a line and an arc or spline, with one smooth curve</source>
-        <translation>Αντικαθιστά ενωμένες γραμμές ή γραμμή με τόξο ή καμπύλη spline με μία ομαλή καμπύλη</translation>
+        <source>Replaces joined lines, arcs and splines with one smooth curve</source>
+        <translation>Αντικαθιστά ενωμένες γραμμές, τόξα και splines με μία ομαλή καμπύλη</translation>
     </message>
     <message>
         <source>Convert to Curve takes lines, arcs and open splines.</source>
@@ -24315,12 +24607,68 @@ Check the internet connection and open the tutorial again.</source>
         <translation>5% του διάμεσου μήκους τμήματος</translation>
     </message>
     <message>
+        <source>Maximum Control Points</source>
+        <translation>Μέγιστα σημεία ελέγχου</translation>
+    </message>
+    <message>
+        <source>The most control points the curve may have, 4 to 60</source>
+        <translation>Ο μεγαλύτερος αριθμός σημείων ελέγχου που μπορεί να έχει η καμπύλη, 4 έως 60</translation>
+    </message>
+    <message>
+        <source>What the pieces need, plus three</source>
+        <translation>Όσα χρειάζονται τα τμήματα, συν τρία</translation>
+    </message>
+    <message>
+        <source>Keep Originals</source>
+        <translation>Διατήρηση πρωτοτύπων</translation>
+    </message>
+    <message>
+        <source>Keep the pieces as construction geometry, with their constraints and dimensions</source>
+        <translation>Διατηρεί τα τμήματα ως βοηθητική γεωμετρία, με τους περιορισμούς και τις διαστάσεις τους</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners</source>
+        <translation>Διατήρηση αιχμηρών γωνιών</translation>
+    </message>
+    <message>
+        <source>Where the path turns by more than Corner Angle, end one curve and start another</source>
+        <translation>Εκεί που η διαδρομή στρίβει περισσότερο από τη Γωνία κορυφής, τελειώνει μια καμπύλη και ξεκινά άλλη</translation>
+    </message>
+    <message>
+        <source>A join that turns by more than this stays a corner</source>
+        <translation>Μια σύνδεση που στρίβει περισσότερο από αυτό μένει γωνία</translation>
+    </message>
+    <message>
+        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
+        <translation>Εφαπτομενικά διατηρεί την κατεύθυνση των τελικών τμημάτων· Αυτόματα όπου ένα τμήμα εφάπτεται σε άλλη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>Show Curvature</source>
+        <translation>Εμφάνιση καμπυλότητας</translation>
+    </message>
+    <message>
+        <source>Draw the Curvature Comb of the previewed curve</source>
+        <translation>Σχεδιάζει τη χτένα καμπυλότητας της καμπύλης προεπισκόπησης</translation>
+    </message>
+    <message>
         <source>Pick the joined pieces of one path, two or more.</source>
         <translation>Επιλέξτε τουλάχιστον δύο ενωμένα τμήματα μιας διαδρομής.</translation>
     </message>
     <message>
         <source>The tolerance must be greater than 0.</source>
         <translation>Η ανοχή πρέπει να είναι μεγαλύτερη από 0.</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60.</source>
+        <translation>Τα μέγιστα σημεία ελέγχου πρέπει να είναι ακέραιος αριθμός από 4 έως 60.</translation>
+    </message>
+    <message>
+        <source>The corner angle must be from 0 to 180 degrees.</source>
+        <translation>Η γωνία κορυφής πρέπει να είναι από 0 έως 180 μοίρες.</translation>
+    </message>
+    <message>
+        <source>Ends applies to an open path whose pieces share their end points.</source>
+        <translation>Τα Άκρα ισχύουν για ανοιχτή διαδρομή της οποίας τα τμήματα μοιράζονται τα άκρα τους.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -25241,10 +25589,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>«Συγχώνευση»: οι ομαλά ενωμένες καμπύλες μιας διατομής δημιουργούν μία έδρα. «Διατήρηση»: μία έδρα για κάθε καμπύλη</translation>
     </message>
     <message>
-        <source>Select sketch curves and edges as sections, or profiles, faces and points; not both kinds.</source>
-        <translation>Ως διατομές επιλέξτε είτε καμπύλες σκαριφήματος και ακμές είτε προφίλ, έδρες και σημεία.</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>Ολόκληρο άνοιγμα</translation>
     </message>
@@ -25601,6 +25945,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Συρράπτει τη μετάβαση και στα δύο σώματα και τα ενώνει στο πρώτο</translation>
     </message>
     <message>
+        <source>Pick an edge or a face of one of the loop&apos;s chains in each Own Continuity row.</source>
+        <translation>Επιλέξτε μια ακμή ή μια όψη μιας από τις αλυσίδες του βρόχου σε κάθε γραμμή Ιδία συνέχεια.</translation>
+    </message>
+    <message>
+        <source>Give each chain its own continuity in one row only.</source>
+        <translation>Δώστε σε κάθε αλυσίδα τη δική της συνέχεια σε μία μόνο γραμμή.</translation>
+    </message>
+    <message>
         <source>Boundary Surface</source>
         <translation>Συνοριακή επιφάνεια</translation>
     </message>
@@ -25645,14 +25997,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Οριακές ακμές</translation>
     </message>
     <message>
-        <source>Edges of one body round the loop, open edges of a surface body too</source>
-        <translation>Ακμές ενός σώματος γύρω από τον βρόχο, συμπεριλαμβανομένων ανοιχτών ακμών επιφανειακού σώματος</translation>
-    </message>
-    <message>
-        <source>Faces of a surface body: their open edges close the loop</source>
-        <translation>Έδρες επιφανειακού σώματος των οποίων οι ανοιχτές ακμές κλείνουν τον βρόχο</translation>
-    </message>
-    <message>
         <source>Edge Continuity</source>
         <translation>Συνέχεια ακμής</translation>
     </message>
@@ -25661,16 +26005,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Καμπύλες μίας διεύθυνσης</translation>
     </message>
     <message>
-        <source>Two or more sketch curves or edges, the surface lofted through them in order</source>
-        <translation>Δύο ή περισσότερες καμπύλες σκαριφήματος ή ακμές από τις οποίες περνά διαδοχικά η επιφάνεια μετάβασης</translation>
+        <source>Two or more sketch curves, edges or curve features, the surface lofted through them in order</source>
+        <translation>Δύο ή περισσότερες καμπύλες σκίτσου, ακμές ή χαρακτηριστικά καμπύλης· η επιφάνεια διέρχεται από αυτές με τη σειρά</translation>
+    </message>
+    <message>
+        <source>None, or two or more sketch curves, edges or curve features crossing every curve one way</source>
+        <translation>Καμία, ή δύο ή περισσότερες καμπύλες σκίτσου, ακμές ή χαρακτηριστικά καμπύλης που τέμνουν κάθε καμπύλη προς μία κατεύθυνση</translation>
     </message>
     <message>
         <source>Crossing Curves</source>
         <translation>Εγκάρσιες καμπύλες</translation>
     </message>
     <message>
-        <source>None, or two or more sketch curves or edges crossing every curve one way</source>
-        <translation>Καμία ή τουλάχιστον δύο καμπύλες σκαριφήματος ή ακμές που τέμνουν όλες τις καμπύλες της πρώτης διεύθυνσης</translation>
+        <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
+        <translation>Επιλέξτε καμπύλες σκίτσου και ακμές ως διατομές, ή προφίλ και έδρες, όχι και τα δύο είδη. Ένα σημείο μπορεί να είναι πρώτο ή τελευταίο και στις δύο περιπτώσεις.</translation>
+    </message>
+    <message>
+        <source>Edges round the loop, of one body or several, open edges of surface bodies too</source>
+        <translation>Ακμές γύρω από το βρόχο, ενός ή περισσότερων σωμάτων, και ανοιχτές ακμές επιφανειακών σωμάτων</translation>
+    </message>
+    <message>
+        <source>Faces of surface bodies: their open edges close the loop</source>
+        <translation>Όψεις επιφανειακών σωμάτων: οι ανοιχτές ακμές τους κλείνουν το βρόχο</translation>
+    </message>
+    <message>
+        <source>How the surface meets the faces beside the edges, unless Own Continuity gives a chain another</source>
+        <translation>Πώς συναντά η επιφάνεια τις όψεις δίπλα στις ακμές, εκτός αν η Ιδία συνέχεια δίνει στην αλυσίδα άλλη</translation>
+    </message>
+    <message>
+        <source>Own Continuity</source>
+        <translation>Ιδία συνέχεια</translation>
+    </message>
+    <message>
+        <source>An edge or a face of the body whose chain this row is for</source>
+        <translation>Μια ακμή ή μια όψη του σώματος του οποίου την αλυσίδα αφορά αυτή η γραμμή</translation>
+    </message>
+    <message>
+        <source>How the surface meets the faces beside this chain</source>
+        <translation>Πώς συναντά η επιφάνεια τις όψεις δίπλα σε αυτή την αλυσίδα</translation>
+    </message>
+    <message>
+        <source>Add Chain</source>
+        <translation>Προσθήκη αλυσίδας</translation>
+    </message>
+    <message>
+        <source>Chain %1</source>
+        <translation>Αλυσίδα %1</translation>
+    </message>
+    <message>
+        <source>Chains of edges that meet the surface otherwise than Edge Continuity says</source>
+        <translation>Αλυσίδες ακμών που συναντούν την επιφάνεια διαφορετικά από ό,τι ορίζει η Συνέχεια ακμής</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -25797,8 +26181,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σαρώνει προφίλ κατά μήκος διαδρομής, προαιρετικά με οδηγό ή επιφάνεια οδηγό</translation>
     </message>
     <message>
-        <source>Profiles of one sketch, or sketch curves that close, of one sketch or several</source>
-        <translation>Προφίλ ενός σκαριφήματος ή καμπύλες από ένα ή περισσότερα σκαριφήματα που σχηματίζουν κλειστό περίγραμμα</translation>
+        <source>Profiles of one sketch, or sketch curves that close; points at the path&apos;s ends make tips</source>
+        <translation>Προφίλ ενός σκίτσου ή καμπύλες σκίτσου που κλείνουν· σημεία στα άκρα της διαδρομής δημιουργούν αιχμές</translation>
     </message>
     <message>
         <source>Guide Rail</source>
@@ -25851,6 +26235,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Run the path the other way</source>
         <translation>Αντιστρέφει τη φορά της διαδρομής</translation>
+    </message>
+    <message>
+        <source>Select a profile beside the points: a point is a profile only at an end of the path.</source>
+        <translation>Επιλέξτε ένα προφίλ δίπλα στα σημεία: ένα σημείο είναι προφίλ μόνο στο άκρο της διαδρομής.</translation>
     </message>
     <message>
         <source>End Condition</source>
@@ -26285,6 +26673,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εισαγάγετε τον τύπο %1(t).</translation>
     </message>
     <message>
+        <source>Pick the curve, edge or point the start meets.</source>
+        <translation>Επιλέξτε την καμπύλη, την ακμή ή το σημείο που συναντά η αρχή.</translation>
+    </message>
+    <message>
+        <source>Pick the curve, edge or point the end meets.</source>
+        <translation>Επιλέξτε την καμπύλη, την ακμή ή το σημείο που συναντά το τέλος.</translation>
+    </message>
+    <message>
+        <source>A point has no direction: pick a curve or an edge for a Tangent or Curvature start.</source>
+        <translation>Ένα σημείο δεν έχει κατεύθυνση: επιλέξτε μια καμπύλη ή μια ακμή για εφαπτομενική αρχή ή αρχή καμπυλότητας.</translation>
+    </message>
+    <message>
+        <source>A point has no direction: pick a curve or an edge for a Tangent or Curvature end.</source>
+        <translation>Ένα σημείο δεν έχει κατεύθυνση: επιλέξτε μια καμπύλη ή μια ακμή για εφαπτομενικό τέλος ή τέλος καμπυλότητας.</translation>
+    </message>
+    <message>
         <source>Curve on Face</source>
         <translation>Καμπύλη σε έδρα</translation>
     </message>
@@ -26302,6 +26706,46 @@ Check the internet connection and open the tutorial again.</source>
             <numerusform>1 έδρα, %n σημείο</numerusform>
             <numerusform>1 έδρα, %n σημεία</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
+        <translation>Πώς η αρχή συναντά μια άλλη καμπύλη: στο άκρο της, κατά μήκος της ή και με την καμπυλότητά της</translation>
+    </message>
+    <message>
+        <source>How the end meets another curve: at its end, along it, or with its curvature too</source>
+        <translation>Πώς το τέλος συναντά μια άλλη καμπύλη: στο άκρο της, κατά μήκος της ή και με την καμπυλότητά της</translation>
+    </message>
+    <message>
+        <source>Start Target</source>
+        <translation>Στόχος αρχής</translation>
+    </message>
+    <message>
+        <source>End Target</source>
+        <translation>Στόχος τέλους</translation>
+    </message>
+    <message>
+        <source>The curve or edge the start meets at its nearer end, or a point it lies on</source>
+        <translation>Η καμπύλη ή η ακμή που η αρχή συναντά στο πλησιέστερο άκρο της, ή ένα σημείο στο οποίο βρίσκεται</translation>
+    </message>
+    <message>
+        <source>The curve or edge the end meets at its nearer end, or a point it lies on</source>
+        <translation>Η καμπύλη ή η ακμή που το τέλος συναντά στο πλησιέστερο άκρο της, ή ένα σημείο στο οποίο βρίσκεται</translation>
+    </message>
+    <message>
+        <source>Flip Start</source>
+        <translation>Αναστροφή αρχής</translation>
+    </message>
+    <message>
+        <source>Flip End</source>
+        <translation>Αναστροφή τέλους</translation>
+    </message>
+    <message>
+        <source>Leave the other curve the other way at the start</source>
+        <translation>Αφήστε την άλλη καμπύλη προς την αντίθετη κατεύθυνση στην αρχή</translation>
+    </message>
+    <message>
+        <source>Arrive the other way at the end</source>
+        <translation>Φτάστε από την αντίθετη κατεύθυνση στο τέλος</translation>
     </message>
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
@@ -27857,6 +28301,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Να εισαχθεί το %1 ως σύνδεση που ενημερώνεται από το αρχείο ή ως αντίγραφο με δυνατότητα επεξεργασίας εδώ;</translation>
     </message>
     <message>
+        <source>The copy of %1 in the project is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>Το αντίγραφο του %1 στο έργο είναι συνδεδεμένο σε μία από τις προεπιλογές του. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the project is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>Το αντίγραφο του %1 στο έργο είναι συνδεδεμένο σε μία από τις γραμμές διαμόρφωσής του. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
+    </message>
+    <message>
         <source>&amp;Linked</source>
         <translation>&amp;Συνδεδεμένο</translation>
     </message>
@@ -27877,12 +28329,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τα ορατά σώματα του σχεδίου ή τα σκίτσα και η βοηθητική γεωμετρία αν δεν έχει σώματα</translation>
     </message>
     <message>
-        <source>Only the occurrences and bodies you tick</source>
-        <translation>Μόνο οι παρουσίες και τα σώματα που επιλέγετε</translation>
+        <source>Only the occurrences and bodies you tick, linked or copied with their features</source>
+        <translation>Μόνο οι παρουσίες και τα σώματα που επιλέγετε, συνδεδεμένα ή αντιγραμμένα μαζί με τις λειτουργίες τους</translation>
     </message>
     <message>
         <source>The design and its history become a component of this design</source>
         <translation>Το σχέδιο μαζί με το ιστορικό του γίνεται εξάρτημα αυτού του σχεδίου</translation>
+    </message>
+    <message>
+        <source>What comes in:</source>
+        <translation>Τι εισάγεται:</translation>
     </message>
     <message>
         <source>The preset the design is linked in</source>
@@ -27979,10 +28435,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Insert as a &amp;Copy</source>
         <translation>Εισαγωγή ως &amp;αντίγραφο</translation>
-    </message>
-    <message>
-        <source>Link only the occurrences and bodies you tick of the copy</source>
-        <translation>Συνδέει μόνο τις παρουσίες και τα σώματα που επιλέγετε από το αντίγραφο</translation>
     </message>
     <message>
         <source>Import STEP Assembly</source>
@@ -28100,6 +28552,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εισάγει τη συναρμολόγηση με αυτήν την επιλογή και την αποθηκεύει για επόμενες εισαγωγές</translation>
     </message>
     <message>
+        <source>%1 part files: %2 imported, %3 missing, %4 failed</source>
+        <translation>%1 αρχεία τεμαχίων: %2 εισήχθησαν, %3 λείπουν, %4 απέτυχαν</translation>
+    </message>
+    <message>
+        <source>%1 valid, %2 not valid, %3 not built</source>
+        <translation>%1 έγκυρα, %2 μη έγκυρα, %3 δεν δημιουργήθηκαν</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>%1 σώματα με τα σχήματα που αποθήκευσε το FreeCAD (το ιστορικό δεν εισήχθη).</translation>
     </message>
@@ -28170,6 +28630,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (drawing %2)&lt;br&gt;%3 bodies (%4 solids, %5 meshes), %6 components.&lt;br&gt;Entities taken: %7.&lt;br&gt;Left out: %8.&lt;br&gt;Units: %9.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (σχέδιο %2)&lt;br&gt;%3 σώματα (%4 στερεά, %5 πλέγματα), %6 εξαρτήματα.&lt;br&gt;Οντότητες που εισήχθησαν: %7.&lt;br&gt;Παραλείφθηκαν: %8.&lt;br&gt;Μονάδες: %9.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (συναρμολόγηση, %2)&lt;br&gt;%3. %4 υποσυναρμολογήσεις, %5 παρουσίες τοποθετήθηκαν.&lt;br&gt;Έλεγχος με βάση το αρχείο: τα σώματα %6 από %7 τεμαχίων βρίσκονται εντός των κουτιών που αποθηκεύει για αυτά.&lt;br&gt;Μόνο τα σώματα των τεμαχίων: το ιστορικό χαρακτηριστικών τους δεν εισάγεται.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (τεμάχιο, %2, διαμόρφωση %3)&lt;br&gt;%4 σώματα αποθηκευμένα στο αρχείο, ένα βασικό χαρακτηριστικό: %5.&lt;br&gt;Μόνο τα σώματα: το ιστορικό χαρακτηριστικών του τεμαχίου δεν εισάγεται.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -33218,8 +33686,8 @@ Kept together, the components get: %2</source>
         <translation>Κοινοποίηση</translation>
     </message>
     <message>
-        <source>Project / Include</source>
-        <translation>Προβολή / συμπερίληψη</translation>
+        <source>Project / Intersect</source>
+        <translation>Προβολή / Τομή</translation>
     </message>
 </context>
 <context>
@@ -33271,6 +33739,62 @@ Kept together, the components get: %2</source>
     <message>
         <source>Body</source>
         <translation>Σώμα</translation>
+    </message>
+    <message>
+        <source> in %1</source>
+        <translation> σε %1</translation>
+    </message>
+    <message>
+        <source>a curved face that is gone</source>
+        <translation>μια καμπύλη έδρα που δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>a face that is gone</source>
+        <translation>μια έδρα που δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>a curved face of %1</source>
+        <translation>καμπύλη έδρα του %1</translation>
+    </message>
+    <message>
+        <source>a face of %1</source>
+        <translation>έδρα του %1</translation>
+    </message>
+    <message>
+        <source>%1 plane of Origin</source>
+        <translation>επίπεδο %1 της Αρχής αξόνων</translation>
+    </message>
+    <message>
+        <source>%1 plane of %2&apos;s Origin</source>
+        <translation>επίπεδο %1 της Αρχής αξόνων του %2</translation>
+    </message>
+    <message>
+        <source>a plane that is gone</source>
+        <translation>ένα επίπεδο που δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>offset %1</source>
+        <translation>μετατόπιση %1</translation>
+    </message>
+    <message>
+        <source>x %1</source>
+        <translation>x %1</translation>
+    </message>
+    <message>
+        <source>y %1</source>
+        <translation>y %1</translation>
+    </message>
+    <message>
+        <source>angle %1</source>
+        <translation>γωνία %1</translation>
+    </message>
+    <message>
+        <source>flipped</source>
+        <translation>ανεστραμμένο</translation>
+    </message>
+    <message>
+        <source>On: %1</source>
+        <translation>Σε: %1</translation>
     </message>
     <message>
         <source>Length</source>
@@ -35411,22 +35935,27 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>BACK</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ΠΙΣΩ</translation>
     </message>
     <message>
         <source>LEFT</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ΑΡΙΣΤΕΡΑ</translation>
     </message>
     <message>
         <source>RIGHT</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ΔΕΞΙΑ</translation>
     </message>
     <message>
         <source>TOP</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ΠΑΝΩ</translation>
     </message>
     <message>
         <source>BOTTOM</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ΚΑΤΩ</translation>
     </message>
 </context>
@@ -36228,8 +36757,16 @@ Kept together, the components get: %2</source>
         <translation>X</translation>
     </message>
     <message>
+        <source>X Offset</source>
+        <translation>Μετατόπιση X</translation>
+    </message>
+    <message>
         <source>Y</source>
         <translation>Y</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Μετατόπιση Y</translation>
     </message>
     <message>
         <source>Z</source>
@@ -36987,6 +37524,61 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::AmbientCgTextureSource</name>
+    <message>
+        <source>Textures from &lt;a href=&quot;https://ambientcg.com&quot;&gt;ambientCG&lt;/a&gt;: CC0 textures, free for any use.</source>
+        <translation>Υφές από το &lt;a href=&quot;https://ambientcg.com&quot;&gt;ambientCG&lt;/a&gt;: υφές CC0, δωρεάν για οποιαδήποτε χρήση.</translation>
+    </message>
+    <message>
+        <source>ambientCG could not be reached (%1). Check the internet connection.</source>
+        <translation>Δεν ήταν δυνατή η σύνδεση με το ambientCG (%1). Ελέγξτε τη σύνδεση στο διαδίκτυο.</translation>
+    </message>
+    <message>
+        <source>no answer</source>
+        <translation>καμία απόκριση</translation>
+    </message>
+    <message>
+        <source>ambientCG did not answer in time. Try again later.</source>
+        <translation>Το ambientCG δεν απάντησε εγκαίρως. Δοκιμάστε ξανά αργότερα.</translation>
+    </message>
+    <message>
+        <source>ambientCG answered with an error (HTTP %1). Try again later.</source>
+        <translation>Το ambientCG απάντησε με σφάλμα (HTTP %1). Δοκιμάστε ξανά αργότερα.</translation>
+    </message>
+    <message>
+        <source>ambientCG sent more data than expected.</source>
+        <translation>Το ambientCG έστειλε περισσότερα δεδομένα από τα αναμενόμενα.</translation>
+    </message>
+    <message>
+        <source>ambientCG has no texture %1 in %2.</source>
+        <translation>Το ambientCG δεν έχει την υφή %1 σε %2.</translation>
+    </message>
+    <message>
+        <source>There is no folder for the texture cache.</source>
+        <translation>Δεν υπάρχει φάκελος προσωρινής μνήμης υφών.</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>Δεν ήταν δυνατή η εγγραφή του %1: %2</translation>
+    </message>
+    <message>
+        <source>ambientCG&apos;s textures cannot be unpacked here.</source>
+        <translation>Οι υφές του ambientCG δεν μπορούν να αποσυμπιεστούν εδώ.</translation>
+    </message>
+    <message>
+        <source>The %1 image of ambientCG&apos;s %2 could not be unpacked: %3</source>
+        <translation>Η εικόνα %1 της υφής %2 του ambientCG δεν μπόρεσε να αποσυμπιεστεί: %3</translation>
+    </message>
+    <message>
+        <source>The %1 image of ambientCG&apos;s %2 is larger than a design embeds (%3).</source>
+        <translation>Η εικόνα %1 της υφής %2 του ambientCG είναι μεγαλύτερη από όσο μπορεί να ενσωματώσει ένα μοντέλο (%3).</translation>
+    </message>
+    <message>
+        <source>ambientCG sent no base color image of %1.</source>
+        <translation>Το ambientCG δεν έστειλε εικόνα βασικού χρώματος για το %1.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::AnnotationsWindow</name>
     <message>
         <source>Annotations</source>
@@ -37262,28 +37854,64 @@ Kept together, the components get: %2</source>
         <translation>Υφή</translation>
     </message>
     <message>
-        <source>No image</source>
-        <translation>Χωρίς εικόνα</translation>
-    </message>
-    <message>
         <source>A PNG or JPEG image for the base color, relative to the design&apos;s folder or absolute</source>
         <translation>Εικόνα PNG ή JPEG για το βασικό χρώμα, με διαδρομή σχετική προς τον φάκελο του μοντέλου ή απόλυτη</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Κανονικές</translation>
+    </message>
+    <message>
+        <source>A normal map: the surface&apos;s small dents and bumps, green up</source>
+        <translation>Χάρτης κανονικών: οι μικρές εσοχές και εξοχές της επιφάνειας, με το πράσινο προς τα πάνω</translation>
+    </message>
+    <message>
+        <source>A gray image of the roughness: black a mirror finish, white fully matt</source>
+        <translation>Γκρι εικόνα της τραχύτητας: το μαύρο είναι γυαλιστερή επιφάνεια, το λευκό πλήρως ματ</translation>
+    </message>
+    <message>
+        <source>A gray image of the metalness: black a non-metal, white a metal</source>
+        <translation>Γκρι εικόνα της μεταλλικότητας: το μαύρο είναι μη μέταλλο, το λευκό μέταλλο</translation>
+    </message>
+    <message>
+        <source>Ambient occlusion</source>
+        <translation>Περιβαλλοντική σκίαση</translation>
+    </message>
+    <message>
+        <source>A gray image that darkens the base color in creases and gaps</source>
+        <translation>Γκρι εικόνα που σκουραίνει το βασικό χρώμα στις πτυχές και τα διάκενα</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Μετατόπιση</translation>
+    </message>
+    <message>
+        <source>A gray height image: the rendered view shows white raised over black</source>
+        <translation>Γκρι εικόνα υψομέτρου: στην απεικονισμένη προβολή το λευκό υψώνεται πάνω από το μαύρο</translation>
     </message>
     <message>
         <source>Choose…</source>
         <translation>Επιλογή…</translation>
     </message>
     <message>
+        <source>Choose the image file</source>
+        <translation>Επιλέξτε το αρχείο εικόνας</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Αφαίρεση</translation>
     </message>
     <message>
-        <source>No texture: the base color only</source>
-        <translation>Χωρίς υφή: μόνο το βασικό χρώμα</translation>
+        <source>Remove this image; the other images stay</source>
+        <translation>Αφαιρεί αυτή την εικόνα. Οι υπόλοιπες εικόνες παραμένουν</translation>
     </message>
     <message>
-        <source>Image</source>
-        <translation>Εικόνα</translation>
+        <source>How far the displacement image&apos;s white stands above its black</source>
+        <translation>Πόσο ψηλότερα από το μαύρο βρίσκεται το λευκό της εικόνας μετατόπισης</translation>
+    </message>
+    <message>
+        <source>Displacement amount</source>
+        <translation>Ποσό μετατόπισης</translation>
     </message>
     <message>
         <source>How wide one repeat of the image is on the body</source>
@@ -37336,6 +37964,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>The design file keeps a copy of the image, so it goes with the design</source>
         <translation>Το αρχείο του μοντέλου αποθηκεύει αντίγραφο της εικόνας, ώστε να μεταφέρεται μαζί με το μοντέλο</translation>
+    </message>
+    <message>
+        <source>Fetch Texture</source>
+        <translation>Λήψη υφής</translation>
+    </message>
+    <message>
+        <source>Fetch the texture from the internet and add it to the design</source>
+        <translation>Λήψη της υφής από το διαδίκτυο και προσθήκη της στο μοντέλο</translation>
     </message>
     <message>
         <source>New</source>
@@ -37475,12 +38111,36 @@ Kept together, the components get: %2</source>
         <translation>Αντίγραφο %2 του %1</translation>
     </message>
     <message>
-        <source>No texture: choose a PNG or JPEG image for the base color.</source>
-        <translation>Χωρίς υφή. Επιλέξτε εικόνα PNG ή JPEG για το βασικό χρώμα.</translation>
+        <source>Fetching the texture from %1 (%2)…</source>
+        <translation>Λήψη της υφής από το %1 (%2)…</translation>
+    </message>
+    <message>
+        <source>The views show the color of the appearance until the texture arrives.</source>
+        <translation>Οι όψεις εμφανίζουν το χρώμα της εμφάνισης μέχρι να φτάσει η υφή.</translation>
+    </message>
+    <message>
+        <source>Texture from %1 not fetched: %2</source>
+        <translation>Η υφή από το %1 δεν λήφθηκε: %2</translation>
+    </message>
+    <message>
+        <source>Texture from %1 not fetched (%2)</source>
+        <translation>Η υφή από το %1 δεν λήφθηκε (%2)</translation>
+    </message>
+    <message>
+        <source>The design does not have the texture of this appearance; the views show its color.</source>
+        <translation>Το μοντέλο δεν έχει την υφή αυτής της εμφάνισης. Οι όψεις εμφανίζουν το χρώμα της.</translation>
+    </message>
+    <message>
+        <source>No texture: choose a PNG or JPEG image for the base color or another map.</source>
+        <translation>Χωρίς υφή: επιλέξτε εικόνα PNG ή JPEG για το βασικό χρώμα ή άλλον χάρτη.</translation>
     </message>
     <message>
         <source>The texture is not drawn: %1. The rendered view shows the base color.</source>
         <translation>Η υφή δεν εμφανίζεται: %1. Η φωτορεαλιστική όψη δείχνει το βασικό χρώμα.</translation>
+    </message>
+    <message>
+        <source>No base color image: the rendered view draws the other images over the base color.</source>
+        <translation>Χωρίς εικόνα βασικού χρώματος: η απεικονισμένη προβολή σχεδιάζει τις άλλες εικόνες πάνω από το βασικό χρώμα.</translation>
     </message>
     <message>
         <source>The images are built into MitCad. </source>
@@ -37497,14 +38157,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>The shaded view draws the image; the rendered view draws the whole set.</source>
         <translation>Η σκιασμένη όψη εμφανίζει την εικόνα. Η φωτορεαλιστική όψη εμφανίζει όλους τους χάρτες.</translation>
-    </message>
-    <message>
-        <source>Maps: base color, %1%2.</source>
-        <translation>Χάρτες: βασικό χρώμα, %1%2.</translation>
-    </message>
-    <message>
-        <source> (embedded)</source>
-        <translation> (ενσωματωμένη)</translation>
     </message>
     <message>
         <source>From %1: %2%3.</source>
@@ -38083,6 +38735,22 @@ Kept together, the components get: %2</source>
     <message>
         <source>Paste %1</source>
         <translation>Επικόλληση του %1</translation>
+    </message>
+    <message>
+        <source>Could not copy: %1</source>
+        <translation>Δεν ήταν δυνατή η αντιγραφή: %1</translation>
+    </message>
+    <message>
+        <source>Copied 1 body: Paste puts it into this design or another open design.</source>
+        <translation>Αντιγράφηκε 1 σώμα: η Επικόλληση το βάζει σε αυτό το μοντέλο ή σε άλλο ανοιχτό μοντέλο.</translation>
+    </message>
+    <message>
+        <source>Copied %1 bodies: Paste puts them into this design or another open design.</source>
+        <translation>Αντιγράφηκαν %1 σώματα: η Επικόλληση τα βάζει σε αυτό το μοντέλο ή σε άλλο ανοιχτό μοντέλο.</translation>
+    </message>
+    <message>
+        <source>Paste %1 Bodies</source>
+        <translation>Επικόλληση %1 σωμάτων</translation>
     </message>
     <message>
         <source>Open</source>
@@ -39824,6 +40492,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Section Analysis</source>
         <translation>Ανάλυση τομής</translation>
+    </message>
+    <message>
+        <source>%1: something it uses is not there at the timeline marker</source>
+        <translation>%1: κάτι που χρησιμοποιεί λείπει στη θέση του δείκτη της χρονογραμμής</translation>
     </message>
     <message>
         <source>%1 uses %2 in %3</source>
@@ -43926,6 +44598,10 @@ Click: %2</source>
         <translation>Καρφιτσωμένες εντολές</translation>
     </message>
     <message>
+        <source>No pinned commands yet. Right-click a command to pin it here.</source>
+        <translation>Δεν υπάρχουν ακόμη καρφιτσωμένες εντολές. Κάντε δεξί κλικ σε μια εντολή για να την καρφιτσώσετε εδώ.</translation>
+    </message>
+    <message>
         <source>Recent</source>
         <translation>Πρόσφατες</translation>
     </message>
@@ -43950,6 +44626,10 @@ Click: %2</source>
         <translation>Πρόσφατες εντολές</translation>
     </message>
     <message>
+        <source>No recent commands yet. The commands you start are listed here.</source>
+        <translation>Δεν υπάρχουν ακόμη πρόσφατες εντολές. Οι εντολές που ξεκινάτε εμφανίζονται εδώ.</translation>
+    </message>
+    <message>
         <source>Move Recent Commands</source>
         <translation>Μετακίνηση πρόσφατων εντολών</translation>
     </message>
@@ -43964,6 +44644,22 @@ Click: %2</source>
     <message>
         <source>Keep Recent Commands open while you work in the design</source>
         <translation>Διατηρεί τις Πρόσφατες εντολές ανοικτές όσο εργάζεστε στο σχέδιο</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Close Recent Commands</source>
+        <translation>Κλείσιμο πρόσφατων εντολών</translation>
+    </message>
+    <message>
+        <source>Command Search width</source>
+        <translation>Πλάτος αναζήτησης εντολών</translation>
+    </message>
+    <message>
+        <source>Drag to change the width. Double-click for the default width.</source>
+        <translation>Σύρετε για να αλλάξετε το πλάτος. Κάντε διπλό κλικ για το προεπιλεγμένο πλάτος.</translation>
     </message>
     <message>
         <source>Unpin from Recent Commands</source>
@@ -48017,6 +48713,33 @@ Fetch them?</source>
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryTextures</name>
+    <message>
+        <source>MitCad has no texture source %1.</source>
+        <translation>Το MitCad δεν διαθέτει πηγή υφών %1.</translation>
+    </message>
+    <message>
+        <source>Fetching the texture of %1 from %2 (%3)…</source>
+        <translation>Λήψη της υφής του %1 από το %2 (%3)…</translation>
+    </message>
+    <message>
+        <source>no images came</source>
+        <translation>δεν ήρθαν εικόνες</translation>
+    </message>
+    <message>
+        <source>The texture of %1 was not fetched: %2</source>
+        <translation>Η υφή του %1 δεν λήφθηκε: %2</translation>
+    </message>
+    <message>
+        <source>The texture of %1 could not be added to the design: %2</source>
+        <translation>Η υφή του %1 δεν μπόρεσε να προστεθεί στο μοντέλο: %2</translation>
+    </message>
+    <message>
+        <source>%1 shows its texture from %2.</source>
+        <translation>Το %1 εμφανίζει την υφή του από το %2.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LinkPreferencesBox</name>
     <message>
         <source>Links</source>
@@ -49564,6 +50287,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Η αποθήκευση ακυρώθηκε.</translation>
     </message>
     <message>
+        <source>Newer versions of the project are on the server: Sync Now takes them, then save %1 again. The pending edits are still open.</source>
+        <translation>Υπάρχουν νεότερες εκδόσεις του έργου στον διακομιστή: το Συγχρονισμός τώρα τις παραλαμβάνει, και στη συνέχεια αποθηκεύστε ξανά το %1. Οι εκκρεμείς επεξεργασίες παραμένουν ανοιχτές.</translation>
+    </message>
+    <message>
         <source>Could not verify the current version and edit lock of %1.</source>
         <translation>Δεν ήταν δυνατή η επαλήθευση της τρέχουσας έκδοσης και του κλειδώματος επεξεργασίας του %1.</translation>
     </message>
@@ -49998,6 +50725,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Εμφανίζει την επιλεγμένη παρουσία του εξαρτήματος μαζί με τα ορατά σώματα και τα ένθετα εξαρτήματά του</translation>
     </message>
     <message>
+        <source>Paste</source>
+        <translation>Επικόλληση</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>Περισσότερα</translation>
     </message>
@@ -50132,6 +50863,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Create Selection Set</source>
         <translation>Δημιουργία συνόλου επιλογής</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Αντιγραφή</translation>
     </message>
     <message>
         <source>Find in Browser</source>
@@ -50771,24 +51506,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Εξαγωγή έδρας ως DXF…</translation>
     </message>
     <message>
-        <source>Writes the body&apos;s outline seen along the selected planar face as DXF</source>
-        <translation>Εξάγει σε DXF το περίγραμμα του σώματος όπως φαίνεται κάθετα στην επιλεγμένη επίπεδη έδρα</translation>
+        <source>Writes a flat face&apos;s outline, or a round face laid flat, as DXF</source>
+        <translation>Γράφει ως DXF το περίγραμμα μιας επίπεδης έδρας ή μιας στρογγυλής έδρας επιπεδωμένης</translation>
+    </message>
+    <message>
+        <source>A flat face: the body&apos;s outline along it; a cylinder or cone: the face laid flat</source>
+        <translation>Επίπεδη έδρα: το περίγραμμα του σώματος κατά μήκος της · κύλινδρος ή κώνος: η έδρα επιπεδωμένη</translation>
+    </message>
+    <message>
+        <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Αυτή η έδρα καμπυλώνεται προς δύο κατευθύνσεις και δεν μπορεί να επιπεδωθεί: επιλέξτε μια επίπεδη, κυλινδρική ή κωνική έδρα ενός σώματος.</translation>
+    </message>
+    <message>
+        <source>This face is curved, but not as a cylinder or a cone is, so it cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Αυτή η έδρα είναι καμπύλη, αλλά όχι όπως ένας κύλινδρος ή ένας κώνος, και γι&apos; αυτό δεν μπορεί να επιπεδωθεί: επιλέξτε μια επίπεδη, κυλινδρική ή κωνική έδρα ενός σώματος.</translation>
+    </message>
+    <message>
+        <source>Pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Επιλέξτε μια επίπεδη, κυλινδρική ή κωνική έδρα ενός σώματος.</translation>
+    </message>
+    <message>
+        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it, a cylindrical or conical face is laid flat at its own size.</source>
+        <translation>Επιλέξτε μια έδρα ενός σώματος: μια επίπεδη έδρα γράφει το περίγραμμα του σώματος όπως φαίνεται κατά μήκος της, μια κυλινδρική ή κωνική έδρα επιπεδώνεται στο δικό της μέγεθος.</translation>
     </message>
     <message>
         <source>Export</source>
         <translation>Εξαγωγή</translation>
-    </message>
-    <message>
-        <source>The planar face whose body&apos;s outline is written, seen along the face</source>
-        <translation>Η επίπεδη έδρα που καθορίζει τη διεύθυνση προβολής του περιγράμματος του σώματος</translation>
-    </message>
-    <message>
-        <source>Pick a planar face of a body.</source>
-        <translation>Επιλέξτε επίπεδη έδρα ενός σώματος.</translation>
-    </message>
-    <message>
-        <source>Pick a planar face of a body: its outline seen along the face is written as DXF.</source>
-        <translation>Επιλέξτε επίπεδη έδρα σώματος. Το περίγραμμα του σώματος, όπως φαίνεται κάθετα στην έδρα, εξάγεται σε DXF.</translation>
     </message>
     <message>
         <source>Nest Flat Patterns…</source>
@@ -50822,6 +51565,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 %1</source>
         <translation>Η εξαγωγή απέτυχε:
 %1</translation>
+    </message>
+    <message>
+        <source>Exported the face of %1 laid flat to %2 (in %3).</source>
+        <translation>Η έδρα του %1 εξήχθη επιπεδωμένη στο %2 (σε %3).</translation>
     </message>
     <message>
         <source>Exported the outline of %1 to %2 (in %3).</source>
@@ -55122,6 +55869,14 @@ Name:</source>
         <translation>Συμπεριλαμβάνει τις ενδείξεις των μη ενημερωμένων προβολών στα εξαγόμενα αρχεία</translation>
     </message>
     <message>
+        <source>Snap to Grid</source>
+        <translation>Προσκόλληση στον κάνναβο</translation>
+    </message>
+    <message>
+        <source>Views snap to the sheet&apos;s grid, annotations to their view&apos;s grid; Alt places freely</source>
+        <translation>Οι όψεις κουμπώνουν στο πλέγμα του φύλλου και οι σημειώσεις στο πλέγμα της όψης τους· το Alt τοποθετεί ελεύθερα</translation>
+    </message>
+    <message>
         <source>Add Components…</source>
         <translation>Προσθήκη εξαρτημάτων…</translation>
     </message>
@@ -56580,16 +57335,16 @@ Choose its file to repair the projections?</source>
         <translation>Εντοπισμός του %1</translation>
     </message>
     <message>
-        <source>Assemblies (*.iam)</source>
-        <translation>Συναρμολογήσεις (*.iam)</translation>
-    </message>
-    <message>
-        <source>Parts (*.ipt)</source>
-        <translation>Τεμάχια (*.ipt)</translation>
-    </message>
-    <message>
         <source>&amp;Use</source>
         <translation>&amp;Χρήση</translation>
+    </message>
+    <message>
+        <source>Assemblies (%1)</source>
+        <translation>Συναρμολογήσεις (%1)</translation>
+    </message>
+    <message>
+        <source>Parts (%1)</source>
+        <translation>Τεμάχια (%1)</translation>
     </message>
     <message>
         <source>%1 is filled from %2, which has another name than the missing file.</source>
@@ -57337,6 +58092,10 @@ Inserts the saved design.</source>
     <message>
         <source>Save Component as Design</source>
         <translation>Αποθήκευση εξαρτήματος ως σχέδιο</translation>
+    </message>
+    <message>
+        <source>Could not save the component as a design: it is no longer in the design.</source>
+        <translation>Δεν ήταν δυνατή η αποθήκευση του εξαρτήματος ως μοντέλου: δεν υπάρχει πλέον στο μοντέλο.</translation>
     </message>
     <message>
         <source>Could not save %1 as a design: %2</source>
@@ -58278,6 +59037,14 @@ Delete all the same? Those changes are lost.</source>
         <source>Make %1 Flexible</source>
         <translation>Να γίνει το %1 Εύκαμπτο</translation>
     </message>
+    <message>
+        <source>Texture from the Internet</source>
+        <translation>Υφή από το διαδίκτυο</translation>
+    </message>
+    <message>
+        <source>%1 has a high-resolution texture at %2 on the internet (%3 to download). MitCad keeps it on this computer and in the design. Fetch it? This allows texture sources on the internet; Preferences, Textures changes this later.</source>
+        <translation>Το %1 διαθέτει υφή υψηλής ανάλυσης στο %2 στο διαδίκτυο (%3 για λήψη). Το MitCad τη φυλάσσει σε αυτόν τον υπολογιστή και στο μοντέλο. Να γίνει λήψη; Έτσι επιτρέπονται οι πηγές υφών στο διαδίκτυο. Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις, στις Υφές.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -59024,6 +59791,22 @@ Delete all the same? Those changes are lost.</source>
         <translation>Ιστορικό (%1)</translation>
     </message>
     <message>
+        <source>Also show in inches</source>
+        <translation>Εμφάνιση και σε ίντσες</translation>
+    </message>
+    <message>
+        <source>Also show in millimeters</source>
+        <translation>Εμφάνιση και σε χιλιοστά</translation>
+    </message>
+    <message>
+        <source>Every length, area and volume also in inches, in the panel and in the view</source>
+        <translation>Κάθε μήκος, εμβαδόν και όγκος και σε ίντσες, στον πίνακα και στην προβολή</translation>
+    </message>
+    <message>
+        <source>Every length, area and volume also in millimeters, in the panel and in the view</source>
+        <translation>Κάθε μήκος, εμβαδόν και όγκος και σε χιλιοστά, στον πίνακα και στην προβολή</translation>
+    </message>
+    <message>
         <source>Copy All</source>
         <translation>Αντιγραφή όλων</translation>
     </message>
@@ -59480,6 +60263,14 @@ Click for this session&apos;s messages.</source>
         <translation>Καθορίζει πώς γίνεται η μετατόπιση, η περιστροφή και το ζουμ με ποντίκι ή επιφάνεια αφής. Επιλέξτε έτοιμη ή προσαρμοσμένη αντιστοίχιση</translation>
     </message>
     <message>
+        <source>Middle click accepts</source>
+        <translation>Το μεσαίο κλικ αποδέχεται</translation>
+    </message>
+    <message>
+        <source>A still middle click in the 3D view is OK in a command and Enter in a sketch tool</source>
+        <translation>Ένα ακίνητο κλικ με το μεσαίο πλήκτρο στην προβολή 3D ισοδυναμεί με OK σε μια εντολή και με Enter σε ένα εργαλείο σκίτσου</translation>
+    </message>
+    <message>
         <source>Mouse mapping:</source>
         <translation>Αντιστοίχιση ποντικιού:</translation>
     </message>
@@ -59890,8 +60681,8 @@ Click for this session&apos;s messages.</source>
 <context>
     <name>mitcad::OcctViewer</name>
     <message>
-        <source>Home: the home view of the whole design</source>
-        <translation>Αρχική: αρχική προβολή ολόκληρου του μοντέλου</translation>
+        <source>Home: the home view of the whole design; right-click to set the current view as Home</source>
+        <translation>Αρχική: η αρχική όψη ολόκληρου του μοντέλου· κάντε δεξί κλικ για να οριστεί η τρέχουσα όψη ως Αρχική</translation>
     </message>
     <message>
         <source>Turn to the face above</source>
@@ -69972,8 +70763,16 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Το πλάτος με το οποίο σχεδιάζονται οι επιλεγμένες και επισημασμένες ακμές και καμπύλες</translation>
     </message>
     <message>
+        <source>The fill of selected faces and bodies; the selection color until you choose one</source>
+        <translation>Το γέμισμα των επιλεγμένων εδρών και σωμάτων· το χρώμα επιλογής μέχρι να επιλέξετε άλλο</translation>
+    </message>
+    <message>
         <source>Selection Color</source>
         <translation>Χρώμα επιλογής</translation>
+    </message>
+    <message>
+        <source>Selected Face Color</source>
+        <translation>Χρώμα επιλεγμένης έδρας</translation>
     </message>
     <message>
         <source>The color of the faces, edges and sketch curves under the pointer in the view</source>
@@ -70078,6 +70877,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Body edge width:</source>
         <translation>Πάχος ακμών σωμάτων:</translation>
+    </message>
+    <message>
+        <source>Selected face color:</source>
+        <translation>Χρώμα επιλεγμένης έδρας:</translation>
     </message>
     <message>
         <source>Automatic (the best GPU, else the CPU)</source>
@@ -70234,6 +71037,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Browser row spacing:</source>
         <translation>Διάκενο γραμμών στο δέντρο του μοντέλου:</translation>
+    </message>
+    <message>
+        <source>Compact: more History list rows in sight; Comfortable: roomier rows</source>
+        <translation>Συμπαγής: περισσότερες γραμμές της Λίστας ιστορικού σε θέα· Ευρύχωρη: πιο άνετες γραμμές</translation>
+    </message>
+    <message>
+        <source>History list row spacing:</source>
+        <translation>Διάκενο γραμμών της Λίστας ιστορικού:</translation>
     </message>
     <message>
         <source>Docked</source>
@@ -70718,6 +71529,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Two-finger scroll on a recognized touchpad</source>
         <translation>Κύλιση με δύο δάχτυλα σε αναγνωρισμένη επιφάνεια αφής</translation>
+    </message>
+    <message>
+        <source>Middle click in a command or a sketch tool</source>
+        <translation>Κλικ με το μεσαίο πλήκτρο σε εντολή ή σε εργαλείο σκίτσου</translation>
+    </message>
+    <message>
+        <source>OK, as Enter; a double-click after it does nothing more</source>
+        <translation>OK, όπως το Enter. Ένα διπλό κλικ μετά από αυτό δεν κάνει τίποτε άλλο</translation>
     </message>
     <message>
         <source>Left click</source>
@@ -72840,10 +73659,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το μοντέλο δεν περιέχει συγκολλήσεις.</translation>
     </message>
     <message numerus="yes">
-        <source>%n weld(s): %1 mm long, %2 kg of filler</source>
+        <source>%n weld(s): %1 long, %2 of filler</source>
         <translation>
-            <numerusform>%n συγκόλληση: μήκος %1 mm, υλικό πλήρωσης %2 kg</numerusform>
-            <numerusform>%n συγκολλήσεις: συνολικό μήκος %1 mm, υλικό πλήρωσης %2 kg</numerusform>
+            <numerusform>%n συγκόλληση: μήκος %1, %2 υλικού πλήρωσης</numerusform>
+            <numerusform>%n συγκολλήσεις: μήκος %1, %2 υλικού πλήρωσης</numerusform>
         </translation>
     </message>
     <message>
@@ -73692,6 +74511,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Προσθέτει γραμμή στον πίνακα αναθεωρήσεων του σχεδίου</translation>
     </message>
     <message>
+        <source>Snap to Grid</source>
+        <translation>Προσκόλληση στον κάνναβο</translation>
+    </message>
+    <message>
+        <source>Views snap to the sheet&apos;s grid, annotations to their view&apos;s grid; Alt places freely</source>
+        <translation>Οι όψεις κουμπώνουν στο πλέγμα του φύλλου και οι σημειώσεις στο πλέγμα της όψης τους· το Alt τοποθετεί ελεύθερα</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Εξαγωγή…</translation>
     </message>
@@ -74033,6 +74860,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Show Dimension Drag Box</source>
         <translation>Εμφάνιση πλαισίου κατά το σύρσιμο διάστασης</translation>
+    </message>
+    <message>
+        <source>The step of the grid that views and annotations snap to</source>
+        <translation>Το βήμα του πλέγματος στο οποίο κουμπώνουν οι όψεις και οι σημειώσεις</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -74569,6 +75400,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Requirement</source>
         <translation>Απαίτηση</translation>
+    </message>
+    <message>
+        <source>A rotation is a number of degrees, at most 360 either way.</source>
+        <translation>Η περιστροφή είναι ένας αριθμός μοιρών, το πολύ 360 προς κάθε κατεύθυνση.</translation>
     </message>
     <message>
         <source>A weld&apos;s size, length, pitch or count is a number more than 0, not %1.</source>

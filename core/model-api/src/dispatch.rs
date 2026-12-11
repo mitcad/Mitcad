@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 60];
+    fn command_families() -> [CommandFamily<K>; 62];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 60] {
+    fn command_families() -> [CommandFamily<K>; 62] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -630,6 +630,24 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::body_clone::run(doc, parse(value, "command")?)
+                },
+            },
+            // The texture sets fetched for library appearances
+            // (mitcad#4092, `library_textures.rs`).
+            CommandFamily {
+                names: super::library_textures::LibraryTextureCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::library_textures::run(doc, parse(value, "command")?)
+                },
+            },
+            // Copied bodies pasted into this design (mitcad#4094,
+            // `body_paste.rs`).
+            CommandFamily {
+                names: super::body_paste::BodyPasteCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::body_paste::run(doc, parse(value, "command")?)
                 },
             },
         ]

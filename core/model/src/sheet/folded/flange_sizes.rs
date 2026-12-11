@@ -9,7 +9,7 @@
 use mitcad_vec3::{add, cross, scale};
 
 use super::bends::{BendMetrics, PortFrame};
-use crate::features::sheet::Relief;
+use crate::features::sheet::{Relief, ReliefKind};
 use crate::features::sheet_folded::{
     FlangeSizes, SheetFlangeCorner, SheetFlangeDef, SheetLengthMode, SizeArrow, SizeRing,
 };
@@ -122,7 +122,12 @@ pub(super) fn flange_sizes(d: &SheetFlangeDef<f64>, place: &FlangePlace<'_>) -> 
             direction: scale(frame.e, -1.0),
         });
     }
-    if let Some(relief) = &place.relief {
+    // A Tear (mitcad#4052) has no width or depth to draw.
+    if let Some(relief) = place
+        .relief
+        .as_ref()
+        .filter(|r| r.relief.kind != ReliefKind::Slit)
+    {
         // The relief beside the flange's start, else the one beside its
         // end: across it away from the flange, and along its middle into
         // the panel.

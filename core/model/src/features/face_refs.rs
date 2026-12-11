@@ -12,18 +12,25 @@
 //! an OCCT counterpart); the .f3d importer then falls back to the body
 //! the file stores.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value};
 
 use super::geom_ref::{GeomRef, Want};
+use super::path::SketchCurves;
 use super::{CheckContext, EvalContext, References};
 use crate::datum::Vec3;
 use crate::ids::{BodyUid, EntityUid};
-use crate::kernel::{BoundingBox, Kernel, KernelError, ToolInput};
+use crate::kernel::{
+    BoundingBox, Curve3, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, Kernel, KernelError,
+    SideEnd, ToolInput,
+};
 use crate::parameters::ParamId;
 use crate::profile::{ProfileRegion, SketchFrame};
 use crate::recompute::FeatureStatus;
+use crate::sweeps::PathCurve;
 use crate::topo::FaceName;
-use mitcad_vec3::{add, scale, unit};
+use mitcad_vec3::{add, dot, scale, sub, unit};
 
 /// The start of the message of a feature that failed because the geometry
 /// kernel lacks an option.
@@ -114,11 +121,16 @@ impl<S> Resolved<S> {
 
 /// Evaluates a tool: a face stays a face (the kernel needs its shape and
 /// side), other planes become a plane moved by `offset` along its normal.
+/// Sketch curves that bound regions stay curves; when some of them bound
+/// none (open curves), all of them are swept along `direction` into a
+/// surface body far enough both ways to pass through the shapes `around`
+/// (the bodies the feature works on).
 pub(crate) fn resolve_tool<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     tool: &GeomRef,
     offset: Option<ParamId>,
     direction: Option<Vec3>,
+    around: &[&K::Shape],
 ) -> Result<Resolved<K::Shape>, String> {
     Ok(match tool {
         // A mesh body's face has no surface to cut along (mitcad#399).
@@ -146,6 +158,23 @@ pub(crate) fn resolve_tool<K: Kernel>(
                     super::developed::curves_tool(ctx, *sketch, &development, &output, curves)?;
                 return Ok(Resolved::Body { shape });
             }
+            let name = ctx.feature_name(*sketch);
+            if let Some(id) = curves
+                .iter()
+                .find(|id| !output.solved.curves.contains_key(*id))
+            {
+                return Err(format!("{name} has no curve {}", id.curve_name()));
+            }
+            let direction = match direction {
+                Some(d) => unit(d).ok_or("the direction is zero")?,
+                None => output.frame.normal(),
+            };
+            // Curves that bound no region (an open line or chain, GitHub
+            // mitcad/Mitcad#1450): the curves themselves swept both ways.
+            if let Some(open) = open_curves(ctx, *sketch, &output, curves) {
+                let shape = curves_sheet(ctx, *sketch, &output.frame, open, direction, around)?;
+                return Ok(Resolved::Body { shape });
+            }
             let regions: Vec<ProfileRegion> = output
                 .regions
                 .iter()
@@ -160,15 +189,8 @@ pub(crate) fn resolve_tool<K: Kernel>(
                 .cloned()
                 .collect();
             if regions.is_empty() {
-                return Err(format!(
-                    "{} has none of the curves",
-                    ctx.feature_name(*sketch)
-                ));
+                return Err(format!("{name} has none of the curves"));
             }
-            let direction = match direction {
-                Some(d) => unit(d).ok_or("the direction is zero")?,
-                None => output.frame.normal(),
-            };
             Resolved::Curves {
                 frame: output.frame,
                 regions,
@@ -190,6 +212,150 @@ pub(crate) fn resolve_tool<K: Kernel>(
             }
         }
     })
+}
+
+/// The curves a sketch tool sweeps itself (GitHub mitcad/Mitcad#1450): the
+/// chosen curves when one of them bounds no region of the sketch; with
+/// none chosen, every curve but construction curves of a sketch that has
+/// no region. None when the regions carry the tool: all chosen curves bound
+/// regions, or none is chosen and the sketch has regions (a whole sketch's
+/// regions split as they always did, whatever open curves lie beside them).
+fn open_curves<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    sketch: crate::ids::FeatureUid,
+    output: &super::SketchOutput,
+    curves: &[EntityUid],
+) -> Option<Vec<EntityUid>> {
+    if curves.is_empty() && !output.regions.is_empty() {
+        return None;
+    }
+    let construction = super::path::construction_curves(ctx, sketch);
+    let chosen: Vec<EntityUid> = if curves.is_empty() {
+        output
+            .solved
+            .curves
+            .keys()
+            .filter(|id| !construction.contains(*id))
+            .copied()
+            .collect()
+    } else {
+        curves
+            .iter()
+            .filter(|id| !construction.contains(*id))
+            .copied()
+            .collect()
+    };
+    let bounding: BTreeSet<EntityUid> = output
+        .regions
+        .iter()
+        .flat_map(|region| &region.loops)
+        .flat_map(|l| &l.segments)
+        .filter_map(|s| s.key.curve.entity())
+        .collect();
+    chosen
+        .iter()
+        .any(|c| !bounding.contains(c))
+        .then_some(chosen)
+}
+
+/// The curves swept along `direction` both ways from the sketch plane into
+/// a surface body ([`Kernel::extrude_sheet`], faces
+/// `<feature>:side(<curve>)`), far enough to pass through `around`.
+fn curves_sheet<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    sketch: crate::ids::FeatureUid,
+    frame: &SketchFrame,
+    curves: Vec<EntityUid>,
+    direction: [f64; 3],
+    around: &[&K::Shape],
+) -> Result<K::Shape, String> {
+    let pieces = SketchCurves {
+        sketch,
+        curves,
+        chain: false,
+        reversed: false,
+    }
+    .curves_on(ctx, frame)?;
+    let length = sweep_length(ctx.kernel, around, &pieces, direction);
+    let chains = super::path::wall_chains(pieces, frame)?;
+    let side = |distance: f64| ExtrudeSide {
+        end: SideEnd::Distance(distance),
+        taper: 0.0,
+        thin: None,
+        walls: None,
+    };
+    let spec = ExtrudeFeatureSpec {
+        feature: ctx.uid,
+        frame: *frame,
+        regions: &[],
+        direction,
+        start: ExtrudeStart::Offset(0.0),
+        side1: side(length),
+        side2: Some(side(length)),
+    };
+    ctx.kernel
+        .extrude_sheet(&spec, &chains)
+        .map_err(kernel_error)
+}
+
+/// How far curves are swept each way along `direction` to pass through
+/// the shapes' boxes from every point of the curves; past the far side by
+/// a quarter and a millimetre, as an extrusion through all. Shapes without
+/// a box count as a box 100 mm across about the curves.
+fn sweep_length<K: Kernel>(
+    kernel: &K,
+    around: &[&K::Shape],
+    pieces: &[PathCurve],
+    direction: [f64; 3],
+) -> f64 {
+    // Points of each curve, and how far the curve strays from them.
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    let mut stray: f64 = 0.0;
+    for piece in pieces {
+        match &piece.curve {
+            Curve3::Point(p) => points.push(*p),
+            Curve3::Line { start, end } => points.extend([*start, *end]),
+            Curve3::Conic {
+                center,
+                major,
+                minor,
+                ..
+            } => {
+                points.push(*center);
+                stray = stray.max(major.abs().max(minor.abs()));
+            }
+            Curve3::BSpline { poles, .. } => points.extend(poles.iter().copied()),
+            Curve3::Helix {
+                center,
+                radius,
+                pitch,
+                start,
+                end,
+                ..
+            } => {
+                points.push(*center);
+                let rise = pitch.abs() * (end - start).abs() / std::f64::consts::TAU;
+                stray = stray.max(radius.abs() + rise);
+            }
+        }
+    }
+    let mut reach: f64 = 0.0;
+    let mut boxed = false;
+    for shape in around {
+        let Some(bounds) = kernel.bounding_box(shape).ok().flatten() else {
+            continue;
+        };
+        boxed = true;
+        for corner in bounds.corners() {
+            for p in &points {
+                reach = reach.max(dot(sub(corner, *p), direction).abs());
+            }
+        }
+    }
+    if !boxed {
+        reach = 100.0;
+    }
+    (reach + stray) * 1.25 + 1.0
 }
 
 /// Reads F2's earlier tool forms, which kept the offset of an origin plane

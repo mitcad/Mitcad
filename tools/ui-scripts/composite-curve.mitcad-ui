@@ -8,6 +8,15 @@
 #   2. Box2's top front edge picked too: one chain of the two bodies'
 #      edges, "Length 50 mm · open".
 #   3. OK adds it.
+#   4. One open edge of a surface body (mitcad#4169): Extrude1 (F4), a
+#      one-face surface 10 high on Sketch1's line from (50, 0) to (70, 0),
+#      its top edge going on from Box2's top front edge at (50, 0, 10).
+#      A new Composite Curve of Box2's edge and that open edge, clicked:
+#      "Length 50 mm · open", OK; the open edge kept as its opening and
+#      its point in a list, [[60, 0, 10]].
+#   5. Edited from the timeline: the same picks, the same length; Cancel.
+#   6. Sketch1's line made 30 long (to (80, 0)): the edit shows the
+#      curve following the surface, "Length 60 mm · open"; Cancel.
 # Run by tools/ui-composite-curve-test.sh in the Floating and the Docked
 # layout.
 wait-idle
@@ -34,3 +43,50 @@ mark
 key Return
 wait-log 'Added composite curve of 2 pick[(]s[)]' 30
 wait-idle
+
+# 4. Box2's top front edge and the surface's open top edge, clicked at its
+# middle: built, the open edge stored with its point in a list.
+mark
+command solid.composite_curve
+wait-log '^Command Composite Curve started'
+wait-log '^Pick places:' 20
+click-pick 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}] at'
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 30 mm . open$' 30
+wait-idle
+mark
+click-view-point 60,0,10
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 50 mm . open$' 30
+wait-idle
+mark
+key Return
+wait-log 'Added composite curve of 2 pick[(]s[)]' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.curves.1.body' '^F4[.]b0$'
+capture-model-number openAt '{"query":"feature","uid":"F6"}' def.curves.1.free_edges.at.0.0
+expect-near ${openAt} 60 1e-6 1e-6
+
+# 5. The edit: the same two picks, the same curve.
+mark
+dblclick-logged '^Timeline CompositeCurve2 at '
+wait-log '^Editing F6 with Composite Curve$'
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 50 mm . open$' 30
+key Escape
+wait-log '^Command Composite Curve cancelled'
+wait-idle
+
+# 6. The surface's line 30 long: the open edge's curve follows it.
+mark
+model-command '{"cmd":"edit_feature","uid":"F3","def":{"type":"sketch","plane":"xy","entities":[{"id":"p1","type":"point","at":[50,0]},{"id":"p2","type":"point","at":[80,0]},{"id":"c3","type":"line","start":"p1","end":"p2"}]}}'
+wait-idle
+mark
+dblclick-logged '^Timeline CompositeCurve2 at '
+wait-log '^Editing F6 with Composite Curve$'
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 60 mm . open$' 30
+key Escape
+wait-log '^Command Composite Curve cancelled'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

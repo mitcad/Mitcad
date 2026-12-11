@@ -32,10 +32,27 @@
 //   loop, the walls were dropped as open and the offset failed. Now each
 //   edge gets its own piece; each result is one valid solid of the volume
 //   worked out by hand.
+//
+// The time (mitcad#4292, mitcad#4309): the test took 100 to 300 s of its
+// 300 s limit in the bundle checks, nearly all of it (168 s of 174 in one)
+// in the notched plate's chamfer alone (66 to 127 s on an idle machine,
+// where rounding the same loop takes 0.1 s); the rounding case took about
+// 4 s, the thick solids under a second. The chamfer's join over the notch
+// (port patches 2970, 3426) took the far end's piece round the loop into
+// its guide, its samples far apart, and the walk dragged; since port patch
+// 4292 the guide stops forty sizes past the notch, as 3739 did across a
+// seam, and the chamfer takes well under a second (33 to 76 ms in the OCCT
+// lab). It must take under 10 s (times the time scale), and the ctest has
+// the default limit again (the 600 s limit it had for the chamfer is
+// gone). Each step runs guarded and prints its time when it takes a second
+// or more, and the comparisons print their booleans' times.
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAlgoAPI_Common.hxx>
@@ -61,6 +78,7 @@
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace {
 
@@ -169,52 +187,108 @@ bool one_valid_solid(const char* what, const TopoDS_Shape& result) {
 // integrates poorly, a small piece of it well).
 void check_same_near(const char* what, const TopoDS_Shape& a, const TopoDS_Shape& b, double x, double y,
                      double dx, double dy) {
+  const auto         t0  = std::chrono::steady_clock::now();
   const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x, y, -0.5), dx, dy, 2.0).Shape();
   const TopoDS_Shape pa  = BRepAlgoAPI_Common(a, box).Shape();
   const TopoDS_Shape pb  = BRepAlgoAPI_Common(b, box).Shape();
+  const auto         t1  = std::chrono::steady_clock::now();
   const double       ab  = port::volume_of(BRepAlgoAPI_Cut(pa, pb).Shape());
   const double       ba  = port::volume_of(BRepAlgoAPI_Cut(pb, pa).Shape());
-  std::printf("%s: %.9f here, %.9f expected, differences %.3g and %.3g\n", what, port::volume_of(pa),
-              port::volume_of(pb), ab, ba);
+  const auto         t2  = std::chrono::steady_clock::now();
+  std::printf("%s: %.9f here, %.9f expected, differences %.3g and %.3g (the box's commons %.1f s, the "
+              "differences %.1f s)\n",
+              what, port::volume_of(pa), port::volume_of(pb), ab, ba,
+              std::chrono::duration<double>(t1 - t0).count(), std::chrono::duration<double>(t2 - t1).count());
   CHECK(port::volume_of(pa) > 1.0);
   CHECK(std::abs(ab) < 1e-6 && std::abs(ba) < 1e-6);
 }
 
+// The plate, the notched plate and their tops' edges and faces.
+struct Plates {
+  TopoDS_Shape             flat;
+  TopoDS_Shape             notched;
+  std::vector<TopoDS_Edge> loop; // the notched plate's top loop
+  std::vector<TopoDS_Edge> rim;  // the plate's top edge
+  TopoDS_Face              top;  // the notched plate's top
+  TopoDS_Face              flat_top;
+};
+
+Plates make_plates() {
+  Plates p;
+  p.flat     = plate();
+  p.notched  = BRepAlgoAPI_Cut(p.flat, notch()).Shape();
+  p.loop     = edges_at(p.notched, 1.0);
+  p.rim      = edges_at(p.flat, 1.0);
+  p.top      = face_at(p.notched, 1.0);
+  p.flat_top = face_at(p.flat, 1.0);
+  return p;
+}
+
+// One step of a test, guarded and timed under the test's name followed by
+// its own (mitcad#4292): a step of a second or more prints its time, and
+// MITCAD_TEST_ONLY with the test's name runs all its steps.
+template <class F>
+void step(const char* test_name, const char* what, F&& f) {
+  const std::string name = std::string(test_name) + ": " + what;
+  test::guarded(name.c_str(), std::forward<F>(f));
+}
+
 void test_top_loop_rounded_over_the_notch() {
-  const TopoDS_Shape             flat    = plate();
-  const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch()).Shape();
-  const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
-  const std::vector<TopoDS_Edge> rim     = edges_at(flat, 1.0);
-  std::printf("top loop: %d edges with the notch, %d without\n", static_cast<int>(loop.size()),
-              static_cast<int>(rim.size()));
-  CHECK(loop.size() == 3 && rim.size() == 1);
-  const TopoDS_Shape result = rounded(notched, loop, 0.28);
-  const TopoDS_Shape plain  = rounded(flat, rim, 0.28);
-  if (!one_valid_solid("notched plate rounded", result) || !one_valid_solid("plate rounded", plain)) {
+  const char* const t = "test_top_loop_rounded_over_the_notch";
+  Plates            p;
+  step(t, "the plates", [&] { p = make_plates(); });
+  std::printf("top loop: %d edges with the notch, %d without\n", static_cast<int>(p.loop.size()),
+              static_cast<int>(p.rim.size()));
+  CHECK(p.loop.size() == 3 && p.rim.size() == 1);
+  TopoDS_Shape result, plain;
+  bool         ok = false;
+  step(t, "the notched plate rounded", [&] { result = rounded(p.notched, p.loop, 0.28); });
+  step(t, "the notched plate's rounding checked", [&] { ok = one_valid_solid("notched plate rounded", result); });
+  if (!ok) {
     return;
   }
-  const TopoDS_Shape plain_less_notch = BRepAlgoAPI_Cut(plain, notch()).Shape();
-  check_same_near("at the notch", result, plain_less_notch, -3.0, -113.0, 6.0, 6.0);
-  check_same_near("at the seam", result, plain, 495.0, -5.0, 10.0, 10.0);
+  step(t, "the plate rounded", [&] { plain = rounded(p.flat, p.rim, 0.28); });
+  ok = false;
+  step(t, "the plate's rounding checked", [&] { ok = one_valid_solid("plate rounded", plain); });
+  if (!ok) {
+    return;
+  }
+  step(t, "at the notch", [&] {
+    const TopoDS_Shape plain_less_notch = BRepAlgoAPI_Cut(plain, notch()).Shape();
+    check_same_near("at the notch", result, plain_less_notch, -3.0, -113.0, 6.0, 6.0);
+  });
+  step(t, "at the seam", [&] { check_same_near("at the seam", result, plain, 495.0, -5.0, 10.0, 10.0); });
 }
 
 void test_top_loop_chamfered_past_the_seam() {
-  const TopoDS_Shape             flat    = plate();
-  const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch()).Shape();
-  const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
-  const std::vector<TopoDS_Edge> rim     = edges_at(flat, 1.0);
-  const TopoDS_Face              top     = face_at(notched, 1.0);
-  const TopoDS_Face              flat_top = face_at(flat, 1.0);
-  CHECK(loop.size() == 3 && rim.size() == 1 && !top.IsNull() && !flat_top.IsNull());
-  if (loop.size() != 3 || rim.size() != 1 || top.IsNull() || flat_top.IsNull()) {
+  const char* const t = "test_top_loop_chamfered_past_the_seam";
+  Plates            p;
+  step(t, "the plates", [&] { p = make_plates(); });
+  CHECK(p.loop.size() == 3 && p.rim.size() == 1 && !p.top.IsNull() && !p.flat_top.IsNull());
+  if (p.loop.size() != 3 || p.rim.size() != 1 || p.top.IsNull() || p.flat_top.IsNull()) {
     return;
   }
-  const TopoDS_Shape result = chamfered(notched, loop, top, 0.4, 0.2);
-  const TopoDS_Shape plain  = chamfered(flat, rim, flat_top, 0.4, 0.2);
-  if (!one_valid_solid("notched plate chamfered", result) || !one_valid_solid("plate chamfered", plain)) {
+  TopoDS_Shape result, plain;
+  bool         ok = false;
+  step(t, "the notched plate chamfered", [&] {
+    // (Port patch 4292: in well under a second; 90 to 170 s before.)
+    const auto t0      = std::chrono::steady_clock::now();
+    result             = chamfered(p.notched, p.loop, p.top, 0.4, 0.2);
+    const double taken = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("notched plate chamfered in %.3f s\n", taken);
+    CHECK(mitcad::test_time::within(taken, 10.0, "the notched plate's chamfer"));
+  });
+  step(t, "the notched plate's chamfer checked", [&] { ok = one_valid_solid("notched plate chamfered", result); });
+  if (!ok) {
     return;
   }
-  check_same_near("at the seam", result, plain, 495.0, -5.0, 10.0, 10.0);
+  step(t, "the plate chamfered", [&] { plain = chamfered(p.flat, p.rim, p.flat_top, 0.4, 0.2); });
+  ok = false;
+  step(t, "the plate's chamfer checked", [&] { ok = one_valid_solid("plate chamfered", plain); });
+  if (!ok) {
+    return;
+  }
+  step(t, "at the seam", [&] { check_same_near("at the seam", result, plain, 495.0, -5.0, 10.0, 10.0); });
 }
 
 // A box 1000 x 600 x 10 with `cut` taken away, hollowed with walls 2 inward
@@ -245,18 +319,23 @@ void check_hollowed(const char* what, const TopoDS_Shape& cut, double expected) 
 }
 
 void test_cap_with_a_notch_hollowed() {
-  const double pi = std::acos(-1.0);
+  const char* const t  = "test_cap_with_a_notch_hollowed";
+  const double      pi = std::acos(-1.0);
   // The walls: the box less the notch, less the cavity (996 x 596 x 8) less
   // the notch's walls above the floor's offset (z 3 to 10).
   const double cavity = 996.0 * 596.0 * 8.0;
-  const TopoDS_Shape square_notch = BRepPrimAPI_MakeBox(gp_Pnt(-2.4, -112.4, 5.0), 4.8, 4.8, 5.0).Shape();
-  check_hollowed("square notch", square_notch, 6.0e6 - 4.8 * 2.4 * 5.0 - (cavity - 8.8 * 2.4 * 7.0));
+  step(t, "square notch", [&] {
+    const TopoDS_Shape square_notch = BRepPrimAPI_MakeBox(gp_Pnt(-2.4, -112.4, 5.0), 4.8, 4.8, 5.0).Shape();
+    check_hollowed("square notch", square_notch, 6.0e6 - 4.8 * 2.4 * 5.0 - (cavity - 8.8 * 2.4 * 7.0));
+  });
   // (Round: the notch's walls a segment of the circle of 4.4 beyond the chord
   // 2 from its centre.)
-  const double segment = 4.4 * 4.4 * std::acos(2.0 / 4.4) - 2.0 * std::sqrt(4.4 * 4.4 - 4.0);
-  const TopoDS_Shape round_notch =
-    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, -110.0, 5.0), gp::DZ()), 2.4, 5.0).Shape();
-  check_hollowed("round notch", round_notch, 6.0e6 - pi * 2.4 * 2.4 * 5.0 / 2.0 - (cavity - segment * 7.0));
+  step(t, "round notch", [&] {
+    const double segment = 4.4 * 4.4 * std::acos(2.0 / 4.4) - 2.0 * std::sqrt(4.4 * 4.4 - 4.0);
+    const TopoDS_Shape round_notch =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, -110.0, 5.0), gp::DZ()), 2.4, 5.0).Shape();
+    check_hollowed("round notch", round_notch, 6.0e6 - pi * 2.4 * 2.4 * 5.0 / 2.0 - (cavity - segment * 7.0));
+  });
 }
 
 } // namespace

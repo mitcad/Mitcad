@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::error::Error;
+use crate::fonts::TextStyle;
 use crate::text;
 use crate::types::{Drawing, Entity, Geometry, Layer, Linetype, Point2, Spline};
 
@@ -210,7 +211,7 @@ impl Writer {
         // The body first: $HANDSEED in the header needs the last handle.
         self.model_space = MODEL_SPACE;
         self.section("TABLES");
-        self.tables(&layers, &drawing.linetypes);
+        self.tables(&layers, &drawing.linetypes, &TextStyle::of_drawing(drawing));
         self.pair(0, "ENDSEC");
         self.section("BLOCKS");
         if self.r2000() {
@@ -346,7 +347,7 @@ impl Writer {
         handle
     }
 
-    fn tables(&mut self, layers: &[Layer], own: &[Linetype]) {
+    fn tables(&mut self, layers: &[Layer], own: &[Linetype], styles: &[TextStyle]) {
         let r2000 = self.r2000();
         // Fixed table handles; entries get handles from 0x20.
         if r2000 {
@@ -422,17 +423,27 @@ impl Writer {
         }
         self.pair(0, "ENDTAB");
 
-        self.table("STYLE", 0x3, 1);
-        let standard_style = self.entry("STYLE", 0x3, "AcDbTextStyleTableRecord");
-        self.pair(2, if r2000 { "Standard" } else { "STANDARD" });
-        self.int(70, 0);
-        self.real(40, 0.0);
-        self.real(41, 1.0);
-        self.real(50, 0.0);
-        self.int(71, 0);
-        self.real(42, 2.5);
-        self.pair(3, "txt");
-        self.pair(4, "");
+        // The text styles: Standard, then one with a TrueType font of its
+        // script for each script of full-width texts (mitcad#4020).
+        self.table("STYLE", 0x3, styles.len());
+        let mut standard_style = 0;
+        for style in styles {
+            let handle = self.entry("STYLE", 0x3, "AcDbTextStyleTableRecord");
+            if *style == TextStyle::STANDARD {
+                standard_style = handle;
+                self.pair(2, if r2000 { "Standard" } else { "STANDARD" });
+            } else {
+                self.pair(2, style.name);
+            }
+            self.int(70, 0);
+            self.real(40, 0.0);
+            self.real(41, 1.0);
+            self.real(50, 0.0);
+            self.int(71, 0);
+            self.real(42, 2.5);
+            self.pair(3, style.font);
+            self.pair(4, "");
+        }
         self.pair(0, "ENDTAB");
 
         if r2000 {
@@ -591,6 +602,12 @@ impl Writer {
                 self.real(40, t.height);
                 self.pair(1, &text::encode(&t.content));
                 self.real(50, t.rotation.to_degrees());
+                // Group 7 only for a style other than the default one, so
+                // a Latin text is written as before.
+                let style = TextStyle::of(&t.content);
+                if style != TextStyle::STANDARD {
+                    self.pair(7, style.name);
+                }
                 if self.r2000() {
                     self.pair(100, "AcDbText");
                 }

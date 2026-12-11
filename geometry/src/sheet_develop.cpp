@@ -3,11 +3,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <exception>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -32,6 +36,7 @@
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -395,11 +400,17 @@ BoundedCurve2 chart_line(const gp_Pnt2d& a, const gp_Pnt2d& b) {
 // a cone's axis (a line or an arc), or otherwise (a B-spline).
 enum class EdgeKind { Generator, Circle, Other };
 
-} // namespace
+// A point of a face laid flat at its own surface lies at its cone's apex
+// within this (mm): its angle round the axis is then the edge's beside it
+// (mitcad#4131).
+constexpr double kApex = 1.0e-5;
 
-SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vector<std::string>& names,
-                                            double neutral_depth, double thickness) {
-  return detail::run("sheet face development", [&] {
+// The faces developed: at the neutral surface of a sheet (`own_surface`
+// false, sheet_face_development), or at their own surface with a cone's
+// apex allowed (face_development, mitcad#4131).
+SheetFaceDevelopment developed_faces(const Shape& shape, const std::vector<std::string>& names, double neutral_depth,
+                                     double thickness, bool own_surface) {
+  {
     detail::require_finite("the neutral surface's depth", neutral_depth);
     detail::require_positive("the sheet's thickness", thickness);
     std::vector<TopoDS_Face> faces;
@@ -442,8 +453,9 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
       }
       result.inner_is_front = gp_Vec(normal).Dot(outward) < 0;
     }
-    // The neutral surface from the faces', away from the axis.
-    const double offset = result.inner_is_front ? neutral_depth : -(thickness - neutral_depth);
+    // The neutral surface from the faces', away from the axis; the faces'
+    // own laid flat at their own size.
+    const double offset = own_surface ? 0.0 : result.inner_is_front ? neutral_depth : -(thickness - neutral_depth);
     const gp_Vec axis(support.axis);
     const double sin_angle = std::sin(support.half_angle), cos_angle = std::cos(support.half_angle);
     if (support.oblique) {
@@ -532,6 +544,11 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
       const gp_Vec d(support.origin, p);
       return std::atan2(d.Dot(y), d.Dot(x));
     };
+    // A point at the cone's apex of faces laid flat at their own surface
+    // (mitcad#4131): it has no angle round the axis of its own.
+    const auto at_apex = [&](const gp_Pnt& p) {
+      return own_surface && (support.cone || support.oblique) && p.Distance(support.origin) <= kApex;
+    };
     // Every face's edges, the angles continuous along each wire; a hole's
     // wire turned by whole turns to lie with its face's outline.
     std::vector<FaceTracks> tracked(faces.size());
@@ -544,13 +561,23 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
       double outer_mean = 0;
       for (std::size_t w = 0; w < wires.size(); ++w) {
         const std::size_t begin = tracked[f].tracks.size();
-        bool started = false;
-        double previous_raw = 0, previous_angle = 0;
+        bool started = false, crossing = false, leading = false;
+        double previous_raw = 0, previous_angle = 0, first_angle = 0;
+        // Where the wire leaves the apex again (mitcad#4131): its track,
+        // its first point there in the order the wire runs, and whether it
+        // leaves along the edge it came along (a seam run up and down).
+        struct Crossing {
+          std::size_t track = 0;
+          int point = 0;
+          bool same_edge = false;
+        };
+        std::vector<Crossing> crossings;
+        TopoDS_Edge first_edge, last_edge;
         for (BRepTools_WireExplorer e(wires[w], faces[f]); e.More(); e.Next()) {
           throw_if_cancelled();
           const TopoDS_Edge edge = e.Current();
           if (BRep_Tool::Degenerated(edge)) {
-            if (support.cone || support.oblique) {
+            if ((support.cone || support.oblique) && !own_surface) {
               throw std::invalid_argument("the face runs to its cone's apex, which no sheet can be formed to");
             }
             continue;
@@ -570,15 +597,76 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
           const bool reversed = edge.Orientation() == TopAbs_REVERSED;
           for (int k = 0; k <= kSamples; ++k) {
             const int i = reversed ? kSamples - k : k;
-            if (!started) {
-              previous_raw = previous_angle = track.raw[i];
-              started = true;
+            if (at_apex(track.points[i])) {
+              (started ? crossing : leading) = true;
+              continue;
             }
+            if (!started) {
+              previous_raw = previous_angle = first_angle = track.raw[i];
+              started = true;
+              first_edge = edge;
+            } else if (crossing) {
+              crossings.push_back({tracked[f].tracks.size(), k, edge.IsSame(last_edge)});
+            }
+            crossing = false;
+            last_edge = edge;
             track.angle[i] = previous_angle + wrapped(track.raw[i] - previous_raw);
             previous_raw = track.raw[i];
             previous_angle = track.angle[i];
           }
           tracked[f].tracks.push_back(std::move(track));
+        }
+        if (own_surface) {
+          // A wire through the apex (mitcad#4131) turns there by an angle
+          // its points do not tell. Where it leaves along the edge it came
+          // along (a seam inside the face, run up and down), by none,
+          // unless that is its only way through the apex (the seam of a
+          // whole cone, whose two sides lie a turn apart). Else the one
+          // place it passes the apex between two edges turns it by as much
+          // as brings it back to the angle it started at, as a loop that
+          // runs through the apex, its development's centre, does not run
+          // round it. (Where the wire starts and ends at the apex, its
+          // points tell the rest.)
+          const bool wrap_same = leading && last_edge.IsSame(first_edge);
+          std::vector<Crossing> between;
+          for (const Crossing& c : crossings) {
+            if (!c.same_edge) between.push_back(c);
+          }
+          const std::size_t real = between.size() + (leading && !wrap_same ? 1 : 0);
+          if (real > 1) throw std::invalid_argument("the face meets its cone's apex more than once");
+          if (real == 0 && !leading) {
+            if (crossings.size() > 1) throw std::invalid_argument("the face meets its cone's apex more than once");
+            between = crossings;
+          }
+          if (!between.empty()) {
+            const double back = previous_angle - first_angle;
+            const Crossing from = between.front();
+            for (std::size_t t = from.track; t < tracked[f].tracks.size(); ++t) {
+              Track& track = tracked[f].tracks[t];
+              const bool reversed = track.edge.Orientation() == TopAbs_REVERSED;
+              for (int k = t == from.track ? from.point : 0; k <= kSamples; ++k) {
+                track.angle[static_cast<std::size_t>(reversed ? kSamples - k : k)] -= back;
+              }
+            }
+          }
+          // A point at the apex takes the angle of its edge's nearest point
+          // beside it: a line to the apex keeps one angle.
+          for (std::size_t t = begin; t < tracked[f].tracks.size(); ++t) {
+            Track& track = tracked[f].tracks[t];
+            for (std::size_t i = 0; i < track.points.size(); ++i) {
+              if (!at_apex(track.points[i])) continue;
+              std::size_t nearest = i, nearest_gap = std::numeric_limits<std::size_t>::max();
+              for (std::size_t j = 0; j < track.points.size(); ++j) {
+                const std::size_t gap = j > i ? j - i : i - j;
+                if (gap < nearest_gap && !at_apex(track.points[j])) {
+                  nearest = j;
+                  nearest_gap = gap;
+                }
+              }
+              track.angle[i] = track.angle[nearest];
+              track.raw[i] = track.raw[nearest];
+            }
+          }
         }
         double sum = 0;
         std::size_t count = 0;
@@ -650,6 +738,8 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
     }
     const auto vertex_angle = [&](const FaceTracks& face, const Track& track, const TopoDS_Vertex& v, std::size_t i) {
       const gp_Pnt p = v.IsNull() ? track.points[i] : BRep_Tool::Pnt(v);
+      // The apex: its edge's angle there (mitcad#4131).
+      if (at_apex(p)) return track.angle[i] + face.shift;
       const double angle = track.angle[i] + wrapped(raw_angle(p) - track.raw[i]) + face.shift;
       if (v.IsNull()) return angle;
       for (const Snap& snap : snaps) {
@@ -888,7 +978,61 @@ SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vecto
       result.faces.push_back(std::move(edges));
     }
     return result;
-  });
+  }
+}
+
+} // namespace
+
+SheetFaceDevelopment sheet_face_development(const Shape& shape, const std::vector<std::string>& names,
+                                            double neutral_depth, double thickness) {
+  return detail::run("sheet face development",
+                     [&] { return developed_faces(shape, names, neutral_depth, thickness, false); });
+}
+
+SheetFaceDevelopment face_development(const Shape& shape, const std::string& face) {
+  return detail::run("face development", [&] { return developed_faces(shape, {face}, 0.0, 1.0, true); });
+}
+
+bool develops_flat(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  if (face.IsNull() || BRep_Tool::Surface(face, location).IsNull()) {
+    return false; // a mesh body's triangles
+  }
+  // A cylinder or a cone, also one stored as another surface: support_of
+  // takes the surface analytic_surface reads, as analytic_kind does.
+  if (const char* kind = analytic_kind(face)) {
+    return std::strcmp(kind, "cylinder") == 0 || std::strcmp(kind, "cone") == 0;
+  }
+  // Otherwise an oblique cone, support_of's other case. Kept by the face's
+  // shape (its location does not change the answer; the kept face keeps
+  // the shape alive, so its address is not reused); never freed, as
+  // analytic_kind's.
+  struct Answers {
+    std::mutex mutex;
+    std::unordered_map<const void*, std::pair<TopoDS_Face, bool>> known;
+  };
+  static Answers* const answers = new Answers();
+  const void* key = face.TShape().get();
+  {
+    const std::lock_guard<std::mutex> lock(answers->mutex);
+    const auto found = answers->known.find(key);
+    if (found != answers->known.end()) {
+      return found->second.second;
+    }
+  }
+  bool oblique = false;
+  try {
+    oblique = oblique_of(face).has_value();
+  } catch (const Standard_Failure&) {
+  } catch (const std::exception&) {
+  }
+  constexpr std::size_t kKept = 4096;
+  const std::lock_guard<std::mutex> lock(answers->mutex);
+  if (answers->known.size() >= kKept) {
+    answers->known.clear();
+  }
+  answers->known.emplace(key, std::make_pair(face, oblique));
+  return oblique;
 }
 
 FaceBending face_bending(const Shape& shape, const std::string& name) {

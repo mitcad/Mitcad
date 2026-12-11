@@ -206,11 +206,11 @@ void test_rim_and_sides_without_their_chain() {
     CHECK(faces_named(*result, "F4:chamfer(" + edge + ")") == 1);
   }
   if (!named) {
-    for (const auto& [what, shape] : {std::pair<const char*, const Shape*>{"result", result.get()},
-                                      std::pair<const char*, const Shape*>{"rim alone", rim.get()}}) {
-      for (int f = 0; f < shape->face_count(); ++f) {
+    for (const auto& [what, dumped] : {std::pair<const char*, const Shape*>{"result", result.get()},
+                                       std::pair<const char*, const Shape*>{"rim alone", rim.get()}}) {
+      for (int f = 0; f < dumped->face_count(); ++f) {
         std::string names;
-        for (const std::string& name : shape->face_names(f)) {
+        for (const std::string& name : dumped->face_names(f)) {
           names += " " + name;
         }
         if (names.find("F4:") != std::string::npos) {

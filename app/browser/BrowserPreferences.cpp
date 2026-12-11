@@ -284,6 +284,27 @@ bool setComponentActivationAction(ComponentActivationAction action) {
   return changed;
 }
 
+// The History list rows' spacing (mitcad#4121).
+namespace {
+const char* const kHistoryRowSpacingSetting = "timeline/historyRowSpacing";
+} // namespace
+
+BrowserRowSpacing historyRowSpacing() {
+  return browserRowSpacingFromId(QSettings().value(QLatin1String(kHistoryRowSpacingSetting)).toString());
+}
+
+void setHistoryRowSpacing(BrowserRowSpacing spacing) {
+  const QString key = QLatin1String(kHistoryRowSpacingSetting);
+  if (QSettings().contains(key) && historyRowSpacing() == spacing) {
+    return;
+  }
+  const bool changed = historyRowSpacing() != spacing;
+  QSettings().setValue(key, browserRowSpacingId(spacing));
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().historyRowSpacingChanged();
+  }
+}
+
 BrowserPreferencesNotifier& BrowserPreferencesNotifier::instance() {
   static BrowserPreferencesNotifier notifier;
   return notifier;

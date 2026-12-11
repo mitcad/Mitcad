@@ -1,0 +1,1037 @@
+// SPDX-License-Identifier: MIT
+//! Sheet metal (mitcad#2930): a base flange of a closed profile, the flat
+//! plate its sketch's regions make through the sheet's thickness, as
+//! MitCad's sheet Face.
+//!
+//! - A **base flange** (`moSMBaseFlange_c`) takes the last sketch read. Of a
+//!   closed profile (every point its drawn curves end at is the end of an
+//!   even number of them) it is a plate: its thickness and the side of the
+//!   sketch plane its material lies on are read from its own faces on the
+//!   stored bodies (the faces whose id names its feature): its planar
+//!   faces parallel to the sketch lie at two offsets along the sketch's
+//!   normal, `0` and the thickness (material along the normal), `0` and
+//!   minus it (against the normal) or plus and minus half of it (both
+//!   sides) *(the owner's assemblies of 7.12.2026: flat plates of 1 to
+//!   3.5 mm)*, and has to be a value the sheet metal node before it or its
+//!   own span keeps, at most a fifth of the profile's smaller extent (an
+//!   extrusion of a cross-section along its length is no plate). The
+//!   sheet's bend radius and K-factor do not shape a plate: the thickness
+//!   stands for the radius, K is 0.5, listed as not read. It goes to the
+//!   replay's sheet family as a `face` sheet item (`SCHEMA.md`). A base
+//!   flange after the sheet's body is a tab, joined to it (`tab_side`: its
+//!   side from its own faces). A base flange of an open profile (a contour
+//!   with bends) is not translated yet.
+//! - The sheet metal folders and parameters (`moTemplateSheetMetal_c`,
+//!   `moSheetMetal_c`, `moTemplateFlatPattern_c`, `moFlatPattern_c`, and the
+//!   flat pattern's bends `Flatten-<bend>`, `moUiBend_c`) change no body in
+//!   the folded state the stored bodies keep.
+//!
+//! Lengths are in metres.
+
+use serde_json::{Value, json};
+
+use super::faces::{StoredFace, V, dot};
+use super::sketch::{Curve, Frame, Sketch};
+
+/// Whether a sheet metal class changes no body in the folded state.
+pub fn passive(class: &str) -> bool {
+    matches!(
+        class,
+        "moTemplateSheetMetal_c"
+            | "moSheetMetal_c"
+            | "moTemplateFlatPattern_c"
+            | "moFlatPattern_c"
+            | "moUiBend_c"
+    )
+}
+
+/// Whether a sketch's drawn curves close: every point they end at ends an
+/// even number of them (circles end at none). False without drawn curves.
+pub fn closed(s: &Sketch) -> bool {
+    let mut ends: Vec<(usize, usize)> = Vec::new();
+    let mut drawn = 0;
+    let mut add = |p: usize| match ends.iter_mut().find(|(q, _)| *q == p) {
+        Some((_, n)) => *n += 1,
+        None => ends.push((p, 1)),
+    };
+    for (k, c) in s.curves.iter().enumerate() {
+        if s.construction.get(k) == Some(&true) {
+            continue;
+        }
+        drawn += 1;
+        match *c {
+            Curve::Line { start, end }
+            | Curve::Arc { start, end, .. }
+            | Curve::Spline { start, end, .. } => {
+                add(start);
+                add(end);
+            }
+            Curve::Circle { .. } => {}
+        }
+    }
+    drawn > 0 && ends.iter().all(|(_, n)| n % 2 == 0)
+}
+
+/// Which side of its sketch plane a plate's material lies on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// Along the sketch's normal.
+    Front,
+    /// Against it.
+    Back,
+    /// Half the thickness each way.
+    Both,
+}
+
+/// A base flange of an open profile read from its walls on the stored
+/// bodies: the sketch's drawn lines that carry one of its planar faces
+/// (on the line or the thickness beside it, square to the sketch), in the
+/// order the chain runs, the material on the left or right of travel, the
+/// thickness, and its width along the sketch's normal (the offsets of its
+/// faces parallel to the sketch: `lo` and `hi`, m).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Contour {
+    /// Indices of the chain's lines in the sketch's curves, in order.
+    pub curves: Vec<usize>,
+    pub left: bool,
+    pub thickness: f64,
+    pub width: (f64, f64),
+}
+
+/// [`Contour`] of a base flange (`feature`) on a sketch's lines (`s` on
+/// `frame`), from its faces on the stored bodies.
+pub fn contour(
+    s: &Sketch,
+    frame: &Frame,
+    feature: u32,
+    stored: &[StoredFace],
+) -> Result<Contour, String> {
+    let n: V = frame.axis(2);
+    let at = |p: usize| -> Option<V> {
+        let q = s.points.get(p)?;
+        Some(std::array::from_fn(|r| {
+            frame.rotation[r][0] * q.x + frame.rotation[r][1] * q.y + frame.origin[r]
+        }))
+    };
+    let mine: Vec<(V, V)> = stored
+        .iter()
+        .filter(|f| {
+            f.ids
+                .iter()
+                .any(|id| id.get(1) == Some(&i64::from(feature)))
+        })
+        .filter_map(|f| f.plane)
+        .collect();
+    // Each drawn line's walls: the offsets of its feature's faces square to
+    // the sketch along the line's left normal, where they run along it.
+    let mut walls: Vec<(usize, usize, usize, f64)> = Vec::new();
+    for (k, c) in s.curves.iter().enumerate() {
+        if s.construction.get(k) == Some(&true) {
+            continue;
+        }
+        let Curve::Line { start, end } = *c else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (at(start), at(end)) else {
+            continue;
+        };
+        let u = sub3(b, a);
+        let len = dot(u, u).sqrt();
+        if len <= TOLERANCE {
+            continue;
+        }
+        let u = u.map(|x| x / len);
+        let m = cross3(n, u);
+        let offsets: Vec<f64> = mine
+            .iter()
+            .filter(|(_, normal)| dot(*normal, m).abs() > 1.0 - 1e-9)
+            .map(|(p, _)| dot(sub3(*p, a), m))
+            .collect();
+        // The twin wall: the nearest one beside it (a channel's opposite
+        // wall is parallel too), a sheet's thickness away at most.
+        let on = offsets.iter().any(|d| d.abs() <= TOLERANCE);
+        let beside = offsets
+            .iter()
+            .copied()
+            .filter(|d| d.abs() > TOLERANCE)
+            .min_by(|x, y| x.abs().total_cmp(&y.abs()));
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!(
+                "sldprt: contour line c{k} ({start} to {end}): its feature's faces along it at {offsets:?}"
+            );
+        }
+        if on && let Some(t) = beside.filter(|t| t.abs() <= MAX_THICKNESS) {
+            walls.push((k, start, end, t));
+        }
+    }
+    if walls.is_empty() {
+        return Err("no line of its sketch carries its walls on the stored bodies".to_owned());
+    }
+    // The chain: the walls' lines joined end to end, from an end of it.
+    let degree = |p: usize| walls.iter().filter(|w| w.1 == p || w.2 == p).count();
+    if walls.iter().any(|w| degree(w.1) > 2 || degree(w.2) > 2) {
+        return Err("its walls' lines branch".to_owned());
+    }
+    let first = walls
+        .iter()
+        .position(|w| degree(w.1) == 1 || degree(w.2) == 1)
+        .ok_or("its walls' lines close: an open profile was expected")?;
+    let mut order: Vec<(usize, bool)> = Vec::new();
+    let mut used = vec![false; walls.len()];
+    let w0 = walls[first];
+    let mut point = if degree(w0.1) == 1 { w0.1 } else { w0.2 };
+    let mut current = Some(first);
+    while let Some(i) = current {
+        used[i] = true;
+        let w = walls[i];
+        let forward = w.1 == point;
+        order.push((i, forward));
+        point = if forward { w.2 } else { w.1 };
+        current =
+            (0..walls.len()).find(|&j| !used[j] && (walls[j].1 == point || walls[j].2 == point));
+    }
+    if order.len() != walls.len() {
+        return Err("its walls' lines are not one chain".to_owned());
+    }
+    // The thickness and side: each wall's offset along its left normal,
+    // turned with the line's run along the chain.
+    let sided: Vec<f64> = order
+        .iter()
+        .map(|&(i, forward)| if forward { walls[i].3 } else { -walls[i].3 })
+        .collect();
+    let t = sided[0].abs();
+    if sided.iter().any(|d| (d.abs() - t).abs() > TOLERANCE) {
+        return Err("its walls are not of one thickness".to_owned());
+    }
+    let left = sided[0] > 0.0;
+    if sided.iter().any(|d| (*d > 0.0) != left) {
+        return Err("its material is not on one side of its lines".to_owned());
+    }
+    // Its width: its faces parallel to the sketch.
+    let ends: Vec<f64> = mine
+        .iter()
+        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(sub3(*p, frame.origin), n))
+        .collect();
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+        eprintln!("sldprt: contour ends along the normal at {ends:?}");
+    }
+    let lo = ends.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = ends.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !(lo.is_finite() && hi - lo > TOLERANCE) {
+        return Err("its width was not seen on the stored bodies".to_owned());
+    }
+    Ok(Contour {
+        curves: order.iter().map(|&(i, _)| walls[i].0).collect(),
+        left,
+        thickness: t,
+        width: (lo, hi),
+    })
+}
+
+fn sub3(a: V, b: V) -> V {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross3(a: V, b: V) -> V {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// A contour's sheet item (`kind` `contour`, the replay's sheet family
+/// makes a `sheet_contour`): the sketch, its lines in order (`c<k>`), the
+/// material's side of travel, its width (`width`, cm, with `reverse` for
+/// one against the normal or `symmetric` about the plane), the bends'
+/// radius (cm) and the rules (thickness, radius, K-factor; `inferred` what
+/// was not read).
+pub fn contour_detail(
+    profile: Value,
+    c: &Contour,
+    radius: f64,
+    k_factor: Option<f64>,
+) -> Result<Value, String> {
+    let cm = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
+    let (lo, hi) = c.width;
+    let (width, how) = if lo.abs() <= TOLERANCE {
+        (hi, "one")
+    } else if hi.abs() <= TOLERANCE {
+        (-lo, "reverse")
+    } else if (lo + hi).abs() <= TOLERANCE {
+        (hi - lo, "symmetric")
+    } else {
+        return Err("its width does not start at its sketch plane".to_owned());
+    };
+    let relief = json!({"type": "round", "width": cm(c.thickness), "depth": cm(c.thickness)});
+    let mut inferred = vec![json!("the reliefs (round, of the thickness)")];
+    if k_factor.is_none() {
+        inferred.push(json!("the K-factor (0.5)"));
+    }
+    Ok(
+        json!({"sheet": {"kind": "contour", "operation": "NewBodyFeatureOperation",
+        "profile": profile,
+        "curves": c.curves.iter().map(|k| format!("c{k}")).collect::<Vec<_>>(),
+        "side": if c.left { "left" } else { "right" },
+        "width": cm(width), "width_type": how, "radius": cm(radius),
+        "rules": {"name": "Sheet-Metal", "thickness": cm(c.thickness),
+            "bend_radius": cm(radius), "k_factor": {"value": k_factor.unwrap_or(0.5)},
+            "bend_relief": relief, "corner_relief": relief, "inferred": inferred}}}),
+    )
+}
+
+/// The bends' inside radius (m) from their cylinders on the stored bodies
+/// (those the ids `bends` name): the smallest, every other one of it or
+/// it and the thickness; None where there is none or another radius.
+pub fn bend_radius(bends: &[u32], thickness: f64, stored: &[StoredFace]) -> Option<f64> {
+    let named = |f: &StoredFace| {
+        f.ids.iter().any(|id| {
+            id.get(1)
+                .is_some_and(|v| bends.iter().any(|b| i64::from(*b) == *v))
+        })
+    };
+    let radii: Vec<f64> = stored
+        .iter()
+        .filter(|f| named(f))
+        .filter_map(|f| f.cone)
+        .filter(|c| c.half_angle == 0.0)
+        .map(|c| c.radius)
+        .collect();
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+        eprintln!("sldprt: contour bends' cylinders of radius {radii:?}");
+    }
+    let inside = radii.iter().copied().fold(f64::INFINITY, f64::min);
+    (inside.is_finite()
+        && radii.iter().all(|r| {
+            (r - inside).abs() <= TOLERANCE || (r - inside - thickness).abs() <= TOLERANCE
+        }))
+    .then_some(inside)
+}
+
+/// Whether the bends' (`bends`, feature ids) cylinders on the stored
+/// bodies are of `radius` inside and `radius + thickness` outside (m):
+/// every cylinder a bend's id names is one of them, and there is one.
+pub fn bends_of_radius(bends: &[u32], radius: f64, thickness: f64, stored: &[StoredFace]) -> bool {
+    let named = |f: &StoredFace| {
+        f.ids.iter().any(|id| {
+            id.get(1)
+                .is_some_and(|v| bends.iter().any(|b| i64::from(*b) == *v))
+        })
+    };
+    let radii: Vec<f64> = stored
+        .iter()
+        .filter(|f| named(f))
+        .filter_map(|f| f.cone)
+        .filter(|c| c.half_angle == 0.0)
+        .map(|c| c.radius)
+        .collect();
+    !radii.is_empty()
+        && radii
+            .iter()
+            .all(|r| (r - radius).abs() <= TOLERANCE || (r - radius - thickness).abs() <= TOLERANCE)
+}
+
+/// A contour's sheet as later sheet features see it: its sketch's normal,
+/// the chain's corners at the sketch plane in order (m), the material's
+/// side of travel, its thickness and width (`lo`, `hi` along the normal).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Base {
+    pub normal: V,
+    pub points: Vec<V>,
+    pub left: bool,
+    pub thickness: f64,
+    pub width: (f64, f64),
+    /// The sketch plane's offset along its normal (`width` is measured
+    /// from it).
+    pub plane: f64,
+    /// The base flange's feature id (its faces' name).
+    pub feature: u32,
+}
+
+impl Base {
+    /// The contour's base from its sketch and the chain read.
+    pub fn of(s: &Sketch, frame: &Frame, c: &Contour, feature: u32) -> Option<Base> {
+        let at = |p: usize| -> Option<V> {
+            let q = s.points.get(p)?;
+            Some(std::array::from_fn(|r| {
+                frame.rotation[r][0] * q.x + frame.rotation[r][1] * q.y + frame.origin[r]
+            }))
+        };
+        let ends = |k: usize| match s.curves.get(k)? {
+            Curve::Line { start, end } => Some((*start, *end)),
+            _ => None,
+        };
+        let mut chain: Vec<usize> = Vec::new();
+        for (i, &k) in c.curves.iter().enumerate() {
+            let (a, b) = ends(k)?;
+            if i == 0 {
+                // The first line runs away from the second.
+                let next = c.curves.get(1).and_then(|&k2| ends(k2));
+                let forward = next.is_none_or(|(c2, d2)| b == c2 || b == d2);
+                chain.extend(if forward { [a, b] } else { [b, a] });
+            } else {
+                let last = *chain.last()?;
+                chain.push(if a == last { b } else { a });
+            }
+        }
+        Some(Base {
+            normal: frame.axis(2),
+            points: chain.into_iter().map(at).collect::<Option<Vec<_>>>()?,
+            left: c.left,
+            thickness: c.thickness,
+            width: c.width,
+            plane: dot(frame.origin, frame.axis(2)),
+            feature,
+        })
+    }
+}
+
+/// An edge flange (`feature`, its bend's ids `bends`) on a free end of a
+/// contour's sheet (`base`), read from its faces on the stored bodies: its
+/// bend's axis along the sheet's width at one of the chain's ends, its
+/// wall square to the end wall (90 degrees), its bend's inside radius, its
+/// length to the outer virtual sharp, its outer surface flush with the end
+/// (the material inside), its extent along the edge (its whole width or
+/// part of it, measured from the edge's middle as the `.f3d` flange's
+/// widths). `kept` tells a value the file
+/// keeps. The sheet item of a flange on that end's edge, on the surface
+/// the flange turns towards (`SCHEMA.md`, *Sheet metal*, the `.f3d` form).
+pub fn edge_flange(
+    base: &Base,
+    feature: u32,
+    bends: &[u32],
+    stored: &[StoredFace],
+    kept: &dyn Fn(f64) -> bool,
+) -> Result<Value, String> {
+    let n = base.normal;
+    let t = base.thickness;
+    let named = |f: &StoredFace, ids: &[u32]| {
+        f.ids.iter().any(|id| {
+            id.get(1)
+                .is_some_and(|v| ids.iter().any(|b| i64::from(*b) == *v))
+        })
+    };
+    let mut ids = bends.to_vec();
+    ids.push(feature);
+    // Its bend: cylinders about one axis along the sheet's width.
+    let cylinders: Vec<super::faces::Cone> = stored
+        .iter()
+        .filter(|f| named(f, &ids))
+        .filter_map(|f| f.cone)
+        .filter(|c| c.half_angle == 0.0)
+        .collect();
+    let first = cylinders
+        .first()
+        .ok_or("its bend was not seen on the stored bodies")?;
+    if cylinders.iter().any(|c| dot(c.axis, n).abs() < 1.0 - 1e-9) {
+        return Err("its bend does not run along the sheet's width".to_owned());
+    }
+    let radius =
+        bend_radius(&ids, t, stored).ok_or("its bend's cylinders are not of one radius")?;
+    if !kept(radius) {
+        return Err("its bend's radius is no value the file keeps".to_owned());
+    }
+    // The chain's end nearest its bend's axis.
+    let across = |p: V| {
+        let w = sub3(p, first.origin);
+        let along = dot(w, n);
+        let off = sub3(w, n.map(|x| x * along));
+        dot(off, off).sqrt()
+    };
+    let points = &base.points;
+    let last = points
+        .len()
+        .checked_sub(1)
+        .ok_or("its sheet has no chain")?;
+    if last == 0 {
+        return Err("its sheet has no chain".to_owned());
+    }
+    let at_start = across(points[0]) < across(points[last]);
+    let (e, inner) = if at_start {
+        (points[0], points[1])
+    } else {
+        (points[last], points[last - 1])
+    };
+    let u_end = {
+        let d = sub3(e, inner);
+        let l = dot(d, d).sqrt();
+        d.map(|x| x / l)
+    };
+    // The travel along the chain at that end, the material's side of it.
+    let travel = if at_start { u_end.map(|x| -x) } else { u_end };
+    let left_normal = cross3(n, travel);
+    let material = if base.left {
+        left_normal
+    } else {
+        left_normal.map(|x| -x)
+    };
+    // Its wall's planes square to the sheet's width.
+    let planes: Vec<(V, V)> = stored
+        .iter()
+        .filter(|f| named(f, &[feature]))
+        .filter_map(|f| f.plane)
+        .filter(|(_, normal)| dot(*normal, n).abs() < 1e-9)
+        .collect();
+    // The wall's surfaces face along the end wall's run; the far end faces
+    // along the flange.
+    let surfaces: Vec<f64> = planes
+        .iter()
+        .filter(|(_, normal)| dot(*normal, u_end).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(sub3(*p, e), u_end))
+        .collect();
+    let far: Vec<f64> = planes
+        .iter()
+        .filter(|(_, normal)| dot(*normal, material).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(sub3(*p, e), material))
+        .collect();
+    let outer = surfaces.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let inside_surface = surfaces.iter().copied().fold(f64::INFINITY, f64::min);
+    if !(outer.is_finite() && (outer - inside_surface - t).abs() <= TOLERANCE) {
+        return Err("its wall square to the end wall was not seen on the stored bodies".to_owned());
+    }
+    // The material inside: its outer surface flush with the end.
+    if outer.abs() > TOLERANCE {
+        return Err(format!(
+            "its outer surface lies {:.3} mm beyond the end wall's end: only the material inside is read",
+            outer * 1000.0
+        ));
+    }
+    // Its far end: beyond the end wall's surfaces, towards the material or
+    // away from it.
+    let end = far
+        .iter()
+        .copied()
+        .filter(|d| *d > t + TOLERANCE || *d < -TOLERANCE)
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .ok_or("its wall's far end was not seen on the stored bodies")?;
+    let towards_material = end > 0.0;
+    // The length to the outer virtual sharp: from the end wall's surface
+    // on the bend's outside (the far one from the turn).
+    let length = if towards_material { end } else { t - end };
+    if !kept(length) {
+        return Err(format!(
+            "its length {:.3} mm is no value the file keeps",
+            length * 1000.0
+        ));
+    }
+    // Its whole width.
+    let sides: Vec<f64> = stored
+        .iter()
+        .filter(|f| named(f, &[feature]))
+        .filter_map(|f| f.plane)
+        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(p, n) - base.plane)
+        .collect();
+    let (lo, hi) = base.width;
+    let from = sides.iter().copied().fold(f64::INFINITY, f64::min);
+    let to = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !(from.is_finite() && to - from > TOLERANCE) || from < lo - TOLERANCE || to > hi + TOLERANCE
+    {
+        return Err(format!(
+            "its sides along the edge were not seen within the sheet's width ({sides:?} in {lo}..{hi})"
+        ));
+    }
+    // The edge as it was when the flange was made: an earlier cut may have
+    // shortened it (mitcad#2930: channels whose end a notch cut 75 mm off
+    // before the flange). Its extent along the width: the flange's own,
+    // and the base flange's end faces still flush at the end beside it
+    // (where the flange runs along part of the edge).
+    let mut edge_lo = from;
+    let mut edge_hi = to;
+    for f in stored
+        .iter()
+        .filter(|f| named(f, &[base.feature]) && !named(f, &ids))
+    {
+        let Some((p, normal)) = f.plane else {
+            continue;
+        };
+        if dot(normal, u_end).abs() < 1.0 - 1e-9 || dot(sub3(p, e), u_end).abs() > TOLERANCE {
+            continue;
+        }
+        for q in f.loops.iter().flatten() {
+            let v = dot(*q, n) - base.plane;
+            edge_lo = edge_lo.min(v);
+            edge_hi = edge_hi.max(v);
+        }
+    }
+    let (lo, hi) = (edge_lo.max(lo), edge_hi.min(hi));
+    // Along part of its edge: its widths from the edge's middle towards
+    // the edge's start (`lo`) and end (`hi`).
+    let middle = (lo + hi) / 2.0;
+    let partial = (from - lo).abs() > TOLERANCE || (to - hi).abs() > TOLERANCE;
+    // The edge on the surface it turns towards: the chain's (offset 0)
+    // where it turns away from the material, the other one where towards.
+    let surface = if towards_material {
+        sub3(e, material.map(|x| -x * t))
+    } else {
+        e
+    };
+    let a = add3(surface, n.map(|x| x * lo));
+    let b = add3(surface, n.map(|x| x * hi));
+    let cm = |v: V| json!(v.map(|x| x * 100.0));
+    let mid: V = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
+    let edge = json!({"kind": "edge", "objectType": "BRepEdge",
+        "geometry": {"type": "Line3D", "startPoint": cm(a), "endPoint": cm(b)},
+        "start_point": cm(a), "end_point": cm(b), "mid_point": cm(mid),
+        "length": (hi - lo) * 100.0, "_f3d": {}});
+    let param = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
+    let mut sheet = json!({"kind": "flange", "operation": "JoinFeatureOperation", "edges": 1,
+        "edge": edge, "position": "inside", "length_mode": "outer",
+        "angle": {"kind": "parameter", "value": std::f64::consts::FRAC_PI_2, "unit": "rad"},
+        "length": param(length), "radius": param(radius), "flip": false});
+    if partial {
+        sheet["widths"] = json!([
+            {"role": "EdgeWidth_1", "parameter": param(middle - from)},
+            {"role": "EdgeWidth_2", "parameter": param(to - middle)},
+        ]);
+    }
+    Ok(json!({"sheet": sheet}))
+}
+
+fn add3(a: V, b: V) -> V {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+/// The side of its sketch plane a tab's material lies on (a base flange
+/// after the sheet's body, joined to it): its own planar faces parallel to
+/// the sketch away from the plane all lie one way along the sketch's
+/// normal.
+pub fn tab_side(feature: u32, frame: &Frame, stored: &[StoredFace]) -> Result<Side, String> {
+    let n: V = frame.axis(2);
+    let mine = |f: &StoredFace| {
+        f.ids
+            .iter()
+            .any(|id| id.get(1) == Some(&i64::from(feature)))
+    };
+    let offsets: Vec<f64> = stored
+        .iter()
+        .filter(|f| mine(f))
+        .filter_map(|f| f.plane)
+        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| {
+            dot(
+                [
+                    p[0] - frame.origin[0],
+                    p[1] - frame.origin[1],
+                    p[2] - frame.origin[2],
+                ],
+                n,
+            )
+        })
+        .filter(|d| d.abs() > TOLERANCE)
+        .collect();
+    if offsets.is_empty() {
+        Err("its faces on the stored bodies do not show its side".to_owned())
+    } else if offsets.iter().all(|d| *d > 0.0) {
+        Ok(Side::Front)
+    } else if offsets.iter().all(|d| *d < 0.0) {
+        Ok(Side::Back)
+    } else {
+        Err("its faces lie on both sides of its sketch".to_owned())
+    }
+}
+
+/// A tab's sheet item: a face joined to the sheet, its material along the
+/// sketch's normal or against it (the sheet's thickness).
+pub fn tab_detail(profile: Value, loops: Value, frame: &Frame, side: Side) -> Value {
+    let n = frame.axis(2);
+    let direction = if side == Side::Back { n.map(|x| -x) } else { n };
+    json!({"sheet": {"kind": "face", "operation": "JoinFeatureOperation",
+        "profile": profile, "_f3d_profile_loops": loops,
+        "direction": direction, "side": 0}})
+}
+
+/// A plate's sheet item (`SCHEMA.md`, *Sheet metal*: a `face` of a new
+/// body, which the replay's sheet family makes a `sheet_face` with its
+/// rules): its profile and decoded loops, its material along the sketch's
+/// normal or against it, its thickness (m) as the rules' thickness. A
+/// plate on both sides of its sketch is not translated yet.
+pub fn face_detail(
+    profile: Value,
+    loops: Value,
+    frame: &Frame,
+    thickness: f64,
+    side: Side,
+) -> Result<Value, String> {
+    let cm = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
+    let relief = json!({"type": "round", "width": cm(thickness), "depth": cm(thickness)});
+    let mut sheet = json!({"kind": "face", "operation": "NewBodyFeatureOperation",
+        "profile": profile, "_f3d_profile_loops": loops, "thickness": cm(thickness),
+        "rules": {"name": "Sheet-Metal", "thickness": cm(thickness),
+            "bend_radius": cm(thickness), "k_factor": {"value": 0.5},
+            "bend_relief": relief, "corner_relief": relief,
+            "inferred": ["the bend radius (a plate has no bend: the thickness)",
+                "the K-factor (0.5)", "the reliefs (round, of the thickness)"]}});
+    match side {
+        Side::Front => sheet["along_sketch_normal"] = json!(true),
+        Side::Back => {
+            sheet["direction"] = json!(frame.axis(2).map(|x| -x));
+            sheet["side"] = json!(0);
+        }
+        Side::Both => {
+            return Err("a plate on both sides of its sketch is not translated yet".to_owned());
+        }
+    }
+    Ok(json!({"sheet": sheet}))
+}
+
+/// The thickest sheet a contour's twin walls are looked for at (m).
+const MAX_THICKNESS: f64 = 0.02;
+
+/// How far apart (m) offsets count as one: the import's geometric
+/// tolerance (mitcad#224).
+const TOLERANCE: f64 = 1e-5;
+
+/// A plate's thickness (m) and side from the planar faces its feature
+/// (`feature`) made on the stored bodies parallel to its sketch plane
+/// (`frame`).
+pub fn plate(feature: u32, frame: &Frame, stored: &[StoredFace]) -> Result<(f64, Side), String> {
+    let n: V = frame.axis(2);
+    let mine = |f: &StoredFace| {
+        f.ids
+            .iter()
+            .any(|id| id.get(1) == Some(&i64::from(feature)))
+    };
+    let mut offsets: Vec<f64> = stored
+        .iter()
+        .filter(|f| mine(f))
+        .filter_map(|f| f.plane)
+        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| {
+            dot(
+                [
+                    p[0] - frame.origin[0],
+                    p[1] - frame.origin[1],
+                    p[2] - frame.origin[2],
+                ],
+                n,
+            )
+        })
+        .collect();
+    offsets.sort_by(f64::total_cmp);
+    offsets.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
+    let [lo, hi] = offsets[..] else {
+        return Err(
+            "its faces on the stored bodies do not show a plate's two sides: its thickness is not read"
+                .to_owned(),
+        );
+    };
+    let thickness = hi - lo;
+    if thickness <= TOLERANCE {
+        return Err("its thickness is not read".to_owned());
+    }
+    let side = if lo.abs() <= TOLERANCE {
+        Side::Front
+    } else if hi.abs() <= TOLERANCE {
+        Side::Back
+    } else if (lo + hi).abs() <= TOLERANCE {
+        Side::Both
+    } else {
+        return Err("its faces do not lie on its sketch plane: its side is not read".to_owned());
+    };
+    Ok((thickness, side))
+}
+
+/// The thickness (m) a span keeps as a double within the tolerance of the
+/// one measured: the value the file gives, else None.
+pub fn kept(span: &[u8], measured: f64) -> Option<f64> {
+    (0..span.len().saturating_sub(7))
+        .filter_map(|q| super::archive::f64_at(span, q))
+        .find(|v| v.is_finite() && (v - measured).abs() <= TOLERANCE)
+}
+
+/// Whether a thickness makes a plate of a sketch's drawn curves: at most a
+/// fifth of the smaller side of the box around their points (an extrusion
+/// of a cross-section along its length is no plate).
+pub fn thin(s: &Sketch, thickness: f64) -> bool {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for (k, c) in s.curves.iter().enumerate() {
+        if s.construction.get(k) == Some(&true) {
+            continue;
+        }
+        let points: Vec<usize> = match *c {
+            Curve::Line { start, end } | Curve::Spline { start, end, .. } => vec![start, end],
+            Curve::Arc { start, end, center } => vec![start, end, center],
+            Curve::Circle { center, seam } => vec![center, seam],
+        };
+        for p in points.into_iter().filter_map(|i| s.points.get(i)) {
+            lo = [lo[0].min(p.x), lo[1].min(p.y)];
+            hi = [hi[0].max(p.x), hi[1].max(p.y)];
+        }
+    }
+    let side = (hi[0] - lo[0]).min(hi[1] - lo[1]);
+    side.is_finite() && thickness <= side / 5.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::sketch::Point;
+
+    fn square(construction: bool) -> Sketch {
+        let at = |x: f64, y: f64| Point { x, y };
+        Sketch {
+            points: vec![at(0.0, 0.0), at(0.01, 0.0), at(0.01, 0.01), at(0.0, 0.01)],
+            curves: vec![
+                Curve::Line { start: 0, end: 1 },
+                Curve::Line { start: 1, end: 2 },
+                Curve::Line { start: 2, end: 3 },
+                Curve::Line { start: 3, end: 0 },
+            ],
+            construction: vec![false, false, false, construction],
+            ..Sketch::default()
+        }
+    }
+
+    /// A 10 mm square makes a plate 1.9 mm thick, not one 3 mm thick; a
+    /// span keeps 2.5 mm as a double.
+    #[test]
+    fn a_plate_s_thickness_kept_and_thin() {
+        assert!(thin(&square(false), 0.0019));
+        assert!(!thin(&square(false), 0.003));
+        let mut span = vec![0u8; 5];
+        span.extend(0.0025f64.to_le_bytes());
+        assert_eq!(kept(&span, 0.002_500_001), Some(0.0025));
+        assert_eq!(kept(&span, 0.003), None);
+    }
+
+    /// A plate's sheet item: a new body's face, 2.5 mm (0.25 cm) thick,
+    /// along the sketch's normal or against it (the normal turned); none on
+    /// both sides.
+    #[test]
+    fn a_plate_s_sheet_item() {
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let front = face_detail(json!([]), json!([]), &frame, 0.0025, Side::Front).unwrap();
+        let sheet = &front["sheet"];
+        assert_eq!(sheet["kind"], "face");
+        assert_eq!(sheet["operation"], "NewBodyFeatureOperation");
+        assert_eq!(sheet["along_sketch_normal"], true);
+        assert!((sheet["rules"]["thickness"]["value"].as_f64().unwrap() - 0.25).abs() < 1e-12);
+        let back = face_detail(json!([]), json!([]), &frame, 0.0025, Side::Back).unwrap();
+        assert_eq!(back["sheet"]["direction"], json!([-0.0, -0.0, -1.0]));
+        assert!(face_detail(json!([]), json!([]), &frame, 0.0025, Side::Both).is_err());
+    }
+
+    /// A tab whose own top face lies 2 mm below its sketch plane is on its
+    /// back: its item joins the sheet against the normal.
+    #[test]
+    fn a_tab_s_side() {
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let faces = [face(50, -0.002, -1.0), face(50, 0.0, 1.0)];
+        assert_eq!(tab_side(50, &frame, &faces).unwrap(), Side::Back);
+        let item = tab_detail(json!([]), json!([]), &frame, Side::Back);
+        assert_eq!(item["sheet"]["operation"], "JoinFeatureOperation");
+        assert_eq!(item["sheet"]["direction"], json!([-0.0, -0.0, -1.0]));
+        assert!(tab_side(51, &frame, &faces).is_err());
+    }
+
+    fn wall(feature: i64, point: [f64; 3], normal: [f64; 3]) -> StoredFace {
+        StoredFace {
+            ids: vec![vec![52, feature, 1, 0, 1]],
+            plane: Some((point, normal)),
+            ..StoredFace::default()
+        }
+    }
+
+    /// An L of two lines (50 mm along x, then 50 mm along y) whose walls
+    /// on the stored bodies lie on the lines and 2 mm to their left, its
+    /// ends at 0 and 30 mm along the normal: the chain is both lines from
+    /// the free end, the material on the left, 2 mm thick, 30 mm wide;
+    /// its sheet item a contour of `c0`, `c1`, one way. A third line with
+    /// no wall is no part of it.
+    #[test]
+    fn a_contour_from_its_walls() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let s = Sketch {
+            points: vec![at(0.0, 0.0), at(0.05, 0.0), at(0.05, 0.05), at(0.0, 0.05)],
+            curves: vec![
+                Curve::Line { start: 0, end: 1 },
+                Curve::Line { start: 1, end: 2 },
+                Curve::Line { start: 2, end: 3 },
+            ],
+            construction: vec![false; 3],
+            ..Sketch::default()
+        };
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let stored = [
+            wall(60, [0.01, 0.0, 0.01], [0.0, -1.0, 0.0]),
+            wall(60, [0.01, 0.002, 0.01], [0.0, 1.0, 0.0]),
+            wall(60, [0.05, 0.01, 0.01], [1.0, 0.0, 0.0]),
+            wall(60, [0.048, 0.01, 0.01], [-1.0, 0.0, 0.0]),
+            wall(60, [0.01, 0.001, 0.0], [0.0, 0.0, -1.0]),
+            wall(60, [0.01, 0.001, 0.03], [0.0, 0.0, 1.0]),
+        ];
+        let c = contour(&s, &frame, 60, &stored).unwrap();
+        assert_eq!(c.curves, [0, 1]);
+        assert!(c.left);
+        assert!((c.thickness - 0.002).abs() < 1e-12);
+        assert!((c.width.0).abs() < 1e-12 && (c.width.1 - 0.03).abs() < 1e-12);
+        let item = contour_detail(json!([]), &c, 0.003, Some(0.38)).unwrap();
+        let sheet = &item["sheet"];
+        assert_eq!(sheet["kind"], "contour");
+        assert_eq!(sheet["curves"], json!(["c0", "c1"]));
+        assert_eq!(sheet["side"], "left");
+        assert_eq!(sheet["width_type"], "one");
+        assert!((sheet["width"]["value"].as_f64().unwrap() - 3.0).abs() < 1e-12);
+        assert_eq!(sheet["rules"]["k_factor"]["value"], 0.38);
+        assert!(contour(&s, &frame, 61, &stored).is_err());
+    }
+
+    /// A wall from (0, 0) to (0, 50 mm) in the sketch (material 2 mm to
+    /// its right, +x, 30 mm wide along z), and an edge flange at its end
+    /// (y = 50 mm) turned away from the material (towards -x): its bend
+    /// about an axis along z, inside radius 3 mm; its wall's surfaces at
+    /// y = 50 and 48 mm (flush, the material inside); its far end at
+    /// x = -35 mm. Its item: a flange on the chain surface's edge at the
+    /// end, 37 mm long to the outer virtual sharp (from x = 2 mm), radius
+    /// 3 mm, 90 degrees.
+    #[test]
+    fn an_edge_flange_on_a_contour_s_end() {
+        let base = Base {
+            normal: [0.0, 0.0, 1.0],
+            points: vec![[0.0, 0.0, 0.0], [0.0, 0.05, 0.0]],
+            left: false,
+            thickness: 0.002,
+            width: (0.0, 0.03),
+            plane: 0.0,
+            feature: 60,
+        };
+        let cyl = |r: f64| StoredFace {
+            ids: vec![vec![52, 81, 1, 0, 1]],
+            cone: Some(super::super::faces::Cone {
+                origin: [-0.003, 0.045, 0.0],
+                axis: [0.0, 0.0, 1.0],
+                radius: r,
+                half_angle: 0.0,
+                material_inside: false,
+            }),
+            ..StoredFace::default()
+        };
+        let stored = [
+            cyl(0.003),
+            cyl(0.005),
+            wall(80, [-0.02, 0.05, 0.01], [0.0, 1.0, 0.0]),
+            wall(80, [-0.02, 0.048, 0.01], [0.0, -1.0, 0.0]),
+            wall(80, [-0.035, 0.049, 0.01], [-1.0, 0.0, 0.0]),
+            wall(80, [-0.02, 0.049, 0.0], [0.0, 0.0, -1.0]),
+            wall(80, [-0.02, 0.049, 0.03], [0.0, 0.0, 1.0]),
+        ];
+        let kept = |v: f64| (v - 0.003).abs() < 1e-9 || (v - 0.037).abs() < 1e-9;
+        let item = edge_flange(&base, 80, &[81], &stored, &kept).unwrap();
+        let sheet = &item["sheet"];
+        assert_eq!(sheet["kind"], "flange");
+        assert_eq!(sheet["position"], "inside");
+        assert_eq!(sheet["length_mode"], "outer");
+        assert!((sheet["length"]["value"].as_f64().unwrap() - 3.7).abs() < 1e-9);
+        assert!((sheet["radius"]["value"].as_f64().unwrap() - 0.3).abs() < 1e-9);
+        let near = |v: &Value, want: [f64; 3]| {
+            (0..3).all(|i| (v[i].as_f64().unwrap() - want[i]).abs() < 1e-9)
+        };
+        assert!(near(&sheet["edge"]["start_point"], [0.0, 5.0, 0.0]));
+        assert!(near(&sheet["edge"]["end_point"], [0.0, 5.0, 3.0]));
+        // Along its edge from z = 5 to 20 mm, the base flange's end face
+        // flush beside it from z = 0 to 30 mm: widths of 10 mm towards the
+        // start and 5 mm towards the end from the edge's middle (15 mm).
+        let mut part = stored.to_vec();
+        part[5] = wall(80, [-0.02, 0.049, 0.005], [0.0, 0.0, -1.0]);
+        part[6] = wall(80, [-0.02, 0.049, 0.02], [0.0, 0.0, 1.0]);
+        let mut end_face = wall(60, [0.001, 0.05, 0.015], [0.0, 1.0, 0.0]);
+        end_face.loops = vec![vec![
+            [0.0, 0.05, 0.0],
+            [0.002, 0.05, 0.0],
+            [0.002, 0.05, 0.03],
+            [0.0, 0.05, 0.03],
+        ]];
+        let mut with_end = part.clone();
+        with_end.push(end_face);
+        let item = edge_flange(&base, 80, &[81], &with_end, &kept).unwrap();
+        let widths = &item["sheet"]["widths"];
+        assert_eq!(widths[0]["role"], "EdgeWidth_1");
+        assert!((widths[0]["parameter"]["value"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+        assert!((widths[1]["parameter"]["value"].as_f64().unwrap() - 0.5).abs() < 1e-9);
+        // No end face beside it (an earlier cut took the rest of the edge):
+        // the edge is the flange's own extent, the whole of it.
+        let item = edge_flange(&base, 80, &[81], &part, &kept).unwrap();
+        assert!(item["sheet"].get("widths").is_none());
+        assert!(near(&item["sheet"]["edge"]["start_point"], [0.0, 5.0, 0.5]));
+        assert!(near(&item["sheet"]["edge"]["end_point"], [0.0, 5.0, 2.0]));
+        let none = |_: f64| false;
+        assert!(edge_flange(&base, 80, &[81], &stored, &none).is_err());
+    }
+
+    /// A bend's cylinders of 3 mm inside and 5 mm outside (2 mm sheet).
+    #[test]
+    fn bends_of_a_radius() {
+        let cyl = |r: f64| StoredFace {
+            ids: vec![vec![52, 70, 1, 0, 1]],
+            cone: Some(super::super::faces::Cone {
+                origin: [0.0; 3],
+                axis: [0.0, 0.0, 1.0],
+                radius: r,
+                half_angle: 0.0,
+                material_inside: false,
+            }),
+            ..StoredFace::default()
+        };
+        let faces = [cyl(0.003), cyl(0.005)];
+        assert!(bends_of_radius(&[70], 0.003, 0.002, &faces));
+        assert!(!bends_of_radius(&[70], 0.004, 0.002, &faces));
+        assert!(!bends_of_radius(&[71], 0.003, 0.002, &faces));
+    }
+
+    /// A square closes; with one side construction geometry it is open.
+    #[test]
+    fn a_closed_profile() {
+        assert!(closed(&square(false)));
+        assert!(!closed(&square(true)));
+        assert!(!closed(&Sketch::default()));
+    }
+
+    fn face(feature: i64, z: f64, nz: f64) -> StoredFace {
+        StoredFace {
+            ids: vec![vec![52, feature, 1, 0, 1]],
+            plane: Some(([0.0, 0.0, z], [0.0, 0.0, nz])),
+            ..StoredFace::default()
+        }
+    }
+
+    /// A plate's two sides at 0 and -2.5 mm along its sketch's normal +z:
+    /// 2.5 mm thick, against the normal; at +-1 mm both ways; another
+    /// feature's faces do not count, nor do faces across the sketch.
+    #[test]
+    fn a_plate_s_thickness_and_side() {
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let mut side = StoredFace {
+            ids: vec![vec![52, 40, 1, 0, 3]],
+            plane: Some(([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+            ..StoredFace::default()
+        };
+        side.loops = Vec::new();
+        let back = [
+            face(40, 0.0, 1.0),
+            face(40, -0.0025, -1.0),
+            side,
+            face(41, 0.003, 1.0),
+        ];
+        let (t, s) = plate(40, &frame, &back).unwrap();
+        assert!((t - 0.0025).abs() < 1e-12);
+        assert_eq!(s, Side::Back);
+        let both = [face(40, 0.001, 1.0), face(40, -0.001, -1.0)];
+        assert_eq!(plate(40, &frame, &both).unwrap().1, Side::Both);
+        assert!(plate(40, &frame, &[face(40, 0.0, 1.0)]).is_err());
+    }
+}

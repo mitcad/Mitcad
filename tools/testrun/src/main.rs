@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use mitcad_testrun::options::{self, USAGE};
 use mitcad_testrun::runner::Runner;
-use mitcad_testrun::{cluster, concurrency, queue, remote};
+use mitcad_testrun::{cluster, concurrency, queue, remote, step_node};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +32,10 @@ fn main() -> ExitCode {
         print!("{}", cluster::nodes_command(&options));
         return ExitCode::SUCCESS;
     }
+    // A heavy step of the check script on a free node (mitcad#2995).
+    if options.step_on_node {
+        return ExitCode::from(step_node::command(&options));
+    }
     // The cluster's test queue (mitcad#2906): the service, whether it
     // answers, and the check script's UI entries.
     if options.serve {
@@ -39,6 +43,9 @@ fn main() -> ExitCode {
     }
     if options.queue_ping {
         return ExitCode::from(queue::ping_command(&options));
+    }
+    if options.queue_install {
+        return ExitCode::from(queue::install_command(&options));
     }
     if options.queue_ui.is_some() || options.queue_done {
         return ExitCode::from(queue::ui_command(&options));

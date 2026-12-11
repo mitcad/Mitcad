@@ -667,6 +667,31 @@ impl<K: Kernel> Document<K> {
                             *point = moved.apply_point(*point);
                         }
                     }
+                    // An end at a sketch, a construction point or a curve
+                    // feature outside (mitcad#4183): a linked component
+                    // keeps none, so the end is let go, free at its fit
+                    // point, as a Flex item's node on one.
+                    let gone: Vec<(FeatureUid, OccurrenceLink)> = curve
+                        .datum_links
+                        .iter()
+                        .filter(|(_, l)| outside(l))
+                        .map(|(datum, l)| (*datum, l.clone()))
+                        .collect();
+                    for (datum, link) in gone {
+                        curve.datum_links.remove(&datum);
+                        for end in [&mut curve.start, &mut curve.end] {
+                            if end.meets_datum(datum) {
+                                *end = Default::default();
+                            }
+                        }
+                        note(
+                            references,
+                            &entry,
+                            CutKind::Construction,
+                            a.path_name(&link.source.0),
+                            false,
+                        );
+                    }
                 }
                 _ => {}
             }
@@ -1540,6 +1565,8 @@ impl<K: Kernel> Document<K> {
                 FeatureDef::ConstructionAxis(x) => &x.datum_links,
                 FeatureDef::ConstructionPoint(p) => &p.datum_links,
                 FeatureDef::Flex(f) => &f.datum_links,
+                // A Curve on Face's ends (mitcad#4183).
+                FeatureDef::CurveOnFace(c) => &c.datum_links,
                 _ => continue,
             };
             if let Some((datum, _)) = datum_links.iter().find(|&(_, link)| seen_in(link)) {
@@ -1939,7 +1966,11 @@ pub(super) fn relink(
         FeatureDef::Sweep(s) => rekey(&mut s.body_links),
         FeatureDef::IsoparametricCurve(i) => rekey(&mut i.links),
         FeatureDef::BlendCurve(b) => rekey(&mut b.links),
-        FeatureDef::CurveOnFace(c) => rekey(&mut c.links),
+        // And its ends at what other components hold (mitcad#4183).
+        FeatureDef::CurveOnFace(c) => {
+            let changed = rekey(&mut c.links);
+            datums(&mut c.datum_links) || changed
+        }
         FeatureDef::SplitBody(s) => rekey(&mut s.tool_links),
         FeatureDef::Derive(d) => rekey(&mut d.links),
         FeatureDef::Combine(c) => {

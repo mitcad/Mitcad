@@ -19,6 +19,7 @@
 
 use mitcad_vec3::vec2::{norm as len2, sub as sub2};
 
+use super::DecimalSeparator;
 use super::P2;
 use super::annotate::{EdgeBreak, unit2};
 use super::compose::arrow;
@@ -49,13 +50,21 @@ const PITCH: f64 = 1.5;
 /// An edge break symbol: the arrow at `tip` (sheet) on the edge or corner,
 /// its line to `knee`, where the reference line starts and runs away from
 /// the arrow (right when `knee` is not left of `tip`, else left);
-/// the symbol on it and its texts `h` high in the symbol's corner.
-pub fn edge_break_symbol(g: &mut Group, tip: P2, knee: P2, edge: &EdgeBreak, h: f64) {
+/// the symbol on it and its texts `h` high in the symbol's corner, their
+/// limits written with the drawing's decimal separator (mitcad#4149).
+pub fn edge_break_symbol(
+    g: &mut Group,
+    tip: P2,
+    knee: P2,
+    edge: &EdgeBreak,
+    separator: DecimalSeparator,
+    h: f64,
+) {
     if len2(sub2(knee, tip)) > 1e-6 {
         g.line(Pen::Thin, tip, knee);
         arrow(g, tip, unit2(sub2(tip, knee)));
     }
-    let texts = edge.texts();
+    let texts: Vec<String> = edge.texts().iter().map(|t| separator.write(t)).collect();
     let widest = texts.iter().map(|t| text_width(t, h)).fold(0.0, f64::max);
     let width = (2.0 * TEXT_GAP * h + widest).max(1.5 * h);
     let lead = LEAD * h;

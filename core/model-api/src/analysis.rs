@@ -586,6 +586,11 @@ fn measurement_json(m: &Measurement) -> Value {
     if let Some(v) = m.boundary_length {
         value["boundary_length"] = json!(v);
     }
+    // A planar face's outline and holes apart (mitcad#4132).
+    if let (Some(outer), Some(inner)) = (m.outer_boundary_length, m.inner_boundary_length) {
+        value["outer_boundary_length"] = json!(outer);
+        value["inner_boundary_length"] = json!(inner);
+    }
     value
 }
 
@@ -3463,6 +3468,14 @@ fn measurement_text(text: &mut String, label: &str, m: &Value) {
     if let Some(v) = m["boundary_length"].as_f64() {
         parts.push(format!("boundary length {v:.6} mm"));
     }
+    // A planar face's outline and holes apart (mitcad#4132).
+    if let (Some(outer), Some(inner)) = (
+        m["outer_boundary_length"].as_f64(),
+        m["inner_boundary_length"].as_f64(),
+    ) {
+        parts.push(format!("outer boundary length {outer:.6} mm"));
+        parts.push(format!("inner boundary length {inner:.6} mm"));
+    }
     if m.get("point").is_some() {
         parts.push(format!("at {}", point(vec3(&m["point"]))));
     }
@@ -3647,5 +3660,53 @@ mod interference_warning_tests {
         // The bodies given: what was asked for, no warning.
         assert_eq!(interference_warning(false, 100), None);
         assert_eq!(interference_warning(true, 0), None);
+    }
+}
+
+#[cfg(test)]
+mod boundary_split_tests {
+    use super::{Measurement, measurement_json, measurement_text};
+
+    // A planar face with holes (mitcad#4132): the measure query gives its
+    // outline and its holes apart beside the total; the CLI's text names
+    // them after it. A face without holes keeps the total alone.
+    #[test]
+    fn a_face_with_holes_has_its_outline_and_holes_apart() {
+        let inner = 12.0 * std::f64::consts::PI;
+        let drilled = Measurement {
+            kind: "face".to_owned(),
+            area: Some(537.168),
+            boundary_length: Some(100.0 + inner),
+            outer_boundary_length: Some(100.0),
+            inner_boundary_length: Some(inner),
+            ..Measurement::default()
+        };
+        let value = measurement_json(&drilled);
+        assert_eq!(value["boundary_length"].as_f64(), Some(100.0 + inner));
+        assert_eq!(value["outer_boundary_length"].as_f64(), Some(100.0));
+        assert_eq!(value["inner_boundary_length"].as_f64(), Some(inner));
+        let mut text = String::new();
+        measurement_text(&mut text, "top", &value);
+        assert!(
+            text.contains(
+                "boundary length 137.699112 mm, outer boundary length 100.000000 mm, \
+                 inner boundary length 37.699112 mm"
+            ),
+            "{text}"
+        );
+
+        let plain = Measurement {
+            kind: "face".to_owned(),
+            area: Some(600.0),
+            boundary_length: Some(100.0),
+            ..Measurement::default()
+        };
+        let value = measurement_json(&plain);
+        assert_eq!(value["boundary_length"].as_f64(), Some(100.0));
+        assert!(value.get("outer_boundary_length").is_none());
+        assert!(value.get("inner_boundary_length").is_none());
+        let mut text = String::new();
+        measurement_text(&mut text, "top", &value);
+        assert!(!text.contains("outer boundary length"), "{text}");
     }
 }

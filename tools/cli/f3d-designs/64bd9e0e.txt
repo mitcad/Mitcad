@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# A keyhole-shaped part 3 high (21 items, mitcad#4124, mitcad#4250,
+# mitcad#4265, mitcad#4266, mitcad#4308): a round head with a hole and a
+# stem 2 wide with a sloped top and teeth. The teeth's tips are rounded
+# past both faces beside their edges (#7 to #9, the space past the rims
+# a face ends in a point with filled, mitcad#4124). The rounding of a
+# tooth's edge with the stem's top (#10) is carried on along the stem's
+# top past the tooth's sides and shaves the stem's top edges, as the
+# file's does (mitcad#4266). The head's hole and rim are bevelled and
+# rounded (#12 to #17), then the rim's junction with the stem's two walls
+# is rounded (#18): the rounding's ends are cut by the bottom face from
+# where its contact leaves the wall (port patch 4265), so it ends on the
+# bottom face. Every item parametric, every modelling input read; the
+# final body is the file's within 5e-7 in volume (80 faces against the
+# file's 97: the file keeps face splits the replay does not).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20
+volume tolerance: 1e-5

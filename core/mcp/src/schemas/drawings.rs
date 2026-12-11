@@ -442,7 +442,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "letter_gap": nullable("How far its sections' letters stand behind their arrows on the cutting line, paper mm, 0 to 100; null: 1.5", "number"),
                 "sections_along_line": json!({"type": "boolean", "description": "New section views cut only along their line (bounded) unless the command says otherwise"}),
                 "drag_box": json!({"type": "boolean", "description": "Show Dimension Drag Box: a dimension dragged in the app shows its whole box as well as itself"}),
-                "decimal_separator": json!({"type": "string", "enum": ["point", "comma"], "description": "Decimal Separator: the numbers the drawing writes (dimensions, tolerances, computed table cells, filled values) with a point (12.5) or a comma (12,5)"})
+                "decimal_separator": json!({"type": "string", "enum": ["point", "comma"], "description": "Decimal Separator: the numbers the drawing writes (dimensions, tolerances, computed table cells, filled values) with a point (12.5) or a comma (12,5)"}),
+                "grid": nullable("Its grid's step, paper mm, 0.1 to 100; null: 5", "number"),
+                "snap_grid": json!({"type": "boolean", "description": "Snap to Grid: views placed or dragged snap their place to the sheet's grid, annotations on a view to their view's grid (drawing_snap tells where)"})
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -526,7 +528,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on (off when left out)"}),
                 "explode": text("A base view's explode view by name: its subject at the explode's places with thin phantom trail lines; assembled when left out"),
                 "frame": frame(),
-                "camera": camera()
+                "camera": camera(),
+                "on_grid": json!({"type": "boolean", "description": "Its place snapped to the drawing's grid while the drawing's Snap to Grid is on (an aligned view's along its parent only); as worked out when left out"})
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -598,11 +601,11 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_drawing_view", "drawing": "D1", "view": 3}]
         }),
         "add_drawing_annotation" => json!({
-            "description": "Adds an annotation on a view (a dimension, centre mark, datum, frame, finish, table, balloon, ...), a text note on a sheet (type text without view), or a line, arc or text drawn on the sheet or in a view. Result: the annotation's id (ids for a series).",
+            "description": "Adds an annotation on a view (a dimension, centre mark, datum, frame, finish, table, balloon, ...), a text note on a sheet (type text without view), a surface finish symbol of the sheet (type finish without view, with sheet and at), or a line, arc or text drawn on the sheet or in a view. Result: the annotation's id (ids for a series).",
             "properties": {
                 "drawing": drawing(),
                 "view": json!({"type": "integer", "description": "The view it is on (every type but a sheet's text note, line and arc)"}),
-                "sheet": sheet("A text note's, a line's or an arc's sheet, from 0 (default 0)"),
+                "sheet": sheet("A text note's, a sheet finish symbol's, a line's or an arc's sheet, from 0 (default 0)"),
                 "type": json!({"type": "string", "description": format!("Its type: {}, dimension (its picks choose the type), text, line, arc or hatch (a closed area of a view)", ANNOTATIONS.join(", "))}),
                 "picks": picks(),
                 "along": along(),
@@ -626,7 +629,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "A line's or an arc's points in a view: one per point, the pick its click snapped to (drawing_pick with want snap: an edge's end, a straight edge's middle, a circle's center) or null; the point follows it"},
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees (45 when left out)"},
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)"),
-                "edge_break": described("An edge break symbol's type of edge (passing, undercut, either) and signed limits in the drawing's length unit (ISO 13715); an undercut's sign alone when left out", "Edge break symbols on drawing views")
+                "edge_break": described("An edge break symbol's type of edge (passing, undercut, either) and signed limits in the drawing's length unit (ISO 13715); an undercut's sign alone when left out", "Edge break symbols on drawing views"),
+                "picked_at": p2("Where on the sheet the first pick was clicked, when picks are given as the model's picks: on a round face seen from the side, a leader's arrow goes to the outline clicked (else the first outline)"),
+                "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; as placed when left out"})
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -641,7 +646,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "drawing": drawing(),
                 "annotation": json!({"type": "integer", "description": "The annotation by its id"}),
                 "move": p2("Its line or text moved by this (a drag)"),
-                "slide": p2("A datum label's triangle or a frame's arrow dragged by this: its tip slides along its pick"),
+                "slide": p2("A datum label's triangle, a frame's arrow, a finish symbol's tip, a weld symbol's arrow, or a note's or a balloon's arrowhead dragged by this: its tip slides along its pick (on a straight edge past its ends too, but a note's and a balloon's)"),
                 "at": p2("Its dimension line or text through this point; a text note's new place"),
                 "picks": picks(),
                 "along": along(),

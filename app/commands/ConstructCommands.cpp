@@ -49,6 +49,8 @@ enum class Field {
   // Optional: an axis, an edge, a plane or a face of revolution, for its
   // direction (mitcad#2111).
   Direction,
+  // A solid body, for its center of mass (mitcad#4148).
+  Body,
 };
 
 struct FieldSpec {
@@ -197,6 +199,13 @@ const std::vector<Spec>& specs() {
        "construction_point", "along_path",
        {{"path", QT_TRANSLATE_NOOP("QObject", "Path"), Field::Path},
         {"distance", QT_TRANSLATE_NOOP("QObject", "Distance"), Field::Along}}},
+      // A body's volume centroid at uniform density (mitcad#4148), listed
+      // last among the points (default.json).
+      {"construct.point_body_center", QT_TRANSLATE_NOOP("QObject", "Point at Body Center of Mass"),
+       "construction-point",
+       QT_TRANSLATE_NOOP("QObject", "At the center of mass of a solid body, its density taken as even throughout"),
+       "construction_point", "body_center",
+       {{"body", QT_TRANSLATE_NOOP("QObject", "Body"), Field::Body}}},
   };
   return all;
 }
@@ -531,6 +540,12 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
     return selectionInput(key, name, kAxisKinds | SelectKind::Plane, 0, 1)
         .withTooltip(QObject::tr("Where the angle starts: an edge, an axis, a plane or a cylinder"))
         .withAccepts([](const SelectionItem& item) { return isAxial(item) || isPlanar(item); });
+  case Field::Body:
+    // A mesh body is not taken; the model says so of a surface body
+    // (mitcad#4148).
+    return selectionInput(key, name, SelectKind::Body, 1, 1)
+        .withoutMeshes()
+        .withTooltip(QObject::tr("A solid body, of this component or another"));
   case Field::Along:
     break;
   }
@@ -709,7 +724,9 @@ DatumHome homeOf(const CommandState& state, const CommandContext& context) {
 // body).
 bool addDatumLink(QJsonObject& links, const SelectionItem& item, const DatumHome& home,
                   const CommandContext& context) {
-  if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge && item.kind != SelectKind::Vertex) {
+  // A whole body too, for its center of mass (mitcad#4148).
+  if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge && item.kind != SelectKind::Vertex &&
+      item.kind != SelectKind::Body) {
     return true;
   }
   const QString component = occurrenceComponent(item.occurrence, context);
@@ -1153,8 +1170,8 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
         continue;
       }
       for (SelectionItem& item : state.items(QString::fromLatin1(field.key))) {
-        const bool onBody =
-            item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex;
+        const bool onBody = item.kind == SelectKind::Face || item.kind == SelectKind::Edge ||
+                            item.kind == SelectKind::Vertex || item.kind == SelectKind::Body;
         if (onBody && links.contains(item.owner)) {
           item.occurrence = str(links.value(item.owner).toObject(), "source");
         } else if (onDatumOrSketch(item) && datumLinks.contains(item.owner)) {

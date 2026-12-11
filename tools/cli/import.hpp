@@ -89,5 +89,8 @@ int import_3dm(const std::vector<std::string>& args);
 // The .serp import's test file (mitcad#1870): the reader's sample scene
 // around B-reps OCCT wrote; --case newer writes a newer format version.
 int serp_test_file(const std::vector<std::string>& args);
+// A .sldprt part's bodies or a .sldasm assembly's components (mitcad#2929);
+// --write-test writes the reader's test files into a folder.
+int import_sldprt(const std::vector<std::string>& args);
 
 } // namespace mitcad::cli

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The Wayland menu probe's drag case (menu-probe.sh, mitcad#4215): enters Sketch1 by the timeline (as
+# tools/ui-sketch-alt-drag-menu-test.sh does) and stays; everything after
+# it is real input from keys.py through mutter's remote desktop.
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+stay

@@ -24,7 +24,7 @@
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use mitcad_dxf::{Drawing, Geometry, Layer, Point2, Spline, Text};
+use mitcad_dxf::{Drawing, Geometry, Layer, Point2, Spline, Text, TextStyle};
 
 use crate::bits::{BitWriter, write_modular_short};
 use crate::classes::Class;
@@ -242,6 +242,10 @@ struct LayerEntry {
 struct Plan {
     /// The layer table, layer 0 first.
     layers: Vec<LayerEntry>,
+    /// The text styles with their handles: Standard first (`STYLE`), then
+    /// one with a TrueType font for each script of full-width texts
+    /// (mitcad#4020), with handles after the layers'.
+    styles: Vec<(TextStyle, u64)>,
     /// Each entity of the drawing becomes this many entities (a text of
     /// several lines one per line), with handles from `first_entity` on.
     first_entity: u64,
@@ -297,6 +301,17 @@ impl Plan {
         for e in &d.entities {
             add(&Layer::new(e.layer.clone()), &mut layers);
         }
+        let styles: Vec<(TextStyle, u64)> = TextStyle::of_drawing(d)
+            .into_iter()
+            .map(|style| {
+                if style == TextStyle::STANDARD {
+                    (style, STYLE)
+                } else {
+                    next += 1;
+                    (style, next - 1)
+                }
+            })
+            .collect();
         let entity_count: u64 = d.entities.iter().map(|e| pieces(&e.geometry) as u64).sum();
         let extents = d
             .bounds()
@@ -326,6 +341,7 @@ impl Plan {
         let c = hash.0;
         Plan {
             layers,
+            styles,
             first_entity: next,
             entity_count,
             seed: next + entity_count,
@@ -351,6 +367,19 @@ impl Plan {
             .map_or(LAYER_0, |l| l.handle)
     }
 
+    /// The handle of the text style an entity is written in: its text's
+    /// style ([`TextStyle::of`]), Standard for anything else.
+    fn style_handle(&self, g: &Geometry) -> u64 {
+        let Geometry::Text(t) = g else {
+            return STYLE;
+        };
+        let style = TextStyle::of(&t.content);
+        self.styles
+            .iter()
+            .find(|(s, _)| *s == style)
+            .map_or(STYLE, |(_, h)| *h)
+    }
+
     /// The model space's first and last entity.
     fn entity_range(&self) -> (u64, u64) {
         if self.entity_count == 0 {
@@ -374,10 +403,11 @@ impl Plan {
         let mut h = first;
         for e in &d.entities {
             let layer = self.layer_handle(&e.layer);
+            let style = self.style_handle(&e.geometry);
             for piece in entities(&e.geometry) {
                 let prev = if h == first { 0 } else { h - 1 };
                 let next = if h == last { 0 } else { h + 1 };
-                put(entity(h, layer, &piece, prev, next));
+                put(entity(h, layer, style, &piece, prev, next));
                 h += 1;
             }
         }
@@ -400,7 +430,8 @@ impl Plan {
         put(blocks);
         let layers: Vec<u64> = self.layers.iter().map(|l| l.handle).collect();
         put(control(code::LAYER_CONTROL, LAYER_CONTROL, &layers));
-        put(control(code::STYLE_CONTROL, STYLE_CONTROL, &[STYLE]));
+        let styles: Vec<u64> = self.styles.iter().map(|(_, h)| *h).collect();
+        put(control(code::STYLE_CONTROL, STYLE_CONTROL, &styles));
         // Line types: BYLAYER and BYBLOCK are not counted, and come last.
         let mut ltypes = control(code::LTYPE_CONTROL, LTYPE_CONTROL, &[LT_CONTINUOUS]);
         ltypes.h(HARD_OWNER, LT_BYLAYER);
@@ -451,18 +482,21 @@ impl Plan {
             put(o);
         }
 
-        // The text style.
-        let mut o = Obj::object(code::STYLE, STYLE, STYLE_CONTROL, &[]);
-        o.tv("Standard");
-        entry_flags(&mut o);
-        o.data.bit(false).bit(false); // vertical, shape file
-        o.data.bd(0.0).bd(1.0).bd(0.0); // fixed height, width factor, oblique
-        o.data.rc(0); // generation
-        o.data.bd(2.5); // last height
-        o.tv("txt");
-        o.tv("");
-        o.h(HARD_POINTER, 0);
-        put(o);
+        // The text styles: Standard in `txt`, a full-width script's in its
+        // TrueType font (mitcad#4020).
+        for (style, handle) in &self.styles {
+            let mut o = Obj::object(code::STYLE, *handle, STYLE_CONTROL, &[]);
+            o.tv(style.name);
+            entry_flags(&mut o);
+            o.data.bit(false).bit(false); // vertical, shape file
+            o.data.bd(0.0).bd(1.0).bd(0.0); // fixed height, width factor, oblique
+            o.data.rc(0); // generation
+            o.data.bd(2.5); // last height
+            o.tv(style.font);
+            o.tv("");
+            o.h(HARD_POINTER, 0);
+            put(o);
+        }
 
         // The line types.
         for (handle, name, description) in [
@@ -845,7 +879,7 @@ fn text_lines(t: &Text) -> Vec<Piece> {
 }
 
 /// An entity in model space with its links to the one before and after.
-fn entity(handle: u64, layer: u64, piece: &Piece, prev: u64, next: u64) -> Obj {
+fn entity(handle: u64, layer: u64, style: u64, piece: &Piece, prev: u64, next: u64) -> Obj {
     let kind = match piece {
         Piece::Point(_) => code::POINT,
         Piece::Line(..) => code::LINE,
@@ -909,7 +943,7 @@ fn entity(handle: u64, layer: u64, piece: &Piece, prev: u64, next: u64) -> Obj {
             }
             w.rd(*height);
             tv(w, value);
-            o.h(HARD_POINTER, STYLE);
+            o.h(HARD_POINTER, style);
         }
     }
     o
@@ -1658,6 +1692,74 @@ mod tests {
         );
         let error = drawing(&d, &options()).unwrap_err();
         assert!(error.to_string().contains("entity 0"), "{error}");
+    }
+
+    /// The text styles of a read file by handle: name and font file.
+    fn styles(file: &crate::DwgFile) -> BTreeMap<u64, (String, String)> {
+        file.objects
+            .values()
+            .filter_map(|o| match &o.kind {
+                Kind::Style(s) => Some((o.handle, (s.name.clone(), s.font.clone()))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Each TEXT's value as stored and its style's name.
+    fn text_styles(file: &crate::DwgFile) -> Vec<(String, String)> {
+        let styles = styles(file);
+        file.objects
+            .values()
+            .filter_map(|o| match &o.kind {
+                Kind::Entity(_, EntityData::Text { value, style, .. }) => {
+                    let name = style.and_then(|h| styles.get(&h)).map(|s| s.0.clone());
+                    Some((decode(value), name.unwrap_or_default()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_hangul_text_names_a_font_with_hangul_and_latin_texts_keep_txt() {
+        // mitcad#4020: a Korean note in the shape font `txt` showed each
+        // syllable as `?` in a receiving program.
+        let latin = crate::read(&drawing(&sample(), &options()).unwrap()).unwrap();
+        let standard = ("Standard".to_owned(), "txt".to_owned());
+        assert_eq!(styles(&latin), BTreeMap::from([(STYLE, standard.clone())]));
+        assert!(text_styles(&latin).iter().all(|(_, s)| s == "Standard"));
+
+        let mut d = sample();
+        d.push(
+            "TEXT",
+            Geometry::Text(Text {
+                position: Point2::new(10.0, 40.0),
+                height: 3.5,
+                rotation: 0.0,
+                content: "주의: M10 볼트\n체결".into(),
+            }),
+        );
+        let bytes = drawing(&d, &options()).unwrap();
+        let file = crate::read(&bytes).unwrap();
+        assert!(file.failed.is_empty(), "{:?}", file.failed);
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+        let h = file.header.as_ref().unwrap();
+        assert_eq!(h.handseed, Some(file.objects.keys().max().unwrap() + 1));
+        let fonts: Vec<_> = styles(&file).into_values().collect();
+        assert_eq!(
+            fonts,
+            [standard, ("Korean".to_owned(), "malgun.ttf".to_owned())]
+        );
+        // The Korean text's two lines in the Korean style, the other texts
+        // in Standard as before.
+        let texts = text_styles(&file);
+        let korean: Vec<_> = texts.iter().filter(|(_, s)| s == "Korean").collect();
+        assert_eq!(korean.len(), 2, "{texts:?}");
+        assert_eq!(korean[0].0, "주의: M10 볼트");
+        assert_eq!(korean[1].0, "체결");
+        assert_eq!(texts.iter().filter(|(_, s)| s == "Standard").count(), 3);
+        // The style control lists both.
+        assert_eq!(file.type_counts().get("STYLE"), Some(&2));
     }
 
     #[test]

@@ -73,6 +73,28 @@ MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instan
 // occurrence and the occurrences in it, the root for every body.
 QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& instances);
 
+// The placements of meshItemsBodies' bodies that Selected bodies writes
+// (mitcad#4107), as `export`'s `occurrences` takes them ({"F2.b0": ["O1"]},
+// paths of occurrence uids): a body picked in an occurrence its placement
+// there; a component's bodies their placements in its occurrence and the
+// occurrences in it (the shown ones, all of them when none is, by the
+// `instances`' `visible`); a body picked in several, each of them. A body
+// picked in the root (a body of the root, or the root component's) is left
+// out, written as the design shows it; empty when every body is.
+QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArray& instances);
+
+// The `export` command's Selected bodies scope (mitcad#2298, mitcad#4107),
+// added to a command with its other options: `bodies` (meshItemsBodies)
+// and, when some body is limited, `occurrences` (meshItemsOccurrences), so
+// that only the picked occurrences are written. Not with `coordinates`
+// `component` (each body once in its component's coordinates) or the print
+// plates (`plates`, `plate`: the bodies where the plates hold them). A 3MF
+// file on the print bed (`on_bed`) also gets `whole`, the occurrences of
+// the components picked (`components`, paths), so that each stays one
+// object as assembled, as 3D Print sends them (mitcad#856).
+void insertSelectedBodies(QJsonObject& command, const QStringList& bodies, const QJsonObject& occurrences,
+                          const QStringList& components);
+
 // The name of one file for `items`, without the extension (owner
 // 26.10.2026; File › Export too since mitcad#1164): one body's name (the
 // same body picked twice is one), one component's name where an occurrence

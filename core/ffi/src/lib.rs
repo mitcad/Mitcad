@@ -140,6 +140,14 @@ use tutorial_bridge::tutorial_query;
 // The view's display normals of mesh bodies (mitcad#2795; a bridge of its
 // own, mitcad_bridge/mesh_shading.h).
 mod mesh_shading;
+// The .sldprt and .sldasm import (mitcad#2929): bodies and assembly
+// structure.
+mod sldprt_import;
+use sldprt_import::{sldprt_report_passes, sldprt_report_text, sldprt_write_test_files};
+// A .sldprt part's feature history replayed (mitcad#2930).
+mod sldprt_history;
+// A .sldasm assembly's mates as joints (mitcad#2930).
+mod sldprt_mates;
 // The conversation saved with a design (mitcad#3289).
 mod conversation;
 // Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
@@ -524,6 +532,20 @@ mod ffi {
         /// sample scene around B-reps OCCT wrote, or a test case (`newer`:
         /// a format version newer than the reader knows; empty for none).
         fn serp_write_test_file(path: &str, test_case: &str) -> Result<()>;
+        /// Imports a .sldprt part's bodies (its active configuration, or
+        /// `configuration`) or a .sldasm assembly's components with their
+        /// parts' bodies (options in commands.md, `import_sldprt`,
+        /// mitcad#2929); returns the import report as JSON, or text with
+        /// `{"text": true}`.
+        fn import_sldprt(self: &mut Document, path: &str, json: &str) -> Result<String>;
+        /// Writes the .sldprt/.sldasm reader's test files into a folder
+        /// (`Block.SLDPRT`, `Pin.sldprt`, `Imported.sldprt`, `Sub.SLDASM`,
+        /// `Top.SLDASM`; tests).
+        fn sldprt_write_test_files(dir: &str) -> Result<()>;
+        /// The text form of an `import_sldprt` report given as JSON.
+        fn sldprt_report_text(json: &str) -> String;
+        /// Whether an `import_sldprt` report given as JSON passes its checks.
+        fn sldprt_report_passes(json: &str) -> bool;
     }
 
     // Background computation (P7, jobs.rs): the application computes a
@@ -1439,6 +1461,7 @@ impl Document {
                         | "import_solidcraft"
                         | "import_dwg"
                         | "import_3dm"
+                        | "import_sldprt"
                         // A missing file of an .iam import located later
                         // (mitcad#2658): imported into its component.
                         | "locate_missing_file"
@@ -1529,6 +1552,7 @@ impl Document {
             Some("import_solidcraft") => self.import_solidcraft_command(command),
             Some("import_dwg") => self.import_dwg_command(command),
             Some("import_3dm") => self.import_3dm_command(command),
+            Some("import_sldprt") => self.import_sldprt_command(command),
             Some("locate_missing_file") => self.locate_missing_file_command(command),
             _ => self.import_f3d_command(command),
         }?;

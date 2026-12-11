@@ -12,6 +12,7 @@
 #include "CommandIconGrid.hpp"
 #include "RecentCommandGrid.hpp"
 
+class QAbstractButton;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -44,6 +45,8 @@ class CommandSearch : public QFrame {
   // in their order: for the UI tests' expect-widget-property.
   Q_PROPERTY(QString pinnedCommands READ pinnedCommands)
   Q_PROPERTY(QString recentGridCommands READ recentGridCommands)
+  // Recent Commands shows the sketch's list (mitcad#4127).
+  Q_PROPERTY(bool sketchList READ sketchList)
 
 public:
   explicit CommandSearch(CommandRegistry& registry, QWidget* parent = nullptr);
@@ -61,12 +64,18 @@ public:
   // Above the field (mitcad#3803) the Pinned grid, the commands the user
   // pinned (RecentCommandPins), and the Recent grid, the recent commands
   // not pinned (search::recentGrid), the newest first or Most used; five
-  // icons to a row, two rows shown, more scrolled to; an empty grid is left
-  // out. With the field empty the list is not shown (Enter still runs the
-  // newest recent command); typed, the list is under the field. A grid's
-  // icon or a typed row's right-click pins or unpins the command without
-  // running it; an icon's click or Enter runs it as a row does. The popup
-  // stays in the screen's work area.
+  // icons to a row, more scrolled to. A grid's icon or a typed row's
+  // right-click pins or unpins the command without running it; an icon's
+  // click or Enter runs it as a row does. The popup stays in the screen's
+  // work area.
+  //
+  // Its size (mitcad#4104) does not change with what it shows: each grid
+  // keeps the room of two rows (empty, its placeholder line), the list is
+  // always under the field (the recent rows with nothing typed), and the
+  // field with the list is as high as Pinned and Recent together. The
+  // window is exactly as high as its sections (a fixed size), so that no
+  // heading takes extra height and a text typed and cleared leaves no
+  // empty band.
   void popupRecent(const QPoint& globalCenter);
 
   // For a command that cannot run only because of the mode it waits for
@@ -100,6 +109,19 @@ public:
 
   QString pinnedCommands() const;
   QString recentGridCommands() const;
+
+  // Recent Commands in a sketch (mitcad#4127): while `inSketch` says so (a
+  // 2D or 3D sketch edited, also over a sketch command's panel), the Recent
+  // grid, Most used and the typed list's head are the sketch's own starts
+  // (search::recentSketchCommandList, recentSketchCommandCounts) instead of
+  // the model's; the Pinned grid is the same everywhere, a pin that cannot
+  // run in the sketch grayed with its reason. Unset: the model's list.
+  void setSketchList(std::function<bool()> inSketch) { m_inSketch = std::move(inSketch); }
+  bool sketchList() const { return m_sketchList; }
+  // Kept visible (mitcad#3849) while a sketch is entered or left: its
+  // grids and list filled again from the list of where the user is now,
+  // where it is. Nothing for a closed window or the same list.
+  void followSketchList();
   // The menu of a command of Recent Commands, as its icon's or row's
   // right-click opens it (the UI tests' invoke-widget): its icon in the
   // Pinned or the Recent grid, else its row of the list. Opened after the
@@ -108,9 +130,11 @@ public:
   Q_INVOKABLE void openResultMenu(const QString& id);
 
   // Recent Commands' header (mitcad#3849, app/COMMANDS.md "Recent
-  // Commands: Keep visible and its place"): its handle moves the window
-  // anywhere on the connected screens, and Keep visible keeps it open while
-  // the user works in the design. Off (the default) it is the command
+  // Commands: Keep visible and its place"), a panel's title row since
+  // mitcad#4104: the handle, the title Recent Commands (a drag on it moves
+  // the window as the handle's does), Keep visible and Close. Its handle
+  // moves the window anywhere on the connected screens, and Keep visible
+  // keeps it open while the user works in the design. Off (the default) it is the command
   // search's popup: a command run from it, a click outside or Esc closes it.
   // On it is a window of its own over its design window (Qt::Tool, without
   // a frame, modeless): a command run from it starts in the design, which
@@ -124,10 +148,31 @@ public:
   bool placeMoved() const { return m_moved; }
   // Its whole frame lies within one connected screen's available area.
   bool wholeOnScreen() const;
+  // For the UI tests (mitcad#4104): "ok" while Recent Commands is exactly
+  // as high as its sections, each heading as high as its text and the list
+  // (or the note in its place) as high as computed; else what differs.
+  // Always "ok" for Command Search.
+  QString sizeCheck() const;
   // A move by the handle as a mouse drags it, for the UI tests ("dx,dy" in
   // pixels): a press on the handle, a move by that much and the release, as
   // real input delivers them.
   Q_INVOKABLE void dragHandleBy(const QString& offset);
+
+  // The popup's width (mitcad#4112, GitHub mitcad/Mitcad#1433): its right
+  // edge drags it wider or narrower, within the screen and never below
+  // kCommandSearchMinWidth; the width is kept in the settings
+  // (kCommandSearchWidthKey) for the next opening of Command Search and
+  // Recent Commands; 520 px by default. A double-click on the edge gives
+  // the default back. Logged "Command search width: 620 px".
+  // dragRightEdgeBy: a drag of the edge by "dx" pixels as a mouse makes
+  // it, for the UI tests.
+  Q_INVOKABLE void dragRightEdgeBy(const QString& offset);
+  // The result list's columns (mitcad#4112): every listed name is shown
+  // whole (namesWhole), the place column has room for every place line
+  // (placesWhole; false when a long one is elided). For the UI tests'
+  // expect-widget-property.
+  bool namesWhole() const;
+  bool placesWhole() const;
 
 signals:
   void chosen(const QString& commandId);
@@ -141,13 +186,20 @@ protected:
   void paintEvent(QPaintEvent* event) override;
   void hideEvent(QHideEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
 
 private:
   Q_PROPERTY(bool keptVisible READ keptVisible)
   Q_PROPERTY(bool placeMoved READ placeMoved)
   Q_PROPERTY(bool wholeOnScreen READ wholeOnScreen)
+  Q_PROPERTY(bool namesWhole READ namesWhole)
+  Q_PROPERTY(bool placesWhole READ placesWhole)
+  Q_PROPERTY(QString sizeCheck READ sizeCheck)
 
   void open(const QPoint& globalCenter, bool recent);
+  // Recent Commands: a fixed size (mitcad#4104); Command Search: resized
+  // freely as before.
+  void setPopupSize(const QSize& size);
   void fill(const QString& text);
   void choose();
   void openRowMenu(const QPoint& at);
@@ -159,6 +211,9 @@ private:
   search::PlaceCaptions placeCaptions() const;
   // Recent Commands' grids from the pins and the history (mitcad#3803).
   void fillGrids();
+  // Recent Commands' history shown: the sketch's or the model's
+  // (m_sketchList, mitcad#4127).
+  QStringList recentUsed() const;
   std::vector<CommandIconGrid::Entry> gridEntries(const QStringList& ids) const;
   // The sections, the note and the list shown or not, and the popup's size
   // and place in the screen's work area; `center`: centred there (on
@@ -189,6 +244,14 @@ private:
   // the connected screens.
   void refitToScreens();
   QPoint ownerCenter() const;
+  // The result list's column widths (mitcad#4112, commandSearchColumns):
+  // the name first, the shortcut whole, the place elided in what is left.
+  void fitColumns();
+  // The right edge's drag, double-click and cursor (mitcad#4112).
+  bool edgeEvent(QEvent* event);
+  // The popup `width` wide (fitted to its screen), its sections laid out
+  // again, its top left kept.
+  void applyWidth(int width);
 
   CommandRegistry& m_registry;
   std::function<QString(const CommandDef&)> m_modeHint;
@@ -208,10 +271,20 @@ private:
   RecentCommandPins m_pins;
   bool m_quickAccessEntries = false;
   bool m_recent = false; // opened as Recent Commands
-  // Recent Commands' header (mitcad#3849): the handle and Keep visible.
+  // The sketch's list wanted now, and shown (mitcad#4127).
+  std::function<bool()> m_inSketch;
+  bool m_sketchList = false;
+  // Recent Commands' header (mitcad#3849): the handle and Keep visible; the
+  // title and Close (mitcad#4104).
   QWidget* m_header = nullptr;
   QToolButton* m_handle = nullptr;
+  QWidget* m_title = nullptr;
   QCheckBox* m_keep = nullptr;
+  QAbstractButton* m_close = nullptr;
+  // The heights layoutPopup gave Recent Commands (mitcad#4104): the whole
+  // window and the list or the note under the field.
+  int m_sectionsHeight = 0;
+  int m_listHeight = 0;
   bool m_keepVisible = false;
   // Hidden and shown again by setKeepVisible (a window's flags changed):
   // not a close.
@@ -228,6 +301,14 @@ private:
   bool m_dragging = false;
   QPoint m_grab;
   QPoint m_dragStart;
+  // The popup's width (mitcad#4112), read from the settings on opening;
+  // the strip along its right edge that drags it, and a drag's state: the
+  // pointer's x less the width, and the width it started with.
+  int m_width = 520;
+  QWidget* m_edge = nullptr;
+  bool m_resizing = false;
+  int m_resizeGrab = 0;
+  int m_resizeStart = 0;
 };
 
 } // namespace mitcad

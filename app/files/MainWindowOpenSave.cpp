@@ -137,6 +137,15 @@ bool MainWindow::saveAsPlace() {
     showHint(tr("Finish the current command before saving."));
     return false;
   }
+  // Edit in Place (mitcad#2321): the window's design is the linked source
+  // with the assembly around it, and Save writes the source; no place is
+  // offered for it (mitcad#4278).
+  if (m_inPlaceHolder) {
+    qInfo().noquote() << QStringLiteral("Save As: refused during Edit in Place of %1")
+                             .arg(QFileInfo(m_inPlaceFile).fileName());
+    showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
+    return false;
+  }
   // A design of a project starts at A project (the project picker as Save
   // As had it, mitcad#176), any other at This computer.
   const std::pair<QString, QString> projectPlace = saveAsProjectPlace();
@@ -190,6 +199,13 @@ bool MainWindow::saveAsPlace() {
 }
 
 bool MainWindow::saveAsToCloud() {
+  // Not the linked source with the assembly around it (mitcad#4278).
+  if (m_inPlaceHolder) {
+    qInfo().noquote() << QStringLiteral("Save As: refused during Edit in Place of %1")
+                             .arg(QFileInfo(m_inPlaceFile).fileName());
+    showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
+    return false;
+  }
   if (m_cloud == nullptr || !m_cloud->enabled()) {
     showHint(tr("MitCad Cloud is off: turn it on in Preferences › MitCad Cloud."));
     return false;

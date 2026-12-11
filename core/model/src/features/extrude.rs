@@ -1096,11 +1096,11 @@ impl FeatureInfo for ExtrudeDef {
             Extent::Distance { distance, .. } if value(*distance) == 0.0 => {
                 return Err("extrude distance must not be zero".to_owned());
             }
-            Extent::Symmetric { distance, .. } if !is_positive(value(*distance)) => {
-                return Err(format!(
-                    "extrude distance must be greater than zero, got {}",
-                    value(*distance)
-                ));
+            // A symmetric distance goes both ways by its size: a negative
+            // one (an imported design's, mitcad#4090) is the same extrusion
+            // turned round, which is the same solid.
+            Extent::Symmetric { distance, .. } if !is_positive(value(*distance).abs()) => {
+                return Err("extrude distance must not be zero".to_owned());
             }
             Extent::TwoSides {
                 side1,
@@ -1833,7 +1833,7 @@ impl ExtrudeDef {
                 SideView::Distance(id) => {
                     let d = match &self.extent {
                         Extent::Symmetric { full_length, .. } => {
-                            let d = ctx.positive(id)?;
+                            let d = symmetric_size(ctx, id)?;
                             if *full_length { d / 2.0 } else { d }
                         }
                         // Each side goes its own way by the distance's size:
@@ -2226,7 +2226,7 @@ impl ExtrudeDef {
                 full_length,
                 taper,
             } => {
-                let d = ctx.positive(*distance)?;
+                let d = symmetric_size(ctx, *distance)?;
                 let d = if *full_length { d / 2.0 } else { d };
                 (
                     FaceSide::Distance(d),
@@ -2594,6 +2594,19 @@ fn sides_overlap(d1: f64, d2: f64) -> String {
 /// False for zero, negative and NaN values.
 pub(crate) fn is_positive(value: f64) -> bool {
     value > 0.0
+}
+
+/// A symmetric extent's distance by its size (mitcad#4090): a negative one
+/// turns the extrusion round, which leaves the same solid, as the `.f3d`
+/// designs that give one (`-CoverThickness / 2`) build it. Zero (and NaN)
+/// is refused.
+fn symmetric_size<K: Kernel>(ctx: &mut EvalContext<'_, K>, id: ParamId) -> Result<f64, String> {
+    let d = ctx.param(id)?.abs();
+    if is_positive(d) {
+        Ok(d)
+    } else {
+        Err(format!("{} must not be zero", ctx.param_name(id)))
+    }
 }
 
 /// An extrusion's own direction (mitcad#539) as a unit vector: finite and

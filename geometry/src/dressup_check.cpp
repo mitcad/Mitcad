@@ -24,6 +24,7 @@
 #include <GProp_GProps.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_Map.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -435,6 +436,146 @@ std::vector<std::array<int, 2>> run_on_corners(const Shape& input, int own, int 
     }
   }
   return found;
+}
+
+// Whether a point lies under the surface of a face of the result, no
+// farther out of it than `allowed` along its outward normal at the point's
+// foot on it; a foot the point does not lie straight over (a nearest point
+// at the surface's bounds) tells nothing. A trimmed surface is taken
+// whole: the face's end over the dressup may lie past its trim, on the
+// surface the trim was cut from (a skin swept along an arc, a torus
+// trimmed to the sweep, which the kernel's end of the rounding follows
+// past it; projected within the trim, a point there had no foot at all).
+bool under_surface(const TopoDS_Face& face, const gp_Pnt& point, double allowed) {
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  for (occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+           occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+       !trimmed.IsNull(); trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  if (surface.IsNull()) {
+    return false;
+  }
+  GeomAPI_ProjectPointOnSurf projected(point, surface);
+  if (projected.NbPoints() == 0) {
+    return false;
+  }
+  if (projected.LowerDistance() <= allowed) {
+    return true;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  projected.LowerDistanceParameters(u, v);
+  // (The normal out of the material: the surface's, turned with the face.)
+  gp_Pnt at;
+  gp_Vec du;
+  gp_Vec dv;
+  surface->D1(u, v, at, du, dv);
+  gp_Vec normal = du.Crossed(dv);
+  if (normal.Magnitude() <= gp::Resolution()) {
+    return false;
+  }
+  normal.Normalize();
+  if (face.Orientation() == TopAbs_REVERSED) {
+    normal.Reverse();
+  }
+  const gp_Vec off(projected.NearestPoint(), point);
+  const double along = off.Dot(normal);
+  if (std::abs(along) < 0.99 * off.Magnitude()) {
+    return false;
+  }
+  return along <= allowed;
+}
+
+// Whether a point of a dressup of the concave edge `own`, whose foot `foot`
+// on the surface of own's face `face` lies past that face, lies past the
+// face's edge at an end of `own` but under the face at that end as the
+// kernel grew it over the dressup's end (mitcad#3986): the foot nearest an
+// edge of `face` from a vertex of `own` (not `own` itself), and the point
+// under the result's face named after the face across that edge, or after
+// a face that continues it smoothly at that vertex. The kernel ends a
+// rounding or a chamfer against a face at each end of its edge, growing
+// that face past its bounds over the dressup's end (ChFi3d's intersection
+// at the end, port patch 3711). GitHub #1283: the corner where the flat
+// wall on a thickened extruded arc's free edge meets the wall on the side
+// of a sweep that leaves the arc tangentially and bends away from the
+// circle's centre; the extruded skin beside the flat wall and the swept
+// skin meet tangentially along the stitched seam, which ends at the
+// edge's outer vertex. The rounding's end follows the swept skin grown
+// sideways over it, which past the seam lies farther out than the flat
+// wall reaches: its feet on the flat wall's plane lay up to 0.25 mm (the
+// chamfer's 0.38) past the wall's outer arc, which the check took for a
+// rounding hanging out past the wall. Under the skin it continues, it
+// hangs out past nothing. (A point past an edge of the face that does not
+// lead to an end of `own`, the far edge of a ledge narrower than the
+// rounding, mitcad#1260, stays reported, and so does one over the grown
+// face at the end.)
+bool under_grown_end(const Shape& input, const Shape& result, int own, int face, const gp_Pnt& point,
+                     const gp_Pnt& foot, double allowed) {
+  const std::array<int, 2> own_faces = input.edge_faces(own);
+  if (own_faces[0] != face && own_faces[1] != face) {
+    return false;
+  }
+  const int other = own_faces[0] == face ? own_faces[1] : own_faces[0];
+  TopoDS_Vertex own_first;
+  TopoDS_Vertex own_last;
+  TopExp::Vertices(input.edge(own), own_first, own_last);
+  // The face's edges by their distance from the foot.
+  const TopoDS_Vertex foot_vertex = BRepBuilderAPI_MakeVertex(foot).Vertex();
+  std::vector<std::pair<double, int>> near;
+  for (TopExp_Explorer e(input.face(face), TopAbs_EDGE); e.More(); e.Next()) {
+    const int edge = input.edge_index(e.Current());
+    if (edge < 0 || BRep_Tool::Degenerated(input.edge(edge)) ||
+        std::any_of(near.begin(), near.end(), [edge](const std::pair<double, int>& n) { return n.second == edge; })) {
+      continue;
+    }
+    BRepExtrema_DistShapeShape to_edge(foot_vertex, input.edge(edge));
+    if (to_edge.IsDone()) {
+      near.emplace_back(to_edge.Value(), edge);
+    }
+  }
+  if (near.empty()) {
+    return false;
+  }
+  const double nearest =
+      std::min_element(near.begin(), near.end(), [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
+        return a.first < b.first;
+      })->first;
+  for (const std::pair<double, int>& candidate : near) {
+    const int edge = candidate.second;
+    if (candidate.first > nearest + allowed || edge == own) {
+      continue;
+    }
+    const std::array<int, 2> sides = input.edge_faces(edge);
+    const int across = sides[0] == face ? sides[1] : sides[0];
+    if (across < 0 || across == face || across == other) {
+      continue;
+    }
+    for (const TopoDS_Vertex& corner : {own_first, own_last}) {
+      if (corner.IsNull() || !has_vertex(input.edge(edge), corner)) {
+        continue;
+      }
+      // The face across the edge and those continuing it smoothly, at the
+      // vertex: the faces at that end of `own` the dressup ends against.
+      std::vector<int> ends{across};
+      for (const int n : smooth_neighbours(input, across)) {
+        if (n != face && n != other) {
+          ends.push_back(n);
+        }
+      }
+      for (const int end : ends) {
+        if (!has_vertex(input.face(end), corner) || input.face_names(end).empty()) {
+          continue;
+        }
+        for (const int grown : result.matching_faces(input.face_names(end).front())) {
+          if (under_surface(result.face(grown), point, allowed)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // A face of `shape` as a place, by its first name (none without one).
@@ -849,6 +990,12 @@ DressupFinding dressup_check(const Shape& input, const Shape& result, const std:
           }
           BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(foot->at).Vertex(), boundary);
           if (distance.IsDone() && distance.Value() > allowed && distance.Value() > farthest_past) {
+            // Past the face's edge at an end of its own edge but under the
+            // face there that the kernel grew over the dressup's end
+            // (mitcad#3986, under_grown_end): not past the body's extent.
+            if (own >= 0 && under_grown_end(input, result, own, b, point, foot->at, allowed)) {
+              continue;
+            }
             farthest_past = distance.Value();
             past_face = b;
             past_at = point;

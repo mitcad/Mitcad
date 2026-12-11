@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# Measure's Points on Faces (mitcad#4114, MitCad Cloud report 1465) on
+# tools/ui-scripts/measure-face-points.json: Body1, two joined spheres,
+# seen from the top. Its large sphere's face shows at (0, 6, 8) and
+# (0, -6, 8), its small one's at (12, 3, 4) and (12, -3, 4).
+#   1. The Selection Filter's Points on Faces: the face under the pointer
+#      is not highlighted, a mark shows the point a click takes and follows
+#      the pointer over the face.
+#   2. Clicks at (0, 6, 8) and (12, 3, 4): Point 1 and Point 2 where the
+#      clicks hit the faces (within 0.1 mm of the known coordinates: the
+#      click lands on a pixel of the view, about 0.09 mm here; not the
+#      point OCCT's pick tolerance would take, up to four pixels nearer the
+#      eye), their Distance 13 mm with Δx 12, Δy -3 and Δz -4 mm (within
+#      0.2 mm, two points' pixels) in the panel's rows and the log, the marks 1
+#      and 2 and the line in the view, a row in the History.
+#   3. A third click, at (0, -6, 8), starts a new pair: Point 1 there and no
+#      Distance, mark 1 alone; the fourth, at (12, -3, 4), completes it:
+#      Distance 13 mm, Δy 3 mm.
+#   4. Close (Esc) ends it; the faces are highlighted under the pointer
+#      again.
+# Run by tools/ui-measure-face-points-test.sh (Floating and Docked) and
+# tools/ui-windows-measure-face-points-test.ps1.
+wait-idle
+command view.top
+command view.fit
+wait-idle
+# The picks in the middle half of the view, clear of the cube and the
+# cards on every layout (as tools/ui-scripts/measure-points.mitcad-ui): two
+# wheel steps out in one glide, waited for at its full zoom. Not three: in
+# the Windows VM's Docked view (460 x 483 px) the first pair's Point 2
+# callout then lay over (0, -6, 8) and took the third click; nor one: the
+# Floating Command card there then covered (12, -3, 4).
+mark
+wheel-notches 50 50 -2 -2
+wait-log '^View wheel zoom (glided|glide finished at once): 2 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]5917$' 30
+wait-idle
+
+# 1. Points on Faces: no face highlight, the point's mark follows the pointer.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-idle
+mark
+qt-choice input_filter 'Points on Faces'
+wait-log '^View hover highlight: hidden$' 10
+wait-idle
+mark
+move-view-point 0,6,8
+wait-log '^View point pick cue: face [^ ]+ of F[0-9]+[.]b0 at [0-9]+,[0-9]+$' 10
+wait-log '^Command hover: face [^ ]+ of F[0-9]+[.]b0, not highlighted$' 10
+expect-no-log '^Command hover: face .* in '
+capture cue_a '^View point pick cue: face [^ ]+ of F[0-9]+[.]b0 at ([0-9]+,[0-9]+)$'
+mark
+move-view-point 0,3,9.539392
+wait-log '^View point pick cue: face [^ ]+ of F[0-9]+[.]b0 at [0-9]+,[0-9]+$' 10
+expect-no-log '^View point pick cue: face [^ ]+ of F[0-9]+[.]b0 at ${cue_a}$'
+
+# 2. Two spots on the two curved faces.
+mark
+click-view-point 0,6,8
+wait-log '^Measure Point 1: 1 face' 10
+wait-log '^Inspect Measure: point 1 [(]' 10
+wait-log '^Measure readout: .*, mark 1, ' 10
+mark
+click-view-point 12,3,4
+wait-log '^Measure Point 2: 1 face' 10
+wait-log '^Inspect Measure: point 1 [(].*, point 2 [(].*, distance ' 10
+wait-log '^Panel Measure result values: Distance = [0-9.]+ mm, .x = [-0-9.]+ mm, .y = [-0-9.]+ mm, .z = [-0-9.]+ mm$' 10
+wait-log '^Panel Measure result Point 1: on [a-z ]*face: X = [-0-9.]+ mm, Y = [-0-9.]+ mm, Z = [-0-9.]+ mm$' 10
+wait-log '^Panel Measure result Point 2: on [a-z ]*face: X = [-0-9.]+ mm, Y = [-0-9.]+ mm, Z = [-0-9.]+ mm$' 10
+wait-log '^Measure readout: .*, marks 1 and 2, ' 10
+expect-no-log '^Panel Measure result values: .*Minimum distance'
+capture p1x '^Inspect Measure: point 1 [(]([-0-9.]+), [-0-9.]+, [-0-9.]+[)], point 2 '
+capture p1y '^Inspect Measure: point 1 [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)], point 2 '
+capture p1z '^Inspect Measure: point 1 [(][-0-9.]+, [-0-9.]+, ([-0-9.]+)[)], point 2 '
+capture p2x '^Inspect Measure: .*, point 2 [(]([-0-9.]+), [-0-9.]+, [-0-9.]+[)], distance '
+capture p2y '^Inspect Measure: .*, point 2 [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)], distance '
+capture p2z '^Inspect Measure: .*, point 2 [(][-0-9.]+, [-0-9.]+, ([-0-9.]+)[)], distance '
+capture distance '^Inspect Measure: .*, distance ([-0-9.]+), delta '
+capture dx '^Inspect Measure: .*, delta [(]([-0-9.]+), [-0-9.]+, [-0-9.]+[)]$'
+capture dy '^Inspect Measure: .*, delta [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)]$'
+capture dz '^Inspect Measure: .*, delta [(][-0-9.]+, [-0-9.]+, ([-0-9.]+)[)]$'
+capture row '^Panel Measure result values: Distance = ([0-9.]+) mm, '
+expect-near ${p1x} 0 0 0.1
+expect-near ${p1y} 6 0 0.1
+expect-near ${p1z} 8 0 0.1
+expect-near ${p2x} 12 0 0.1
+expect-near ${p2y} 3 0 0.1
+expect-near ${p2z} 4 0 0.1
+expect-near ${distance} 13 0 0.2
+expect-near ${dx} 12 0 0.2
+expect-near ${dy} -3 0 0.2
+expect-near ${dz} -4 0 0.2
+expect-near ${row} 13 0 0.2
+wait-log '^Measure history row [0-9]+: Point on Face of Body1 . Point on Face of Body1: Distance [0-9.]+ mm' 10
+screenshot '${MITCAD_TEST_WORK}/measure-face-points-pair.png'
+
+# 3. The third click starts a new pair; the fourth completes it.
+mark
+click-view-point 0,-6,8
+wait-log '^Inspect Measure: point 1 [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)]$' 10
+wait-log '^Measure readout: .*, mark 1, ' 10
+expect-no-log '^Panel Measure result values: Distance'
+capture q1y '^Inspect Measure: point 1 [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)]$'
+expect-near ${q1y} -6 0 0.1
+mark
+click-view-point 12,-3,4
+wait-log '^Inspect Measure: point 1 [(].*, point 2 [(].*, distance ' 10
+wait-log '^Measure readout: .*, marks 1 and 2, ' 10
+capture distance2 '^Inspect Measure: .*, distance ([-0-9.]+), delta '
+capture dy2 '^Inspect Measure: .*, delta [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)]$'
+expect-near ${distance2} 13 0 0.2
+expect-near ${dy2} 3 0 0.2
+
+# 4. Close: the faces highlighted under the pointer again.
+mark
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-log '^View hover highlight: shown$' 10

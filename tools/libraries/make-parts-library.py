@@ -12,6 +12,14 @@ fasteners keep CC0-1.0 as their own licence.
         [--groups tools/libraries/profiles] [--version 2.13.0] [--work <folder>] [--no-render] [--commit] \\
         [--render-worker build/dev/app/mitcad-render] [--rerender] [--designs <folder>]...
 
+Before it records anything, it reports the packed history a Fetch of the
+library gets with the new version against the limit of a fetched library
+(library_size.py, mitcad#4270), warns while little room is left, and stops
+when the version would be over it. The generators keep the library's
+designs and previews that hold and show the same as the new ones
+(library_keep.py), so that a version adds what changed, not a new copy of
+every file.
+
 --out is a clone of the parts repository (the fastener library until
 1.0.0), or a new folder. Its earlier versions stay: with --commit the
 result is recorded on top of what the clone has and tagged v<version>.
@@ -43,6 +51,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import library_size  # noqa: E402
 import library_tags  # noqa: E402
 import script_designs  # noqa: E402
 
@@ -108,6 +117,26 @@ def add_print_library(out, manifest):
                 items.append({"id": data["id"], "path": relative})
         manifest[field] = items
     return manifest
+
+
+def measure_size(out, scratch, version, commit):
+    """Reports the library's packed history with this version against the
+    limit (library_size.py) and stops, before anything is recorded, when
+    it would be over it."""
+    if not os.path.isdir(os.path.join(out, ".git")):
+        print(f"packed history: not measured, {out} is no git repository (run with --commit to record it)")
+        return
+    try:
+        maximum = library_size.limit()
+        sizes = library_size.measure(out, scratch)
+    except library_size.SizeError as e:
+        fail(f"the packed size of the library could not be measured: {e}")
+    lines, _warn, over = library_size.report(sizes, maximum, version)
+    for line in lines:
+        print(line)
+    if over:
+        fail("the library would be too large to fetch; " + ("nothing was recorded" if commit else
+                                                             "its files are written, not recorded"))
 
 
 def section(text, title):
@@ -292,10 +321,14 @@ def main():
     manifest["replaces"] = ["mitcad-fasteners"]
     write(os.path.join(out, "mitcad-library.json"), json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     run([args.cli, "library", "check", out], "the library check")
+    identity = ["-c", "user.name=Mitcad developers", "-c", "user.email=devs@mitcad.org"]
+    if args.commit and not os.path.isdir(os.path.join(out, ".git")):
+        run(["git", "init", "-q", "-b", "main", out], "git init")
+    # 6. The packed history a Fetch gets with this version, against the
+    # limit of a fetched library (mitcad#4270, library_size.py); over it,
+    # nothing is recorded.
+    measure_size(out, scratch, args.version, args.commit)
     if args.commit:
-        identity = ["-c", "user.name=Mitcad developers", "-c", "user.email=devs@mitcad.org"]
-        if not os.path.isdir(os.path.join(out, ".git")):
-            run(["git", "init", "-q", "-b", "main", out], "git init")
         run(["git", "-C", out, "add", "-A"], "git add")
         status = run(["git", "-C", out, "status", "--porcelain"], "git status")
         if status.strip():

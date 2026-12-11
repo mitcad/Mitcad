@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The 3D view drawn again in full after each window resize and still
 # answering afterwards, in the Floating and the Docked layout (mitcad#2967,
-# GitHub mitcad/Mitcad#980): on Windows without multisampling while the
-# size changes, with the view's samples once it rests. The Linux test's
+# GitHub mitcad/Mitcad#980), with the view's four samples throughout as on
+# Linux and macOS (mitcad#2874). The Linux test's
 # shared input script (tools/ui-view-resize-redraw-test.sh).
 add_test(NAME app.ui-windows-view-resize-redraw
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass

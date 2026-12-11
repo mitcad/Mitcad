@@ -1592,6 +1592,11 @@ impl SketchDef {
             {
                 text::join_runs(&mut outline, g);
             }
+            // Its pieces as the file's edges (mitcad#2930); after the runs
+            // above, whose joined contours no longer add up to the edges.
+            if let (Some(_), Some(g)) = (&stored, &t.glyphs) {
+                outline.take_edges(g);
+            }
             out.push(outline);
         }
         Ok(out)

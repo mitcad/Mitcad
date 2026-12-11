@@ -40,7 +40,8 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // a line of its own under its name, and the row asks for both lines'
 // height in its size hints as well as in heightForWidth (mitcad#2956). A
 // right click on a row offers Copy, which puts its value (number and unit)
-// on the clipboard.
+// on the clipboard; of Measure's "25.4 mm (1.000 in)" the design's unit only
+// (mitcad#4288, withoutOtherUnit).
 //
 // Logged for the UI tests: the rows as they are set ("Panel <command>
 // result values: Distance = 40 mm, Angle = 0°", "Panel <command> result

@@ -16,9 +16,4 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(cli.sheet_rim_dressup_reported PROPERTIES TIMEOUT 1200
     ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     SKIP_REGULAR_EXPRESSION "sheet rim dressup reported: skipped")
-  # Disabled until mitcad#3743's fix builds these dress-ups: with the
-  # reporter's design in the test files the Chamfer preview is still
-  # refused ("continues smoothly into edge"), so the test reports a known,
-  # unfixed fault, not a regression (release 0.84.0-rc1's Linux gate).
-  set_tests_properties(cli.sheet_rim_dressup_reported PROPERTIES DISABLED TRUE)
 endif()

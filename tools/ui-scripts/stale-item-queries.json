@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4158: Old, a Section Analysis saved without an occurrence (as older files are) on the top face of First, whose box is then deleted; Second stays; the component Box with a box of its own."},
+  {"cmd": "add_feature", "name": "First", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "Second", "def": {"type": "box", "plane": "xy", "corner": [30, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Box", "transform": {"translation": [0, 50, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_analysis", "name": "Old", "def": {"type": "section", "plane": {"body": "F1.b0", "face": "F1:top"},
+    "offset": -2}},
+  {"cmd": "set_analysis_visible", "name": "Old", "visible": false},
+  {"cmd": "delete_feature", "uid": "F1"}
+]

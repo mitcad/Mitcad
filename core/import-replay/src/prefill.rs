@@ -74,6 +74,39 @@ impl<K: ImportKernel> Importer<'_, K> {
             self.linker = Some(linker);
             return;
         }
+        // Where the file has the design's own occurrences above the
+        // positions inside after each item of the timeline, where it
+        // records them, and where its joints are (mitcad#4025): the
+        // positions inside are read relative to them at their captured
+        // position's point, and come in there while the file leaves them
+        // where they are and no joint comes.
+        let items = self.dump.timeline_items();
+        let indices: Vec<i64> = items.iter().filter_map(|i| i.index).collect();
+        let mut outer = crate::references::Outer {
+            joints: items
+                .iter()
+                .filter(|i| i.object_type() == Some("Joint"))
+                .filter_map(|i| i.index)
+                .collect(),
+            ..Default::default()
+        };
+        let a = self.doc.assembly();
+        for p in &self.report.components.positions_inside {
+            if p.index == crate::references::INSIDE_PLACEMENTS_INDEX {
+                continue;
+            }
+            for o in &p.outer {
+                if outer.placements.contains_key(o) {
+                    continue;
+                }
+                let steps = indices
+                    .iter()
+                    .filter_map(|&i| Some((i, self.captures.placement_after(a, *o, i)?)))
+                    .collect();
+                outer.placements.insert(*o, steps);
+            }
+        }
+        linker.set_outer(outer);
         // Components placed several times inside a copy, whose occurrences
         // the design arranges differently, get a copy each.
         linker.separate(self.doc, &mut self.report);
@@ -162,8 +195,19 @@ impl<K: ImportKernel> Importer<'_, K> {
         self.linker = Some(linker);
     }
 
+    /// The positions inside the filled components of the design's captured
+    /// position at timeline index `index` (named `name`), placed where the
+    /// replay is ([`Linker::place_at`], mitcad#4025).
+    pub fn place_inside_at(&mut self, index: i64, name: Option<&str>) {
+        if let Some(linker) = self.linker.as_mut() {
+            linker.place_at(self.doc, index, name);
+        }
+    }
+
     /// The captured positions inside the filled components come in as
-    /// features; the document's body view is the whole one again.
+    /// features (those [`Importer::place_inside_at`] did not place at their
+    /// point of the timeline); the document's body view is the whole one
+    /// again.
     pub(crate) fn finish_references(&mut self) {
         if let Some(linker) = self.linker.take() {
             self.report.components.link = linker.finish(self.doc, &mut self.report);

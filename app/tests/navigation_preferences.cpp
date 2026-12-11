@@ -223,6 +223,20 @@ int navigationPreferencesTests() {
   }
   CHECK(form.chosen().keepZoomOnFaces);
 
+  // Middle click accepts (mitcad#4136): off by default, beside the mouse
+  // mapping, its tooltip one short line.
+  auto* middleAccepts = form.findChild<QCheckBox*>(QStringLiteral("navigationMiddleClickAccepts"));
+  CHECK(middleAccepts);
+  if (middleAccepts) {
+    CHECK(!middleAccepts->isChecked() && middleAccepts->text() == QStringLiteral("Middle click accepts"));
+    CHECK(middleAccepts->toolTip().contains(QStringLiteral("sketch tool")) && middleAccepts->toolTip().size() <= 100);
+    CHECK(!form.chosen().middleClickAccepts);
+    const int before = changes;
+    middleAccepts->setChecked(true);
+    CHECK(changes > before);
+  }
+  CHECK(form.chosen().middleClickAccepts);
+
   // The 3D mouse's tab (mitcad#951): its speed, a reversed axis, an axis
   // off, a lock and a button's command go into the settings.
   auto* spaceSpeed = form.findChild<QSlider*>(QStringLiteral("navigationSpaceMouseSpeed"));
@@ -330,6 +344,8 @@ int navigationPreferencesTests() {
     CHECK(reopenedY && reopenedY->isChecked() && reopenedX && !reopenedX->isChecked());
     auto* reopenedKeepZoom = reopened.findChild<QCheckBox*>(QStringLiteral("navigationKeepZoomOnFaces"));
     CHECK(reopened.chosen().keepZoomOnFaces && reopenedKeepZoom && reopenedKeepZoom->isChecked());
+    auto* reopenedAccepts = reopened.findChild<QCheckBox*>(QStringLiteral("navigationMiddleClickAccepts"));
+    CHECK(reopened.chosen().middleClickAccepts && reopenedAccepts && reopenedAccepts->isChecked()); // mitcad#4136
     CHECK(reopened.chosen().spaceMouse.speed == 2.0 && reopened.chosen().spaceMouse.reversed[0] &&
           !reopened.chosen().spaceMouse.axisOn[5] && reopened.chosen().spaceMouse.lockRotation);
     CHECK(reopened.chosen().spaceMouse.buttons == (QStringList{QStringLiteral("view.home"), QString()}));

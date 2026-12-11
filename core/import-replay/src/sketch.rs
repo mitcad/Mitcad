@@ -32,6 +32,10 @@ use crate::params::ParamMap;
 mod axis_distance_tests;
 pub mod edges;
 mod groups;
+#[cfg(test)]
+mod linear_in_space_tests;
+#[cfg(test)]
+mod offset_in_space_tests;
 mod text_box;
 // The letters of the file's texts from its history (mitcad#3875).
 pub(crate) mod own_glyphs;
@@ -39,6 +43,8 @@ pub(crate) mod own_glyphs;
 // driven dimensions, shared with the FreeCAD import (`mitcad-import-base`).
 pub(crate) use mitcad_import_base::sketch::inactive;
 pub use mitcad_import_base::sketch::{has_references, without_references};
+// Touches the file's numbers hold and no constraint does (mitcad#4168).
+pub(crate) mod touches;
 
 /// What a sketch translates to, without its plane.
 #[derive(Debug, Default)]
@@ -77,6 +83,16 @@ pub struct SketchParts {
     /// or a construction plane outside it (mitcad#3697, mitcad#3699): the
     /// replay finds the face or plane (`face_dimensions.rs`).
     pub face_dimensions: Vec<FaceDimension>,
+    /// Offset dimensions to a line or point off the sketch's plane (a
+    /// linked line of an edge that lies off it, mitcad#4123) whose value
+    /// the file keeps in space: their value in the plane is the one that
+    /// gives the file's distance in space ([`offset_in_space`]).
+    pub in_space: usize,
+    /// Aligned distances between points, and lengths of lines, whose ends
+    /// lie at different heights off the sketch's plane (points of the
+    /// file's sketch that leave it, mitcad#4176): held in the plane at the
+    /// value that gives the file's distance in space ([`linear_in_space`]).
+    pub linear_in_space: usize,
 }
 
 /// A distance between a line of the sketch and a planar face of the model
@@ -326,6 +342,9 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
         let rectangle = text_box::rectangle(lines, &sk.entities, sk.at, &constraints);
         constraints.extend(rectangle);
     }
+    let heights = heights(detail, &ids);
+    let mut in_space = 0;
+    let mut linear_in_space_count = 0;
     for d in dims {
         let result = match d.dimension_type.as_deref() {
             Some("SketchOffsetCurvesDimension") => {
@@ -354,6 +373,27 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
                 face_dimension(d, &ids, params, &sk.entities, true)
                     .map(|f| face_dimensions.push(f))
                     .map_err(|e| format!("{kind}: {e}"))
+            }
+            // An offset to a line off the sketch's plane holds in space
+            // (mitcad#4123).
+            Some("SketchOffsetDimension") => {
+                dimension(d, &ids, params, &sk.entities, sk.at).map(|mut v| {
+                    if offset_in_space(&mut v, &heights, stored_value(d)).is_some() {
+                        in_space += 1;
+                    }
+                    dimensions.push(v)
+                })
+            }
+            // An aligned distance between points, or a line's length, whose
+            // ends lie at different heights off the sketch's plane holds in
+            // space (mitcad#4176).
+            Some("SketchLinearDimension") => {
+                dimension(d, &ids, params, &sk.entities, sk.at).map(|mut v| {
+                    if linear_in_space(&mut v, &heights, &sk.entities, stored_value(d)).is_some() {
+                        linear_in_space_count += 1;
+                    }
+                    dimensions.push(v)
+                })
             }
             _ => dimension(d, &ids, params, &sk.entities, sk.at).map(|v| dimensions.push(v)),
         };
@@ -385,6 +425,8 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     parts.entities.extend(added.entities);
     parts.dimensions = dimensions;
     parts.face_dimensions = face_dimensions;
+    parts.in_space = in_space;
+    parts.linear_in_space = linear_in_space_count;
     parts.dimensions.extend(added.dimensions);
     parts.new_params = added.params;
     // Constraint, dimension, pattern and offset ids share one space.
@@ -1394,6 +1436,174 @@ fn stored_value(d: &SketchDimension) -> Option<f64> {
         .map(mm)
 }
 
+/// Traces the file's sketch points and curve ends that lie off the sketch's
+/// plane (more than 1e-6 mm along its normal, `MITCAD_IMPORT_TRACE`): the
+/// import keeps their x and y (mitcad#4176).
+pub fn trace_off_plane(detail: &SketchDetail) {
+    if !crate::tracing() {
+        return;
+    }
+    let off = |p: Vec3| mm(p[2]).abs() > 1e-6;
+    let at = |p: Vec3| [mm(p[0]), mm(p[1]), mm(p[2])];
+    for p in detail.points.as_deref().unwrap_or(&[]) {
+        if let Some(xyz) = p.xyz.filter(|p| off(*p)) {
+            eprintln!(
+                "import:   point {} off the sketch's plane at {:?} (fixed {:?}, reference {:?})",
+                p.id.as_deref().unwrap_or("?"),
+                at(xyz),
+                p.is_fixed,
+                p.is_reference
+            );
+        }
+    }
+    for c in detail.curves.as_deref().unwrap_or(&[]) {
+        let Some(g) = c.geometry.as_ref() else {
+            continue;
+        };
+        let ends = [g.start_point, g.end_point, g.center];
+        if ends.iter().flatten().any(|p| off(*p)) {
+            eprintln!(
+                "import:   curve {} {} off the sketch's plane: start {:?} end {:?} center {:?} (linked {:?}, construction {:?}, points {:?} {:?})",
+                c.id.as_deref().unwrap_or("?"),
+                c.curve_type.as_deref().unwrap_or("?"),
+                g.start_point.map(at),
+                g.end_point.map(at),
+                g.center.map(at),
+                c.is_linked,
+                c.is_construction,
+                c.start_sketch_point,
+                c.end_sketch_point
+            );
+        }
+    }
+}
+
+/// Heights (mm) off the sketch's plane closer than this are one height: an
+/// offset dimension between them measures in the plane.
+const SAME_HEIGHT: f64 = 1e-7;
+
+/// The heights (mm, along the sketch's normal in the file's sketch space)
+/// of the file's points and of its lines that run parallel to the sketch's
+/// plane, by their Mitcad ids (mitcad#4123). A linked line of an edge off
+/// the plane keeps the edge's height there; the sketch's own curves lie in
+/// the plane. A line that leans out of the plane has none.
+fn heights(detail: &SketchDetail, ids: &Ids) -> HashMap<String, f64> {
+    let mut out = HashMap::new();
+    for p in detail.points.as_deref().unwrap_or(&[]) {
+        if let (Some(name), Some(at)) = (p.id.as_deref().and_then(|id| ids.name(id)), p.xyz) {
+            out.insert(name, mm(at[2]));
+        }
+    }
+    for c in detail.curves.as_deref().unwrap_or(&[]) {
+        if c.curve_type.as_deref() != Some("SketchLine") {
+            continue;
+        }
+        let Some(g) = c.geometry.as_ref() else {
+            continue;
+        };
+        let (Some(s), Some(e)) = (g.start_point, g.end_point) else {
+            continue;
+        };
+        if (mm(s[2]) - mm(e[2])).abs() > SAME_HEIGHT {
+            continue;
+        }
+        if let Some(name) = c.id.as_deref().and_then(|id| ids.name(id)) {
+            out.insert(name, mm(s[2] + e[2]) / 2.0);
+        }
+    }
+    out
+}
+
+/// An offset dimension between two lines, or a point and a line, at
+/// different heights off the sketch's plane (mitcad#4123: a linked line of
+/// an edge that lies 0.046 mm off the plane, dimensioned 0.5 mm from a line
+/// of the sketch). The file keeps the distance in space between them, the
+/// lines both parallel to the plane: their distance in the plane is
+/// `sqrt(value² − h²)` for the height `h` between them, which MitCad's
+/// `line_distance` and `point_line_distance` (distances in the plane)
+/// hold. The value becomes that expression of the file's parameter
+/// (`sqrt((d16)^2 - (0.0457 mm)^2)`), or that number. Returns the height;
+/// None (the dimension as it was) where both lie at one height, the
+/// dimension is driven, or the file's value does not reach across the
+/// height.
+fn offset_in_space(
+    value: &mut Value,
+    heights: &HashMap<String, f64>,
+    stored: Option<f64>,
+) -> Option<f64> {
+    let (a, b) = match value["type"].as_str()? {
+        "line_distance" => ("a", "b"),
+        "point_line_distance" => ("point", "line"),
+        _ => return None,
+    };
+    let height = |key: &str| heights.get(value[key].as_str()?).copied();
+    let h = (height(a)? - height(b)?).abs();
+    hold_in_space(value, h, stored)
+}
+
+/// An aligned distance between two points (`distance`), or a line's
+/// length (`length`), whose ends lie at different heights off the sketch's
+/// plane (mitcad#4176: a sketch on a slanted construction plane whose own
+/// line runs from a point 20.8 mm below the plane to one 10.0 mm below it,
+/// its 40 mm length dimensioned between the two). The file keeps the
+/// distance in space between the ends, where MitCad's `distance` and
+/// `length` measure in the plane (the import keeps a point's x and y): the
+/// value becomes the one in the plane, `sqrt(value² − h²)` for the height
+/// `h` between the ends, as [`offset_in_space`] does for offsets. Returns
+/// the height; None (the dimension as it was) where both ends lie at one
+/// height, the dimension is driven, or the file's value does not reach
+/// across the height. A horizontal or vertical distance measures along the
+/// sketch's axes and stays as it is.
+fn linear_in_space(
+    value: &mut Value,
+    heights: &HashMap<String, f64>,
+    entities: &HashMap<String, &Value>,
+    stored: Option<f64>,
+) -> Option<f64> {
+    let (a, b) = match value["type"].as_str()? {
+        "distance" => (value["a"].as_str()?, value["b"].as_str()?),
+        "length" => {
+            let line = entities.get(value["line"].as_str()?)?;
+            if line["type"] != "line" {
+                return None;
+            }
+            (line["start"].as_str()?, line["end"].as_str()?)
+        }
+        _ => return None,
+    };
+    let h = (heights.get(a)? - heights.get(b)?).abs();
+    hold_in_space(value, h, stored)
+}
+
+/// The value in the plane of a dimension the file measures in space across
+/// the height `h` (mm): `sqrt(value² − h²)` of the file's parameter, or of
+/// its number. None (the value as it was) where `h` is within
+/// [`SAME_HEIGHT`], the dimension has no value (driven), or the file's
+/// value does not reach across the height.
+fn hold_in_space(value: &mut Value, h: f64, stored: Option<f64>) -> Option<f64> {
+    if h <= SAME_HEIGHT || stored.is_some_and(|v| v.abs() <= h) {
+        return None;
+    }
+    let in_plane = match value.get("value")? {
+        Value::String(s) => {
+            // The file's value must reach across the height.
+            stored?;
+            let h = mitcad_model::expr::value_to_expression(h, mitcad_model::expr::Unit::MM);
+            json!(format!("sqrt(({s})^2 - ({h})^2)"))
+        }
+        Value::Number(n) => {
+            let v = n.as_f64()?;
+            if v.abs() <= h {
+                return None;
+            }
+            json!((v * v - h * h).sqrt().copysign(v))
+        }
+        _ => return None,
+    };
+    value["value"] = in_plane;
+    Some(h)
+}
+
 /// A translated point's place, mm, by its Mitcad id.
 fn place_of(point: &str, at: &HashMap<u32, [f64; 2]>) -> Option<[f64; 2]> {
     let n = point.strip_prefix('p')?.parse::<u32>().ok()?;
@@ -1605,13 +1815,27 @@ fn angle_side(
         .and_then(Reference::parameter)
         .and_then(|p| p.value)
         .or(d.value)?;
-    mitcad_model::sketch::geometry::angle_side_for(
+    let side = mitcad_model::sketch::geometry::angle_side_for(
         ends(a)?,
         ends(b)?,
         value,
         d.text_position.map(xy),
         1e-3,
-    )
+    );
+    if crate::tracing() {
+        eprintln!(
+            "import:   angle {a} {b}: value {value} (parameter {:?}, stored {:?}), ends {:?} {:?}, text {:?} -> {side:?}",
+            parameter
+                .as_ref()
+                .and_then(Reference::parameter)
+                .and_then(|p| p.value),
+            d.value,
+            ends(a),
+            ends(b),
+            d.text_position
+        );
+    }
+    side
 }
 
 /// A horizontal (`axis` 0) or vertical (`axis` 1) distance between the
@@ -1964,6 +2188,18 @@ fn stored_glyphs(t: &Value, v: &Value, height: f64) -> Option<Value> {
             if advance != 0.0 {
                 out["advance"] = json!(advance);
             }
+            // How many pieces make each edge of a contour (SCHEMA.md
+            // `Text.glyphs`, mitcad#2930), where they take each contour's.
+            let edges: Option<Vec<Vec<usize>>> = serde_json::from_value(g["edges"].clone()).ok();
+            if let Some(edges) = edges.filter(|e| {
+                e.len() == contours.len()
+                    && e.iter().zip(&contours).all(|(e, c)| {
+                        e.iter().all(|&n| n > 0) && e.iter().sum::<usize>() == c.len()
+                    })
+            }) && !contours.is_empty()
+            {
+                out["edges"] = json!(edges);
+            }
             if !contours.is_empty() {
                 out["contours"] = json!(contours);
             }
@@ -1979,6 +2215,12 @@ fn stored_glyphs(t: &Value, v: &Value, height: f64) -> Option<Value> {
         if v[key] == true {
             stored[key] = json!(true);
         }
+    }
+    // Outlines the file drew the text with (its own widths and spacing,
+    // the `.sldprt` import's): they stand for the font where it is
+    // installed too (mitcad#2930).
+    if t["glyphsAsDrawn"] == true {
+        stored["as_drawn"] = json!(true);
     }
     Some(stored)
 }

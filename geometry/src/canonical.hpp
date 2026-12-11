@@ -10,6 +10,7 @@
 // rounding later run along those faces fails in OCCT's walk on the
 // B-splines and builds on the analytic ones.
 
+#include <string>
 #include <vector>
 
 #include <Geom_Surface.hxx>
@@ -54,5 +55,19 @@ struct ExactSurface {
 // `exact` from the given one, a face is closed on a seam, or a changed face
 // does not check valid.
 ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact);
+
+// `shape` with each face on a surface of revolution of a circle about an
+// axis in the circle's plane, nearer its centre than its radius (a spindle
+// torus, which a revolution and a sweep build as a surface of revolution:
+// OCCT makes a toroidal surface only of a ring torus), on that torus as a
+// toroidal surface instead, framed so that its parameters are the
+// revolution's (v moved), the pcurves moved with them and the 3D curves
+// kept; the faces keep their order and names. A face closed on a seam is
+// left as it is. Null when no face changes, or when the change is refused,
+// with the reason in `refused` when given (mitcad#4048: a profile swept
+// along an arc tighter than the profile is deep has such a face, and the
+// geometry kernel's sharp offset of the body failed beside it at any
+// thickness, where it builds the same body with the torus).
+ShapePtr spindle_tori(const Shape& shape, std::string* refused = nullptr);
 
 } // namespace mitcad::geometry::detail

@@ -2,6 +2,7 @@
 #include "mitcad/geometry/boolean.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -37,13 +38,16 @@
 #include <BRepTools_Modifier.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_BoundSortBox.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Geom_ElementarySurface.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom2d_Curve.hxx>
 #include <NCollection_DataMap.hxx>
+#include <NCollection_HArray1.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -224,6 +228,59 @@ bool tracing() {
 #endif
   }();
   return on;
+}
+
+// The folder MITCAD_BOOLEAN_DUMP names, empty when it names none: each
+// operation's operands and result are written there as BREP files, to run
+// the same operation again in DRAW (mitcad#4015: a cut of an import's replay
+// whose result changed with 1e-10 mm differences of its target).
+std::string dump_folder() {
+  static const std::string folder = [] {
+    std::string named;
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_BOOLEAN_DUMP") == 0 && value != nullptr) {
+      named = value;
+      std::free(value);
+    }
+#else
+    if (const char* value = std::getenv("MITCAD_BOOLEAN_DUMP")) {
+      named = value;
+    }
+#endif
+    return named;
+  }();
+  return folder;
+}
+
+// Writes `shape` as `<stamp>-<index>-<what>.brep` into dump_folder(): the
+// stamp is the process's first dump's time, so that runs writing into one
+// folder keep their files apart.
+void dump_shape(int index, const std::string& what, const TopoDS_Shape& shape) {
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  const std::string path = dump_folder() + "/boolean-" + stamp + "-" + std::to_string(index) + "-" + what + ".brep";
+  const bool written = !shape.IsNull() && BRepTools::Write(shape, path.c_str());
+  if (tracing()) {
+    std::fprintf(stderr, "boolean-trace: %s %s\n", written ? "wrote" : "could not write", path.c_str());
+  }
+}
+
+// The operands of an operation, dumped (dump_folder()); returns the
+// operation's number for its result's dump, or -1 when nothing is dumped.
+int dump_operands(const char* name, const std::vector<const Shape*>& targets, const Shape& tool) {
+  if (dump_folder().empty()) {
+    return -1;
+  }
+  static std::atomic<int> count{0};
+  const int index = ++count;
+  for (std::size_t i = 0; i < targets.size(); ++i) {
+    dump_shape(index, std::string(name) + "-target" + std::to_string(i), targets[i]->occt());
+  }
+  dump_shape(index, std::string(name) + "-tool", tool.occt());
+  return index;
 }
 
 // The phases of one operation, traced when it ends (tracing()).
@@ -808,6 +865,61 @@ bool lies_within(const Shape& target, const Shape& tool) {
   return true;
 }
 
+// (mitcad#4039) Whether a cut's result keeps a solid that lies inside the
+// tool: a solid whose tight box (its geometry's, without tolerances) lies
+// within the tool's, within kReachSlack, and a point inside it lies inside
+// the tool. A cut keeps nothing of the tool's inside, so such a result is
+// wrong: the kernel did not find where the tool's faces lie on the
+// target's (within micrometres, not within its own tolerance), split the
+// target there and took material inside the tool for a solid of its own
+// beside the rest. A cut of a cap whose tool's walls were sketched on the
+// cap's earlier walls (curves projected from their edges, the walls about
+// 1.4e-6 mm off the tool's) kept 302 mm3 of the 622 mm3 the tool takes
+// away as a second body, bounded by the tool's own start, end and side
+// faces, the edges between them widened to a tolerance of 1.84 mm. The
+// solid's box with its tolerances, shrunk by its largest vertex tolerance,
+// is looked at first against the tool's box with its tolerances: one that
+// reaches past it by more than the slack does not lie within the tool, and
+// no tight box is made of it (of a large body's every face) nor of the
+// tool.
+bool keeps_inside_of_tool(const TopoDS_Shape& result, const TopoDS_Shape& tool) {
+  if (!TopExp_Explorer(tool, TopAbs_SOLID).More()) {
+    return false;
+  }
+  Bnd_Box loose_tool_box;
+  BRepBndLib::Add(tool, loose_tool_box);
+  if (loose_tool_box.IsVoid()) {
+    return false;
+  }
+  std::optional<Bnd_Box> tool_box;
+  std::optional<Inside> inside_tool;
+  for (TopExp_Explorer solid(result, TopAbs_SOLID); solid.More(); solid.Next()) {
+    double tolerance = 0.0;
+    for (TopExp_Explorer vertex(solid.Current(), TopAbs_VERTEX); vertex.More(); vertex.Next()) {
+      tolerance = std::max(tolerance, BRep_Tool::Tolerance(TopoDS::Vertex(vertex.Current())));
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(solid.Current(), box);
+    if (box.IsVoid() || reaches_past(box, loose_tool_box, kReachSlack + tolerance)) {
+      continue;
+    }
+    if (!tool_box) {
+      tool_box = tight_box_of(tool);
+    }
+    const Bnd_Box tight = tight_box_of(solid.Current());
+    if (tight.IsVoid() || reaches_past(tight, *tool_box, kReachSlack)) {
+      continue;
+    }
+    if (!inside_tool) {
+      inside_tool.emplace(tool);
+    }
+    if (inside_tool->state(detail::interior_point(solid.Current())) == TopAbs_IN) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // (mitcad#2979) Whether a piece of a boolean's result encloses negative
 // volume: a solid whose shells are all holes (the hollow of a plate alone,
 // its outer shell lost where a cut met the plate's side). No operation
@@ -1030,6 +1142,203 @@ bool loses_volume(const Shape& target, const TopoDS_Shape& seen, const Shape& pi
   return added < -1.0e-6 * bound;
 }
 
+// (mitcad#4015) How far behind a face of a cut's result, against its
+// outward normal, the result's material is looked for (mm): far above the
+// kernel's confusion distance and the fuzzy values that join faces lying
+// on each other, far below any wall a body is made with.
+constexpr double kBehindFace = 1.0e-4;
+
+// (mitcad#4015) Whether a cut's result has a face that bounds no material:
+// a face the cut made (none of `before`, the faces of its operands as they
+// were) behind which, a little inside along the face's inward normal
+// (kBehindFace), no point of a grid over the face's parameters inside its
+// boundary lies inside or on the solid the face bounds. A cut leaves such a
+// face where it keeps a face of the tool and a face of the target lying on
+// each other as a wall of no thickness in the space it cut away: a cut of
+// the wall between two pockets, whose profile's sides lie on the pockets'
+// walls and one of them turned by 1.3 micrometres at one end (an imported
+// design's projected outline, which the file's own modeller takes as lying
+// on the walls), kept the wall's two faces, or a piece of the wall as a
+// solid of its own with its faces doubled in the body, depending on
+// 1e-10 mm differences of the body; the volume was right, the faces not.
+//
+// Only faces that can bound no material are looked at, and cheaply. Such a
+// face is one with another face of its solid lying on it, its other side
+// or a face of the other operand kept beside it (the wall of no
+// thickness): faces on planes, cylinders, cones, spheres and tori, where
+// the operands' faces lie on each other and the distance to a surface is
+// exact. A made face on a free-form surface (a thread's helical flanks) is
+// not looked at, nor such a face as the one lying on it. And a point behind
+// a face can lie outside its solid only where another face of the solid
+// lies within kBehindFace of it, so a point is classified in its solid only
+// where SolidFaces::near finds one (its box holds the point, the point's
+// foot on its surface is that near and lies in the face); everywhere else
+// it has the material the face bounds, as the classifier finds in a closed
+// solid. The first form of this check classified a point behind every face
+// a cut made, and the next took every face on the same surface as near
+// (the pieces of a thread's flank share one): a rod's thousand thread
+// faces took a thread test from a minute and a half past ten.
+bool on_elementary_surface(const TopoDS_Face& face) {
+  switch (BRepAdaptor_Surface(face, false).GetType()) {
+  case GeomAbs_Plane:
+  case GeomAbs_Cylinder:
+  case GeomAbs_Cone:
+  case GeomAbs_Sphere:
+  case GeomAbs_Torus:
+    return true;
+  default:
+    return false;
+  }
+}
+
+class SolidFaces {
+public:
+  explicit SolidFaces(const TopoDS_Shape& solid) {
+    for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next()) {
+      faces_.push_back(TopoDS::Face(it.Current()));
+    }
+    elementary_.assign(faces_.size(), kUnknown);
+  }
+
+  const std::vector<TopoDS_Face>& faces() const { return faces_; }
+
+  bool elementary(std::size_t index) {
+    if (elementary_[index] == kUnknown) {
+      elementary_[index] = on_elementary_surface(faces_[index]) ? kYes : kNo;
+    }
+    return elementary_[index] == kYes;
+  }
+
+  // Whether a face of the solid on an elementary surface other than
+  // faces()[self] (its other side, a face used twice, counts as other)
+  // lies within `reach` of `point`: its box holds the point, the point's
+  // foot on its surface is no farther, and the foot lies in the face (or no
+  // foot was found).
+  bool near(std::size_t self, const gp_Pnt& point, double reach) {
+    if (!sorter_) {
+      index();
+    }
+    if (indexed_.empty()) {
+      return false;
+    }
+    Bnd_Box around;
+    around.Add(point);
+    around.Enlarge(reach);
+    for (const int found : sorter_->Compare(around)) {
+      if (found < 1 || static_cast<std::size_t>(found) > indexed_.size()) {
+        continue;
+      }
+      const std::size_t other = indexed_[static_cast<std::size_t>(found - 1)];
+      if (other == self) {
+        continue;
+      }
+      const TopoDS_Face& face = faces_[other];
+      const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+      if (surface.IsNull()) {
+        continue;
+      }
+      const double tolerance = BRep_Tool::Tolerance(face);
+      const GeomAPI_ProjectPointOnSurf foot(point, surface);
+      if (foot.NbPoints() == 0) {
+        return true;
+      }
+      if (foot.LowerDistance() > reach + tolerance) {
+        continue;
+      }
+      const BRepClass_FaceClassifier in_face(face, foot.NearestPoint(), tolerance);
+      if (in_face.State() != TopAbs_OUT) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+private:
+  static constexpr signed char kUnknown = -1;
+  static constexpr signed char kNo = 0;
+  static constexpr signed char kYes = 1;
+
+  void index() {
+    for (std::size_t i = 0; i < faces_.size(); ++i) {
+      if (elementary(i)) {
+        indexed_.push_back(i);
+      }
+    }
+    sorter_ = std::make_unique<Bnd_BoundSortBox>();
+    if (indexed_.empty()) {
+      return;
+    }
+    const int count = static_cast<int>(indexed_.size());
+    occ::handle<NCollection_HArray1<Bnd_Box>> boxes = new NCollection_HArray1<Bnd_Box>(1, count);
+    Bnd_Box all;
+    for (int i = 0; i < count; ++i) {
+      const TopoDS_Face& face = faces_[indexed_[static_cast<std::size_t>(i)]];
+      Bnd_Box box;
+      BRepBndLib::Add(face, box, false);
+      box.Enlarge(BRep_Tool::Tolerance(face));
+      boxes->SetValue(i + 1, box);
+      all.Add(box);
+    }
+    sorter_->Initialize(all, boxes);
+  }
+
+  std::vector<TopoDS_Face> faces_;
+  std::vector<signed char> elementary_;
+  std::vector<std::size_t> indexed_;
+  std::unique_ptr<Bnd_BoundSortBox> sorter_;
+};
+
+bool bounds_no_material(const TopoDS_Shape& result, const ShapeMap& before) {
+  for (TopExp_Explorer solid(result, TopAbs_SOLID); solid.More(); solid.Next()) {
+    std::unique_ptr<BRepClass3d_SolidClassifier> inside;
+    SolidFaces faces(solid.Current());
+    for (std::size_t index = 0; index < faces.faces().size(); ++index) {
+      const TopoDS_Face& face = faces.faces()[index];
+      if (before.Contains(face) || !faces.elementary(index)) {
+        continue;
+      }
+      double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+      BRepTools::UVBounds(face, u1, u2, v1, v2);
+      BRepGProp_Face normals(face);
+      int tried = 0;
+      bool material = false;
+      for (int i = 0; i < kChangeGrid && !material; ++i) {
+        for (int j = 0; j < kChangeGrid && !material; ++j) {
+          throw_if_cancelled();
+          const double u = u1 + (u2 - u1) * (i + 0.5) / kChangeGrid;
+          const double v = v1 + (v2 - v1) * (j + 0.5) / kChangeGrid;
+          const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
+          if (on_face.State() != TopAbs_IN) {
+            continue;
+          }
+          gp_Pnt point;
+          gp_Vec outward;
+          normals.Normal(u, v, point, outward);
+          const double length = outward.Magnitude();
+          if (length <= 1.0e-12) {
+            continue; // (a pole of the face has no normal)
+          }
+          ++tried;
+          const gp_Pnt behind = point.Translated(outward * (-kBehindFace / length));
+          if (!faces.near(index, behind, 2.0 * kBehindFace)) {
+            material = true;
+            break;
+          }
+          if (!inside) {
+            inside = std::make_unique<BRepClass3d_SolidClassifier>(solid.Current());
+          }
+          inside->Perform(behind, Precision::Confusion());
+          material = inside->State() != TopAbs_OUT;
+        }
+      }
+      if (tried > 0 && !material) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 std::unique_ptr<BRepAlgoAPI_BooleanOperation> make_operation(BooleanOp op) {
   switch (op) {
   case BooleanOp::Join:
@@ -1233,6 +1542,24 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     if (*lost) {
       trace.note(new_internal_edges ? "internal edges of a cut" : "unused or internal faces");
     }
+    // (mitcad#4039) A cut that kept a solid inside its tool lost the
+    // section where the tool's faces lie on the target's
+    // (keeps_inside_of_tool).
+    if (!*lost && op == BooleanOp::Cut && keeps_inside_of_tool(operation->Shape(), tool.occt())) {
+      *lost = true;
+      trace.note("a solid inside the tool kept by a cut");
+    }
+    // (mitcad#4249) A result with a vertex whose tolerance is out of all
+    // proportion to the operands (detail::stretched_vertex: corners far
+    // apart joined into one, which the checker passes) lost the sections
+    // there too; the callers retry it as they do a cut or join that lost
+    // a section, and boolean() refuses it where no retry helps.
+    if (!*lost) {
+      if (const double stretched = detail::stretched_vertex(operation->Shape(), inputs, fuzzy); stretched > 0.0) {
+        *lost = true;
+        trace.note("a vertex stretched to " + std::to_string(stretched));
+      }
+    }
   }
   // Merge the coplanar faces and collinear edges the operation leaves behind.
   // The history then includes the merge.
@@ -1263,6 +1590,23 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     trace.note("seams of no width made single on " + std::to_string(edges) + " edges");
   }
   trace.mark("unify");
+  // (mitcad#4015) A cut whose result has a face it made that bounds no
+  // material (bounds_no_material: a wall of no thickness left in the space
+  // it cut away, where faces of the tool and the target lie on each other
+  // within a micrometre) lost that space's classification too; the callers
+  // retry it as they do a cut that lost a section. Faces kept from the
+  // tool count as made: only the targets' faces as they were are passed by.
+  if (lost != nullptr && op == BooleanOp::Cut && !*lost) {
+    ShapeMap before;
+    for (const TopoDS_Shape& argument : arguments) {
+      TopExp::MapShapes(argument, TopAbs_FACE, before);
+    }
+    if (bounds_no_material(operation->Shape(), before)) {
+      *lost = true;
+      trace.note("faces bounding no material");
+    }
+    trace.mark("behind");
+  }
   detail::FaceNamer namer(operation->Shape());
   for (const auto& [target, tag] : targets) {
     if (far) {
@@ -1680,6 +2024,156 @@ ShapePtr reseamed(const Shape& target) {
   }
 }
 
+// A copy of a target whose faces with a seam edge on a cylinder, cone,
+// sphere or torus, the seam edge within the tool's box, bounded by lines
+// and circles only, are rebuilt on
+// their surface turned about its axis so that its seam lies opposite the
+// tool's middle: the face's boundary without its seam, the seam added by
+// shape healing where the turned surface closes, the boundary edges it
+// crosses split there in the neighbouring faces too, the faces' names
+// kept (as reseamed does). Null when no face is such or the rebuilt body
+// does not check valid. (mitcad#2930: a bar's pocket cut whose wall ran
+// along a round end's seam came out invalid, OCCT taking the seam for an
+// edge on the tool's face; with the seam away from the pocket it cuts.)
+ShapePtr seams_moved_from(const Shape& target, const Shape& tool) {
+  Bnd_Box tool_box = box_of(tool);
+  if (tool_box.IsVoid()) {
+    return nullptr;
+  }
+  const gp_Pnt middle((tool_box.CornerMin().XYZ() + tool_box.CornerMax().XYZ()) / 2.0);
+  tool_box.Enlarge(1.0e-4);
+  const auto seam_near_tool = [&](const TopoDS_Face& face) {
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (!BRep_Tool::Degenerated(edge) && BRep_Tool::IsClosed(edge, face)) {
+        Bnd_Box edge_box;
+        BRepBndLib::Add(edge, edge_box);
+        if (!edge_box.IsOut(tool_box)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const ShapePtr copy = detail::working_copy(target);
+  const Shape& own = *copy;
+  try {
+    OCC_CATCH_SIGNALS
+    const occ::handle<ShapeBuild_ReShape> reshape = new ShapeBuild_ReShape;
+    BRep_Builder builder;
+    int moved = 0;
+    for (int f = 0; f < own.face_count(); ++f) {
+      const TopoDS_Face& face = own.face(f);
+      const occ::handle<Geom_ElementarySurface> surface =
+          occ::down_cast<Geom_ElementarySurface>(BRep_Tool::Surface(face));
+      if (surface.IsNull() || !surface->IsUPeriodic() || !seam_near_tool(face)) {
+        continue;
+      }
+      // Only a face bounded by lines and circles, whose curves on the
+      // turned surface healing finds exactly (a countersink's cone bounded
+      // by a spline section came out 0.085 mm off).
+      bool exact = true;
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More() && exact; it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        if (BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        const GeomAbs_CurveType type = BRepAdaptor_Curve(edge).GetType();
+        exact = type == GeomAbs_Line || type == GeomAbs_Circle;
+      }
+      if (!exact) {
+        continue;
+      }
+      // The surface turned so that its seam lies opposite the tool's
+      // middle, seen from its axis.
+      gp_Ax3 position = surface->Position();
+      gp_Vec out(position.Location(), middle);
+      out -= gp_Vec(position.Direction()) * out.Dot(gp_Vec(position.Direction()));
+      if (out.Magnitude() <= Precision::Confusion()) {
+        continue;
+      }
+      position.SetXDirection(gp_Dir(-out));
+      const occ::handle<Geom_ElementarySurface> turned = occ::down_cast<Geom_ElementarySurface>(surface->Copy());
+      turned->SetPosition(position);
+      // The face's boundary without its seams, as closed wires.
+      const occ::handle<NCollection_HSequence<TopoDS_Shape>> edges = new NCollection_HSequence<TopoDS_Shape>;
+      std::vector<TopoDS_Edge> boundary;
+      for (TopExp_Explorer it(face.Oriented(TopAbs_FORWARD), TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        if (!BRep_Tool::IsClosed(edge, face)) {
+          edges->Append(edge);
+          boundary.push_back(edge);
+        }
+      }
+      const occ::handle<NCollection_HSequence<TopoDS_Shape>> wires =
+          ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, Precision::Confusion(), false);
+      if (wires.IsNull() || wires->IsEmpty()) {
+        return nullptr;
+      }
+      BRepBuilderAPI_MakeFace make(turned, TopoDS::Wire(wires->Value(1)), true);
+      for (int w = 2; w <= wires->Length(); ++w) {
+        make.Add(TopoDS::Wire(wires->Value(w)));
+      }
+      if (!make.IsDone()) {
+        return nullptr;
+      }
+      // Shape healing adds the seam and splits the edges it crosses.
+      ShapeFix_Face fix(make.Face());
+      fix.FixOrientationMode() = 1;
+      fix.FixMissingSeamMode() = 1;
+      fix.Perform();
+      TopoDS_Face rebuilt = fix.Face();
+      for (const TopoDS_Edge& old : boundary) {
+        bool kept = false;
+        for (TopExp_Explorer it(rebuilt, TopAbs_EDGE); it.More() && !kept; it.Next()) {
+          kept = it.Current().IsSame(old);
+        }
+        if (kept) {
+          continue;
+        }
+        TopoDS_Compound pieces;
+        builder.MakeCompound(pieces);
+        int count = 0;
+        for (TopExp_Explorer it(rebuilt, TopAbs_EDGE); it.More(); it.Next()) {
+          const TopoDS_Edge& piece = TopoDS::Edge(it.Current());
+          if (BRep_Tool::IsClosed(piece, rebuilt) ||
+              std::any_of(boundary.begin(), boundary.end(), [&](const TopoDS_Edge& e) { return e.IsSame(piece); })) {
+            continue;
+          }
+          const BRepAdaptor_Curve curve(piece);
+          const gp_Pnt mid = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+          BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(mid).Vertex(), old);
+          if (distance.IsDone() && distance.Value() <= 1.0e-6) {
+            builder.Add(pieces, piece.Oriented(TopAbs_FORWARD));
+            ++count;
+          }
+        }
+        if (count == 0) {
+          return nullptr;
+        }
+        reshape->Replace(old.Oriented(TopAbs_FORWARD), pieces);
+      }
+      rebuilt.Orientation(TopAbs_FORWARD);
+      reshape->Replace(face.Oriented(TopAbs_FORWARD), rebuilt);
+      ++moved;
+    }
+    if (moved == 0) {
+      return nullptr;
+    }
+    const TopoDS_Shape result = reshape->Apply(own.occt());
+    if (result.IsNull() || !BRepCheck_Analyzer(result, true, true).IsValid()) {
+      return nullptr;
+    }
+    detail::FaceNamer namer(result);
+    namer.carry(*reshape->History(), own);
+    namer.finish();
+    namer.set_valid(true); // checked above
+    return namer.shape();
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+}
+
 // Faces whose surfaces turned_seams turns about their axes: each face's
 // surface turned (in the face's local frame) and how far along u its old
 // parameters lie from the new ones (new(u, v) = old(u + shift, v)), so that
@@ -1909,6 +2403,95 @@ int tiny_edges(const TopoDS_Shape& shape) {
   return count;
 }
 
+// A point inside a face (the middle of its parameters, else the first
+// point of a 4 by 4 grid over them inside its boundary) with the face's
+// outward normal there; none where no such point has a normal.
+struct FaceProbe {
+  TopoDS_Face face;
+  gp_Pnt point;
+  gp_Vec normal;
+};
+std::optional<FaceProbe> probe_face(const TopoDS_Face& face) {
+  double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  BRepGProp_Face normals(face);
+  for (int k = -1; k < kChangeGrid * kChangeGrid; ++k) {
+    const double fu = k < 0 ? 0.5 : (k / kChangeGrid + 0.5) / kChangeGrid;
+    const double fv = k < 0 ? 0.5 : (k % kChangeGrid + 0.5) / kChangeGrid;
+    const double u = u1 + (u2 - u1) * fu;
+    const double v = v1 + (v2 - v1) * fv;
+    const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
+    if (on_face.State() != TopAbs_IN) {
+      continue;
+    }
+    FaceProbe probe{face, gp_Pnt(), gp_Vec()};
+    normals.Normal(u, v, probe.point, probe.normal);
+    if (probe.normal.Magnitude() > 1.0e-12) {
+      return probe;
+    }
+  }
+  return std::nullopt;
+}
+
+// (mitcad#4039) Whether a piece of a cut keeps a wall thinner than `within`
+// along the tool: two of its faces that lie on the tool's faces (`faces`,
+// in the box `box`; a point inside each face within `within` of them) and on
+// each other (that point of one within `within` of a point inside the
+// other, not on its boundary), their outward normals there opposite. A cut
+// whose tool's faces lie on the body's faces only within an importer's
+// tolerance keeps such walls where the faces do not lie on each other
+// within the fuzzy value it ran with: a cap's cut whose walls were
+// sketched on a fillet and a side of the cap kept both, 1.6e-4 mm apart,
+// with a fuzzy value of 1e-5 mm. Only the faces near the tool are looked
+// at.
+bool thin_wall_along_tool(const TopoDS_Shape& piece, const TopoDS_Shape& faces, Bnd_Box box, double within) {
+  box.Enlarge(within);
+  std::vector<FaceProbe> along;
+  for (TopExp_Explorer it(piece, TopAbs_FACE); it.More(); it.Next()) {
+    throw_if_cancelled();
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    Bnd_Box face_box;
+    BRepBndLib::Add(face, face_box);
+    if (face_box.IsOut(box)) {
+      continue;
+    }
+    const std::optional<FaceProbe> probe = probe_face(face);
+    if (probe && !box.IsOut(probe->point) && distance_to(probe->point, faces) <= within) {
+      along.push_back(*probe);
+    }
+  }
+  for (const FaceProbe& a : along) {
+    const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(a.point).Vertex();
+    for (const FaceProbe& b : along) {
+      if (a.face.IsSame(b.face)) {
+        continue;
+      }
+      Bnd_Box b_box;
+      BRepBndLib::Add(b.face, b_box);
+      b_box.Enlarge(within);
+      if (b_box.IsOut(a.point)) {
+        continue;
+      }
+      detail::Interrupt interrupt;
+      BRepExtrema_DistShapeShape measure(at, b.face, Extrema_ExtFlag_MIN, Extrema_ExtAlgo_Grad, interrupt.range());
+      throw_if_cancelled();
+      if (!measure.IsDone() || measure.NbSolution() == 0 || measure.Value() > within ||
+          measure.SupportTypeShape2(1) != BRepExtrema_IsInFace) {
+        continue;
+      }
+      double u = 0.0, v = 0.0;
+      measure.ParOnFaceS2(1, u, v);
+      gp_Pnt point;
+      gp_Vec normal;
+      BRepGProp_Face(b.face).Normal(u, v, point, normal);
+      if (normal.Magnitude() > 1.0e-12 && a.normal.Dot(normal) < -0.5 * a.normal.Magnitude() * normal.Magnitude()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // A cut of one target within a tolerance (mitcad#235), for an importer
 // whose bodies match a file's only within its geometric tolerance: where
 // the exact cut fails (an error, an invalid result, faces the result's
@@ -1916,12 +2499,15 @@ int tiny_edges(const TopoDS_Shape& shape) {
 // of the tool left inside the body: section edges of a stored body's
 // neighbouring faces that end micrometres apart, where the tool lies on a
 // face of the body, or edges left inside its faces where a section was
-// lost, mitcad#2094), it is retried with the smallest fuzzy value up to
-// `within` (fuzzy_steps) that gives a valid result of all its faces. A
-// cut that works exactly stays exact; where no fuzzy value works, the
-// exact cut's result or error stands. `seen` gets the copy of the target
-// the result was made from, `fuzzy` the fuzzy value it was made with (0 for
-// the exact cut).
+// lost, mitcad#2094, or a solid inside the tool kept, mitcad#4039), it is
+// retried with the smallest fuzzy value up to `within` (fuzzy_steps) that
+// gives a valid result of all its faces and keeps no wall thinner than
+// `within` along the tool (thin_wall_along_tool, mitcad#4039; where every
+// such value keeps one, the smallest that gives a valid result of all its
+// faces). A cut that works exactly stays exact; where no fuzzy value works,
+// the exact cut's result or error stands. `seen` gets the copy of the
+// target the result was made from, `fuzzy` the fuzzy value it was made with
+// (0 for the exact cut).
 std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, const Shape& tool, int tool_tag,
                                                  double within, std::vector<TopoDS_Shape>& seen, PhaseTrace& trace,
                                                  double& fuzzy) {
@@ -1940,6 +2526,17 @@ std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, c
   if (exact && !lost) {
     return *exact;
   }
+  // (mitcad#4039) The first fuzzy result that lost nothing but keeps a wall
+  // thinner than `within` along the tool (thin_wall_along_tool): taken
+  // where no larger fuzzy value up to `within` leaves no such wall.
+  struct Fit {
+    std::vector<detail::FaceNamer::Piece> pieces;
+    std::vector<TopoDS_Shape> seen;
+    double step;
+  };
+  std::optional<Fit> first_fit;
+  std::optional<TopoDS_Compound> tool_faces;
+  const Bnd_Box tool_box = box_of(tool);
   for (const double step : fuzzy_steps(within)) {
     std::vector<TopoDS_Shape> fuzzy_seen;
     bool fuzzy_lost = false;
@@ -1949,15 +2546,33 @@ std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, c
                         &fuzzy_lost)
               .pieces();
       if (!fuzzy_lost) {
-        trace.note("cut fuzzy=" + std::to_string(step));
-        seen = std::move(fuzzy_seen);
-        fuzzy = step;
-        return pieces;
+        if (!tool_faces) {
+          tool_faces = faces_of(tool.occt());
+        }
+        const bool thin = std::any_of(pieces.begin(), pieces.end(), [&](const detail::FaceNamer::Piece& piece) {
+          return thin_wall_along_tool(piece.shape->occt(), *tool_faces, tool_box, within);
+        });
+        if (!thin) {
+          trace.note("cut fuzzy=" + std::to_string(step));
+          seen = std::move(fuzzy_seen);
+          fuzzy = step;
+          return pieces;
+        }
+        trace.note("thin wall fuzzy=" + std::to_string(step));
+        if (!first_fit) {
+          first_fit = Fit{std::move(pieces), std::move(fuzzy_seen), step};
+        }
       }
     } catch (const Cancelled&) {
       throw;
     } catch (...) {
     }
+  }
+  if (first_fit) {
+    trace.note("cut fuzzy=" + std::to_string(first_fit->step));
+    seen = std::move(first_fit->seen);
+    fuzzy = first_fit->step;
+    return std::move(first_fit->pieces);
   }
   if (exact) {
     return *exact;
@@ -2567,7 +3182,25 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       // The fuzzy value the operation was made with (0 for an exact one).
       double fuzzy = 0.0;
       if (op == BooleanOp::Cut && within > 0.0) {
-        solids = cut_within(*targets[i], static_cast<int>(i), tool, tool_tag, within, seen, trace, fuzzy);
+        // (mitcad#2930) A cut within a tolerance that comes out invalid
+        // because its tool runs along a face's seam is made again on the
+        // target with those faces' seams moved opposite the tool
+        // (seams_moved_from). (Not the exact operation: there a part's cut
+        // so retried came out 0.085 mm off the stored body its own failure
+        // path had given.)
+        try {
+          solids = cut_within(*targets[i], static_cast<int>(i), tool, tool_tag, within, seen, trace, fuzzy);
+        } catch (const std::runtime_error& error) {
+          const ShapePtr moved = std::string(error.what()).find("right on its seam") != std::string::npos
+                                     ? seams_moved_from(*targets[i], tool)
+                                     : nullptr;
+          if (!moved) {
+            throw;
+          }
+          trace.note("seams moved");
+          seen.clear();
+          solids = cut_within(*moved, static_cast<int>(i), tool, tool_tag, within, seen, trace, fuzzy);
+        }
       } else {
         bool unused = false;
         // (mitcad#2756) A cut also tells whether it lost the section of a
@@ -2771,6 +3404,7 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
 BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
                       double within) {
   std::vector<const Shape*> made_locally;
+  const int dumped = dump_operands(operation_name(op), targets, tool);
   BooleanResult result = merged_boolean(op, targets, tool, within, made_locally);
   // OCCT's merge after the operation is exact without a fuzzy value: the
   // faces of one surface whose pieces lie a few 1e-7 mm apart (the arcs of
@@ -2818,6 +3452,37 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
             "lost the body's outer faces where the tool meets them");
       }
       trace.mark("volume");
+      // (mitcad#4249) Never a body with corners far apart joined into one
+      // (detail::stretched_vertex), which the checker passes: the retries
+      // with a fuzzy value (run_operation's `lost`) did not mend it. The
+      // fuzzy values those try reach kUnusedReach or the caller's
+      // tolerance.
+      if (!local) {
+        std::vector<TopoDS_Shape> operands{tool.occt()};
+        for (const std::size_t t : piece.sources) {
+          if (t < targets.size() && targets[t] != nullptr) {
+            operands.push_back(targets[t]->occt());
+          }
+        }
+        if (const double stretched = detail::stretched_vertex(piece.shape->occt(), operands,
+                                                              std::max(within, detail::kUnusedReach));
+            stretched > 0.0) {
+          trace.note("a vertex stretched to " + std::to_string(stretched));
+          throw std::runtime_error(
+              "the result would join corners that lie far apart into one: the geometry kernel stretched a corner "
+              "where the tool meets the body far beyond the bodies' sizes");
+        }
+      }
+      trace.mark("stretch");
+    }
+    if (dumped >= 0) {
+      BRep_Builder builder;
+      TopoDS_Compound pieces;
+      builder.MakeCompound(pieces);
+      for (const BooleanPiece& piece : result.pieces) {
+        builder.Add(pieces, piece.shape->occt());
+      }
+      dump_shape(dumped, std::string(operation_name(op)) + "-result", pieces);
     }
     return result;
   });

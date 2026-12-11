@@ -88,7 +88,7 @@ ui_origin_in_millimeters
 echo "=== Fillet: two edges picked in a row (mitcad#467)"
 # The keyboard goes to the radius after the first edge (mitcad#338), the
 # Edges input takes the next click in the view, and the radius is typed
-# without a click into its field.
+# without a click (into the value editor at its arrow, mitcad#4142).
 ui_start_app --demo
 ui_step "fit (F6)"                         ui_key F6
 ui_step "fillet (F)"                       ui_key f
@@ -99,13 +99,19 @@ ui_step "pick the right bottom edge"       ui_click_pick "edge F2.b0/$RIGHT_BOTT
 ui_expect_new "Fillet Edges: 2 edges" "the second edge picked right after the first"
 grep -q "Parameter labels for Fillet:" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
   ui_fail "the view showed parameter labels before anything was typed"
+# The radius has an arrow in the view: typed without a click, the first
+# key opens the value editor at the arrow (mitcad#4142), Enter there keeps
+# the value and gives the radius field the keyboard, Enter again is OK.
+ui_expect_new "Manipulator Fillet sets.0.radius at " "the radius has an arrow"
+ui_wait_idle
 ui_step "type 3 (no click into the field)" xdotool type --delay 40 "3"
 ui_sync
-typed=$(ui_typed_since "$UI_MARK" "Panel field sets.0.radius: ")
-[ "$typed" = "3" ] || ui_fail "the radius field has '$typed', expected '3'"
-echo "ok   the radius typed without a click"
-ui_expect_new "Parameter labels for Fillet:" "typing showed the names to pick"
+ui_expect_new "Value box Fillet sets.0.radius opened by typing: 3" "the radius typed without a click, at its arrow"
+ui_step "Enter (the editor)"               ui_key Return
+ui_expect_new "Value box Fillet sets.0.radius closed: 3 mm" "the editor kept 3 mm"
+ui_expect_new "Value box Fillet sets.0.radius: its panel field has the keyboard" "the radius field has the keyboard"
 ui_expect_new "Preview Fillet: ok" "previewed"
+ui_wait_idle
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added fillet on 2 edge(s)" "fillet on both edges added"
 ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \

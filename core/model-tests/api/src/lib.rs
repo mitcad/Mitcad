@@ -209,3 +209,8 @@ mod batch_preview_3829_tests;
 // Where Plane Along Path's plane stands on its path, for its Distance
 // handle (mitcad#3895).
 mod plane_along_path_handle_3895_tests;
+
+// Save targets with a shared source: A linking B linking a read-only C,
+// saves of A and of B in place, C's refused save with its edits kept
+// (mitcad#4278).
+mod save_targets_4278_tests;

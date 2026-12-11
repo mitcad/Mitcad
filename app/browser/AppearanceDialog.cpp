@@ -46,6 +46,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "../materials/LibraryTextures.hpp"
 #include "../materials/TextureBrowser.hpp"
 #include "../materials/TextureUse.hpp"
 #include "../print/AppearancePicker.hpp"
@@ -72,7 +73,8 @@ constexpr qint64 kMaxEmbedded = qint64(32) << 20;
 // The library's swatches at Icon size (mitcad#1556).
 int swatchIconSize() { return uiIconSize(22); }
 // The size the dialog opens at where the screen has room for it.
-constexpr QSize kPreferredSize(820, 780);
+// The Texture section has a column of its own (mitcad#4093).
+constexpr QSize kPreferredSize(1240, 780);
 
 QString hexOf(const QColor& color) { return color.name(QColor::HexRgb); }
 
@@ -84,6 +86,64 @@ QIcon colorIcon(const QColor& color) {
 }
 
 QString number(double value) { return QString::number(value, 'g', 6); }
+
+// The index of a map in AppearanceTexture::maps (mitcad#4093); -1 for the
+// base colour ("base_color") or a name it does not know.
+int mapIndex(const QString& map) {
+  for (std::size_t i = 0; i < textureMapNames().size(); ++i) {
+    if (map == QLatin1String(textureMapNames()[i])) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+// Whether the appearance's texture has an image for the base colour or a
+// map (mitcad#4093).
+bool hasImage(const Appearance& a, const QString& map) {
+  if (!a.hasTexture) {
+    return false;
+  }
+  const int i = mapIndex(map);
+  return i < 0 ? a.texture.hasBase() : a.texture.maps[static_cast<std::size_t>(i)].present;
+}
+
+// The path of that image as the model lists it; empty without one.
+QString imagePathOf(const Appearance& a, const QString& map) {
+  if (!hasImage(a, map)) {
+    return QString();
+  }
+  const int i = mapIndex(map);
+  return i < 0 ? a.texture.path : a.texture.maps[static_cast<std::size_t>(i)].path;
+}
+
+// Whether every image the texture has is embedded in the design (the
+// Embed check box, mitcad#4093: for the whole set).
+bool everyImageEmbedded(const Appearance& a) {
+  if (!a.hasTexture) {
+    return false;
+  }
+  bool any = false;
+  if (a.texture.hasBase()) {
+    any = true;
+    if (!a.texture.embedded) {
+      return false;
+    }
+  }
+  for (const AppearanceMap& map : a.texture.maps) {
+    if (map.present) {
+      any = true;
+      if (!map.embedded) {
+        return false;
+      }
+    }
+  }
+  return any;
+}
+
+// The keys of an image's object that name its image (its file, or the
+// embedded one); a map's other keys (channel, factor, amount) stay with it.
+constexpr const char* kImageKeys[] = {"path", "data", "embedded", "image_sha256"};
 
 } // namespace
 
@@ -191,27 +251,63 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   addColor(form, "emission_color", tr("Emission color"));
   addNumber(form, "opacity", tr("Opacity"), 0.0, 1.0, 0.05, tr("Less than 1 makes the surface a see-through cut-out"));
 
-  // The texture (mitcad#53).
+  // The texture (mitcad#53), in a column of its own beside the parameters
+  // (mitcad#4093: its row per image would make the body taller than a
+  // 1000-pixel screen, which then scrolled the list's buttons away).
+  auto* textureColumn = new QVBoxLayout;
+  columns->addLayout(textureColumn, 1);
+  auto* textureForm = new QFormLayout;
+  textureColumn->addLayout(textureForm);
   auto* textureTitle = new QLabel(tr("Texture"));
   QFont titleFont = textureTitle->font();
   titleFont.setBold(true);
   textureTitle->setFont(titleFont);
-  form->addRow(textureTitle);
-  auto* pathRow = new QHBoxLayout;
-  m_texturePath = new QLineEdit;
-  m_texturePath->setPlaceholderText(tr("No image"));
-  m_texturePath->setToolTip(
-      tr("A PNG or JPEG image for the base color, relative to the design's folder or absolute"));
-  m_textureChoose = new QPushButton(tr("Choose…"));
-  m_textureRemove = new QPushButton(tr("Remove"));
-  m_textureRemove->setToolTip(tr("No texture: the base color only"));
-  // Enter in a field changes it, it does not press these.
-  m_textureChoose->setAutoDefault(false);
-  m_textureRemove->setAutoDefault(false);
-  pathRow->addWidget(m_texturePath, 1);
-  pathRow->addWidget(m_textureChoose);
-  pathRow->addWidget(m_textureRemove);
-  form->addRow(tr("Image"), pathRow);
+  textureForm->addRow(textureTitle);
+  // One row per image of the set (mitcad#4093), each set, replaced and
+  // removed alone; all share the size, rotation and projection below.
+  struct RowText {
+    const char* map;
+    QString label;
+    QString tip;
+  };
+  const RowText rowTexts[] = {
+      {"base_color", tr("Base color"), tr("A PNG or JPEG image for the base color, relative to the design's folder or absolute")},
+      {"normal", tr("Normal"), tr("A normal map: the surface's small dents and bumps, green up")},
+      {"roughness", tr("Roughness"), tr("A gray image of the roughness: black a mirror finish, white fully matt")},
+      {"metalness", tr("Metalness"), tr("A gray image of the metalness: black a non-metal, white a metal")},
+      {"occlusion", tr("Ambient occlusion"), tr("A gray image that darkens the base color in creases and gaps")},
+      {"displacement", tr("Displacement"), tr("A gray height image: the rendered view shows white raised over black")},
+  };
+  for (const RowText& text : rowTexts) {
+    ImageRow row;
+    row.map = QLatin1String(text.map);
+    row.path = new QLineEdit;
+    row.path->setPlaceholderText(QStringLiteral("—"));
+    row.path->setToolTip(text.tip);
+    row.choose = new QPushButton(tr("Choose…"));
+    row.choose->setToolTip(tr("Choose the image file"));
+    row.remove = new QPushButton(tr("Remove"));
+    row.remove->setToolTip(tr("Remove this image; the other images stay"));
+    // Enter in a field changes it, it does not press these.
+    row.choose->setAutoDefault(false);
+    row.remove->setAutoDefault(false);
+    auto* line = new QHBoxLayout;
+    line->addWidget(row.path, 1);
+    line->addWidget(row.choose);
+    line->addWidget(row.remove);
+    textureForm->addRow(text.label, line);
+    m_imageRows.push_back(row);
+  }
+  // How high the displacement's white stands over its black (mitcad#4093).
+  m_displacementAmount = new QDoubleSpinBox;
+  m_displacementAmount->setRange(0.0, 100.0);
+  m_displacementAmount->setDecimals(2);
+  m_displacementAmount->setSingleStep(0.1);
+  m_displacementAmount->setSuffix(QStringLiteral(" mm"));
+  m_displacementAmount->setKeyboardTracking(false);
+  m_displacementAmount->setValue(kDefaultDisplacementAmount);
+  m_displacementAmount->setToolTip(tr("How far the displacement image's white stands above its black"));
+  textureForm->addRow(tr("Displacement amount"), m_displacementAmount);
   const auto sizeBox = [] {
     auto* box = new QDoubleSpinBox;
     box->setRange(0.01, 100000.0);
@@ -229,14 +325,14 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   sizeRow->addWidget(new QLabel(QStringLiteral("×")));
   sizeRow->addWidget(m_textureHeight);
   sizeRow->addStretch(1);
-  form->addRow(tr("Size"), sizeRow);
+  textureForm->addRow(tr("Size"), sizeRow);
   m_textureRotation = new QDoubleSpinBox;
   m_textureRotation->setRange(-360.0, 360.0);
   m_textureRotation->setDecimals(1);
   m_textureRotation->setSuffix(QStringLiteral("°"));
   m_textureRotation->setKeyboardTracking(false);
   m_textureRotation->setToolTip(tr("The image turned about the projection's axis"));
-  form->addRow(tr("Rotation"), m_textureRotation);
+  textureForm->addRow(tr("Rotation"), m_textureRotation);
   m_textureProjection = new QComboBox;
   m_textureProjection->setObjectName(QStringLiteral("appearanceTextureProjection"));
   m_textureProjection->addItem(tr("Box"), QStringLiteral("box"));
@@ -247,14 +343,54 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   m_textureProjection->addItem(tr("Along the grain"), QStringLiteral("grain"));
   m_textureProjection->setToolTip(
       tr("How the image lies on the body; Along the grain follows each face's longest side"));
-  form->addRow(tr("Projection"), m_textureProjection);
+  textureForm->addRow(tr("Projection"), m_textureProjection);
   m_textureEmbed = new QCheckBox(tr("Embed the image in the design"));
   m_textureEmbed->setObjectName(QStringLiteral("appearanceTextureEmbed"));
   m_textureEmbed->setToolTip(tr("The design file keeps a copy of the image, so it goes with the design"));
-  form->addRow(QString(), m_textureEmbed);
+  textureForm->addRow(QString(), m_textureEmbed);
   m_textureInfo = new QLabel;
   m_textureInfo->setWordWrap(true);
-  right->addWidget(m_textureInfo);
+  textureColumn->addWidget(m_textureInfo);
+  textureColumn->addStretch(1);
+  // A library look's texture on the internet (mitcad#4092): whether the
+  // design has it, and Fetch when it does not. In the row of the dialog's
+  // buttons, one line: the body has no height to spare on a low screen,
+  // and a taller body would scroll the browser's Use out of sight.
+  m_onlineRow = new QWidget;
+  auto* onlineLayout = new QHBoxLayout(m_onlineRow);
+  onlineLayout->setContentsMargins(0, 0, 0, 0);
+  m_onlineInfo = new QLabel;
+  m_onlineInfo->setObjectName(QStringLiteral("appearanceOnlineTexture"));
+  m_onlineInfo->setWordWrap(false);
+  // A long reason is cut, not a wider dialog; the tooltip has it whole.
+  m_onlineInfo->setMinimumWidth(1);
+  m_onlineFetch = new QPushButton(tr("Fetch Texture"));
+  m_onlineFetch->setObjectName(QStringLiteral("appearanceFetchTexture"));
+  m_onlineFetch->setToolTip(tr("Fetch the texture from the internet and add it to the design"));
+  m_onlineFetch->setAutoDefault(false);
+  onlineLayout->addWidget(m_onlineInfo, 1);
+  onlineLayout->addWidget(m_onlineFetch);
+  m_onlineRow->hide();
+  connect(m_onlineFetch, &QPushButton::clicked, this, [this] {
+    LibraryTextures* textures = m_host.libraryTextures();
+    const Appearance* a = findAppearance(m_appearances, m_current);
+    if (textures == nullptr || a == nullptr) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Appearances: fetch the texture of %1").arg(a->id);
+    textures->fetchNow(libraryTextureSetOf(QJsonObject{{QStringLiteral("id"), a->id},
+                                                       {QStringLiteral("name"), a->name},
+                                                       {QStringLiteral("library"), a->library},
+                                                       {QStringLiteral("online_texture"), a->onlineTexture}}));
+  });
+  if (LibraryTextures* textures = m_host.libraryTextures()) {
+    // A fetch started, ended or failed: the model as it is now.
+    connect(textures, &LibraryTextures::changed, this, [this] {
+      if (isVisible()) {
+        refresh();
+      }
+    });
+  }
   m_info = new QLabel;
   m_info->setWordWrap(true);
   right->addWidget(m_info);
@@ -290,7 +426,12 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   mac::styleListButtons(m_new, m_delete);
   mac::stylePreview(m_list);
   buttons->addButton(m_close, QDialogButtonBox::RejectRole);
-  layout->addWidget(buttons);
+  // The library texture's line (mitcad#4092) left of the buttons, as high
+  // as they are.
+  auto* bottom = new QHBoxLayout;
+  bottom->addWidget(m_onlineRow, 1);
+  bottom->addWidget(buttons);
+  layout->addLayout(bottom);
   mac::styleDialogButtons(buttons, m_close);
   // Return commits the active field; closing this editor is an explicit
   // action. The native presenter follows the same default-button state.
@@ -332,16 +473,24 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
       }
     }
   });
-  connect(m_texturePath, &QLineEdit::editingFinished, this, [this] {
-    const Appearance* a = current();
-    const QString typed = m_texturePath->text().trimmed();
-    if (!m_building && a != nullptr && !a->library && !typed.isEmpty() &&
-        (!a->hasTexture || typed != a->texture.path)) {
-      setTexturePath(typed);
+  for (const ImageRow& row : m_imageRows) {
+    const QString map = row.map;
+    QLineEdit* field = row.path;
+    connect(field, &QLineEdit::editingFinished, this, [this, map, field] {
+      const Appearance* a = current();
+      const QString typed = field->text().trimmed();
+      if (!m_building && a != nullptr && !a->library && !typed.isEmpty() && typed != imagePathOf(*a, map)) {
+        setTexturePath(map, typed);
+      }
+    });
+    connect(row.choose, &QPushButton::clicked, this, [this, map] { chooseTexture(map); });
+    connect(row.remove, &QPushButton::clicked, this, [this, map] { removeImage(map); });
+  }
+  connect(m_displacementAmount, &QDoubleSpinBox::valueChanged, this, [this](double amount) {
+    if (!m_building) {
+      changeDisplacementAmount(amount);
     }
   });
-  connect(m_textureChoose, &QPushButton::clicked, this, &AppearanceDialog::chooseTexture);
-  connect(m_textureRemove, &QPushButton::clicked, this, [this] { sendTexture(QJsonValue(), QStringLiteral("removed")); });
   connect(m_textureWidth, &QDoubleSpinBox::valueChanged, this, [this](double value) {
     const Appearance* a = current();
     if (!m_building && a != nullptr) {
@@ -901,7 +1050,8 @@ void AppearanceDialog::refresh() {
   // Whether each texture's image is there (mitcad#53).
   const QString folder = m_host.documentFolder();
   for (Appearance& a : m_appearances) {
-    if (a.hasTexture) {
+    // A set without a base colour image (mitcad#4093) has none to find.
+    if (a.hasTexture && a.texture.hasBase()) {
       const QString id = a.id;
       resolveTexture(a.texture, folder, [this, id] {
         try {
@@ -1129,13 +1279,55 @@ void AppearanceDialog::deleteAppearance() {
   refresh();
 }
 
+void AppearanceDialog::showOnlineTexture(const Appearance* a) {
+  const QJsonObject online = a != nullptr && a->library ? a->onlineTexture : QJsonObject();
+  if (online.isEmpty() || online.value(QStringLiteral("embedded")).toBool()) {
+    m_onlineRow->hide();
+    return;
+  }
+  // Not in the design: its colour (and a built-in texture where it has
+  // one) until fetched.
+  const QString source = online.value(QStringLiteral("source_name")).toString();
+  const QString bytes = textureBytesText(static_cast<qint64>(online.value(QStringLiteral("bytes")).toDouble(-1.0)));
+  LibraryTextures* textures = m_host.libraryTextures();
+  // One short line beside the buttons; the tooltip says the rest.
+  QString text;
+  QString tip;
+  if (textures != nullptr && textures->fetching(a->id)) {
+    text = tr("Fetching the texture from %1 (%2)…").arg(source, bytes);
+    tip = tr("The views show the color of the appearance until the texture arrives.");
+  } else if (textures != nullptr && !textures->failure(a->id).isEmpty()) {
+    text = tr("Texture from %1 not fetched: %2").arg(source, textures->failure(a->id));
+    tip = text;
+  } else {
+    text = tr("Texture from %1 not fetched (%2)").arg(source, bytes);
+    tip = tr("The design does not have the texture of this appearance; the views show its color.");
+  }
+  m_onlineInfo->setText(text);
+  m_onlineInfo->setToolTip(tip);
+  m_onlineFetch->setVisible(textures != nullptr);
+  m_onlineFetch->setEnabled(textures != nullptr && !textures->fetching(a->id) && !m_host.designReadOnly());
+  m_onlineRow->show();
+  qDebug().noquote() << QStringLiteral("Appearance %1 online texture: %2").arg(a->id, text);
+}
+
 void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
+  showOnlineTexture(a);
   m_building = true;
   const bool has = a != nullptr && a->hasTexture;
-  m_texturePath->setEnabled(editable);
-  m_texturePath->setText(has ? a->texture.path : QString());
-  m_textureChoose->setEnabled(editable);
-  m_textureRemove->setEnabled(editable && has);
+  // One row per image (mitcad#4093): its path, Choose…, and Remove while
+  // it has one.
+  for (const ImageRow& row : m_imageRows) {
+    const bool image = a != nullptr && hasImage(*a, row.map);
+    row.path->setEnabled(editable);
+    row.path->setText(a != nullptr ? imagePathOf(*a, row.map) : QString());
+    row.choose->setEnabled(editable);
+    row.remove->setEnabled(editable && image);
+    row.remove->setVisible(image);
+  }
+  const bool displaced = a != nullptr && hasImage(*a, QStringLiteral("displacement"));
+  m_displacementAmount->setEnabled(editable && displaced);
+  m_displacementAmount->setValue(displaced ? a->texture.maps[kDisplacementMap].amount : kDefaultDisplacementAmount);
   for (QWidget* field : std::initializer_list<QWidget*>{m_textureWidth, m_textureHeight, m_textureRotation,
                                                         m_textureProjection, m_textureEmbed}) {
     field->setEnabled(editable && has);
@@ -1145,22 +1337,28 @@ void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
   m_textureHeight->setValue(texture.height);
   m_textureRotation->setValue(texture.rotation / kDegree);
   m_textureProjection->setCurrentIndex(texture.uv ? 2 : texture.grain ? 3 : texture.planar ? 1 : 0);
-  m_textureEmbed->setChecked(texture.embedded);
+  m_textureEmbed->setChecked(has && everyImageEmbedded(*a));
   m_building = false;
   m_textureInfo->setToolTip(QString());
+  // A library appearance's images are built in (mitcad#2186), not the
+  // design's, unless the design has its texture from the internet
+  // (mitcad#4092).
+  const bool builtIn = has && a->library && !a->onlineTexture.value(QStringLiteral("embedded")).toBool();
   if (!has) {
-    m_textureInfo->setText(editable ? tr("No texture: choose a PNG or JPEG image for the base color.") : QString());
+    m_textureInfo->setText(editable ? tr("No texture: choose a PNG or JPEG image for the base color or another map.")
+                                    : QString());
   } else if (!texture.missing.isEmpty()) {
     m_textureInfo->setText(tr("The texture is not drawn: %1. The rendered view shows the base color.")
                                .arg(texture.missing));
     qDebug().noquote() << QStringLiteral("Appearance %1 texture missing: %2").arg(a->id, texture.missing);
+  } else if (!texture.hasBase()) {
+    // Other maps only (mitcad#4093): the base color under them.
+    m_textureInfo->setText(tr("No base color image: the rendered view draws the other images over the base color."));
   } else {
     // The shaded view draws the base color image too (mitcad#2186), but
     // not by a mesh's own texture coordinates.
-    // A library appearance's images are built in (mitcad#2186), not the
-    // design's.
     const QString kept = !texture.embedded ? QString()
-                         : a->library      ? tr("The images are built into MitCad. ")
+                         : builtIn         ? tr("The images are built into MitCad. ")
                                            : tr("The image is embedded in the design. ");
     m_textureInfo->setText(kept +
                            (texture.uv ? tr("The rendered view draws the texture; the shaded view shows the base color.")
@@ -1169,19 +1367,16 @@ void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
   if (!has) {
     return;
   }
-  // The set's other maps and where it came from (mitcad#313, mitcad#315).
+  // The set's other maps, for the log (the rows show them, mitcad#4093),
+  // and where it came from (mitcad#313, mitcad#315).
   QStringList maps;
-  for (const QString& map : textureSetMapNames()) {
-    if (map != QLatin1String("base_color") && texture.json.value(map).isObject()) {
-      maps << map;
+  for (const char* map : textureMapNames()) {
+    if (texture.json.value(QLatin1String(map)).isObject()) {
+      maps << QLatin1String(map);
     }
   }
   const QJsonObject source = texture.json.value(QStringLiteral("source")).toObject();
   QStringList lines;
-  if (!maps.isEmpty()) {
-    lines << tr("Maps: base color, %1%2.")
-                 .arg(maps.join(QStringLiteral(", ")), texture.embedded && !a->library ? tr(" (embedded)") : QString());
-  }
   if (!source.isEmpty()) {
     QString from = source.value(QStringLiteral("asset")).toString();
     QString sourceName = source.value(QStringLiteral("id")).toString();
@@ -1219,7 +1414,7 @@ void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
   // coordinates, uv, for an imported glTF mesh's).
   const QString logged =
       QStringLiteral("Appearance %1 texture: %2, maps %3, source %4, projection %5")
-          .arg(a->id, texture.embedded ? QStringLiteral("embedded") : QStringLiteral("file"),
+          .arg(a->id, everyImageEmbedded(*a) ? QStringLiteral("embedded") : QStringLiteral("file"),
                maps.isEmpty() ? QStringLiteral("none") : maps.join(QLatin1Char(' ')),
                source.isEmpty() ? QStringLiteral("none")
                                 : QStringLiteral("%1 %2 %3")
@@ -1227,14 +1422,16 @@ void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
                                            source.value(QStringLiteral("asset")).toString(),
                                            source.value(QStringLiteral("resolution")).toString())
                                       .trimmed(),
-               m_textureProjection->currentData().toString());
+               m_textureProjection->currentData().toString()) +
+      // Other maps only (mitcad#4093).
+      (texture.hasBase() ? QString() : QStringLiteral(", no base color image"));
   if (logged != m_loggedTexture) {
     m_loggedTexture = logged;
     qDebug().noquote() << logged;
   }
 }
 
-void AppearanceDialog::setTexturePath(const QString& typed) {
+void AppearanceDialog::setTexturePath(const QString& map, const QString& typed) {
   const Appearance* a = current();
   if (a == nullptr || a->library) {
     return;
@@ -1252,24 +1449,39 @@ void AppearanceDialog::setTexturePath(const QString& typed) {
       path = relative;
     }
   }
-  QJsonObject texture{{QStringLiteral("path"), path},
-                      {QStringLiteral("size"), QJsonArray{m_textureWidth->value(), m_textureHeight->value()}},
-                      {QStringLiteral("rotation"), m_textureRotation->value() * kDegree},
-                      {QStringLiteral("projection"), m_textureProjection->currentData().toString()}};
-  if (a->hasTexture && a->texture.embedded) {
-    // A new image is embedded as the old one was.
+  // The texture as the model lists it, so that the other images (embedded
+  // ones too), the size and the rest stay (mitcad#4093); a new one with
+  // the fields' size, rotation and projection.
+  QJsonObject texture =
+      a->hasTexture ? a->texture.json
+                    : QJsonObject{{QStringLiteral("size"), QJsonArray{m_textureWidth->value(), m_textureHeight->value()}},
+                                  {QStringLiteral("rotation"), m_textureRotation->value() * kDegree},
+                                  {QStringLiteral("projection"), m_textureProjection->currentData().toString()}};
+  const bool base = mapIndex(map) < 0;
+  QJsonObject image = base ? texture : texture.value(map).toObject();
+  for (const char* key : kImageKeys) {
+    image.remove(QLatin1String(key));
+  }
+  image.insert(QStringLiteral("path"), path);
+  if (a->hasTexture && everyImageEmbedded(*a)) {
+    // A new image is embedded as the set's are.
     QFile file(absolute);
     if (!file.open(QIODevice::ReadOnly) || file.size() > kMaxEmbedded) {
       m_message->setText(tr("The image %1 cannot be read to embed it.").arg(QDir::toNativeSeparators(absolute)));
       showCurrent();
       return;
     }
-    texture.insert(QStringLiteral("data"), QString::fromLatin1(file.readAll().toBase64()));
+    image.insert(QStringLiteral("data"), QString::fromLatin1(file.readAll().toBase64()));
   }
-  sendTexture(texture, QStringLiteral("path %1").arg(path));
+  if (base) {
+    texture = image;
+  } else {
+    texture.insert(map, image);
+  }
+  sendTexture(texture, QStringLiteral("%1 path %2").arg(map, path));
 }
 
-void AppearanceDialog::chooseTexture() {
+void AppearanceDialog::chooseTexture(const QString& map) {
   const Appearance* a = current();
   if (a == nullptr || a->library) {
     return;
@@ -1283,8 +1495,43 @@ void AppearanceDialog::chooseTexture() {
       dialogOpenFileName(this, tr("Texture Image"), start, tr("Images (*.png *.jpg *.jpeg);;All files (*)"));
   if (!path.isEmpty()) {
     rememberDialogFolder(DialogGroup::Texture, path);
-    setTexturePath(path);
+    setTexturePath(map, path);
   }
+}
+
+void AppearanceDialog::removeImage(const QString& map) {
+  const Appearance* a = current();
+  if (a == nullptr || a->library || !hasImage(*a, map)) {
+    return;
+  }
+  // The other images stay (mitcad#4093); with the last one the texture
+  // goes.
+  QJsonObject texture = a->texture.json;
+  if (mapIndex(map) < 0) {
+    for (const char* key : kImageKeys) {
+      texture.remove(QLatin1String(key));
+    }
+  } else {
+    texture.remove(map);
+  }
+  bool left = texture.value(QStringLiteral("path")).toString().size() > 0;
+  for (const char* other : textureMapNames()) {
+    left = left || texture.value(QLatin1String(other)).isObject();
+  }
+  sendTexture(left ? QJsonValue(texture) : QJsonValue(),
+              left ? QStringLiteral("%1 removed").arg(map) : QStringLiteral("%1 removed, no texture left").arg(map));
+}
+
+void AppearanceDialog::changeDisplacementAmount(double amount) {
+  const Appearance* a = current();
+  if (a == nullptr || a->library || !hasImage(*a, QStringLiteral("displacement"))) {
+    return;
+  }
+  QJsonObject texture = a->texture.json;
+  QJsonObject displacement = texture.value(QStringLiteral("displacement")).toObject();
+  displacement.insert(QStringLiteral("amount"), amount);
+  texture.insert(QStringLiteral("displacement"), displacement);
+  sendTexture(texture, QStringLiteral("displacement amount %1").arg(number(amount)));
 }
 
 void AppearanceDialog::changeTexture(const QString& key, const QJsonValue& value) {
@@ -1301,32 +1548,72 @@ void AppearanceDialog::changeTexture(const QString& key, const QJsonValue& value
 
 void AppearanceDialog::embedTexture(bool embed) {
   const Appearance* a = current();
-  if (a == nullptr || a->library || !a->hasTexture || embed == a->texture.embedded) {
+  if (a == nullptr || a->library || !a->hasTexture || embed == everyImageEmbedded(*a)) {
     return;
   }
-  QJsonObject texture = a->texture.json;
-  texture.remove(QStringLiteral("embedded"));
-  texture.remove(QStringLiteral("image_sha256"));
+  // Every image of the set (mitcad#4093): the base color's and each map's
+  // that is not as asked yet.
+  AppearanceTexture files = a->texture;
   if (embed) {
-    QFile file(a->texture.file);
-    if (a->texture.file.isEmpty() || !file.open(QIODevice::ReadOnly) || file.size() > kMaxEmbedded) {
-      m_message->setText(tr("The image cannot be embedded: %1.")
-                             .arg(a->texture.missing.isEmpty() ? tr("it cannot be read or is larger than 32 MB")
-                                                               : a->texture.missing));
-      showCurrent();
-      return;
-    }
-    texture.insert(QStringLiteral("data"), QString::fromLatin1(file.readAll().toBase64()));
+    const QString id = a->id;
+    resolveTextureMaps(files, m_host.documentFolder(), [this, id](const QString& map) {
+      try {
+        return QByteArray::fromBase64(m_host.model()
+                                          .queryObject({{QStringLiteral("query"), QStringLiteral("appearance_image")},
+                                                        {QStringLiteral("id"), id},
+                                                        {QStringLiteral("map"), map}})
+                                          .value(QStringLiteral("data"))
+                                          .toString()
+                                          .toLatin1());
+      } catch (const std::exception&) {
+        return QByteArray();
+      }
+    });
   } else {
-    // The image file at the path again: it must be there.
-    AppearanceTexture external = a->texture;
-    external.embedded = false;
-    resolveTexture(external, m_host.documentFolder(), {});
-    if (external.file.isEmpty()) {
-      m_message->setText(tr("The image stays embedded: %1. Choose an image file first.").arg(external.missing));
-      showCurrent();
-      return;
+    // The image files at the paths again: they must be there.
+    files.embedded = false;
+    for (AppearanceMap& map : files.maps) {
+      map.embedded = false;
     }
+    resolveTextureMaps(files, m_host.documentFolder(), {});
+  }
+  QJsonObject texture = a->texture.json;
+  const auto change = [&](const QString& map, bool has, bool embedded, const QString& file, const QString& missing) {
+    if (!has || embedded == embed) {
+      return true;
+    }
+    const bool base = mapIndex(map) < 0;
+    QJsonObject image = base ? texture : texture.value(map).toObject();
+    image.remove(QStringLiteral("embedded"));
+    image.remove(QStringLiteral("image_sha256"));
+    if (embed) {
+      QFile read(file);
+      if (file.isEmpty() || !read.open(QIODevice::ReadOnly) || read.size() > kMaxEmbedded) {
+        m_message->setText(tr("The image cannot be embedded: %1.")
+                               .arg(missing.isEmpty() ? tr("it cannot be read or is larger than 32 MB") : missing));
+        return false;
+      }
+      image.insert(QStringLiteral("data"), QString::fromLatin1(read.readAll().toBase64()));
+    } else if (file.isEmpty()) {
+      m_message->setText(tr("The image stays embedded: %1. Choose an image file first.").arg(missing));
+      return false;
+    }
+    if (base) {
+      texture = image;
+    } else {
+      texture.insert(map, image);
+    }
+    return true;
+  };
+  bool done = change(QStringLiteral("base_color"), a->texture.hasBase(), a->texture.embedded, files.file, files.missing);
+  for (std::size_t i = 0; done && i < files.maps.size(); ++i) {
+    const AppearanceMap& map = a->texture.maps[i];
+    done = change(QLatin1String(textureMapNames()[i]), map.present, map.embedded, files.maps[i].file,
+                  files.maps[i].missing);
+  }
+  if (!done) {
+    showCurrent();
+    return;
   }
   sendTexture(texture, embed ? QStringLiteral("embedded") : QStringLiteral("not embedded"));
 }
@@ -1404,13 +1691,31 @@ void AppearanceDialog::logLayout() {
     lines << QStringLiteral("Appearances field %1 at %2")
                  .arg(QString::fromLatin1(field.key), at(field.hex, field.hex->rect().center()));
   }
-  for (const auto& [name, field] : {std::pair<const char*, QWidget*>{"texture_path", m_texturePath},
+  // The image rows (mitcad#4093): texture_path_<map>, texture_choose_<map>
+  // and texture_remove_<map> while it shows; the base color's path and
+  // Remove also as texture_path and texture_remove, as before.
+  for (const ImageRow& row : m_imageRows) {
+    for (const auto& [name, field] : {std::pair<const char*, QWidget*>{"texture_path_", row.path},
+                                      {"texture_choose_", row.choose},
+                                      {"texture_remove_", row.remove}}) {
+      if (field->isVisibleTo(this)) {
+        lines << QStringLiteral("Appearances field %1%2 at %3")
+                     .arg(QString::fromLatin1(name), row.map, at(field, field->rect().center()));
+      }
+    }
+  }
+  const ImageRow& baseRow = m_imageRows.front();
+  for (const auto& [name, field] : {std::pair<const char*, QWidget*>{"texture_path", baseRow.path},
+                                    {"texture_displacement_amount", m_displacementAmount},
                                     {"texture_width", m_textureWidth},
                                     {"texture_height", m_textureHeight},
                                     {"texture_rotation", m_textureRotation},
                                     {"texture_projection", m_textureProjection},
                                     {"texture_embed", m_textureEmbed},
-                                    {"texture_remove", m_textureRemove}}) {
+                                    {"texture_remove", baseRow.remove}}) {
+    if (!field->isVisibleTo(this)) {
+      continue;
+    }
     lines << QStringLiteral("Appearances field %1 at %2").arg(QString::fromLatin1(name), at(field, field->rect().center()));
   }
   for (const auto& [name, button] : {std::pair<const char*, QPushButton*>{"new", m_new},

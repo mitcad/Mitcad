@@ -174,6 +174,8 @@ pub mod assembly_projection;
 pub mod projection_link;
 #[cfg(test)]
 mod projection_link_3836_tests;
+// A free edge of a surface body as a projection's source (mitcad#4138).
+pub mod free_edge_source;
 
 /// A refusal or note of a sketch edit that names the sketch's ids
 /// (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
@@ -266,6 +268,10 @@ mod trace_fit_2674_tests;
 // a circle drawn inside the face is no hole (mitcad#2903).
 #[cfg(test)]
 mod outline_set_2903_tests;
+// A text's stored edges: several pieces of a glyph contour one profile
+// segment (mitcad#2930).
+#[cfg(test)]
+mod text_edges_2930_tests;
 // A projection of a part of its source curve (mitcad#2921).
 #[cfg(test)]
 mod curve_part_2921_tests;
@@ -335,6 +341,10 @@ mod offset_labels_3468_tests;
 pub mod to_curve;
 #[cfg(test)]
 mod to_curve_3633_tests;
+// Its options: mixed paths, Keep Originals, Maximum Control Points, sharp
+// corners and end conditions (mitcad#4133).
+#[cfg(test)]
+mod to_curve_4133_tests;
 // Constraints and dimensions on fit point spline handles (mitcad#3619,
 // cloud report #1259).
 pub mod spline_handles;
@@ -396,6 +406,23 @@ mod pattern_fit_3957_tests;
 // Sharp derived offsets of a chain with an elliptical arc (mitcad#4014).
 #[cfg(test)]
 mod offset_sharp_4014_tests;
+// A dragged ellipse rim changes the radius its held points leave free
+// (mitcad#3899, GitHub mitcad/Mitcad#1348).
+#[cfg(test)]
+mod ellipse_rim_drag_3899_tests;
+// Derived offsets with sharp outer corners that stay round where the
+// offsets on either side do not cross (mitcad#4016).
+#[cfg(test)]
+mod offset_sharp_round_4016_tests;
+// A followed projection is solved in the steps of the sketch's size first;
+// the finer steps of a short aligned distance only where those turn it
+// round (mitcad#4248, GitHub mitcad/Mitcad#1475).
+#[cfg(test)]
+mod followed_steps_4248_tests;
+// A point a projection made for itself stays when curves joined to it go
+// (mitcad#4128).
+#[cfg(test)]
+mod remove_own_point_4128_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -2178,6 +2205,10 @@ pub enum ProjectionSource {
     /// point ([`datum_project::datum_curves`]); in text `F5/datum` or
     /// `xy/datum`.
     Datum(datum_project::DatumSource),
+    /// A free edge of a surface body (mitcad#4138), which has no name: by
+    /// its opening and a point on it, `{"free_edges": {"opening", "at"}}`
+    /// with the projection's `body` ([`free_edge_source`]).
+    FreeEdge(Box<free_edge_source::FreeEdgeSource>),
 }
 
 impl ProjectionSource {
@@ -2185,14 +2216,14 @@ impl ProjectionSource {
     pub fn topo(&self) -> Option<&TopoName> {
         match self {
             Self::Topo(name) => Some(name),
-            Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) => None,
+            Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
         }
     }
 
     /// The sketch's entity; None for model geometry.
     pub fn sketch(&self) -> Option<&SketchEntityRef> {
         match self {
-            Self::Topo(_) | Self::Curve(_) | Self::Datum(_) => None,
+            Self::Topo(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
             Self::Sketch(entity) => Some(entity),
         }
     }
@@ -2202,7 +2233,7 @@ impl ProjectionSource {
     pub fn curve(&self) -> Option<crate::ids::FeatureUid> {
         match self {
             Self::Curve(feature) => Some(*feature),
-            Self::Topo(_) | Self::Sketch(_) | Self::Datum(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
         }
     }
 
@@ -2211,7 +2242,16 @@ impl ProjectionSource {
     pub fn datum(&self) -> Option<datum_project::DatumSource> {
         match self {
             Self::Datum(datum) => Some(*datum),
-            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::FreeEdge(_) => None,
+        }
+    }
+
+    /// The free edge of a surface body (mitcad#4138); None for other
+    /// sources.
+    pub fn free_edge(&self) -> Option<&free_edge_source::FreeEdgeSource> {
+        match self {
+            Self::FreeEdge(free) => Some(free),
+            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) => None,
         }
     }
 }
@@ -2241,6 +2281,7 @@ impl fmt::Display for ProjectionSource {
             Self::Sketch(entity) => entity.fmt(f),
             Self::Curve(feature) => write!(f, "{feature}/curve"),
             Self::Datum(datum) => write!(f, "{datum}/datum"),
+            Self::FreeEdge(free) => free.fmt(f),
         }
     }
 }
@@ -2287,6 +2328,12 @@ impl Serialize for ProjectionSource {
                 map.insert("datum".to_owned(), Value::String(datum.to_string()));
                 Value::Object(map).serialize(s)
             }
+            // A free edge of a surface body (mitcad#4138).
+            Self::FreeEdge(free) => {
+                let mut map = Map::new();
+                map.insert("free_edges".to_owned(), free.to_value());
+                Value::Object(map).serialize(s)
+            }
         }
     }
 }
@@ -2316,6 +2363,13 @@ impl<'de> Deserialize<'de> for ProjectionSource {
                          datum like \"xy\"",
                     )
                 }),
+            // A free edge of a surface body (mitcad#4138).
+            Value::Object(mut map) if map.len() == 1 && map.contains_key("free_edges") => {
+                let free = map.remove("free_edges").unwrap_or_default();
+                free_edge_source::FreeEdgeSource::from_value(free)
+                    .map(|free| Self::FreeEdge(Box::new(free)))
+                    .map_err(D::Error::custom)
+            }
             other => SketchEntityRef::from_json(&other)
                 .map(Self::Sketch)
                 .map_err(D::Error::custom),
@@ -2694,6 +2748,12 @@ pub struct StoredGlyphs {
     /// not installed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub own: bool,
+    /// The outlines the file drew the text with, its own widths and
+    /// spacing (mitcad#2930: an imported text whose file lays it out
+    /// otherwise than the font would): they stand for the font even where
+    /// it is installed, while they fit the text.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub as_drawn: bool,
 }
 
 /// One character's stored outline (see [`StoredGlyphs`]).
@@ -2715,6 +2775,13 @@ pub struct StoredGlyph {
     /// runs that do not add up to its pieces: each piece a curve.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<Vec<u32>>,
+    /// Per contour, how many of its pieces make each edge of a profile
+    /// face, in order (mitcad#2930: an imported text whose file made a
+    /// letter's side face of several pieces): those pieces become one
+    /// curve, smooth where they meet tangentially. Empty, or a contour's
+    /// list empty: an edge per piece.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<Vec<usize>>,
 }
 
 impl StoredGlyphs {

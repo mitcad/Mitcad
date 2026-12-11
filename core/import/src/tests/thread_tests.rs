@@ -313,6 +313,13 @@ fn modelled_threads_take_the_files_diameters() {
         "{spec}"
     );
     assert!(spec.contains(" flanks 27.5000 deg"), "{spec}");
+    // Its crests and roots rounded, as the file's bodies have them
+    // (mitcad#4160): r = 0.137329 P.
+    assert_eq!(def["rounded"], true, "{def}");
+    assert!(
+        spec.contains(&format!(" rounded {:.6}", 0.137329 * 25.4 / 19.0)),
+        "{spec}"
+    );
 }
 
 /// A thread sizes its face to the thread's major diameter first, as the

@@ -289,9 +289,56 @@ void test_boss_under_a_half_torus() {
              kPi * kPi * 1500.0 * (400.0 * 400.0 - 360.0 * 360.0));
 }
 
+// A notch across the edge of the removed top beside holes put aside
+// (mitcad#4139, the stress corpus's "holes and a notch" items): a cap with
+// edges toward faces put aside was met by the offsets on its surface
+// enlarged past all its bounds, so the section of the notched side's offset
+// ran on across the notch instead of stopping where the outline turns, the
+// cap's image closed on its own and the thick solid was not done. Now only
+// the cap's wires holding such edges (the holes' rims) are left out; its
+// outer bound stays.
+//
+// A block 60 x 40 x 25, holes 4 across, 10 deep at x -26, y -6 0 6, a notch
+// 4.8 x 4.8, 12.5 deep, centred on the top's edge at y 20, walls 2: the
+// block's group (the holes' faces put aside) is the notched open box, the
+// body (60 * 40 * 25 - 4.8 * 2.4 * 12.5) less the void inside it
+// (56 * 36 * 23 less the notch grown by 2 there, 8.8 * 2.4 * 14.5); each
+// hole's group (the block's faces and the other holes' put aside) the tube
+// round it, pi (4^2 - 2^2) 10 + pi 4^2 2.
+void test_notch_across_the_edge_beside_holes_apart() {
+  const std::vector<std::pair<double, double>> holes{{-26.0, -6.0}, {-26.0, 0.0}, {-26.0, 6.0}};
+  const TopoDS_Shape holed = block_with_holes(gp_Pnt(-30.0, -20.0, 0.0), 60.0, 40.0, 25.0, 2.0, 10.0, holes);
+  const TopoDS_Shape notch = BRepPrimAPI_MakeBox(gp_Pnt(-2.4, 17.6, 12.5), 4.8, 4.8, 12.5).Shape();
+  BRepAlgoAPI_Cut cut(holed, notch);
+  CHECK(cut.IsDone());
+  const TopExp_Explorer solid(cut.Shape(), TopAbs_SOLID);
+  const TopoDS_Shape body = solid.More() ? solid.Current() : cut.Shape();
+  const Faces faces = faces_of(body, 25.0, 2.0, 10.0, holes);
+  CHECK(faces.top.size() == 1);
+  CHECK(faces.block.size() == 9);
+  std::vector<TopoDS_Face> all_holes;
+  for (const std::vector<TopoDS_Face>& hole : faces.holes) {
+    CHECK(hole.size() == 2);
+    all_holes.insert(all_holes.end(), hole.begin(), hole.end());
+  }
+  check_wall("the notched block's walls", wall_of("the notched block's walls", body, 2.0, faces.top, all_holes),
+             (60.0 * 40.0 * 25.0 - 4.8 * 2.4 * 12.5) - (56.0 * 36.0 * 23.0 - 8.8 * 2.4 * 14.5));
+  for (std::size_t h = 0; h < holes.size(); ++h) {
+    std::vector<TopoDS_Face> apart = faces.block;
+    for (std::size_t other = 0; other < holes.size(); ++other) {
+      if (other != h) {
+        apart.insert(apart.end(), faces.holes[other].begin(), faces.holes[other].end());
+      }
+    }
+    check_wall("a hole's wall beside the notch", wall_of("a hole's wall", body, 2.0, faces.top, apart),
+               kPi * (4.0 * 4.0 - 2.0 * 2.0) * 10.0 + kPi * 4.0 * 4.0 * 2.0);
+  }
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("3991", test_block_and_hole_walls_built_apart);
 MITCAD_PORT_TEST("3991", test_three_holes_reaching_past_the_side);
 MITCAD_PORT_TEST("3991", test_pin_walls_end_inside_the_rim);
 MITCAD_PORT_TEST("3991", test_boss_under_a_half_torus);
+MITCAD_PORT_TEST("3991", test_notch_across_the_edge_beside_holes_apart);

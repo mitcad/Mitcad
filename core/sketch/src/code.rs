@@ -168,6 +168,7 @@ pub fn outline(text: &SketchText, code: &SketchCode) -> Result<TextOutline, Stri
                         b: place(corners[(a + 1) % k]),
                     })
                     .collect(),
+                edges: Vec::new(),
             }
         })
         .collect();

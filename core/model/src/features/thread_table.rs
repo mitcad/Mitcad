@@ -752,6 +752,15 @@ impl ThreadStandard {
         }
     }
 
+    /// The radius of the rounded crests and roots of the standard's profile,
+    /// in pitches, where a modelled thread may have them (mitcad#4160): the
+    /// Whitworth profile's r = 0.137329 P (BSW, BSF and the parallel pipe
+    /// threads G). None for the others (the tapered ISO 7-1 threads are cut
+    /// with flat crests and roots).
+    pub fn rounding(self) -> Option<f64> {
+        matches!(self, Self::Whitworth).then_some(0.137329)
+    }
+
     /// The tolerance class a new thread gets: 6H/6g, 2B/2A, Medium.
     pub fn default_class(self, internal: bool) -> &'static str {
         match (self, internal) {

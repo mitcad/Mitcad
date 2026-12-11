@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # A Sketch Fillet refused for conflicting constraints (mitcad#1566), on
-# sketch-conflict.json's Sketch1: the upper line c6 (x 7.23 to 28.13 at y 2) and
-# the left arc c10 (clicked at (-5.3033, 5.3033), 135 degrees about its
-# centre: its radius text covers its far point) between two arcs whose centres
-# are fixed, the lines Equal (k14), the upper one 2 mm from the centre line.
+# sketch-conflict.json's Sketch1: the upper line c6 (x 0 to 15 at y 10) and
+# the fixed line c10 (x 25, y -12 to 6), which c6 meets only where both are
+# extended; c6 is Equal (k14) to the 15 mm lower line c9, and the fillet's
+# sharp corner at (25, 10) makes c6 25 mm long up to it (the Equal kept on
+# its whole side, mitcad#4086).
 #   1. The two curves selected (Ctrl adds in a sketch), Sketch Fillet with
 #      its default radius of 2: the preview fails; the panel says in one
 #      whole message, without ids, that the fillet can't hold with another
@@ -14,11 +15,10 @@
 #      over the message, in the error's again when it leaves.
 #   3. Esc: the command cancelled, nothing painted.
 # The clicks stay within the free part of the view after the fit, also in
-# session 0's 1024x768 window on Windows. The upper line is clicked at
-# x 23.5, not in its middle (mitcad#1591): the Parallel k12 has a symbol
-# beside the centre line c3 too, at c3's middle, 14 px above it, and after
-# the fit the upper line is only about 12 px above c3, so that symbol covers
-# the upper line's middle (and the 2 mm dimension's text its left part).
+# session 0's 1024x768 window on Windows. Neither line is clicked in its
+# middle (mitcad#1591), where the symbols of their constraints are: the
+# upper line at x 11.5, the fixed line at y 3, clear of its end and of the
+# centre line c3 that crosses it at y 0.
 # Run by
 # tools/ui-sketch-conflict-test.sh (Linux) and
 # tools/ui-windows-sketch-conflict-test.ps1 (Windows) and
@@ -32,12 +32,12 @@ wait-log '^Editing sketch F1 \(Sketch1\)' 30
 key F6
 wait-idle
 
-# 1. The upper line and the left arc, then Sketch Fillet.
+# 1. The upper line and the fixed line, then Sketch Fillet.
 mark
-sketch-click 23.5 2
+sketch-click 11.5 10
 expect-selection 1 0
 mark
-sketch-click -5.3033 5.3033 ctrl
+sketch-click 25 3 ctrl
 expect-selection 2 0
 mark
 command sketch.fillet

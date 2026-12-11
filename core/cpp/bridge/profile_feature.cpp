@@ -292,6 +292,8 @@ geometry::ThreadSpec thread_spec(rust::Str feature, const ThreadInput& input) {
   for (const std::uint8_t ends : input.undercut_ends) {
     spec.undercut_ends.push_back({(ends & 1U) != 0, (ends & 2U) != 0});
   }
+  // Rounded crests and roots (mitcad#4160).
+  spec.rounding = input.rounding;
   return spec;
 }
 

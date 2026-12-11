@@ -11,8 +11,10 @@ Usage: mitcad-testrun --build DIR [--measure | --schedule] [options]
        mitcad-testrun --record-ui FILE [--ui-max N] [--profiles FILE]
        mitcad-testrun --cluster-nodes [--cluster DIR]
        mitcad-testrun --on-node ADDRESS --log FILE -- COMMAND [ARGS...]
+       mitcad-testrun --step-on-node --log FILE [--node-least SIZE] [--node-memory SIZE] -- COMMAND [ARGS...]
        mitcad-testrun --serve [--cluster DIR] [--queue-socket FILE] [--queue-state FILE]
        mitcad-testrun --queue-ping [--queue-socket FILE]
+       mitcad-testrun --queue-install [--queue-program FILE] [--queue-socket FILE]
        mitcad-testrun --queue-ui FILE [--queue-host ADDRESS...] [--ui-max N] [--queue-done]
 
 Runs the build tree's ctests, each as its own `ctest -R ^name$`, measures
@@ -153,6 +155,18 @@ Cluster nodes (mitcad#2843; Linux, --schedule):
                         folder with this environment, its output into
                         --log FILE, and exits with its status, or 75 when
                         the node was lost (run it elsewhere then)
+  --step-on-node        runs the command after -- (a heavy step of the
+                        check script: the build, clippy, the crates' test
+                        build, the corpus run; mitcad#2995) on a free node
+                        in this folder with this environment, its output
+                        into --log FILE: the least loaded node with at least
+                        --node-least SIZE (default 13G) available and no
+                        other step on it (a lock per node in the cluster's
+                        folder, locks/), in a systemd scope of --node-memory
+                        SIZE (default: the node's memory less
+                        --node-reserve); exits with its status, or 75 when
+                        it did not run there (no cluster, no free node, the
+                        node lost, killed for memory): run it here then
 
 One test queue for the cluster (mitcad#2906; Unix):
   --serve               runs the queue: a service that places the ready
@@ -186,6 +200,12 @@ One test queue for the cluster (mitcad#2906; Unix):
                         does not answer
   --queue-host ADDRESS  a node the UI entries may use (repeatable)
   --queue-done          with --queue-ui: the UI step has ended
+  --queue-install       installs this runner as the queue's program (the
+                        one the queue names): the queue ends once no check
+                        asks it and its user service starts the new one,
+                        with this runner's placement rules
+  --queue-program FILE  with --queue-install: the program to replace, for
+                        a queue that does not name it
   --cargo-messages DIR  the folder where a cargo test build beside the run
                         writes its messages (MITCAD_CARGO_MESSAGES of
                         core/cargo-tests.cmake; repeatable): the crates'
@@ -371,6 +391,11 @@ pub struct Options {
     pub queue_ping: bool,
     pub queue_ui: Option<PathBuf>,
     pub queue_done: bool,
+    /// `--queue-install`: this runner becomes the queue's program
+    /// (mitcad#4054, `queue::install_command`), the one the queue names or
+    /// `--queue-program`.
+    pub queue_install: bool,
+    pub queue_program: Option<PathBuf>,
     /// The queue's socket (`queue::socket_path`) and its state file.
     pub queue_socket: Option<PathBuf>,
     pub queue_state: Option<PathBuf>,
@@ -388,6 +413,12 @@ pub struct Options {
     /// beside the run (mitcad#2964, `gate`): until it reads `ok` only the
     /// early tests start.
     pub build_gate: Option<PathBuf>,
+    /// `--step-on-node`: a heavy step of the check script on a free node
+    /// (mitcad#2995, `step_node`), with `--log` and the command; the memory
+    /// a node must have available and the step's memory limit there.
+    pub step_on_node: bool,
+    pub node_least: u64,
+    pub node_memory: Option<u64>,
     /// `--built-beside-phase`: the state file of the work `--built-beside`
     /// names (mitcad#3025, `gate::beside_read`): while it says that work
     /// still builds, those tests do not start.
@@ -450,6 +481,8 @@ impl Default for Options {
             queue_ping: false,
             queue_ui: None,
             queue_done: false,
+            queue_install: false,
+            queue_program: None,
             queue_socket: None,
             queue_state: None,
             queue_check: None,
@@ -458,6 +491,9 @@ impl Default for Options {
             queue_hosts: Vec::new(),
             cargo_messages: Vec::new(),
             build_gate: None,
+            step_on_node: false,
+            node_least: crate::step_node::DEFAULT_LEAST,
+            node_memory: None,
             built_beside_phase: None,
         }
     }
@@ -584,6 +620,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--queue-ping" => o.queue_ping = true,
             "--queue-ui" => o.queue_ui = Some(PathBuf::from(value()?)),
             "--queue-done" => o.queue_done = true,
+            "--queue-install" => o.queue_install = true,
+            "--queue-program" => o.queue_program = Some(PathBuf::from(value()?)),
             "--queue-socket" => o.queue_socket = Some(PathBuf::from(value()?)),
             "--queue-state" => o.queue_state = Some(PathBuf::from(value()?)),
             "--queue-check" => o.queue_check = Some(value()?.to_owned()),
@@ -592,12 +630,21 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--queue-host" => o.queue_hosts.push(value()?.to_owned()),
             "--cargo-messages" => o.cargo_messages.push(PathBuf::from(value()?)),
             "--build-gate" => o.build_gate = Some(PathBuf::from(value()?)),
+            "--step-on-node" => o.step_on_node = true,
+            "--node-least" => o.node_least = parse_size(value()?)?,
+            "--node-memory" => o.node_memory = Some(parse_size(value()?)?),
             "--built-beside-phase" => o.built_beside_phase = Some(PathBuf::from(value()?)),
             _ => return Err(format!("unknown option {name}")),
         }
     }
     if o.on_node.is_some() && (o.log.is_none() || o.command.is_empty()) {
         return Err("--on-node needs --log FILE and a command after --".into());
+    }
+    if o.step_on_node && (o.log.is_none() || o.command.is_empty()) {
+        return Err("--step-on-node needs --log FILE and a command after --".into());
+    }
+    if o.node_memory == Some(0) {
+        return Err("--node-memory must be above 0".into());
     }
     // --ui-cap and --record-ui read and write only the profiles; the
     // cluster's commands need no build tree either.
@@ -607,10 +654,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         || o.cluster_nodes
         || o.node_exec
         || o.on_node.is_some()
+        || o.step_on_node
         || o.serve
         || o.queue_ping
         || o.queue_ui.is_some()
-        || o.queue_done;
+        || o.queue_done
+        || o.queue_install;
     o.build = match build {
         Some(build) => build,
         None if profiles_only => PathBuf::new(),
@@ -813,6 +862,28 @@ mod tests {
     }
 
     #[test]
+    fn a_step_on_a_node_parses() {
+        let o = parse(&args(
+            "--step-on-node --log build.log -- cmake --build --preset dev",
+        ))
+        .unwrap();
+        assert!(o.step_on_node);
+        assert_eq!(o.log, Some(PathBuf::from("build.log")));
+        assert_eq!(o.command, args("cmake --build --preset dev"));
+        assert_eq!(o.node_least, 13 << 30);
+        assert_eq!(o.node_memory, None);
+        let o = parse(&args(
+            "--step-on-node --node-least 8G --node-memory 40G --log c.log -- true",
+        ))
+        .unwrap();
+        assert_eq!(o.node_least, 8 << 30);
+        assert_eq!(o.node_memory, Some(40 << 30));
+        assert!(parse(&args("--step-on-node --log x")).is_err());
+        assert!(parse(&args("--step-on-node -- true")).is_err());
+        assert!(parse(&args("--step-on-node --node-memory 0 --log x -- true")).is_err());
+    }
+
+    #[test]
     fn the_tests_built_beside_parse() {
         // check-all's crates' test builds started with the build step
         // (mitcad#2886): repeatable, none by default.
@@ -856,6 +927,12 @@ mod tests {
         // The service and its questions need no build tree (mitcad#2906).
         assert!(parse(&args("--serve --queue-socket q.sock")).unwrap().serve);
         assert!(parse(&args("--queue-ping")).unwrap().queue_ping);
+        // Installing the runner as the queue's program (mitcad#4054).
+        let o = parse(&args("--queue-install")).unwrap();
+        assert!(o.queue_install && o.queue_program.is_none());
+        let o = parse(&args("--queue-install --queue-program bin/queue")).unwrap();
+        assert_eq!(o.queue_program, Some(PathBuf::from("bin/queue")));
+        assert!(parse(&args("--queue-install --queue-program")).is_err());
         let o = parse(&args(
             "--queue-ui ui.tsv --queue-host 10.0.0.1 --queue-host 10.0.0.2 --queue-check c --queue-since 100 --queue-pid 7",
         ))

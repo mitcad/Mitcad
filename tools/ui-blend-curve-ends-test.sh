@@ -6,6 +6,9 @@
 # check-all sources: app/commands/SketchCommands.cpp tools/cli
 # check-all sources: tools/ui-scripts/blend-curve-ends-sketch.mitcad-ui tools/ui-scripts/sketch-blend-curve.json
 # check-all sources: tools/ui-scripts/blend-curve-ends-solid.mitcad-ui tools/ui-scripts/blend-curve-ends.json
+# check-all sources: app/commands/SurfaceCommands.cpp app/commands/BlendSides.cpp
+# check-all sources: core/model/src/features/blend_curve.rs core/model/src/features/blend_surface.rs
+# check-all sources: core/model/src/document/free_edge_projection.rs core/model-api/src/sketch_blend_edges.rs
 # Blend Curve's ends marked as each input is picked (mitcad#3467, GitHub
 # mitcad/Mitcad#1176), in the Floating and the Docked layout, each in the
 # light and the dark theme (the view's background follows it):
@@ -17,6 +20,11 @@
 #     pointer following the end a click takes, End 2 at its pick, a
 #     cleared pick's marker gone, one curve at both ends (Sketch), an edge
 #     of a placed component (Solid) and the ends of an edited Blend Curve;
+#     open edges of two one-face surfaces as Solid's ends (mitcad#4096),
+#     and Blend Surface between those surfaces with an open edge picked
+#     per side and with both selected before it; open edges of a surface
+#     as the Sketch tab's Curve 1 and Curve 2, projected into the sketch
+#     with the blend (mitcad#4138);
 #   - the required-pick prompt under the panel's title, logged above the
 #     first input, following the picks.
 # The first-pick pictures (blend-curve-<sketch|solid>-first-pick-<light|dark>.png

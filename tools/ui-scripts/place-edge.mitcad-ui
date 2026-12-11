@@ -46,7 +46,9 @@ wait-idle
 #    preview follows cell by cell, the zones drawn. The view zoomed out
 #    about the Target's left end first, so that its right end is not under
 #    the command panel.
+mark
 wheel-view-point 0,0,0 -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
 wait-idle
 mark
 move-view-point 280,14,-7

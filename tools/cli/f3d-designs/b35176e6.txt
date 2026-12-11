@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A grid-unit chute (27 items; mitcad#641): a base, a frame, a chute of
+# stacked rings and a catch, every size a count of grid cells. The
+# pastes and the derive keep their bodies in base features of their
+# own, the frame's slots are patterned from a paste, an align places
+# the derived slot, the rings' count is a parameter's and their pattern
+# runs against its axis, and an extrusion starts on a face. The derive
+# (item 2) of a design the file does not hold, static in the source
+# too, is parametric since mitcad#3993: a base feature of the bodies
+# the file stores for it, as for the file's own base feature. Inferred: the align's motion (its geometry
+# is not decoded), the slot's thin cut (its profile's sketch is not
+# decoded: the last sketch before it) and a cut of faces up to an
+# object (the side the history settles).
+parametric: #2,Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3
+inferred: Align1,Extrude4,Extrude11

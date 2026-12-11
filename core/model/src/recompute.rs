@@ -2329,6 +2329,7 @@ impl<'s, S> Walk<'s, S> {
             conditions: &state.bindings.suppressed_when,
             found_edges: &self.found_edges,
             positions: &self.positions,
+            body_names: &state.body_names,
         }
     }
 }

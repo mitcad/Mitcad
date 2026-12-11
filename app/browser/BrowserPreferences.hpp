@@ -195,6 +195,23 @@ inline bool activationExpandsTarget(ComponentActivationAction action) {
 bool browserLinkedRowEditInPlace();
 void setBrowserLinkedRowEditInPlace(bool on);
 
+// The room of the History list's rows (mitcad#4121, GitHub
+// mitcad/Mitcad#1384, Preferences > Display > History list row spacing),
+// the same three heights as the Browser's rows (BrowserRowSpacing,
+// spacedBrowserRowHeight) and independent of them: Standard, the default,
+// the rows as they always were; Compact shows more rows in a short list;
+// Comfortable gives roomier rows. Every window's History list follows a
+// change at once (TimelineHistoryList::setRowSpacing). The settings value
+// is the Browser's word ("compact", "standard", "comfortable"); an unknown
+// value is Standard.
+// The saved choice (settings "timeline/historyRowSpacing"), Standard
+// without one.
+BrowserRowSpacing historyRowSpacing();
+// Saves the choice and tells every window's History list
+// (historyRowSpacingChanged) when it changed; Restore Defaults saves
+// Standard.
+void setHistoryRowSpacing(BrowserRowSpacing spacing);
+
 // Tells the windows' Browsers that the preference changed.
 class BrowserPreferencesNotifier : public QObject {
   Q_OBJECT
@@ -226,6 +243,9 @@ signals:
   // Edit in Place from a linked component's row was turned on or off
   // (mitcad#3617), read again with browserLinkedRowEditInPlace().
   void linkedRowEditChanged();
+  // The History list rows' spacing changed (mitcad#4121), read again with
+  // historyRowSpacing().
+  void historyRowSpacingChanged();
 };
 
 } // namespace mitcad

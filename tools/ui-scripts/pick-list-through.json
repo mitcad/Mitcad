@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A block on a plate, one body (mitcad#4237, GitHub mitcad/Mitcad#1460, the pick list's hovered row drawn through the bodies): the plate 80 x 80 x 5 mm (x and y from -40 to 40, z from 0 to 5, F1) and the block 40 x 40 x 20 mm joined on it (x and y from -20 to 20, z from 5 to 25, F2). In the isometric view the block's back vertical edge (x -20, y 20) lies behind its top face, and the plate's top face runs on behind the block."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[-40,-40],"length":80,"width":80,"height":5,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,5],"normal":[0,0,1]},"corner":[-20,-20],"length":40,"width":40,"height":20,"operation":"join","participants":["F1.b0"]}},
+  {"expect":{"instances":1,"world_volume":64000}}
+]

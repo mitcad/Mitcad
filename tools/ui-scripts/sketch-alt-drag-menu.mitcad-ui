@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Alt during a sketch drag opens no menu (mitcad#4101, GitHub
+# mitcad/Mitcad#1407) through the real UI, on the free points of
+# tools/ui-scripts/sketch-alt-drag-menu.json:
+#   1. Printable Circle, its center clicked, Alt held while the pointer
+#      places the Diameter (no button held) and released: no menu by the
+#      keys; the circle is then placed with typed values.
+#   2. A point dragged with Alt pressed during the drag and still held at
+#      the release, released after it: placed where it is dropped, without
+#      snapping onto the circle's center there, and no menu.
+#   3. The inner point (the corner ones frame the fit; the top right one
+#      is under the orientation cube) dragged with Alt pressed and released
+#      while the button is still held: no menu.
+#   4. Alt pressed and released alone afterwards still opens the ☰ menu.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation of F1. Run by tools/ui-sketch-alt-drag-menu-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+ENTER_SKETCH
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Printable Circle, Alt held while the Diameter is placed.
+command tools.search
+focus-widget commandSearchInput
+type 'Printable Circle'
+expect-command-search 'Printable Circle' sketch.circle_printable
+mark
+key Return
+expect-log '^Command search chose sketch.circle_printable$'
+sketch-click -20 10
+sketch-move -15 10
+mark
+key-down alt
+sketch-move -13 10 alt
+sketch-move -10 10 alt
+key-up alt
+wait-idle
+expect-no-log '^Menus by the keys'
+sketch-move -10 10
+type 12
+expect-sketch-field-dimension diameter diameter 12
+key Tab
+type 120
+mark
+key Return
+wait-log '^Added printable circle, diameter 12 mm, cap angle 120 deg at \(-20, 10\) \[c[0-9]+, c[0-9]+, c[0-9]+\]$'
+key Escape
+wait-idle
+
+# 2. A point dragged with Alt pressed during the drag, held through the
+#    release: dropped freely, no menu.
+mark
+sketch-pointer press -40 -30
+sketch-pointer move -35 -20
+key-down alt
+sketch-pointer move -28 -5 alt
+sketch-pointer move -20 10 alt
+sketch-pointer release -20 10 alt
+key-up alt
+wait-log '^Dragged [cp][0-9]+ to '
+wait-idle
+expect-log '^Drag snap of [cp][0-9]+: off \(Shift or Alt\)$'
+expect-no-log '^Drag of [cp][0-9]+ dropped on '
+expect-no-log '^Menus by the keys'
+
+# 3. Alt pressed and released while the button is held.
+mark
+sketch-pointer press 20 -10
+sketch-pointer move 15 -15
+key-down alt
+sketch-pointer move 10 -20 alt
+key-up alt
+sketch-pointer move 5 -25
+sketch-pointer release 5 -25
+wait-log '^Dragged [cp][0-9]+ to '
+wait-idle
+expect-no-log '^Menus by the keys'
+
+# 4. Alt alone: the ☰ menu.
+mark
+key-down alt
+key-up alt
+wait-log '^Menus by the keys \(Alt\): '
+wait-log '^Context menu: File \| Edit \| View'
+key Escape
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'not added|TestDriver: FAIL'

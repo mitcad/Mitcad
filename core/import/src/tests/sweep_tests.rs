@@ -550,3 +550,35 @@ fn a_loft_section_of_edges_is_the_face_they_go_round() {
         report.text()
     );
 }
+
+/// A sweep whose path the decoder gives in MitCad's own form (the
+/// `.sldprt` import's helix, mitcad#2930): the path as given.
+#[test]
+fn a_sweep_along_a_path_given_in_mitcad_s_form() {
+    let helix = json!({"helix": {"center": [20.0, 10.0, 0.0], "axis": [0.0, 0.0, 1.0],
+        "x_axis": [1.0, 0.0, 0.0], "radius": 30.0, "pitch": 5.0,
+        "start_angle": 0.0, "end_angle": 12.566370614359172}});
+    let profile = json!({"kind": "profile", "sketch": "Sketch1", "sketch_timeline_index": 0});
+    let sweep = json!({"index": 1, "name": "Sweep1", "objectType": "SweepFeature", "detail": {
+        "profile": [profile], "operation": "NewBodyFeatureOperation", "isSolid": true,
+        "path": {"_fixed_path": helix}}});
+    let dump = dump(json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "sldprt", "file": "helix.sldprt"},
+        "timeline": {"items": [rectangle_sketch(0), sweep]}
+    }));
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(
+        report.items[1].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let query = json!({"query": "feature", "uid": "F2"}).to_string();
+    let answer: Value = serde_json::from_str(&doc.query(&query).unwrap()).unwrap();
+    assert_eq!(answer["def"]["type"], "sweep");
+    let path = &answer["def"]["path"]["helix"];
+    assert_eq!(path["radius"], 30.0, "{answer}");
+    assert_eq!(path["pitch"], 5.0, "{answer}");
+}

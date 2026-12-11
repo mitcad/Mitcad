@@ -1,0 +1,629 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, intersection of a face pair (BRepOffset_Tool::Inter3D): where the
+offsets' section comes in several pieces and a face is closed, one piece
+is kept, the one along the edge (RefEdge), and the run of pieces it joins
+through common vertices only where that piece does not reach past both
+ends of the edge (patch 2415). A section split at the seam of an offset
+face's periodic surface, the edge itself clear of the seam, kept the piece
+up to the seam alone; the vertex of the edge's offset, found later where
+the section meets the offsets of the faces beside, may lie past the seam,
+and the offset faces then got no loop (mitcad#2968, mitcad#4164: the ruled
+tower cut by a ball, the ball's seam turned 20 or 25 degrees about the
+tower's axis, offset 1 inside with the top face moved out 0.25 as Shell's
+cavity moves it: the corner of the top with a twisted face and the ball's
+patch beside them moves along their section past the seam; not done).
+Now the run is kept too where the piece ends at such a seam within four
+offset distances of the foot of a vertex of the edge on it
+(SeamEndNearAVertex: the corner moves that far along the section where
+the faces beside meet it at a slant) and the edge has no vertex on a seam
+of its faces (EndsOnASeam: the ends of the curve on the face at the bounds
+of the surface's own period). Where the edge was split at the seam, the
+piece ends where the edge's offset does, and where the seam lies further
+past the edge's ends (a plane cutting a cone's offset across the cone's
+seam, 13 or more offset distances away in the lab's cone cases, where the
+run made the offset invalid or hang), the piece stays alone, as before.
+
+mitcad#4164: the ball's seam turned so that it passes near a corner of a
+patch (15, 30, 60, -30 degrees) splits the patch's edge with a twisted
+face into a long edge and a short one. The short edge got a copy of the
+long edge's piece (the copy rule of patch 2418 in
+BRepOffset_Inter3d::ConnexIntByInt), the two images met at the foot of
+the seam's vertex (patch 2542), and where the short edge's offset
+vanishes (the corner of the offsets behind that foot) they overlapped:
+not done or invalid. With the top moved out at 15 degrees the short
+edge's corner moves along the section past the seam, onto the piece the
+pair never got. Now:
+- Inter3D keeps the run for an edge split at the seam too where the edge
+  runs from its seam vertex away from the piece (LeavesPieceAtSeam) and
+  the piece's seam end lies within four offset distances of the foot of
+  that vertex (SeamEndNearAVertex, that vertex alone; a section crossing
+  the offset's seam far from it, a rib's side beside a drafted boss's
+  seam, stays alone);
+- ConnexIntByInt, the pair intersected again with another of its edges,
+  adds the parts of a new piece past the pieces the pair has, also where
+  the piece runs along them;
+- its copy rule finds the split edge's corner where one of its pieces
+  crosses the offset of the face beyond its other vertex
+  (CreaseEdgeOnPiece): behind the seam vertex's foot on the shared piece,
+  the piece stays shared and the edge keeps nothing of its own (Inter2d
+  then takes the two edges with one image once, corner to corner); on
+  another piece of its own, the shared piece is the other edge's alone,
+  with no copy.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4164.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 3a276bf3..44371f5d 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -35,7 +35,9 @@
+ #include <NCollection_List.hxx>
+ #include <BRepOffset_Offset.hxx>
+ #include <BRepOffset_Tool.hxx>
++#include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <Geom_TrimmedCurve.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+@@ -1159,6 +1161,173 @@ static bool PartsNotAlongPieces(const TopoDS_Edge&              theNE,
+   return bAlong;
+ }
+ 
++//=======================================================================
++// function : CreaseEdgeOnPiece
++// purpose  : (mitcad#4164) Where the offset of theE lies on thePiece, a
++//            piece of the section of the offsets of thePair, which theE
++//            shares with the crease's other edge: theE an edge of a crease
++//            split at a vertex (the faces of thePair alone around it, a
++//            seam of one of them passing there) and ending at a corner with
++//            a further face at its other vertex. The corner of the offsets
++//            is where a piece of theImage (theE's pieces) crosses the
++//            further face's offset, the crossing nearest to the corner's
++//            vertex.
++//            1: the corner lies on thePiece behind the foot of the split
++//            vertex, on the side of the crease's other edge: theE's offset
++//            vanishes, and the other edge's image runs from its corner to
++//            this one. As copies on thePiece meeting at that foot
++//            (BRepOffset_Inter2d, mitcad#2542), the two images overlapped
++//            between the foot and the corner.
++//            2: the corner lies on another piece of theImage (the piece
++//            past the seam, the corner moved there along the section):
++//            theE's image runs from the foot to there, and thePiece is the
++//            other edge's alone.
++//            0: neither, or not such an edge.
++//=======================================================================
++static int CreaseEdgeOnPiece(
++  const TopoDS_Edge&                                                                   theE,
++  const TopoDS_Edge&                                                                   thePiece,
++  const TopoDS_Shape&                                                                  theImage,
++  const NCollection_List<TopoDS_Shape>&                                                thePair,
++  const BRepOffset_Analyse&                                                            theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& theMapSF,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theMES)
++{
++  if (thePair.Extent() != 2 || BRep_Tool::Degenerated(theE) || BRep_Tool::Degenerated(thePiece))
++  {
++    return 0;
++  }
++  const TopoDS_Shape& aF1 = thePair.First();
++  const TopoDS_Shape& aF2 = thePair.Last();
++  // the faces around each vertex of theE besides the pair's
++  TopoDS_Vertex aV[2];
++  TopExp::Vertices(theE, aV[0], aV[1]);
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aFurther[2];
++  bool                                                   bSplit[2] = {false, false};
++  for (int k = 0; k < 2; ++k)
++  {
++    if (aV[k].IsNull() || !theAnalyse.HasAncestor(aV[k]))
++    {
++      return 0;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(theAnalyse.Ancestors(aV[k])); itE.More(); itE.Next())
++    {
++      const TopoDS_Edge& aEV = TopoDS::Edge(itE.Value());
++      if (aEV.IsSame(theE) || BRep_Tool::Degenerated(aEV) || !theAnalyse.HasAncestor(aEV))
++      {
++        continue;
++      }
++      const NCollection_List<TopoDS_Shape>& aLF = theAnalyse.Ancestors(aEV);
++      bool                                  b1 = false, b2 = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator itF(aLF); itF.More(); itF.Next())
++      {
++        const bool bIs1 = itF.Value().IsSame(aF1);
++        const bool bIs2 = itF.Value().IsSame(aF2);
++        b1              = b1 || bIs1;
++        b2              = b2 || bIs2;
++        if (!bIs1 && !bIs2)
++        {
++          aFurther[k].Add(itF.Value());
++        }
++      }
++      // another edge of the same crease at the vertex
++      bSplit[k] = bSplit[k] || (b1 && b2 && aLF.Extent() == 2);
++    }
++  }
++  // one end a split of the crease with nothing else there, the other a corner
++  int iS = -1;
++  for (int k = 0; k < 2; ++k)
++  {
++    if (bSplit[k] && aFurther[k].IsEmpty() && !aFurther[1 - k].IsEmpty())
++    {
++      iS = k;
++    }
++  }
++  if (iS < 0)
++  {
++    return 0;
++  }
++  const int iC = 1 - iS;
++  // the corner: a piece of theE's image crossing the further face's offset,
++  // nearest to the corner's vertex
++  const gp_Pnt aPC     = BRep_Tool::Pnt(aV[iC]);
++  double       aBestSq = RealLast();
++  double       aTC     = 0.;
++  TopoDS_Shape aCornerPiece;
++  for (TopExp_Explorer aExpP(theImage, TopAbs_EDGE); aExpP.More(); aExpP.Next())
++  {
++    double                         aPF = 0., aPL = 0.;
++    const occ::handle<Geom_Curve>& aPCurve = BRep_Tool::Curve(TopoDS::Edge(aExpP.Current()), aPF, aPL);
++    if (aPCurve.IsNull() || BRep_Tool::Degenerated(TopoDS::Edge(aExpP.Current())))
++    {
++      continue;
++    }
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itF(aFurther[iC]); itF.More();
++         itF.Next())
++    {
++      if (!theMapSF.IsBound(itF.Value()))
++      {
++        continue;
++      }
++      TopoDS_Shape aOF = theMapSF(itF.Value()).Face();
++      if (theMES.IsBound(aOF))
++      {
++        aOF = theMES(aOF);
++      }
++      if (aOF.IsNull() || aOF.ShapeType() != TopAbs_FACE)
++      {
++        continue;
++      }
++      const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(TopoDS::Face(aOF));
++      if (aS.IsNull())
++      {
++        continue;
++      }
++      GeomAPI_IntCS aInt(new Geom_TrimmedCurve(aPCurve, aPF, aPL), aS);
++      for (int i = 1; aInt.IsDone() && i <= aInt.NbPoints(); ++i)
++      {
++        const double aSq = aInt.Point(i).SquareDistance(aPC);
++        if (aSq < aBestSq)
++        {
++          double aU = 0., aV2 = 0., aW = 0.;
++          aInt.Parameters(i, aU, aV2, aW);
++          aBestSq      = aSq;
++          aTC          = aW;
++          aCornerPiece = aExpP.Current();
++        }
++      }
++    }
++  }
++  if (aCornerPiece.IsNull())
++  {
++    return 0;
++  }
++  if (!aCornerPiece.IsSame(thePiece))
++  {
++    return 2;
++  }
++  // on thePiece: behind the foot of the split vertex?
++  double                         aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(thePiece, aF, aL);
++  const auto                     aFoot = [&](const gp_Pnt& theP, double& theT) {
++    GeomAPI_ProjectPointOnCurve aProj(theP, aC, aF, aL);
++    if (aProj.NbPoints() > 0)
++    {
++      theT = aProj.LowerDistanceParameter();
++      return;
++    }
++    theT = theP.Distance(aC->Value(aF)) <= theP.Distance(aC->Value(aL)) ? aF : aL;
++  };
++  double aTS = 0., aTE = 0.;
++  aFoot(BRep_Tool::Pnt(aV[iS]), aTS);
++  aFoot(aPC, aTE);
++  if (std::abs(aTE - aTS) <= Precision::PConfusion() || std::abs(aTC - aTS) <= Precision::PConfusion())
++  {
++    return 0;
++  }
++  return (aTC - aTS) * (aTE - aTS) < 0. ? 1 : 0;
++}
++
+ //=================================================================================================
+ 
+ //! (mitcad#3880) Whether the faces round a vertex (theLF) are not all given
+@@ -1779,10 +1948,13 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+             for (it.Initialize(aLIntE1); it.More(); it.Next())
+             {
+               const TopoDS_Edge& aNE = TopoDS::Edge(it.Value());
+-              if (AlongAPiece(aNE, C, E))
+-              {
+-                continue;
+-              }
++              // (mitcad#4164) A piece along the pieces the pair has adds
++              // its parts past them: the run of pieces across a seam
++              // (BRepOffset_Tool::Inter3D) kept for this edge, which lies
++              // past the seam from the piece the pair kept for its other
++              // edge (a crease split where a ball's seam crosses it); the
++              // part past the seam is this edge's image.
++              const bool bAlong = AlongAPiece(aNE, C, E);
+               for (it1.Initialize(aLIntE2); it1.More(); it1.Next())
+               {
+                 if (it1.Value().IsSame(aNE))
+@@ -1792,6 +1964,10 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+                   NCollection_List<TopoDS_Shape> aParts;
+                   if (!PartsNotAlongPieces(aNE, C, aParts))
+                   {
++                    if (bAlong)
++                    {
++                      break;
++                    }
+                     aNew1.Append(aNE);
+                     aNew2.Append(it1.Value());
+                     break;
+@@ -1938,15 +2114,60 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+       TopoDS_Compound aKept;
+       B.MakeCompound(aKept);
+       int aNbKept = 0, aNbDropped = 0;
++      // (mitcad#4164) the pieces the edge keeps shared with the nearest edge
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aShared;
++      bool                                                   bVanishes = false;
++      const TopoDS_Shape                                     aImageS   = Build(aS);
+       // (A piece kept too by an edge it runs along the end of, besides the
+       // edge nearest to its middle, goes to it as a copy of its own: the
+       // copies are trimmed apart, each at its own edge's neighbours. The
+       // piece itself, trimmed once at both, kept the run between them.)
+-      for (TopoDS_Iterator itE(Build(aS)); itE.More(); itE.Next())
++      for (TopoDS_Iterator itE(aImageS); itE.More(); itE.Next())
+       {
+         const TopoDS_Shape& aNE = itE.Value();
+         if (aNearest.IsBound(aNE) && !aNearest(aNE).IsSame(aS))
+         {
++          // (mitcad#4164) The edge and the nearest one the two edges of a
++          // crease split at a vertex (a seam of one of the faces passing
++          // there; CreaseEdgeOnPiece). Where the offset of one of them
++          // vanishes on the piece (the corner with the face beyond its
++          // other end lies behind the foot of the split vertex), the piece
++          // stays shared, as it was: the images of the two edges, one edge
++          // (BRepOffset_Inter2d takes consecutive edges with one image
++          // once), run from corner to corner. As copies they met at that
++          // foot, past the corner, and overlapped there; the offset face
++          // got no loop (a ball's seam passing near the corner of its patch
++          // with a twisted face and a flat face). Where this edge's corner
++          // lies on another piece of its own (past the seam), the piece is
++          // the other edge's alone, and this edge gets no copy of it.
++          const NCollection_List<TopoDS_Shape>* pLFF0  = aDMIntFF.Seek(aNE);
++          const TopoDS_Shape&                   aOwn   = aNearest(aNE);
++          const bool                            bCrease = pLFF0 != nullptr && aNE.ShapeType() == TopAbs_EDGE
++                                   && aOwn.ShapeType() == TopAbs_EDGE && Build.IsBound(aOwn);
++          const int aOnS =
++            bCrease ? CreaseEdgeOnPiece(TopoDS::Edge(aS), TopoDS::Edge(aNE), aImageS, *pLFF0, Analyse, MapSF, MES)
++                    : 0;
++          const int aOnOwn = bCrease && aOnS == 0 ? CreaseEdgeOnPiece(TopoDS::Edge(aOwn),
++                                                                       TopoDS::Edge(aNE),
++                                                                       Build(aOwn),
++                                                                       *pLFF0,
++                                                                       Analyse,
++                                                                       MapSF,
++                                                                       MES)
++                                                  : 0;
++          if (aOnS == 1 || aOnOwn == 1)
++          {
++            aShared.Add(aNE);
++            bVanishes = bVanishes || aOnS == 1;
++            B.Add(aKept, aNE);
++            ++aNbKept;
++            continue;
++          }
++          if (aOnS == 2)
++          {
++            ++aNbDropped;
++            continue;
++          }
+           ++aNbDropped;
+           const NCollection_List<TopoDS_Shape>* pLFF = aDMIntFF.Seek(aNE);
+           const TopoDS_Shape* pNF1 = pLFF ? MES.Seek(MapSF(pLFF->First()).Face()) : nullptr;
+@@ -1976,6 +2197,31 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         B.Add(aKept, aNE);
+         ++aNbKept;
+       }
++      // (mitcad#4164) An edge whose offset vanishes has the pieces it shares
++      // and none of its own (the part past a seam its run brought, which
++      // no corner bounds): its image is the other edge's.
++      if (bVanishes)
++      {
++        B.MakeCompound(aKept);
++        aNbKept = 0;
++        for (TopoDS_Iterator itE(aImageS); itE.More(); itE.Next())
++        {
++          const TopoDS_Shape& aNE = itE.Value();
++          if (aShared.Contains(aNE))
++          {
++            B.Add(aKept, aNE);
++            ++aNbKept;
++            continue;
++          }
++          ++aNbDropped;
++          const NCollection_List<TopoDS_Shape>* pLS = aDMIntE.Seek(aNE);
++          if (pLS != nullptr && pLS->Extent() == 1 && pLS->First().IsSame(aS) && myAsDes->HasAscendant(aNE)
++              && !myAsDes->HasDescendant(aNE))
++          {
++            myAsDes->Remove(aNE);
++          }
++        }
++      }
+       if (aNbDropped == 0 || aNbKept == 0)
+       {
+         continue;
+@@ -1985,7 +2231,7 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+       for (int i = 1; i <= aDMIntE.Extent(); ++i)
+       {
+         const TopoDS_Shape& aNE = aDMIntE.FindKey(i);
+-        if (!aNearest.IsBound(aNE) || aNearest(aNE).IsSame(aS))
++        if (!aNearest.IsBound(aNE) || aNearest(aNE).IsSame(aS) || aShared.Contains(aNE))
+         {
+           continue;
+         }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index fce81f49..8be8c894 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -3266,6 +3266,202 @@ static void DropBranchesAtTangentEnd(const TopoDS_Edge&
+   }
+ }
+ 
++//=======================================================================
++// function : EndsOnASeam
++// purpose  : (mitcad#2968) The ends of theEdge (1 its first, 2 its last,
++//            by its curve's parameters) that lie on the seam of the
++//            periodic surface of theFace: their parameters there at the
++//            bounds of the surface's own period (a trimmed surface's basis
++//            surface's). An edge of the input with an end there was split
++//            where the seam crosses it, and the piece of the offsets'
++//            section ending at the seam ends where the edge's offset does.
++//            theIfUnknown (both ends) where the edge has no curve on the
++//            face.
++//=======================================================================
++static int EndsOnASeam(const TopoDS_Edge& theEdge, const TopoDS_Face& theFace, const bool theIfUnknown)
++{
++  if (theFace.IsNull())
++  {
++    return 0;
++  }
++  occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(theFace);
++  while (!aSurf.IsNull() && aSurf->IsInstance(STANDARD_TYPE(Geom_RectangularTrimmedSurface)))
++  {
++    aSurf = occ::down_cast<Geom_RectangularTrimmedSurface>(aSurf)->BasisSurface();
++  }
++  if (aSurf.IsNull())
++  {
++    return 0;
++  }
++  const bool bU = aSurf->IsUPeriodic();
++  const bool bV = aSurf->IsVPeriodic();
++  if (!bU && !bV)
++  {
++    return 0;
++  }
++  double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++  aSurf->Bounds(aU1, aU2, aV1, aV2);
++  const GeomAdaptor_Surface aS(aSurf);
++  // the ends of the edge's curve on the face
++  double                          aF = 0., aL = 0.;
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theEdge, theFace, aF, aL);
++  if (aPC.IsNull())
++  {
++    return theIfUnknown ? 3 : 0;
++  }
++  TopoDS_Vertex aV[2];
++  TopExp::Vertices(TopoDS::Edge(theEdge.Oriented(TopAbs_FORWARD)), aV[0], aV[1]);
++  int aEnds = 0;
++  for (int k = 0; k < 2; ++k)
++  {
++    const gp_Pnt2d aUV = aPC->Value(k == 0 ? aF : aL);
++    // the parameter tolerances from the vertex's tolerance
++    const double aTol = 1.e-5 + (aV[k].IsNull() ? 0. : BRep_Tool::Tolerance(aV[k]));
++    bool         bOn  = false;
++    if (bU)
++    {
++      const double aTolU = aS.UResolution(aTol);
++      const double aU    = ElCLib::InPeriod(aUV.X(), aU1, aU1 + aSurf->UPeriod());
++      bOn                = aU - aU1 <= aTolU || aU1 + aSurf->UPeriod() - aU <= aTolU;
++    }
++    if (bV && !bOn)
++    {
++      const double aTolV = aS.VResolution(aTol);
++      const double aVk   = ElCLib::InPeriod(aUV.Y(), aV1, aV1 + aSurf->VPeriod());
++      bOn                = aVk - aV1 <= aTolV || aV1 + aSurf->VPeriod() - aVk <= aTolV;
++    }
++    if (bOn)
++    {
++      aEnds |= k == 0 ? 1 : 2;
++    }
++  }
++  return aEnds;
++}
++
++//=======================================================================
++// function : LeavesPieceAtSeam
++// purpose  : (mitcad#4164) Whether theRefEdge, one end of it on a seam of
++//            its faces (theRefEnds, as EndsOnASeam gives them: a crease
++//            split where the seam crosses it) and the other not, runs from
++//            that end away from thePiece, which ends at the seam of an
++//            offset face (theEnds) there: the edge lies past the seam from
++//            the piece, beside the section's piece on the other side, and
++//            the vertex of its offset at its other end lies on that piece
++//            or, where its offset vanishes, on thePiece. The run of pieces
++//            is kept for it (the nearest piece alone is the other edge's
++//            of the crease).
++//=======================================================================
++static bool LeavesPieceAtSeam(const TopoDS_Edge& theRefEdge,
++                              const int          theRefEnds,
++                              const TopoDS_Edge& thePiece,
++                              const int          theEnds)
++{
++  if (theRefEnds != 1 && theRefEnds != 2)
++  {
++    return false;
++  }
++  TopoDS_Vertex aRV[2];
++  TopExp::Vertices(TopoDS::Edge(theRefEdge.Oriented(TopAbs_FORWARD)), aRV[0], aRV[1]);
++  const int iS = theRefEnds == 1 ? 0 : 1;
++  if (aRV[0].IsNull() || aRV[1].IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt aPS = BRep_Tool::Pnt(aRV[iS]);
++  const gp_Vec aDE(aPS, BRep_Tool::Pnt(aRV[1 - iS]));
++  // the piece's end at the seam nearest to the edge's end there, and the
++  // direction into the piece from it
++  BRepAdaptor_Curve aPC(thePiece);
++  double            aBestDist = RealLast();
++  gp_Vec            aDP;
++  for (int k = 0; k < 2; ++k)
++  {
++    if ((theEnds & (k == 0 ? 1 : 2)) == 0)
++    {
++      continue;
++    }
++    const double aT = k == 0 ? aPC.FirstParameter() : aPC.LastParameter();
++    gp_Pnt       aP;
++    gp_Vec       aD;
++    aPC.D1(aT, aP, aD);
++    if (aP.Distance(aPS) < aBestDist)
++    {
++      aBestDist = aP.Distance(aPS);
++      aDP       = k == 0 ? aD : -aD;
++    }
++  }
++  if (aBestDist == RealLast() || aDP.Magnitude() <= gp::Resolution() || aDE.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  return aDE.Dot(aDP) < 0.;
++}
++
++
++//=======================================================================
++// function : SeamEndNearAVertex
++// purpose  : (mitcad#2968) Whether an end of thePiece (of theEnds, as
++//            EndsOnASeam gives them) lies within four offset distances of
++//            the foot of a vertex of theRefEdge on thePiece (the offset
++//            distance: the vertex's distance to thePiece). The vertex of
++//            the edge's offset moves along the section from that foot by
++//            a few offset distances where the faces beside meet the
++//            section at a slant (a sphere's patch nearly flat beside the
++//            top it meets); a seam further away is past any corner of the
++//            edge, and the piece stays alone (a plane cutting a cone's
++//            offset across its seam far from the edge).
++//            (mitcad#4164) Where theOnly is given (the vertex of theRefEdge
++//            on a seam of its faces, the crease split there), that vertex
++//            alone counts: the piece ends at the seam where the vertex's
++//            offset lies, the image of the split. A section crossing the
++//            offset's seam far from it (a plane beside a cone's seam, the
++//            section reaching the shrunk cone's seam above the crease's
++//            split) is not.
++//=======================================================================
++static bool SeamEndNearAVertex(const TopoDS_Edge&   thePiece,
++                               const int            theEnds,
++                               const TopoDS_Edge&   theRefEdge,
++                               const TopoDS_Vertex& theOnly = TopoDS_Vertex())
++{
++  constexpr double  kOffsets = 4.;
++  BRepAdaptor_Curve aPC(thePiece);
++  const gp_Pnt      aEnd[2] = {aPC.Value(aPC.FirstParameter()), aPC.Value(aPC.LastParameter())};
++  TopoDS_Vertex     aRV[2];
++  TopExp::Vertices(theRefEdge, aRV[0], aRV[1]);
++  for (const TopoDS_Vertex& aV : aRV)
++  {
++    if (aV.IsNull() || (!theOnly.IsNull() && !aV.IsSame(theOnly)))
++    {
++      continue;
++    }
++    const gp_Pnt  aP = BRep_Tool::Pnt(aV);
++    Extrema_ExtPC aFoot(aP, aPC);
++    double        aSqDist = RealLast();
++    gp_Pnt        aFootP;
++    for (int i = 1; aFoot.IsDone() && i <= aFoot.NbExt(); ++i)
++    {
++      if (aFoot.SquareDistance(i) < aSqDist)
++      {
++        aSqDist = aFoot.SquareDistance(i);
++        aFootP  = aFoot.Point(i).Value();
++      }
++    }
++    if (aSqDist == RealLast())
++    {
++      continue;
++    }
++    const double aOffset = std::sqrt(aSqDist);
++    for (int k = 0; k < 2; ++k)
++    {
++      if ((theEnds & (k == 0 ? 1 : 2)) != 0 && aFootP.Distance(aEnd[k]) <= kOffsets * aOffset)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+@@ -3706,6 +3902,42 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+               bShort = !bInside;
+             }
+           }
++          // (mitcad#2968) Also where the edge kept ends at the seam of an
++          // offset face's periodic surface near a vertex of RefEdge, and
++          // RefEdge has no vertex on a seam of its faces: the section runs
++          // on across the seam, and the vertex of RefEdge's offset, found
++          // later where the section meets its neighbours' offsets, may lie
++          // past it (a ball's patch beside a twisted face, the ball's seam
++          // clear of the patch, and the top face beside them moved out:
++          // the corner moves along the section, past the seam). Where
++          // RefEdge was split at the seam, the piece ends where its offset
++          // does, and stays alone, unless RefEdge runs from the seam away
++          // from the piece (mitcad#4164, LeavesPieceAtSeam: the piece is
++          // the image of the crease's other edge, and RefEdge's corner
++          // moves along the section past the seam, or its offset
++          // vanishes; BRepOffset_Inter3d::ConnexIntByInt sorts the pieces
++          // out between the two edges); a piece whose seam lies far past
++          // RefEdge's ends (SeamEndNearAVertex; for RefEdge split at the
++          // seam, past the foot of its vertex there) stays alone too.
++          if (!bShort)
++          {
++            const TopoDS_Edge& aMinEdge = TopoDS::Edge(MinAngleEdge);
++            const int          aSeamEnds =
++              EndsOnASeam(aMinEdge, F1, false) | EndsOnASeam(aMinEdge, F2, false);
++            const int aRefSeam =
++              EndsOnASeam(RefEdge, theRefFace1, true) | EndsOnASeam(RefEdge, theRefFace2, true);
++            if (aSeamEnds != 0 && aRefSeam == 0)
++            {
++              bShort = SeamEndNearAVertex(aMinEdge, aSeamEnds, RefEdge);
++            }
++            else if (aSeamEnds != 0 && (aRefSeam == 1 || aRefSeam == 2))
++            {
++              TopoDS_Vertex aRefV[2];
++              TopExp::Vertices(TopoDS::Edge(RefEdge.Oriented(TopAbs_FORWARD)), aRefV[0], aRefV[1]);
++              bShort = LeavesPieceAtSeam(RefEdge, aRefSeam, aMinEdge, aSeamEnds)
++                       && SeamEndNearAVertex(aMinEdge, aSeamEnds, RefEdge, aRefV[aRefSeam == 1 ? 0 : 1]);
++            }
++          }
+           NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aChain;
+           aChain.Add(MinAngleEdge);
+           for (bool bGrown = bShort; bGrown;)

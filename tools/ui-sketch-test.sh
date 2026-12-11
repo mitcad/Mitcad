@@ -195,7 +195,7 @@ echo "ok   not fully constrained: no lock in the browser"
 
 echo "--- Extrude the profile; the model's volume"
 ui_step "extrude (E)"                    ui_key e
-ui_step "type d1/4"                      xdotool type --delay 40 "d1/4"
+ui_step "type d1/4"                      ui_type_in "Panel Extrude input distance" "d1/4"
 ui_expect_log "Extrude Distance: d1/4 = 10 mm" "distance from the sketch's dimension"
 ui_step "OK (Enter)"                     ui_key Return
 ui_expect_log "New body Body1 (F2.b0): volume 10000.000 mm3" "40 x 25 x 10 extruded"

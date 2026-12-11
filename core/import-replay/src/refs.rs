@@ -380,12 +380,24 @@ fn beyond(boxes: &Option<Vec<[Vec3; 2]>>, k: usize, point: Vec3, within: f64) ->
 
 /// [`resolve_face`] among the bodies `keep` keeps (mitcad#161: those of
 /// the component the decoder found the face in): through the point within
-/// [`EXACT`], else within the [`geometric_tolerance`].
+/// [`EXACT`], else within the [`geometric_tolerance`]. A face of another
+/// document whose names fit faces of several of its stored bodies
+/// (`_f3d.candidates`, mitcad#4212) is the one face of the bodies of the
+/// occurrence it is in ([`bodies_for`]) that one of their places finds.
 pub fn resolve_face_where<K: Kernel>(
     doc: &Document<K>,
     fp: &Fingerprint,
     keep: &dyn Fn(BodyUid) -> bool,
 ) -> Option<(BodyUid, FaceName)> {
+    if fp.point_on_face.is_none()
+        && let Some(candidates) = fp
+            .f3d
+            .as_ref()
+            .and_then(|f| f.candidates.as_deref())
+            .filter(|c| !c.is_empty())
+    {
+        return resolve_face_candidate(doc, fp, candidates, keep);
+    }
     let point = mm3(fp.point_on_face?);
     let area = fp.area.map(|a| a * 100.0);
     let surface = fp
@@ -441,6 +453,58 @@ pub fn resolve_face_where<K: Kernel>(
     let (_, d, b, f) = wider?;
     note_deviation(d);
     Some((b, f))
+}
+
+/// The face of [`resolve_face_where`] for a reference that keeps the places
+/// of several faces its names fit (`_f3d.candidates`): each place is looked
+/// for among the bodies of the occurrence the reference is in; the face when
+/// they find one and the same face, else none.
+fn resolve_face_candidate<K: Kernel>(
+    doc: &Document<K>,
+    fp: &Fingerprint,
+    candidates: &[Fingerprint],
+    keep: &dyn Fn(BodyUid) -> bool,
+) -> Option<(BodyUid, FaceName)> {
+    // Only among the bodies of the occurrence: elsewhere a place of another
+    // part's face may meet a face by chance.
+    let object = fp.f3d.as_ref().and_then(|f| f.object_id)?;
+    doc.import_focus(object)?;
+    let mut found: Option<(BodyUid, FaceName)> = None;
+    for c in candidates {
+        let mut one = fp.clone();
+        one.geometry.clone_from(&c.geometry);
+        one.point_on_face = c.point_on_face;
+        one.normal_at_point = c.normal_at_point;
+        if let Some(f) = one.f3d.as_mut() {
+            f.candidates = None;
+            f.face_points = c.f3d.as_ref().and_then(|g| g.face_points.clone());
+        }
+        let Some(hit) = resolve_face_where(doc, &one, keep) else {
+            continue;
+        };
+        if crate::tracing() {
+            eprintln!(
+                "import: a place kept for a face of another document ({:?} at {:?} cm) finds {} of {}",
+                c.geometry.as_ref().and_then(|g| g.geometry_type.as_deref()),
+                c.point_on_face,
+                hit.1,
+                hit.0
+            );
+        }
+        match &found {
+            Some(known) if *known != hit => {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: the places kept for a face of another document find {} of {} and {} of {}",
+                        known.1, known.0, hit.1, hit.0
+                    );
+                }
+                return None;
+            }
+            _ => found = Some(hit),
+        }
+    }
+    found
 }
 
 /// Whether the face [`resolve_face`] gives for a fingerprint decoded from
@@ -1086,6 +1150,35 @@ fn resolve_vertex_within<K: Kernel>(
             {
                 return Some(((body.uid, name), geom::distance(q, target)));
             }
+        }
+        // Where no group of the faces through the point names a vertex
+        // there (mitcad#4134: eight faces of two crossing round bars
+        // through one corner of a moved body), the body's vertex at the
+        // place by the kernel's own name for it, as Replace Component
+        // matches vertices (mitcad#2677): the nearest, by name among
+        // equally near ones.
+        let mut near: Vec<(f64, String)> = kernel
+            .vertex_positions(body.shape)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(name, q)| {
+                let d = geom::distance(q, target);
+                (d < tolerance).then_some((d, name?))
+            })
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        if crate::tracing() {
+            eprintln!(
+                "import:   vertex at {target:?}: {} faces through it ({on:?}) name none there; \
+                 the vertices there {near:?}",
+                on.len()
+            );
+        }
+        if let Some((d, name)) = near
+            .into_iter()
+            .find_map(|(d, n)| Some((d, n.parse::<VertexName>().ok()?)))
+        {
+            return Some(((body.uid, name), d));
         }
     }
     None
@@ -1752,6 +1845,75 @@ pub(crate) fn compare_bodies<K: Kernel>(
             report.uid = Some(*uid);
             report.mitcad_volume = Some(mine.volume);
             report.mitcad_faces = (mine.faces > 0).then_some(mine.faces);
+            // Which faces make a face count or a volume differ
+            // (`MITCAD_IMPORT_TRACE`): those of either body with no face of the
+            // other of the same surface kind and area (mitcad#2930).
+            if crate::tracing()
+                && (mine.faces != sig.faces
+                    || ((mine.volume - sig.volume) / sig.volume).abs() > 1e-7)
+                && let (Ok(a), Ok(b)) = (kernel.faces(shape), kernel.faces(&body.shape))
+            {
+                // (With each face's surface where the kernel gives it: the
+                // axes and radii of pieces that may be of one surface.)
+                let ga = kernel.face_geometries(shape).unwrap_or_default();
+                let gb = kernel.face_geometries(&body.shape).unwrap_or_default();
+                let unmatched =
+                    |x: &[mitcad_model::kernel::FaceInfo],
+                     y: &[mitcad_model::kernel::FaceInfo],
+                     geometry: &[(Vec<String>, SurfaceGeometry)]| {
+                        x.iter()
+                            .enumerate()
+                            .filter(|(_, f)| {
+                                !y.iter().any(|g| {
+                                    g.surface == f.surface
+                                        && (g.area - f.area).abs() <= 1e-6 * f.area.max(1.0)
+                                })
+                            })
+                            .map(|(i, f)| {
+                                format!(
+                                    "{} {:.3} {:?} {:?}",
+                                    f.surface,
+                                    f.area,
+                                    f.names.first(),
+                                    geometry.get(i).map(|g| &g.1)
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                eprintln!(
+                    "import: {uid}: faces only in the replay {:?}; only in the file {:?}",
+                    unmatched(&a, &b, &ga),
+                    unmatched(&b, &a, &gb)
+                );
+                // Where they differ: the pieces of each body outside the
+                // other, each with its volume and centre (or why not).
+                let outside = |x: &K::Shape, y: &K::Shape| {
+                    kernel
+                        .boolean(mitcad_model::BooleanOp::Cut, &[x], y)
+                        .map(|out| {
+                            out.pieces
+                                .iter()
+                                .filter_map(|p| kernel.mass_properties(&p.shape).ok())
+                                .filter(|m| m.volume > 1e-6)
+                                .map(|m| {
+                                    format!(
+                                        "{:.3} mm3 at [{:.3}, {:.3}, {:.3}]",
+                                        m.volume, m.center[0], m.center[1], m.center[2]
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                };
+                // (Only where the face counts agree: a body of many faces
+                // that differs in them is not cut for the trace.)
+                if mine.faces == sig.faces {
+                    eprintln!(
+                        "import: {uid}: material only in the replay {:?}; only in the file {:?}",
+                        outside(shape, &body.shape),
+                        outside(&body.shape, shape)
+                    );
+                }
+            }
             report.volume_difference = Some((mine.volume - sig.volume) / sig.volume);
             // Its placement against the file's (mitcad#1802).
             report.center_distance = Some(geom::distance(mine.center, sig.center));
@@ -1770,7 +1932,12 @@ pub(crate) fn compare_bodies<K: Kernel>(
             // take minutes (a fallback's body is the file's own), and of nearly
             // coincident ones may never return (a corpus design: 192
             // against 209 faces, the volumes 7e-5 apart).
-            let identical = mine.distance(sig) <= 1e-4;
+            // (Their volumes to 1e-6 too: a body a few millionths off in
+            // volume is compared, so that its deviation, not its volume,
+            // tells whether it is within the geometric tolerance, mitcad#224
+            // and #2930: a chamfer on a pipe thread's taper.)
+            let identical = mine.distance(sig) <= 1e-4
+                && ((mine.volume - sig.volume) / sig.volume).abs() <= 1e-6;
             let in_time = crate::since(started).as_secs_f64() < COMPARE_SECONDS;
             if compare
                 && !identical
@@ -3732,12 +3899,15 @@ mod dressup_tests {
         placed.length = Some(1.0);
         assert!(by_stored_curve(&placed).is_none());
         // An edge the decoder looked for in a state and did not find keeps
-        // its reason; one whose item's own state no history holds does not.
+        // its reason; one whose item's own state no history holds does not,
+        // nor one of a suppressed item a face of which an item suppressed
+        // before it would make (mitcad#4177).
         for (found, by_curve) in [
             ("a face of the edge is not in the history state", false),
             ("no edge between the faces named", false),
             ("no ASM history holds state 12", true),
             ("the item has no ASM state", true),
+            (mitcad_f3d_design::inputs::NO_STATE_UNMADE_FACE, true),
         ] {
             let mut input = unresolved(Some(vec![stored_circle(3.0, r)]));
             if let Some(f) = input.f3d.as_mut() {

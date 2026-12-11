@@ -870,6 +870,24 @@ the body and of its faces and their textures' base colour images
   shows in the shaded and the rendered view clearly darker than the
   untinted Cherry and still a warm brown; `tools/ui-texture-tint-look.sh
   <dir>` keeps the pictures of both views.
+- **Displacement** (mitcad#4093): a texture's `displacement` map
+  (commands.md "Displacement maps and sets without a base colour image";
+  `AppearanceMap::amount`, `MaterialData::displacementMap` and
+  `displacementAmount`, sent to the worker as the texture's
+  `displacement` and `displacement_amount`) is a grey height read as
+  data with the set's projection: white stands the amount (mm) above
+  black. Cycles shades it with a Bump node in object space (Distance the
+  amount, Strength 1; Cycles evaluates the height at neighbouring points
+  itself), whose normal goes to the Principled BSDF, over the normal
+  map's when there is one; amount 0 adds no node. The mesh is not moved
+  or subdivided (no true displacement), so outlines and shadows cast by
+  the shape stay as they are. The shaded view, the swatches and the
+  exports leave it out. A set without a base colour image
+  (`AppearanceTexture::hasBase`) renders its maps over the base colour
+  and is not reported missing. `mitcad-render --maps-test` checks that a
+  height of one grey and amount 0 change nothing, that ridges 2.5 mm high
+  do (also without a base colour image), and that the map and its amount
+  reach the worker.
 - **Maps in Cycles** (mitcad#314): every map uses the base colour's
   projection (the same Mapping nodes; per box plane an Image Texture
   node, mixed as the base colour). The roughness, metalness and
@@ -1375,7 +1393,12 @@ one.
   is not saved), the format follows the image's extension unless given.
   `--view` is a named view, or a standard view (front, back, left, right,
   top, bottom, iso) fitted orthographically to the bodies' bounding
-  sphere; by default the design's Home view, else iso. Without a view
+  sphere; by default the design's Home view, else iso. The sphere is
+  around the bodies' box as the model measures it, the box of their
+  trimmed faces (`geometry::bounding_box`), not OCCT's plain box, which
+  boxes a face without a mesh by its surface's control points: a
+  supplier's castor 70 mm across, whose spline faces had control points
+  half a metre away, came out as a speck (mitcad#4275). Without a view
   the aspect is width x height. The view's background is the 3D view's
   default light gradient. The worker is `--worker`, else
   `MITCAD_RENDER_WORKER`, else `mitcad-render` next to `mitcad-cli` (in

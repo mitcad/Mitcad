@@ -13,6 +13,16 @@
 //! narrowest (its bore, not a recess on the face around it or a
 //! counterbore behind it) the middle between the walls is the hole's
 //! centre, across a round hole and along and across an elongated one.
+//!
+//! The depths run through the connector as far as the generator reads a
+//! hole's loops (20 mm), so that a bore behind a deep recess is found
+//! (mitcad#3734: a bracket's bore 8 mm behind its face), and end where
+//! the opening widens past the hole (a counterbore, or the space behind
+//! the leg). Of depths equally narrow across, the one with the shortest
+//! opening along the hole is its bore, as the generator takes the
+//! narrowest loop and of those the smallest: an elongated hole whose end
+//! slopes into the corner (longer on the face than at the back) has its
+//! centre where it is shortest, not on the face.
 
 use std::collections::BTreeMap;
 
@@ -24,8 +34,22 @@ use crate::transform::Transform;
 /// How far a hole frame may lie from its hole's centre, mm.
 pub const ON_HOLE: f64 = 0.5;
 
-/// The depths behind a frame's face the hole is measured at, mm.
-const DEPTHS: [f64; 10] = [0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0];
+/// The first depth behind a frame's face the hole is measured at, and the
+/// step to the next, mm: off the whole and half millimetres a connector's
+/// faces usually lie on.
+const FIRST_DEPTH: f64 = 0.25;
+const DEPTH_STEP: f64 = 0.5;
+
+/// How far behind its face a hole is measured, mm: as far as the parts
+/// library's generator reads its loops (`connector_holes.py`, `BEHIND`).
+const DEEPEST: f64 = 20.0;
+
+/// An opening this much longer (mm) than at the depth before, across or
+/// along, is past the hole: a counterbore or the space behind the leg.
+const WIDER: f64 = 1.0;
+
+/// Two widths this close (mm) are the same.
+const SAME_WIDTH: f64 = 0.01;
 
 /// How far a ray looks for a hole's wall, mm.
 const REACH: f64 = 25.0;
@@ -76,9 +100,16 @@ pub fn hole_fit<K: Kernel>(
 ) -> Result<HoleFit, KernelError> {
     let [origin, x, y, z] = parts(frame);
     let back = |v: V3| scale(v, -1.0);
-    let mut best: Option<(f64, [f64; 2])> = None;
-    for depth in DEPTHS {
+    // The narrowest opening so far: its width, its area and the frame's
+    // offset from its middle.
+    let mut best: Option<(f64, f64, [f64; 2])> = None;
+    // The spans (along x, along y) at the depth before, once the hole is
+    // seen.
+    let mut before: Option<[f64; 2]> = None;
+    let mut depth = FIRST_DEPTH;
+    while depth < DEEPEST {
         let at = sub(origin, scale(z, depth));
+        depth += DEPTH_STEP;
         let mut walls = [0.0; 4];
         let mut found = true;
         for (k, direction) in [x, back(x), y, back(y)].into_iter().enumerate() {
@@ -91,15 +122,29 @@ pub fn hole_fit<K: Kernel>(
             }
         }
         if !found {
+            // Material, or open on a side: before the hole a recess open
+            // to an edge, after it the hole has ended.
+            if before.is_some() {
+                break;
+            }
             continue;
         }
-        let width = (walls[0] + walls[1]).min(walls[2] + walls[3]);
+        let spans = [walls[0] + walls[1], walls[2] + walls[3]];
+        if before.is_some_and(|b| spans[0] > b[0] + WIDER || spans[1] > b[1] + WIDER) {
+            break;
+        }
+        before = Some(spans);
+        let width = spans[0].min(spans[1]);
+        let area = spans[0] * spans[1];
         let off = [(walls[0] - walls[1]) / 2.0, (walls[2] - walls[3]) / 2.0];
-        if width <= WIDEST && best.is_none_or(|(w, _)| width < w - 1e-9) {
-            best = Some((width, off));
+        let narrower = best.is_none_or(|(w, a, _)| {
+            width < w - SAME_WIDTH || (width <= w + SAME_WIDTH && area < a - 1e-9)
+        });
+        if width <= WIDEST && narrower {
+            best = Some((width, area, off));
         }
     }
-    Ok(best.map_or(HoleFit::NoHole, |(_, off)| HoleFit::On(off)))
+    Ok(best.map_or(HoleFit::NoHole, |(_, _, off)| HoleFit::On(off)))
 }
 
 /// What is wrong with a slot connector's hole frames against its bodies

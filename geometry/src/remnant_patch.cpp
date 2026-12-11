@@ -47,6 +47,7 @@
 
 #include "mitcad/geometry/naming.hpp"
 
+#include "corner_filling.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
 #include "util.hpp"
@@ -56,10 +57,8 @@ namespace {
 
 using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
 
-// How closely a patch must meet the faces round it: position (mm) and the
-// angle between the normals (radians), as a setback corner's (corner.cpp).
-constexpr double kPatchGap = 1.0e-4;
-constexpr double kPatchAngle = 1.0e-2;
+// (How closely a patch must meet the faces round it, kPatchGap and
+// kPatchAngle, as a setback corner's: corner_filling.hpp.)
 
 // The images of a face of the body in the split shape: its pieces, or
 // itself when the split left it (or there was nothing to split).
@@ -602,8 +601,9 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
         area += area_of(hole(h));
       }
       // Tangent where the faces outside should run on into it, through the
-      // edges elsewhere.
-      BRepOffsetAPI_MakeFilling filling(3, 15, 2, false, 1.0e-5, kPatchGap, kPatchAngle, 0.1, 8, 9);
+      // edges elsewhere. The approximation keeps the tangency
+      // (corner_filling.hpp, mitcad#4222).
+      CornerFilling filling;
       int bounds = 0;
       bool tangent = false;
       for (int h = 1; h <= hole.Extent(); ++h) {

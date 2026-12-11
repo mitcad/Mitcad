@@ -72,7 +72,9 @@ constexpr double kDressupReach = 0.03;
 // smoothly (no input boundary on a short ray to its foot on such a face's
 // surface; the edge's faces planes, cylinders, cones, spheres and tori),
 // nor over both faces of the next edge an end of the edge runs on into
-// (mitcad#2943):
+// (mitcad#2943), nor, past the face's edge at an end of the edge, under
+// the face at that end (or one continuing that edge's other face smoothly
+// there) as the kernel grew it over the dressup's end (mitcad#3986):
 // "The fillet hangs 0.5 mm past the edge of the face beside it …", its
 // places the made face, the face beside it and the farthest point; and a
 // face of the result on the surface of the input's face it is named after

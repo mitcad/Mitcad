@@ -333,6 +333,14 @@ let a = s.analyze();                           // a.dof, a.body_dof, a.redundant
   5e-8 rad from square, each on one of three square planes, hold
   (`tests/rigid/rigid_constraints.rs`), as the parts of an imported
   assembly whose faces are square only to the file's precision do.
+  The bodies then end at the first place, from where the iteration
+  started, where every residual is within the conflict tolerance (the
+  start itself when the rows already agree that well there), not at the
+  least-squares place: rows that disagree a little along nearly parallel
+  faces have that place far along what they leave nearly free, and the
+  iteration walked there (mitcad#4025: an imported assembly whose every
+  row held where its parts were turned 2.9e-4 rad and its frames and
+  profiles slid 10 mm apart in one solve).
 - **Drag.** `drag(body, point, target)` turns the body about `point`,
   so the point's motion is the body's translation, a goal of the sketch
   solver's drag iteration; targets are let go (read the values to drive
@@ -373,11 +381,29 @@ joint's motion; its target is a target row, named in dependencies.
   the other moves; a's side when neither is related before
   (mitcad#4006: a constraint between a frame that earlier constraints
   place and a part not yet placed moved the frame off them, and the
-  iteration then moved both part of the way). The motion:
+  iteration then moved both part of the way). Where both are related
+  before, the side whose move takes fewer of the joints and constraints
+  before it off (leaves them farther from holding than they are) moves,
+  the one related first staying when they take as many off (mitcad#4245:
+  a holder held on a plane by an earlier constraint and an end cap held
+  to a third part by two, made concentric; the holder, related first,
+  stayed and the end cap moved off its constraints, where the holder
+  slides along its plane and keeps everything). The motion:
   the z axis turned onto b's (or across it, or to the angle) about a's
   origin, then x turned to the twist, then a's origin moved to the
   coordinates the parts ask for. It joins nothing: what it leaves free
   is left to the iteration.
+- **What the placing moved moves first** (mitcad#4245). Where a
+  constraint placed a side, the bodies no placing of that solve moved
+  cost `STAY_WEIGHT` (10⁶) times as much to move in the iteration
+  (`RigidSystem::solve` only; drags and the rank analysis weigh as
+  before): the rows that placing left off are taken up by the bodies it
+  moved, along what their constraints leave free, and the others move by
+  a millionth of that; they still move where the rows cannot hold
+  otherwise. Before, every body of the loop moved part of the way (the
+  end cap above: made concentric, then a face of the holder on a plane of
+  the end cap, which turns the holder about a point off the axis; the
+  iteration moved the end cap 6.3 mm to put the axes back together).
 - **Turning over.** `Parallel` and `Twist` hold both ways; a run that
   ends with z (or x) the wrong way turns the side's body half a turn about
   b's x axis (z for a twist) through a's origin and iterates again.
@@ -539,6 +565,15 @@ about its diameter) is that curve's geometry and no relation's
 redundancy. A curve is determined when its points and own unknowns are;
 curve parameters are auxiliary. `drag_with` takes fitted spline end
 tangents (`SpatialTangentGoal`) as soft goals.
+
+### Splines through points outside a sketch
+
+`fit_spline_through(points, start, end)` (mitcad#4130, `fit_spline.rs`)
+gives the open cubic B-spline (`FitSpline`: degree, knots, poles) through
+points in space with the fitted splines' interpolation: chord length
+parameters, a knot at each inner point, C2 throughout, each end natural or
+leaving along a given direction. The model's Curve Through Points makes
+its spline with it, so that it runs as the same points sketched would.
 
 ## Performance
 

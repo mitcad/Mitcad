@@ -88,7 +88,26 @@ std::optional<double> curve_on_surface_gap(const TopoDS_Edge& edge, const TopoDS
   if (!check.IsDone() || !std::isfinite(check.MaxDistance())) {
     return std::nullopt;
   }
-  return check.MaxDistance();
+  // The check's optimiser can stop at a local maximum: on a filled face
+  // whose surface was approximated again (port patch 4214) it reported
+  // 9.2e-5 where points evenly along the edge lie up to 1.86e-4 apart
+  // (geometry.surface_modelling's G1 loops, Windows). The larger of it and
+  // an even sampling of both curves at the same parameters.
+  double gap = check.MaxDistance();
+  const BRepAdaptor_Curve along(edge);
+  const BRepAdaptor_Curve on_face(edge, face);
+  const double first = along.FirstParameter();
+  const double last = along.LastParameter();
+  constexpr int kSamples = 256;
+  for (int i = 0; i <= kSamples; ++i) {
+    const double t = first + (last - first) * static_cast<double>(i) / kSamples;
+    const double d = on_face.Value(t).Distance(along.Value(t));
+    if (!std::isfinite(d)) {
+      return std::nullopt;
+    }
+    gap = std::max(gap, d);
+  }
+  return gap;
 }
 
 namespace {

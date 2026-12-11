@@ -716,6 +716,19 @@ fn a_refined_wish_fills_the_feedback_form_without_a_card() {
 }
 
 #[test]
+fn closing_the_message_band_runs_without_a_card() {
+    // ui_close_message (mitcad#4286) does what the band's close button
+    // does: the message stays in its stub and the history, the design is
+    // not touched, so it runs as a read in every mode.
+    for mode in ["ask", "model", "all"] {
+        let decided = approval("ui_close_message", json!({}), mode, json!([]));
+        assert_eq!(decided["verdict"], "run", "{mode}");
+        assert_eq!(decided["kind"], "read", "{mode}");
+        assert_eq!(decided["path"], Value::Null, "{mode}");
+    }
+}
+
+#[test]
 fn a_message_names_the_design_s_length_unit_when_it_is_not_millimetres() {
     // mitcad#1452: an agent told only "lengths are millimetres" took the
     // user's 0.875 in a design in inches as 0.875 mm.

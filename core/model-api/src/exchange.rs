@@ -86,9 +86,10 @@ pub(super) struct ExportCommand {
     /// centred on the plate (mitcad#731).
     #[serde(default)]
     on_bed: bool,
-    /// 3MF (mitcad#856): per body (uid or name), the occurrences whose
-    /// placements are written (`O1/O4` or `Arm:1/Pin:2`, `""` the design
-    /// itself; an empty list all of them).
+    /// Per body (uid or name), the occurrences whose placements are
+    /// written (`O1/O4` or `Arm:1/Pin:2`, `""` the design itself; an empty
+    /// list all of them): 3MF since mitcad#856, every format since
+    /// mitcad#4107 (Export… of the occurrences picked).
     #[serde(default)]
     occurrences: BTreeMap<String, Vec<String>>,
     /// 3MF on the print bed (mitcad#856): occurrences sent whole, each

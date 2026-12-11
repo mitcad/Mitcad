@@ -6,6 +6,7 @@
 // reports it as a click on it would, so the selection, a command's active
 // input or the sketch takes it as such a click.
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -202,11 +203,21 @@ void OcctViewer::hoverPickListRow(int row) {
                        : object->HasHilightMode() ? object->HilightMode()
                        : object->HasDisplayMode() ? object->DisplayMode()
                                                   : m_context->DisplayMode();
+      // In sight as the view's hover draws it, against the scene's depth;
+      // then again through the bodies (mitcad#4237, GitHub
+      // mitcad/Mitcad#1460): an item behind a body is why the list was
+      // opened, so the whole edge, face, vertex or sketch item shows, its
+      // hidden part too, in the hover's colour (a face fainter there, its
+      // boundary opaque), as the Browser's hover draws a row's bodies.
+      // That layer writes no depth and nothing in it can be picked.
+      const std::array<occ::handle<Prs3d_Drawer>, 2> looks{{style, hoverThroughStyle(style)}};
       manager->BeginImmediateDraw();
-      if (entry.owner->IsAutoHilight()) {
-        entry.owner->HilightWithColor(manager, style, mode);
-      } else {
-        object->HilightOwnerWithColor(manager, style, entry.owner);
+      for (const occ::handle<Prs3d_Drawer>& look : looks) {
+        if (entry.owner->IsAutoHilight()) {
+          entry.owner->HilightWithColor(manager, look, mode);
+        } else {
+          object->HilightOwnerWithColor(manager, look, entry.owner);
+        }
       }
       manager->EndImmediateDraw(m_viewer);
     }

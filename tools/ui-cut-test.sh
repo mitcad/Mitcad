@@ -27,7 +27,7 @@ ui_step "opposite corner"                ui_view_click 65 41
 ui_expect_log "Added rectangle" "rectangle created"
 ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 ui_step "extrude (E)"                    ui_key e
-ui_step "type the distance"              xdotool type "20"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "20"
 ui_step "confirm (Enter)"                ui_key Return
 ui_expect_log "Added extrude (New Body), distance 20" "block extruded"
 
@@ -45,7 +45,7 @@ ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 # 30 mm up from the sketch plane, through the 20 mm block: it goes into the
 # block, so Extrude chooses Cut itself (mitcad#289).
 ui_step "extrude (E)"                    ui_key e
-ui_step "type the distance"              xdotool type "30"
+ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "30"
 ui_expect_log "Extrude: automatic Operation = Cut" "Cut chosen: the tool goes into the block"
 if [ -n "$SHOT" ]; then
   ui_capture "$SHOT"

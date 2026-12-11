@@ -2544,10 +2544,6 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 reikalauja %2 baitų faile iš %3</translation>
     </message>
     <message>
-        <source>%1 close on themselves with a curve among them</source>
-        <translation>%1 uždaryti ant savęs su kreive tarp jų</translation>
-    </message>
-    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 uždaro kilpą, kurio URDF negali laikyti (jis turi medį): paliktas</translation>
     </message>
@@ -3290,10 +3286,6 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>%1 has colours on its triangles but none of its own</source>
         <translation>%1 turi spalvas ant trikampių, bet neturi savo spalvų</translation>
-    </message>
-    <message>
-        <source>%1 has curves besides lines: curves: %2, lines: %3</source>
-        <translation>%1 turi kreives be linijų: kreivės: %2, linijos: %3</translation>
     </message>
     <message>
         <source>%1 has dof %2</source>
@@ -12004,6 +11996,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1: tik kiekiai ir skaičiai turi vienetą, o ne %2</translation>
     </message>
     <message>
+        <source>%1: only the displacement map takes an amount</source>
+        <translation>%1: tik poslinkio žemėlapis priima dydį</translation>
+    </message>
+    <message>
         <source>%1: only the roughness and metalness maps take a factor</source>
         <translation>%1: tik šiurkštumo ir metališkumo žemėlapiai turi veiksnį</translation>
     </message>
@@ -12154,6 +12150,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>%1: the B-rep data ends early: %2</source>
         <translation>%1: B-rep duomenys baigiasi anksti: %2</translation>
+    </message>
+    <message>
+        <source>%1: the amount must be from 0 to %2 mm, got %3</source>
+        <translation>%1: dydis turi būti nuo 0 iki %2 mm, gauta %3</translation>
     </message>
     <message>
         <source>%1: the appearance %2 is not one of the material&apos;s others</source>
@@ -12492,8 +12492,196 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 nėra MitCad bibliotekos ar mokymų saugykla (%2 arba %3 jos šaknyje)</translation>
     </message>
     <message>
+        <source>    (%1 more from the builder)
+</source>
+        <translation>    (dar %1 iš konstruktoriaus)
+</translation>
+    </message>
+    <message>
+        <source>    not read: %1
+</source>
+        <translation>    nenuskaityta: %1
+</translation>
+    </message>
+    <message>
+        <source>  boxes: %1 of %2 parts within their stored boxes
+</source>
+        <translation>  gaubiančios dėžės: %1 iš %2 detalių yra savo saugomose dėžėse
+</translation>
+    </message>
+    <message>
+        <source>  feature history: %1; %2
+</source>
+        <translation>  modeliavimo operacijų istorija: %1; %2
+</translation>
+    </message>
+    <message>
+        <source>  feature history: not read (%1)
+</source>
+        <translation>  modeliavimo operacijų istorija: nenuskaityta (%1)
+</translation>
+    </message>
+    <message>
+        <source>  mates%1: %2 read, %3 in %4 joints%5, %6 not mapped; frames on faces: %7 of %8 sides
+</source>
+        <translation>  sąryšiai%1: nuskaityta %2, %3 įtraukta į %4 jungtis%5, %6 nesusieta; rėmai ant sienų: %7 iš %8 pusių
+</translation>
+    </message>
+    <message>
+        <source> of opening %1</source>
+        <translation> angos %1</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a curve of the sketch is a place [x, y] in sketch coordinates</source>
+        <translation>eskizo kreivės „at%1“ yra vieta [x, y] eskizo koordinatėmis</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a model edge is where it was picked, [x, y, z] in its component&apos;s coordinates</source>
+        <translation>modelio briaunos „at%1“ yra vieta, kur ji pasirinkta, [x, y, z] jos komponento koordinatėmis</translation>
+    </message>
+    <message>
+        <source>&quot;body&quot; is a body&apos;s uid like &quot;F2.b0&quot;</source>
+        <translation>„body“ yra kūno uid, pavyzdžiui, „F2.b0“</translation>
+    </message>
+    <message>
+        <source>&quot;curve%1&quot; is a model edge, which is projected into the sketch before the blend</source>
+        <translation>„curve%1“ yra modelio briauna, kuri prieš jungtį projektuojama į eskizą</translation>
+    </message>
+    <message>
+        <source>%1 %2: it names no body</source>
+        <translation>%1 %2: jis nenurodo jokio kūno</translation>
+    </message>
+    <message>
+        <source>%1 appearances made, expected %2</source>
+        <translation>Sukurta išvaizdų: %1, tikėtasi %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
+        <translation>%1 nepavyko sujungti su %2: sujungtas kūnas jo neįtrauktų, kaip gali nutikti, kai jų sienos liečiasi arba guli tiksliai viena ant kitos; pastumkite jį nedaug</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount or join it in a separate Combine</source>
+        <translation>%1 nepavyko sujungti su %2: sujungtas kūnas jo neįtrauktų, kaip gali nutikti, kai jų sienos liečiasi arba guli tiksliai viena ant kitos; pastumkite jį nedaug arba sujunkite jį atskiru Sujungti</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave them out, as can happen where their faces touch or lie exactly on each other; move them by a small amount or join them in a separate Combine</source>
+        <translation>%1 nepavyko sujungti su %2: sujungtas kūnas jų neįtrauktų, kaip gali nutikti, kai jų sienos liečiasi arba guli tiksliai viena ant kitos; pastumkite juos nedaug arba sujunkite juos atskiru Sujungti</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>Skylės su kūginiu įgilinimu (%1) išklojamos kaip apvalios skylės didžiausiu skersmeniu lakšto viduje: lakšto skylės pjaunamos statmenai jam</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>Skylės su kūginiu įgilinimu (%1) išklojamos kaip apvalios skylės mažiausiu skersmeniu lakšto viduje: lakšto skylės pjaunamos statmenai jam</translation>
+    </message>
+    <message>
+        <source>%1 distances or lengths between points off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 atstumai ar ilgiai tarp taškų ne eskizo plokštumoje išsaugoti kaip failo atstumai erdvėje</translation>
+    </message>
+    <message>
+        <source>%1 has no free edge where the end was picked</source>
+        <translation>%1 neturi laisvos briaunos ten, kur pasirinktas galas</translation>
+    </message>
+    <message>
+        <source>%1 has no result before the sketch</source>
+        <translation>%1 neturi rezultato prieš eskizą</translation>
+    </message>
+    <message>
+        <source>%1 is a body of %2, not of %3</source>
+        <translation>%1 yra %2 kūnas, o ne %3</translation>
+    </message>
+    <message>
+        <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
+        <translation>%1 yra paviršiaus atvira briauna, kurios 3D eskizas nelaiko susietos (jis laiko įvardytas briaunas, viršūnes ir eskizo elementus po vieną)</translation>
+    </message>
+    <message>
+        <source>%1 is no library appearance</source>
+        <translation>%1 nėra bibliotekos išvaizda</translation>
+    </message>
+    <message>
+        <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>%1 nėra modelio briauna: jungties galas yra eskizo kreivė („c3“) arba briauna, {&quot;body&quot;, &quot;edge&quot;} arba {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not one curve of the sketch or one edge of a body</source>
+        <translation>%1 nėra nei viena eskizo kreivė, nei viena kūno briauna</translation>
+    </message>
+    <message>
+        <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
+        <translation>Lakšte esantys elementai (%1) atidedami kaip formavimo operacijos: į jį įspaustos tvirtinimo detalės arba į jį suformuotos formos; lakštas ir išklotinė išsaugo skylę, kurią kiekvienas palieka per lakštą</translation>
+    </message>
+    <message>
+        <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
+        <translation>%1 atidėti elementai yra įlydyti į lakštą be jokio pėdsako angų, kuriose jie sumontuoti: lakštas ir Plokščias raštas išlaiko savo angas, kurios gali būti mažesnės; išpjaukite ten kiekvieną montavimo angą Skyle jos skersmens</translation>
+    </message>
+    <message>
+        <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>%1 iš %2 detalių kūnai nėra dėžėse, kurias sąranka jiems saugo</translation>
+    </message>
+    <message>
+        <source>%1 of its curves were left out: their points do not agree</source>
+        <translation>%1 jos kreivių praleista: jų taškai nesutampa</translation>
+    </message>
+    <message>
+        <source>%1 of its entities are not read (splines, ellipses, texts)</source>
+        <translation>%1 jos elementų nenuskaityta (splainai, elipsės, tekstai)</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 on the plane the file stores</source>
+        <translation>%1 iš %2 failo saugomoje plokštumoje</translation>
+    </message>
+    <message>
+        <source>%1 of the features it copies could not be told among %2 features</source>
+        <translation>%1 jos kopijuojamų modeliavimo operacijų nepavyko atskirti tarp %2 operacijų</translation>
+    </message>
+    <message>
+        <source>%1 offset dimensions to lines off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 matmenys, nukelti į linijas už eskizo plokštumos, laikomi kaip failo atstumai erdvėje</translation>
+    </message>
+    <message>
+        <source>%1 places where the file&apos;s sizes make curves touch held by added constraints (inferred from the file&apos;s geometry), so that its regions stay as the file has them</source>
+        <translation>%1 vietos, kuriose failo matmenys priverčia kreives liestis, išlaikytos pridėtais apribojimais (išvestais iš failo geometrijos), kad jo sritys liktų tokios, kokias turi failas</translation>
+    </message>
+    <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 taškai, kuriuose ankstesnių eskizų kreivės kerta jo plokštumą, kaip jų susieti pjūviai (nustatyti pagal tai, kur jie yra)</translation>
+    </message>
+    <message>
+        <source>%1 sides were read, not two</source>
+        <translation>nuskaityta pusių: %1, o ne dvi</translation>
+    </message>
+    <message>
+        <source>%1: %2 bodies read</source>
+        <translation>%1: nuskaityta kūnų: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2; the other definitions: %3</source>
+        <translation>%1: %2; kiti apibrėžimai: %3</translation>
+    </message>
+    <message>
+        <source>%1: `image` is for design files only: send `data`, or `&quot;embedded&quot;: true` with `image_sha256`</source>
+        <translation>%1: `image` skirtas tik modelio failams: siųskite `data` arba `&quot;embedded&quot;: true` su `image_sha256`</translation>
+    </message>
+    <message>
+        <source>%1: a library appearance&apos;s texture is embedded in the design: send the image&apos;s `data`</source>
+        <translation>%1: bibliotekos išvaizdos tekstūra įterpta į modelį: siųskite vaizdo `data`</translation>
+    </message>
+    <message>
+        <source>%1: a part references no files</source>
+        <translation>%1: detalė nenurodo jokių failų</translation>
+    </message>
+    <message>
+        <source>%1: its component list names no assembly</source>
+        <translation>%1: jos komponentų sąraše nenurodyta sąranka</translation>
+    </message>
+    <message>
+        <source>%1: its stored glyphs&apos; edges do not take each contour&apos;s pieces</source>
+        <translation>%1: jos saugomų glifų briaunos neatitinka kiekvieno kontūro dalių</translation>
+    </message>
+    <message>
+        <source>%1: reading configuration %2</source>
+        <translation>%1: skaitoma konfigūracija %2</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -13204,6 +13392,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1a paviršiaus loftas per sekcijas su skylėmis</translation>
     </message>
     <message>
+        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
+        <translation>%1profilių siaurėjimas ant sienos, kuri nėra nei cilindrinė, nei kūginė</translation>
+    </message>
+    <message>
         <source>%1bounding box %2 to %3, size %4 x %5 x %6 mm</source>
         <translation>%1ribojantis gretasienis nuo %2 iki %3, dydis %4 x %5 x %6 mm</translation>
     </message>
@@ -13230,6 +13422,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1geometrijos branduolys nepalaiko %2</translation>
+    </message>
+    <message>
+        <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
+        <translation>%1eskizo siena išklojama plokščiai, bet jos tiesės nesusikerta viename taške ir nėra lygiagrečios</translation>
     </message>
     <message>
         <source>&apos; not found</source>
@@ -13568,6 +13764,18 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>: %1 įdės atvejų skirtingai %2</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (partition) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (partition) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 1300243</source>
+        <translation>: TRANSMIT FILE created by modeller version 1300243</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE created by modeller version 2501213</translation>
+    </message>
+    <message>
         <source>: it is a key of the %1 set</source>
         <translation>: tai yra raktas iš %1 rinkinio</translation>
     </message>
@@ -13756,6 +13964,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Įstrižainės kampui reikalingas kampinis tarpas virš 0; ties 0 sienos liestųsi išilgai linijos.</translation>
     </message>
     <message>
+        <source>A Rectangular bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Stačiakampei lenkimo išpjovai reikia didesnio nei 0 pločio ir gylio. Nurodykite dydį arba rinkitės Plyšys – tai išpjova, nepašalinanti medžiagos.</translation>
+    </message>
+    <message>
+        <source>A Round bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>Apvalžiai lenkimo išpjovai reikia didesnio nei 0 pločio ir gylio. Nurodykite dydį arba rinkitės Plyšys – tai išpjova, nepašalinanti medžiagos.</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Suvirinimo tarpo kampui reikalingas kampinis tarpas virš 0; esant 0, sienos liestųsi išilgai linijos.</translation>
     </message>
@@ -13860,6 +14076,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Komentaras neuždarytas.</translation>
     </message>
     <message>
+        <source>A component has a Tear bend relief&apos;s slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.</source>
+        <translation>Komponentas turi lenkimo išpjovos Plyšys plyšių, kurių plazminis degiklis negali pjauti: vietoj to eksportuokite supjaustytą lapą kaip DXF lazeriui arba pasirinkite Stačiakampę ar Apvalią išpjovą.</translation>
+    </message>
+    <message>
         <source>A component has a hole or notch narrower than the kerf: the torch cannot cut it to size. Make it wider or the kerf smaller.</source>
         <translation>Komponentas turi skylę arba įpjovą, kuri yra siauresnė už pjūvį: degikliu negalima jį supjaustyti iki reikiamo dydžio.</translation>
     </message>
@@ -13914,6 +14134,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>A corner of the contour flange names edges it does not have; a corner is two different edges of the flange.</source>
         <translation>Kontūro flanšo kampas pavadina briaunas, kurių jis neturi; kampas yra du skirtingi flanšo kraštai.</translation>
+    </message>
+    <message>
+        <source>A corner relief is Rectangular, Round or Tear: the slit of a bend relief&apos;s Tear does not relieve a corner.</source>
+        <translation>Kampo išpjova yra Stačiakampė, Apvali arba Plyšys: lenkimo išpjovos Plyšys kampo neatlaisvina.</translation>
     </message>
     <message>
         <source>A corner where one wall runs past the other needs a Corner Gap above 0; walls that touch over a face cannot make one sound body.</source>
@@ -16188,6 +16412,22 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
 </translation>
     </message>
     <message>
+        <source>C&apos;Bore Depth</source>
+        <translation>C&apos;Bore Depth</translation>
+    </message>
+    <message>
+        <source>C&apos;Bore Dia.</source>
+        <translation>C&apos;Bore Dia.</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Angle</source>
+        <translation>C&apos;Sink Angle</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Dia.</source>
+        <translation>C&apos;Sink Dia.</translation>
+    </message>
+    <message>
         <source>C:/Program Files/KiCad</source>
         <translation>C:/Programų failai/KiCad</translation>
     </message>
@@ -16234,6 +16474,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>CRC-32 mismatch in %1</source>
         <translation>CRC-32 neatitiktis %1</translation>
+    </message>
+    <message>
+        <source>CW Edge-</source>
+        <translation>CW Edge-</translation>
+    </message>
+    <message>
+        <source>CW Face-</source>
+        <translation>CW Face-</translation>
     </message>
     <message>
         <source>Cabinet back thickness</source>
@@ -16762,10 +17010,6 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Konvertuoti į Kreivė %1</translation>
     </message>
     <message>
-        <source>Convert to Curve takes joined lines, or a line and an arc or open spline joined to it</source>
-        <translation>Konvertuoti į kreivę priima sujungtas linijas arba liniją ir lanką ar atvirą spline, prijungtą prie jo</translation>
-    </message>
-    <message>
         <source>Convert to Features</source>
         <translation>Konvertuoti į funkcijos</translation>
     </message>
@@ -16796,6 +17040,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Cooling wall transition distance</source>
         <translation>Aušinimo sienos perėjimo atstumas</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>Coordinate System</translation>
     </message>
     <message>
         <source>Copper bottom</source>
@@ -16856,6 +17104,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Cosine of an angle</source>
         <translation>Kampo kosinus</translation>
+    </message>
+    <message>
+        <source>Cosmetic Thread</source>
+        <translation>Cosmetic Thread</translation>
     </message>
     <message>
         <source>Could not attach %1: reports take up to %2. Leave out the design zip or pick fewer files.</source>
@@ -17310,6 +17562,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Darbo stalo organizatorius</translation>
     </message>
     <message>
+        <source>Detail Folder</source>
+        <translation>Detail Folder</translation>
+    </message>
+    <message>
         <source>Detect floating vertical shells</source>
         <translation>Aptikti plūduriuojančius vertikalius korpusus</translation>
     </message>
@@ -17378,6 +17634,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Stalčiaus priekis</translation>
     </message>
     <message>
+        <source>Drill Angle</source>
+        <translation>Drill Angle</translation>
+    </message>
+    <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
     </message>
@@ -17408,6 +17668,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Edges of the operation are not level with the work plane.</source>
         <translation>Operacijos kraštai nėra lygūs su darbo plokštuma.</translation>
+    </message>
+    <message>
+        <source>Edges of the operation meet at different heights: chamfer the edges of each height in an operation of their own.</source>
+        <translation>Operacijos briaunos susitinka skirtinguose aukščiuose: kiekvieno aukščio briaunų nuožulas padarykite atskiroje operacijoje.</translation>
     </message>
     <message>
         <source>Edit Appearance %1</source>
@@ -18264,6 +18528,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Nuo priima galutinį paviršių arba galutinį kraštą, o ne abu</translation>
     </message>
     <message>
+        <source>Front Plane@</source>
+        <translation>Front Plane@</translation>
+    </message>
+    <message>
         <source>Full fan speed from layer</source>
         <translation>Visas ventiliatoriaus greitis nuo sluoksnio</translation>
     </message>
@@ -18432,6 +18700,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Tarpo užpildymo greitis</translation>
     </message>
     <message>
+        <source>Gaussian curvature %1 /mm² over %2 mm</source>
+        <translation>Gauso kreivumas %1 /mm² %2 mm ruože</translation>
+    </message>
+    <message>
         <source>Gear %1 on Shaft %2</source>
         <translation>Pavara %1 ant veleno %2</translation>
     </message>
@@ -18540,6 +18812,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Perdavimas į pagalbinį veleną</translation>
     </message>
     <message>
+        <source>Head Clearance</source>
+        <translation>Head Clearance</translation>
+    </message>
+    <message>
         <source>Head Height</source>
         <translation>Galvos aukštis</translation>
     </message>
@@ -18646,6 +18922,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Hole Depth</source>
         <translation>Skylės gylis</translation>
+    </message>
+    <message>
+        <source>Hole Dia.</source>
+        <translation>Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Hole Thread</source>
+        <translation>Hole Thread</translation>
     </message>
     <message>
         <source>Hole coefficient 1</source>
@@ -18819,6 +19103,18 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <source>Imported %1 (%2 %3, view %4, from %5): %6 products in %7 components
 </source>
         <translation>Importuota %1 (%2 %3, vaizdas %4, iš %5): %6 gaminių %7 komponentuose
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2): %3 part files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed
+</source>
+        <translation>Importuota %1 (%2): detalių failų: %3 (importuota %4, trūksta %5, nepavyko %6), posąrankų: %7, padėta egzempliorių: %8
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2, configuration %3, from its %4): %5 bodies
+</source>
+        <translation>Importuota %1 (%2, konfigūracija %3, šaltinis: %4): kūnų: %5
 </translation>
     </message>
     <message>
@@ -20026,10 +20322,6 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Daugiau nei vienas flanšo profilio eskizo kontūras remiasi lenkimo linija; sienos yra vienas uždaras kontūras.</translation>
     </message>
     <message>
-        <source>More than two of the flange&apos;s edges meet at one corner; a flange&apos;s edges make one chain, each corner joining two of them.</source>
-        <translation>Daugiau nei du flanšo kraštai susitinka viename kampe; Flanšo kraštas sudaro vieną grandinę, kiekvienas kampas jungia du iš jų.</translation>
-    </message>
-    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Perkelti %1 parametrus į grupę %2</translation>
     </message>
@@ -20886,6 +21178,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Įklijuokite %1 elementus į %2</translation>
     </message>
     <message>
+        <source>Paste Body</source>
+        <translation>Įklijuoti kūną</translation>
+    </message>
+    <message>
         <source>Paste New %1</source>
         <translation>Įklijuoti naują %1</translation>
     </message>
@@ -21088,6 +21384,18 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Policy of %1</source>
         <translation>Politika %1</translation>
+    </message>
+    <message>
+        <source>Poly Haven</source>
+        <translation>Poly Haven</translation>
+    </message>
+    <message>
+        <source>Poly Haven has no birch</source>
+        <translation>Poly Haven neturi beržo</translation>
+    </message>
+    <message>
+        <source>Poly Haven&apos;s pines are stained or coated</source>
+        <translation>Poly Haven pušys yra beicuotos arba padengtos</translation>
     </message>
     <message>
         <source>Pose Component moves components: pick a component, not a body</source>
@@ -21906,6 +22214,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Pašalintas %1 trikampiai gulėti ant kito</translation>
     </message>
     <message>
+        <source>Removed %1 triangles where the surface turned over onto its other side</source>
+        <translation>Pašalinta trikampių, kuriuose paviršius apsivertė į kitą pusę: %1</translation>
+    </message>
+    <message>
         <source>Removed %1 triangles without area</source>
         <translation>Pašalintas %1 trikampiai be ploto</translation>
     </message>
@@ -21920,6 +22232,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Removed 1 triangle lying on another</source>
         <translation>Pašalintas 1 trikampis gulėti ant kito</translation>
+    </message>
+    <message>
+        <source>Removed 1 triangle where the surface turned over onto its other side</source>
+        <translation>Pašalintas 1 trikampis, kuriame paviršius apsivertė į kitą pusę</translation>
     </message>
     <message>
         <source>Removed 1 triangle without area</source>
@@ -22176,6 +22492,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Right Door</source>
         <translation>Dešinės durys</translation>
+    </message>
+    <message>
+        <source>Right Plane@</source>
+        <translation>Right Plane@</translation>
     </message>
     <message>
         <source>Right Side</source>
@@ -23142,6 +23462,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Spiralės formos vaza</translation>
     </message>
     <message>
+        <source>Split Line</source>
+        <translation>Split Line</translation>
+    </message>
+    <message>
         <source>Split at Point in %1</source>
         <translation>Splitas prie taško %1 m.</translation>
     </message>
@@ -23402,6 +23726,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Sinchronizavimas užtruks %1 naujesnius %2</translation>
     </message>
     <message>
+        <source>Sólido importado</source>
+        <translation>Sólido importado</translation>
+    </message>
+    <message>
         <source>T-nut slots</source>
         <translation>T formos veržlės lizdai</translation>
     </message>
@@ -23434,6 +23762,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Kampo tangensas</translation>
     </message>
     <message>
+        <source>Tap Drill Depth</source>
+        <translation>Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Tap Drill Dia.</source>
+        <translation>Tap Drill Dia.</translation>
+    </message>
+    <message>
         <source>Taper Edges holds no edge: select the profile edges to lean, or set it to All Edges</source>
         <translation>Kūgio kraštai neturi kraštų: pasirinkite profilio kraštus, kuriuos norite pakreipti, arba nustatykite jį į visus kraštus</translation>
     </message>
@@ -23456,10 +23792,6 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Taper angle</source>
         <translation>Kūgio kampas</translation>
-    </message>
-    <message>
-        <source>Tear is no longer available for new bend reliefs. Choose Rectangular or Round.</source>
-        <translation>Ašarojimas nebegalimas naujiems lenkimo reljefams. Pasirinkite Stačiakampis arba Apvalus.</translation>
     </message>
     <message>
         <source>Tensile strength</source>
@@ -24074,6 +24406,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Kraštas yra tarp dviejų sienų, lygių su darbo plokštuma: pasirinkti jo kraštus po vieną.</translation>
     </message>
     <message>
+        <source>The edge rises as steeply as the chamfer mill&apos;s cone or more: the cone would cut into the faces beside it. Use a chamfer mill with a smaller angle.</source>
+        <translation>Briauna kyla taip stačiai kaip nuožulų frezos kūgis arba stačiau: kūgis įsirėžtų į šalia esančias sienas. Naudokite nuožulų frezą su mažesniu kampu.</translation>
+    </message>
+    <message>
+        <source>The edge rises too steeply for so narrow a chamfer: make the chamfer wider or the tip offset smaller, or use a chamfer mill with a smaller angle.</source>
+        <translation>Briauna kyla per stačiai tokiai siaurai nuožulai: nuožulą padarykite platesnę arba galiuko poslinkį mažesnį, arba naudokite nuožulų frezą su mažesniu kampu.</translation>
+    </message>
+    <message>
         <source>The edge the flange&apos;s length runs to has no length.</source>
         <translation>Kraštas, iki kurio eina flanšo ilgis, neturi ilgio.</translation>
     </message>
@@ -24140,6 +24480,22 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>Sienos negalima išvalyti per maksimalų įsitraukimą; leisti daugiau įsitraukimo.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1.</source>
+        <translation>Sienos negalima išskleisti plokštumoje: %1.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1. Export Face as DXF takes a flat face, or a cylindrical or conical face whose edges can be laid flat with it.</source>
+        <translation>Sienos negalima išskleisti plokštumoje: %1. Eksportuoti veidą kaip DXF priima plokščią sieną arba cilindrinę ar kūginę sieną, kurios briaunas galima išskleisti kartu.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: it has no outline.</source>
+        <translation>Sienos negalima išskleisti plokštumoje: ji neturi kontūro.</translation>
+    </message>
+    <message>
+        <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
+        <translation>Siena išlenkta dviem kryptimis, kaip sfera ar toras, todėl jos negalima išskleisti plokštumoje jos neištempus: Eksportuoti veidą kaip DXF priima plokščią, cilindrinę arba kūginę sieną.</translation>
     </message>
     <message>
         <source>The face or plane the flange&apos;s angle is measured from does not run along the flange&apos;s edge; pick one parallel to the edge.</source>
@@ -24246,10 +24602,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Flanšo kraštai apima tą patį kraštą du kartus.</translation>
     </message>
     <message>
-        <source>The flange&apos;s edges must be connected at their ends, at a common corner or across the side of a bend between their faces; one of them meets none of the others.</source>
-        <translation>Flanšo kraštai turi būti sujungti jų galuose, bendrame kampe arba per lenkimo pusę tarp jų veidų; vienas iš jų neatitinka jokio kito.</translation>
-    </message>
-    <message>
         <source>The flange&apos;s profile crosses the bend line; the wall&apos;s outline must stay on the wall&apos;s side of it.</source>
         <translation>Flanšo profilis kerta lenkimo liniją; sienos kontūras turi likti toje pačioje sienos pusėje.</translation>
     </message>
@@ -24324,6 +24676,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>The hand-over needs where the sub-spindle grips, how far it pulls the part back, a speed and a feed above zero.</source>
         <translation>Perdavimo metu reikia nurodyti, kur įsukamas pagalbinis velenas, kiek toli jis traukia dalį atgal, greitis ir padavimas virš nulinės vertės.</translation>
+    </message>
+    <message>
+        <source>The heights along a sloped edge do not match its outline.</source>
+        <translation>Aukščiai išilgai nuožulnios briaunos neatitinka jos kontūro.</translation>
     </message>
     <message>
         <source>The heights must be numbers.</source>
@@ -25998,10 +26354,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Šis nuotolinio valdymo pultas nepriima MitCad užrakto nuorodų: %1</translation>
     </message>
     <message>
-        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular or Round to replace it.</source>
-        <translation>Pasirinkite Stačiakampis arba Apvalus, kad pakeistumėte jį.Pasirinkite Stačiakampį arba Apvalų, norėdami pakeisti jį.</translation>
-    </message>
-    <message>
         <source>This saved operation uses the stock bottom for Auto Bottom. Set Bottom explicitly or resolve it from the selection.</source>
         <translation>Ši išsaugota operacija naudoja atsarginę apačią automatiniam apačiui. Nustatykite apačią aiškiai arba išspręskite ją iš pasirinkimo.</translation>
     </message>
@@ -26052,6 +26404,22 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>Three Distances needs one distance for each of the vertex&apos;s three edges</source>
         <translation>Trys atstumai reikalauja vieno atstumo kiekvienam iš trijų viršūnės kraštų</translation>
+    </message>
+    <message>
+        <source>Thru Hole Depth</source>
+        <translation>Thru Hole Depth</translation>
+    </message>
+    <message>
+        <source>Thru Hole Dia.</source>
+        <translation>Thru Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Depth</source>
+        <translation>Thru Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Dia.</source>
+        <translation>Thru Tap Drill Dia.</translation>
     </message>
     <message>
         <source>Tidying the repository</source>
@@ -26394,6 +26762,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>Top Offset</source>
         <translation>Viršutinis poslinkis</translation>
+    </message>
+    <message>
+        <source>Top Plane@</source>
+        <translation>Top Plane@</translation>
     </message>
     <message>
         <source>Top and bottom shells</source>
@@ -26854,6 +27226,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>Vise jaw pads</source>
         <translation>Vise žandikaulių pagalvėlės</translation>
+    </message>
+    <message>
+        <source>Vista lateral</source>
+        <translation>Vista lateral</translation>
     </message>
     <message>
         <source>Volume of the solids: %1 mm3
@@ -27348,10 +27724,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>a %1 neturi gerklės (sraigtinis ratas turi)</translation>
     </message>
     <message>
-        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
-        <translation>%1 neturi antgalio, kuris slystų išilgai jo krašto: duomenų etiketės trikampis, funkcijos valdymo rėmelio rodyklė ir pastabos ar baliono rodyklės slydimas</translation>
-    </message>
-    <message>
         <source>a %1 hem with the parameters %2: not seen</source>
         <translation>a %1 hem su parametrais %2: nematyti</translation>
     </message>
@@ -27418,6 +27790,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 making its mate takes no bore or hub (make the two one by one)</source>
         <translation>a %1, kurio kūrimas nereikia jokio gręžimo ar stebulės (padaryti du po vieną)</translation>
+    </message>
+    <message>
+        <source>a %1 mate has no joint counterpart yet</source>
+        <translation>%1 sąryšis dar neturi atitinkamos jungties</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point is not mapped</source>
+        <translation>taško %1 sąryšis nesusietas</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point with this geometry is not mapped</source>
+        <translation>taško su tokia geometrija %1 sąryšis nesusietas</translation>
     </message>
     <message>
         <source>a %1 needs a belt profile</source>
@@ -27556,6 +27940,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>a %1 spiralės kampas turi būti didesnis nei nulis (left_handed suka jį), gavo %2</translation>
     </message>
     <message>
+        <source>a %1: not translated yet</source>
+        <translation>%1: dar neišversta</translation>
+    </message>
+    <message>
         <source>a .3dm file of format version %1, which MitCad does not read</source>
         <translation>.3dm failą, kurio formato versija yra %1 ir kurio neskaito MitCad</translation>
     </message>
@@ -27616,6 +28004,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>3D vaizdo failas su animacijomis ar skinais nėra prijungtas</translation>
     </message>
     <message>
+        <source>a B-curve that is not in 3D</source>
+        <translation>B-curve, kuri nėra 3D</translation>
+    </message>
+    <message>
+        <source>a B-curve without its data</source>
+        <translation>B-curve be duomenų</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>B-rep failas iš MitCad Cloud nėra pilnas zlib duomenys</translation>
     </message>
@@ -27642,6 +28038,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a B-spline surface of %1 by %2 control points</source>
         <translation>%1 x %2 kontrolinių taškų B-spline paviršius</translation>
+    </message>
+    <message>
+        <source>a B-surface of too many control points</source>
+        <translation>B-surface su per daug valdymo taškų</translation>
+    </message>
+    <message>
+        <source>a B-surface that is not in 3D</source>
+        <translation>B-surface, kuris nėra 3D</translation>
+    </message>
+    <message>
+        <source>a B-surface without its data</source>
+        <translation>B-surface be duomenų</translation>
     </message>
     <message>
         <source>a BUILD part</source>
@@ -27710,6 +28118,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a MitCad project</source>
         <translation>MitCad projektas</translation>
+    </message>
+    <message>
+        <source>a Move Face of other than the imported body&apos;s faces is not translated yet</source>
+        <translation>sienų perkėlimas, kai perkeliamos ne importuoto kūno sienos, dar neišverstas</translation>
     </message>
     <message>
         <source>a MultiTransform of %1 transformations</source>
@@ -27914,6 +28326,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a and b are the same occurrence (%1)</source>
         <translation>a ir b yra tas pats įvykis (%1)</translation>
+    </message>
+    <message>
+        <source>a bad dimension</source>
+        <translation>klaidingas matmuo</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -28232,12 +28648,48 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>mišinio išsipūtimas %1 (MitCad&apos;s eiti žemyn iki -0.9)</translation>
     </message>
     <message>
+        <source>a blend curve joins curves of the sketch or edges of the model</source>
+        <translation>jungties kreivė jungia eskizo kreives arba modelio briaunas</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
         <translation>sujungimo kreivė jungia eskizo kreivių arba modelio briaunų galus: pasirinkite vieną eskizo ar 3D eskizo kreivę arba vieną kūno kraštą</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>mišiniui reikia briaunų grandinės kiekviename gale</translation>
+    </message>
+    <message>
+        <source>a blend of a kind the reader does not know</source>
+        <translation>skaitytuvui nežinomos rūšies užapvalinimas</translation>
+    </message>
+    <message>
+        <source>a blend of varying radius</source>
+        <translation>kintamo spindulio užapvalinimas</translation>
+    </message>
+    <message>
+        <source>a blend whose extent along its spine is unknown</source>
+        <translation>užapvalinimas, kurio ilgis išilgai stuburo nežinomas</translation>
+    </message>
+    <message>
+        <source>a blend without its spine</source>
+        <translation>užapvalinimas be stuburo</translation>
+    </message>
+    <message>
+        <source>a blend without its two supports</source>
+        <translation>užapvalinimas be dviejų atraminių paviršių</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s boundary surface</source>
+        <translation>užapvalinimo ribinis paviršius</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or a model edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>jungties galas yra eskizo kreivė („c3“) arba modelio briauna, {&quot;body&quot;, &quot;edge&quot;} arba {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s support is missing</source>
+        <translation>trūksta užapvalinimo atraminio paviršiaus</translation>
     </message>
     <message>
         <source>a blob of %1 bytes</source>
@@ -28406,6 +28858,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a body cannot trim itself</source>
         <translation>kūnas negali apkarpyti savęs</translation>
+    </message>
+    <message>
+        <source>a body could not be copied: %1</source>
+        <translation>nepavyko nukopijuoti kūno: %1</translation>
     </message>
     <message>
         <source>a body could not be placed: %1</source>
@@ -28612,6 +29068,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kito komponento korpusas</translation>
     </message>
     <message>
+        <source>a body of another part (&quot;%1&quot;), which the file names but does not keep: the history starts from it and cannot be replayed without that part</source>
+        <translation>kitos detalės kūnas („%1“), kurį failas nurodo, bet nesaugo: istorija prasideda nuo jo ir be tos detalės negali būti pakartota</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>asamblėjos kūnas jis skaito</translation>
     </message>
@@ -28628,8 +29088,24 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kūnas padalintas keliais profiliais</translation>
     </message>
     <message>
+        <source>a body stream cut short</source>
+        <translation>nutrūkęs kūno srautas</translation>
+    </message>
+    <message>
+        <source>a body stream holding no transmit</source>
+        <translation>kūno srautas be transmit duomenų</translation>
+    </message>
+    <message>
+        <source>a body stream without its length</source>
+        <translation>kūno srautas be ilgio</translation>
+    </message>
+    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>kūnas ši nuoroda užima visą nereikia jokių sienų ar briaunų iš jo pasirinkti taip pat</translation>
+    </message>
+    <message>
+        <source>a body to copy is not in the design at the timeline marker</source>
+        <translation>kopijuojamo kūno nėra modelyje ties laiko juostos žymekliu</translation>
     </message>
     <message>
         <source>a body to cut is in no component</source>
@@ -28734,10 +29210,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a boundary curve has no curves</source>
         <translation>ribinė kreivė neturi kreivių</translation>
-    </message>
-    <message>
-        <source>a boundary curve is sketch curves, a body&apos;s edges or a point, one of them</source>
-        <translation>ribinė kreivė yra eskizo kreivės, kūno kraštai arba taškas, vienas iš jų</translation>
     </message>
     <message>
         <source>a boundary loop is made of curves, not points</source>
@@ -29064,6 +29536,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Nuožula su `vertices` neturi `%1`</translation>
     </message>
     <message>
+        <source>a chamfer of two sizes is translated only where the stored bodies name their faces</source>
+        <translation>dviejų dydžių nuožula išverčiama tik ten, kur saugomi kūnai nurodo jos sienas</translation>
+    </message>
+    <message>
         <source>a chamfer of type %1 is not translated</source>
         <translation>%1 tipo nuožulnumas nėra išverstas</translation>
     </message>
@@ -29098,6 +29574,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a check box is for a boolean, and this is %1</source>
         <translation>žymės langelis yra Boolean, ir tai yra %1</translation>
+    </message>
+    <message>
+        <source>a chosen body is not in the design at the end of its timeline: untick it</source>
+        <translation>pasirinkto kūno nėra modelyje jo laiko juostos pabaigoje: nuimkite žymėjimą</translation>
+    </message>
+    <message>
+        <source>a chosen body is not made by the design&apos;s features: untick it</source>
+        <translation>pasirinkto kūno nesukuria modelio modeliavimo operacijos: nuimkite žymėjimą</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -29164,6 +29648,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Apskritimas be centro</translation>
     </message>
     <message>
+        <source>a circle without its radius</source>
+        <translation>apskritimas be spindulio</translation>
+    </message>
+    <message>
         <source>a circle without radius</source>
         <translation>Apskritimas be spindulio</translation>
     </message>
@@ -29208,6 +29696,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>tarpai reikia tvirtų įrankių korpusų: paviršiaus kūnas negali būti auginamas</translation>
     </message>
     <message>
+        <source>a cliff-edge blend without its edge</source>
+        <translation>skardžio briaunos užapvalinimas be briaunos</translation>
+    </message>
+    <message>
         <source>a clockwise spindle</source>
         <translation>pagal laikrodžio rodyklę</translation>
     </message>
@@ -29244,6 +29736,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>uždaras paviršius yra atidarytas prie jo siūlės, kad būtų plokščias: kampinis tarpas turi būti didesnis nei 0</translation>
     </message>
     <message>
+        <source>a closed intersection of fewer than four distinct points</source>
+        <translation>uždara sankirtos kreivė su mažiau nei keturiais skirtingais taškais</translation>
+    </message>
+    <message>
+        <source>a closed intersection of too many points</source>
+        <translation>uždara sankirtos kreivė su per daug taškų</translation>
+    </message>
+    <message>
         <source>a closed loft has no center line or rails</source>
         <translation>uždaras loftas neturi centrinės linijos ar bėgių</translation>
     </message>
@@ -29258,10 +29758,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loop through %1</source>
         <translation>uždara kilpa per %1</translation>
-    </message>
-    <message>
-        <source>a closed path converts only when it is three lines or more</source>
-        <translation>uždarytas kelias konvertuoja tik tada, kai jis yra trys linijos ar daugiau</translation>
     </message>
     <message>
         <source>a closed spline</source>
@@ -29316,6 +29812,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>sutapimas turi tašką ir tašką arba kreivę</translation>
     </message>
     <message>
+        <source>a coincident %1 of a curve on a face has no direction to flip</source>
+        <translation>paviršiuje esančios kreivės sutampantis %1 neturi krypties, kurią būtų galima apversti</translation>
+    </message>
+    <message>
+        <source>a coincident %1 of a curve on a face meets one curve&apos;s end or one point: give `curve` or `point`</source>
+        <translation>paviršiuje esančios kreivės sutampantis %1 sutinka vienos kreivės galą arba vieną tašką: nurodykite `curve` arba `point`</translation>
+    </message>
+    <message>
+        <source>a coincident mate between a circle and an axis is not mapped</source>
+        <translation>sutapimo sąryšis tarp apskritimo ir ašies nesusietas</translation>
+    </message>
+    <message>
         <source>a collapsed curve</source>
         <translation>sutraukta kreivė</translation>
     </message>
@@ -29356,6 +29864,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>komentaras, kuris nėra uždarytas</translation>
     </message>
     <message>
+        <source>a component could not be placed: %1</source>
+        <translation>komponento nepavyko padėti: %1</translation>
+    </message>
+    <message>
         <source>a component id like &quot;C2&quot;</source>
         <translation>komponento ID, pvz., „C2“</translation>
     </message>
@@ -29364,12 +29876,24 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>komponentas jau yra pavadintas %1</translation>
     </message>
     <message>
+        <source>a component kept inside the assembly (not in a file of its own) is left out</source>
+        <translation>sąrankoje laikomas komponentas (ne atskirame faile) praleidžiamas</translation>
+    </message>
+    <message>
         <source>a component made together with an item before it</source>
         <translation>komponentas, pagamintas kartu su elementu prieš jį</translation>
     </message>
     <message>
+        <source>a component of its new one is the image of several mirrored ones</source>
+        <translation>vienas iš jo naujų komponentų yra kelių atspindėtų komponentų atvaizdas</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>komponentas ar funkcija, pvz., „C5“ arba „F12“</translation>
+    </message>
+    <message>
+        <source>a component placed more than once in the design is ticked differently in its places; a copy has what is in it once for all of them: tick it alike in each place</source>
+        <translation>komponentas, įdėtas modelyje daugiau nei kartą, skirtingose vietose pažymėtas skirtingai; kopijoje jo turinys yra vieną kartą visoms vietoms: pažymėkite jį vienodai kiekvienoje vietoje</translation>
     </message>
     <message>
         <source>a component placed nowhere</source>
@@ -29390,6 +29914,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a component the pattern repeats is not in the design at this point of the timeline</source>
         <translation>komponentas, kurį kartoja modelis, nėra dizaine šiuo laiko juostos tašku;</translation>
+    </message>
+    <message>
+        <source>a component to copy is not in the design any more</source>
+        <translation>kopijuojamo komponento modelyje nebėra</translation>
     </message>
     <message>
         <source>a component would move: the part&apos;s features do not hold it where it is</source>
@@ -29440,6 +29968,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>sudėtinio traukinio pavaros yra poromis, viena varomoji ir viena varančioji pavara kiekvienam etapui</translation>
     </message>
     <message>
+        <source>a compressed block is cut short</source>
+        <translation>suglaudintas blokas nutrūkęs</translation>
+    </message>
+    <message>
+        <source>a compressed block is too large</source>
+        <translation>suglaudintas blokas per didelis</translation>
+    </message>
+    <message>
         <source>a compressed buffer</source>
         <translation>suspaustas buferis</translation>
     </message>
@@ -29472,8 +30008,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>koncentrinio apskritimo matmuo turi du apskritimus</translation>
     </message>
     <message>
+        <source>a concentric mate needs two axes or circles</source>
+        <translation>koncentriniam sąryšiui reikia dviejų ašių arba apskritimų</translation>
+    </message>
+    <message>
         <source>a cone needs a radius greater than zero at its base or its top, got two zeros</source>
         <translation>kūgis turi spindulį, didesnį už nulį jo pagrinde arba viršuje, gavo du nulius</translation>
+    </message>
+    <message>
+        <source>a cone of an invalid angle</source>
+        <translation>kūgis su netinkamu kampu</translation>
     </message>
     <message>
         <source>a cone of radius %1 at its narrow end and half angle %2 degrees</source>
@@ -29598,6 +30142,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a construction feature</source>
         <translation>statybos funkcija</translation>
+    </message>
+    <message>
+        <source>a construction plane</source>
+        <translation>konstrukcinė plokštuma</translation>
     </message>
     <message>
         <source>a construction plane is not projected: use Intersect for the line where it crosses the sketch&apos;s plane</source>
@@ -29736,6 +30284,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>koordinačių sistema: nėra padaryta kaip elementas (eskapas ant jos arba vienoje iš jos plokščių juda su jo poslinkio išraiškomis, kiti elementai, kurie ją naudoja, turi fiksuotą geometriją)</translation>
     </message>
     <message>
+        <source>a copied body could not be read: copy the bodies again</source>
+        <translation>nukopijuoto kūno nepavyko perskaityti: nukopijuokite kūnus iš naujo</translation>
+    </message>
+    <message>
+        <source>a copied body has no shape data: copy the bodies again</source>
+        <translation>nukopijuotas kūnas neturi formos duomenų: nukopijuokite kūnus iš naujo</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>Kopijuoti kūnas nerastas</translation>
     </message>
@@ -29824,6 +30380,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>linijos ir kitos kreivės kampas negali būti nukreiptas: Sketch Chamfer nukreipia dviejų linijų kampus</translation>
     </message>
     <message>
+        <source>a corner radius cannot be negative: give 0 for a sharp corner</source>
+        <translation>kampo spindulys negali būti neigiamas: aštriam kampui nurodykite 0</translation>
+    </message>
+    <message>
+        <source>a corner radius must be a finite length</source>
+        <translation>kampo spindulys turi būti baigtinis ilgis</translation>
+    </message>
+    <message>
         <source>a corner relief names exactly two bends</source>
         <translation>kampinis reljefas nurodo tiksliai du posūkius</translation>
     </message>
@@ -29878,6 +30442,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a counter-clockwise spindle</source>
         <translation>prieš laikrodžio rodyklę sukamas velenas</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>skylė su kūginiu įgilinimu išklojama kaip apvali skylė didžiausiu skersmeniu lakšto viduje: lakšto skylės pjaunamos statmenai jam</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>skylė su kūginiu įgilinimu išklojama kaip apvali skylė mažiausiu skersmeniu lakšto viduje: lakšto skylės pjaunamos statmenai jam</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -30060,6 +30632,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>%1 kreivė, kuri nėra plokštumoje: &quot;Mitcad&quot; išlaiko kreives lygiagrečiose eskizuose</translation>
     </message>
     <message>
+        <source>a curve of a kind the reader does not know</source>
+        <translation>skaitytuvui nežinomos rūšies kreivė</translation>
+    </message>
+    <message>
         <source>a curve of class %1</source>
         <translation>%1 klasės kreivė</translation>
     </message>
@@ -30116,6 +30692,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>profilio kreivė yra pasirinkta daugiau nei vieną kartą</translation>
     </message>
     <message>
+        <source>a curve of the region %1 has no points to lay on the face</source>
+        <translation>regiono %1 kreivė neturi taškų, kuriuos būtų galima padėti ant sienos</translation>
+    </message>
+    <message>
+        <source>a curve of the region has no points to lay on the face</source>
+        <translation>regiono kreivė neturi taškų, kuriuos būtų galima padėti ant sienos</translation>
+    </message>
+    <message>
         <source>a curve of the section&apos;s outline</source>
         <translation>sekcijos kontūro kreivė</translation>
     </message>
@@ -30164,6 +30748,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kreivė, kuri nebuvo perskaityta</translation>
     </message>
     <message>
+        <source>a curve through fewer than two points</source>
+        <translation>kreivė per mažiau nei du taškus</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more</source>
+        <translation>kreivei per taškus reikia dviejų ar daugiau taškų</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more, got %1</source>
+        <translation>kreivei per taškus reikia dviejų ar daugiau taškų, gauta %1</translation>
+    </message>
+    <message>
         <source>a curve uses a point, which the sketch does not have</source>
         <translation>kreivė naudoja tašką, kurio eskizas neturi</translation>
     </message>
@@ -30174,6 +30770,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve vanishes at this distance</source>
         <translation>kreivė išnyksta šiame atstume</translation>
+    </message>
+    <message>
+        <source>a curve whose data is incomplete</source>
+        <translation>kreivė su nepilnais duomenimis</translation>
+    </message>
+    <message>
+        <source>a curve whose points cannot be interpolated</source>
+        <translation>kreivė, kurios taškų negalima interpoliuoti</translation>
     </message>
     <message>
         <source>a curve without geometry</source>
@@ -30776,6 +31380,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>atstumas tarp linijų, kurios nėra lygiagrečios: jis nurodo linijos vidurį, o ne linijų atstumą (matmenų įrankis tokioms linijoms suteikia kampą)</translation>
     </message>
     <message>
+        <source>a distance between two axes has no joint counterpart yet</source>
+        <translation>atstumas tarp dviejų ašių dar neturi atitinkamos jungties</translation>
+    </message>
+    <message>
         <source>a distance needs a direction</source>
         <translation>atstumui reikia krypties</translation>
     </message>
@@ -30900,8 +31508,28 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>juodraštis: jo neutrali plokštuma nebuvo rasta</translation>
     </message>
     <message>
+        <source>a drafted face does not show its angle on the stored bodies (a later feature changed it)</source>
+        <translation>nuolydžio siena saugomuose kūnuose nerodo savo kampo (vėlesnė modeliavimo operacija ją pakeitė)</translation>
+    </message>
+    <message>
         <source>a drafted face has no fixed edge on it</source>
         <translation>brėžtinis paviršius neturi fiksuoto krašto ant jo</translation>
+    </message>
+    <message>
+        <source>a drafted face has no inside point</source>
+        <translation>nuolydžio siena neturi vidinio taško</translation>
+    </message>
+    <message>
+        <source>a drafted face is neither flat nor round: not translated yet</source>
+        <translation>nuolydžio siena nėra nei plokščia, nei apvali: dar neišversta</translation>
+    </message>
+    <message>
+        <source>a drafted face is parallel to the neutral plane</source>
+        <translation>nuolydžio siena lygiagreti neutraliai plokštumai</translation>
+    </message>
+    <message>
+        <source>a drafted face lies in the neutral plane</source>
+        <translation>nuolydžio siena yra neutralioje plokštumoje</translation>
     </message>
     <message>
         <source>a drag needs &quot;points&quot; or &quot;tangents&quot;</source>
@@ -30934,6 +31562,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a drawing saved with a password (its data is encrypted)</source>
         <translation>brėžinį, išsaugotą slaptažodžiu (jo duomenys yra užšifruoti)</translation>
+    </message>
+    <message>
+        <source>a drawing&apos;s grid step is %1 to %2 mm</source>
+        <translation>brėžinio tinklelio žingsnis yra nuo %1 iki %2 mm</translation>
     </message>
     <message>
         <source>a drawing: not mapped</source>
@@ -31144,6 +31776,42 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>veidas yra suskirstytas į %1 gabalus, kurie nėra vienoje plokštumoje; eskizas yra didžiausias, %2 (Redefine Sketch Plane pateikia jį ant kito)</translation>
     </message>
     <message>
+        <source>a face it moves did not move by its distance along its normal: its motion is not read</source>
+        <translation>jos perkeliama siena nepasislinko savo atstumu išilgai normalės: jos judesys nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>a face it moves is not one face of the imported body and one stored face</source>
+        <translation>jos perkeliama siena nėra viena importuoto kūno siena ir viena saugoma siena</translation>
+    </message>
+    <message>
+        <source>a face it moves is not planar: not translated yet</source>
+        <translation>jos perkeliama siena nėra plokščia: dar neišversta</translation>
+    </message>
+    <message>
+        <source>a face it moves turned: its motion is not read</source>
+        <translation>jos perkeliama siena pasisuko: jos judesys nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>a face it offsets has no inside point</source>
+        <translation>jos poslenkama siena neturi vidinio taško</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not decoded</source>
+        <translation>jos poslenkama siena neiššifruota</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not found</source>
+        <translation>jos poslenkama siena nerasta</translation>
+    </message>
+    <message>
+        <source>a face it works on is not on the stored bodies (a later feature changed it)</source>
+        <translation>siena, su kuria ji dirba, nėra saugomuose kūnuose (vėlesnė modeliavimo operacija ją pakeitė)</translation>
+    </message>
+    <message>
+        <source>a face it works on is not planar: not translated yet</source>
+        <translation>siena, su kuria ji dirba, nėra plokščia: dar neišversta</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>veidas, sujungtas lenkimu: jo lenkimo dalis išvardija %1 daiktus iš paties veido plokštės, dar neiššifruotos</translation>
     </message>
@@ -31222,6 +31890,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 (not a sketch) is not translated</source>
         <translation>%1 siena (ne eskizas) nėra išverstas</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be laid flat: %2</source>
+        <translation>%1 sienos negalima išskleisti plokštumoje: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -31420,6 +32092,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Sienos nerasta pakartojime</translation>
     </message>
     <message>
+        <source>a face without a surface</source>
+        <translation>siena be paviršiaus</translation>
+    </message>
+    <message>
         <source>a face&apos;s boundary crosses itself</source>
         <translation>sienos riba kerta pati save</translation>
     </message>
@@ -31608,6 +32284,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>savybė nėra objektas</translation>
     </message>
     <message>
+        <source>a feature it copies is not translated</source>
+        <translation>jos kopijuojama modeliavimo operacija neišversta</translation>
+    </message>
+    <message>
+        <source>a feature it copies was not found</source>
+        <translation>jos kopijuojama modeliavimo operacija nerasta</translation>
+    </message>
+    <message>
         <source>a feature of the design would fail with the part&apos;s features</source>
         <translation>dizaino ypatybė nepavyktų su dalies savybėmis</translation>
     </message>
@@ -31634,6 +32318,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a field longer than 65535 bytes</source>
         <translation>laukas ilgesnis nei 65535 baitai</translation>
+    </message>
+    <message>
+        <source>a field of an unknown type</source>
+        <translation>nežinomo tipo laukas</translation>
     </message>
     <message>
         <source>a field out of range</source>
@@ -31710,6 +32398,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a fillet needs a corner: two lines, or a point where two lines meet</source>
         <translation>užapvalinimas turi kampą: dvi linijas arba tašką, kur susitinka dvi linijos</translation>
+    </message>
+    <message>
+        <source>a fillet of more than one radius is not translated yet</source>
+        <translation>kelių spindulių užapvalinimas dar neišverstas</translation>
     </message>
     <message>
         <source>a fillet of two lines names both, &quot;a&quot; and &quot;b&quot;</source>
@@ -31964,6 +32656,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>plokščio krašto ilgis turi būti bent jau išorinis jo lenkimo spindulys, %1 mm</translation>
     </message>
     <message>
+        <source>a flat spiral is not translated yet</source>
+        <translation>plokščia spiralė dar neišversta</translation>
+    </message>
+    <message>
         <source>a flat-faced follower slides (on a slider)</source>
         <translation>plokščio paviršiaus sekėjas slysta (ant slankiklio)</translation>
     </message>
@@ -32162,6 +32858,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a free curve&apos;s own name is not a name: %1</source>
         <translation>laisvos kreivės paties pavadinimas nėra vardas: %1</translation>
+    </message>
+    <message>
+        <source>a free edge of %1</source>
+        <translation>laisva %1 briauna</translation>
     </message>
     <message>
         <source>a free edge of %1 bounds a face without a name</source>
@@ -32920,6 +33620,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>nokautuojantis pradeda skersmenį, skirtukus, skirtuko plotį ir griovelį</translation>
     </message>
     <message>
+        <source>a knot multiplicity is out of range</source>
+        <translation>mazgo kartotinumas už ribų</translation>
+    </message>
+    <message>
         <source>a knot that did not go in</source>
         <translation>mazgas, kuris neįėjo</translation>
     </message>
@@ -33428,6 +34132,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kreivės sekcijų loftas turi tik kreivės sekcijas</translation>
     </message>
     <message>
+        <source>a loft of curve sections has only curve sections, and points first or last</source>
+        <translation>perėjime tarp kreivių skerspjūvių gali būti tik kreivių skerspjūviai ir taškai pirmoje arba paskutinėje vietoje</translation>
+    </message>
+    <message>
         <source>a loft section is one region; of the pieces of %1 the first is used</source>
         <translation>lofto skyrius yra vienas regionas; iš %1 vienetų naudojamas pirmasis</translation>
     </message>
@@ -33510,6 +34218,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a louver this low does not open: make it higher than the sheet is thick</source>
         <translation>žaliuzė šis mažas neatidaro: padaryti jį aukštesnis nei lapas yra storas</translation>
+    </message>
+    <message>
+        <source>a machine-dependent binary form</source>
+        <translation>nuo mašinos priklausoma dvejetainė forma</translation>
     </message>
     <message>
         <source>a major or minor radius of an ellipse</source>
@@ -33836,6 +34548,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>veidrodinis šlavimas</translation>
     </message>
     <message>
+        <source>a missing surface</source>
+        <translation>trūkstamas paviršius</translation>
+    </message>
+    <message>
         <source>a miter is cut at the end that meets the profile</source>
         <translation>gale, kuris atitinka profilį, supjaustomas įstrižas pjūvis</translation>
     </message>
@@ -33964,6 +34680,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>perkeltas kūnas nebuvo rastas (sienos judesiai nėra palaikomi)</translation>
     </message>
     <message>
+        <source>a moved face has no inside point</source>
+        <translation>perkeltoji siena neturi vidinio taško</translation>
+    </message>
+    <message>
         <source>a moved face was not found</source>
         <translation>perkeltas siena nerastas</translation>
     </message>
@@ -34018,6 +34738,22 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a negative handle or location in the object map</source>
         <translation>neigiamą rankenėlę arba vietą objekto žemėlapyje</translation>
+    </message>
+    <message>
+        <source>a negative modeller text length</source>
+        <translation>neigiamas modeliuotojo teksto ilgis</translation>
+    </message>
+    <message>
+        <source>a negative node index</source>
+        <translation>neigiamas mazgo indeksas</translation>
+    </message>
+    <message>
+        <source>a negative schema name length</source>
+        <translation>neigiamas schemos pavadinimo ilgis</translation>
+    </message>
+    <message>
+        <source>a negative user field size</source>
+        <translation>neigiamas naudotojo lauko dydis</translation>
     </message>
     <message>
         <source>a neighbor along the normal</source>
@@ -34112,8 +34848,36 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>mazgas yra arba ant paviršiaus, krašto ar taško, arba ant galo prievado, o ne abu</translation>
     </message>
     <message>
+        <source>a node of a negative length</source>
+        <translation>neigiamo ilgio mazgas</translation>
+    </message>
+    <message>
+        <source>a node of a type the base schema does not have</source>
+        <translation>mazgas, kurio tipo nėra bazinėje schemoje</translation>
+    </message>
+    <message>
+        <source>a node of an invalid type</source>
+        <translation>netinkamo tipo mazgas</translation>
+    </message>
+    <message>
         <source>a node that is not in the file is left out</source>
         <translation>mazgas, kuris nėra į failą yra paliktas iš</translation>
+    </message>
+    <message>
+        <source>a node type copies more fields than the base schema has</source>
+        <translation>mazgo tipas kopijuoja daugiau laukų, nei turi bazinė schema</translation>
+    </message>
+    <message>
+        <source>a node type has another number of fields than its schema says</source>
+        <translation>mazgo tipo laukų skaičius kitoks, nei nurodo jo schema</translation>
+    </message>
+    <message>
+        <source>a node type has too many fields</source>
+        <translation>mazgo tipas turi per daug laukų</translation>
+    </message>
+    <message>
+        <source>a node type&apos;s schema has an unknown edit</source>
+        <translation>mazgo tipo schemoje yra nežinomas pakeitimas</translation>
     </message>
     <message>
         <source>a node whose placement cannot be read is placed where its parent is</source>
@@ -34584,6 +35348,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kelias, kuris nėra spiralė</translation>
     </message>
     <message>
+        <source>a pattern at points: its points were not decoded</source>
+        <translation>masyvas taškuose: jo taškai neiššifruoti</translation>
+    </message>
+    <message>
         <source>a pattern cannot depend on its own or a later copy</source>
         <translation>modelis negali priklausyti nuo savo ar vėlesnės kopijos</translation>
     </message>
@@ -34796,6 +35564,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>vieneto numeris po &apos;#&apos;</translation>
     </message>
     <message>
+        <source>a piece of it is neither a line, an arc nor a spline</source>
+        <translation>jos dalis nėra nei linija, nei lankas, nei splainas</translation>
+    </message>
+    <message>
+        <source>a piece of it is part of a longer spline: not translated yet</source>
+        <translation>jos dalis yra ilgesnio splaino dalis: dar neišversta</translation>
+    </message>
+    <message>
+        <source>a piece of it was not read</source>
+        <translation>jos dalis nenuskaityta</translation>
+    </message>
+    <message>
         <source>a piece of kind %1 at %2</source>
         <translation>gabalas rūšies %1 at %2</translation>
     </message>
@@ -34902,6 +35682,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a placeholder needs a note</source>
         <translation>vietos rezervavimo ženklui reikia pastabos</translation>
+    </message>
+    <message>
+        <source>a placement is not rigid (%1): placed at the origin</source>
+        <translation>padėtis nėra standi (%1): padėta koordinačių pradžioje</translation>
     </message>
     <message>
         <source>a placement needs an axis, a point or a face</source>
@@ -35044,6 +35828,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>plokštelės elemento pasikartojimas yra vieno ar daugiau pasikartojimų kelias</translation>
     </message>
     <message>
+        <source>a plate on both sides of its sketch is not translated yet</source>
+        <translation>plokštė abiejose eskizo pusėse dar neišversta</translation>
+    </message>
+    <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>plokštė skaitoma kaip vienas lapas nuo pasirinkto paviršiaus (SolidCraft nuo 0.45.0 daro taisyklės storį ir sako taip, kur plokštė skiriasi)</translation>
     </message>
@@ -35068,6 +35856,22 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>vienas taškas nieko nematuoja: pasirinkite antrą briauną, apskritimą ar tašką</translation>
     </message>
     <message>
+        <source>a point at a body&apos;s center of mass needs a solid body</source>
+        <translation>taškui kūno masės centre reikia kieto kūno</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked has no volume</source>
+        <translation>taškui kūno masės centre reikia kieto kūno; pasirinktas kūnas neturi tūrio</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a mesh body</source>
+        <translation>taškui kūno masės centre reikia kieto kūno; pasirinktas kūnas yra tinklelio kūnas</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a surface body</source>
+        <translation>taškui kūno masės centre reikia kieto kūno; pasirinktas kūnas yra paviršinis kūnas</translation>
+    </message>
+    <message>
         <source>a point at the average of points needs two or more points</source>
         <translation>taškas prie taškų vidurkio turi du ar daugiau taškų</translation>
     </message>
@@ -35078,6 +35882,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a point at the circle&apos;s center</source>
         <translation>taškas apskritimo centre</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at an end of the path</source>
+        <translation>taškas gali būti profilis tik kelio gale</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at the end of the path away from the profile</source>
+        <translation>taškas gali būti profilis tik tame kelio gale, kuris yra toliau nuo profilio</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile beside a profile that is not a point</source>
+        <translation>taškas gali būti profilis tik šalia profilio, kuris nėra taškas</translation>
     </message>
     <message>
         <source>a point can only be the first or the last of the curves one way, without crossing curves</source>
@@ -35158,6 +35974,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a point is not solved</source>
         <translation>taškas nėra išspręstas</translation>
+    </message>
+    <message>
+        <source>a point is selected twice as a profile</source>
+        <translation>taškas pasirinktas du kartus kaip profilis</translation>
     </message>
     <message>
         <source>a point is three numbers</source>
@@ -35310,6 +36130,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a point that was left out</source>
         <translation>taškas, kuris buvo paliktas</translation>
+    </message>
+    <message>
+        <source>a point turns back on itself</source>
+        <translation>taškas grįžta atgal į save</translation>
     </message>
     <message>
         <source>a point without coordinates</source>
@@ -35590,6 +36414,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a profile of curves needs its curves</source>
         <translation>kreivių profiliui reikia jo kreivių</translation>
+    </message>
+    <message>
+        <source>a profile of item %1</source>
+        <translation>elemento %1 profilis</translation>
     </message>
     <message>
         <source>a profile of no size</source>
@@ -36196,6 +37024,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>likęs ilgis yra didesnis nei keturi baitai</translation>
     </message>
     <message>
+        <source>a removed face has no inside point</source>
+        <translation>pašalinta siena neturi vidinio taško</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>atsakymas į jį neturi autoriaus ar jokio teksto</translation>
     </message>
@@ -36344,6 +37176,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>standus grupės narys yra komponentas, įdėtas į jį</translation>
     </message>
     <message>
+        <source>a ring edge on an open curve</source>
+        <translation>žiedinė briauna ant atviros kreivės</translation>
+    </message>
+    <message>
         <source>a ring gear and its pinion need the same hand</source>
         <translation>žiedinė pavara ir jos krumpliaratis turi tą pačią ranką</translation>
     </message>
@@ -36356,16 +37192,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>plyšimas išilgai eskizo linijos neturi kraštų ar poslinkio, ir jokio taško; tai yra vieno taško plyšimai</translation>
     </message>
     <message>
-        <source>a rip edge is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>įpjovos kraštas nėra paimtas su lenkimu, kurį sukūrė kūnas; palikite įpjovas tuščias</translation>
-    </message>
-    <message>
         <source>a rip edge must lie between two of the converted faces, and not be a bend</source>
         <translation>plyšimo kraštas turi būti tarp dviejų konvertuotų paviršių ir neturi būti lenkimas</translation>
     </message>
     <message>
         <source>a rip edge must lie between two of the converted faces; without bends only the picked face is converted</source>
         <translation>tarp dviejų konvertuojamų paviršių turi būti įbrėžimas; be lenkimo konvertuojamas tik pasirinktas paviršius</translation>
+    </message>
+    <message>
+        <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
+        <translation>plyšio briauna turi būti ten, kur dvi lakšto sienelės susitinka be lenkimo tarp jų</translation>
     </message>
     <message>
         <source>a rip edge: a face beside it does not run from it</source>
@@ -36674,6 +37510,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a second guide rail needs a first one</source>
         <translation>antrajam kreipiamajam bėgeliui reikia pirmojo</translation>
+    </message>
+    <message>
+        <source>a second imported body is not translated yet</source>
+        <translation>antras importuotas kūnas dar neišverstas</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -37068,6 +37908,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Šoninė pusė nėra linija</translation>
     </message>
     <message>
+        <source>a side is on a component the file suppresses</source>
+        <translation>pusė yra komponente, kurį failas užblokuoja</translation>
+    </message>
+    <message>
         <source>a side of an axis is a pick of a round face alone</source>
         <translation>ašies pusė yra tik apvalios sienos dalies pasirinkimas</translation>
     </message>
@@ -37086,6 +37930,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a side offset moves the sketch within its plane, whose place MitCad&apos;s sketch frame keeps as numbers</source>
         <translation>šoninis poslinkis perkelia eskizą jo plokštumoje, kurio vietą MitCad eskizo rėmelis išlaiko kaip skaičius</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry is kept in a form not read yet</source>
+        <translation>pusės geometrija laikoma dar nenuskaitoma forma</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry was not read</source>
+        <translation>pusės geometrija nenuskaityta</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -37152,6 +38004,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>eskizas turi &quot;formas&quot; (senesnius failus) arba &quot;subjektus&quot;, o ne abu</translation>
     </message>
     <message>
+        <source>a sketch of another component</source>
+        <translation>kito komponento eskizas</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>eskizas ant išlenkto paviršiaus suteikia savo profilius tik savo komponento savybėms</translation>
     </message>
@@ -37174,6 +38030,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
         <translation>eskizas ant išlenkto sienos neturi savo kilmės: siena jį nustato</translation>
+    </message>
+    <message>
+        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
+        <translation>eskizas ant sienos, kuri nėra nei cilindrinė, nei kūginė, išspaudžiamas ten, kur yra: be poslinkio išilgai ašies ar aplink ją ir be pasukimo</translation>
     </message>
     <message>
         <source>a sketch origin is &quot;face_center&quot;, {&quot;vertex&quot;: ..., &quot;body&quot;: ...}, {&quot;edge&quot;: ..., &quot;body&quot;: ...} or {&quot;point&quot;: &quot;F7&quot;}</source>
@@ -37276,6 +38136,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>nuolydis be storio</translation>
     </message>
     <message>
+        <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
+        <translation>griovelio sąryšio griovelis dar nenuskaitomas (tik jo dviejų pusių ašys)</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>sklandžiai uždarytai mansardai reikia trijų ar daugiau sekcijų</translation>
     </message>
@@ -37290,6 +38154,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a smooth join holds the spline&apos;s tangent at this end</source>
         <translation>sklandus sujungimas turi spline&apos;o tangentą šiame gale</translation>
+    </message>
+    <message>
+        <source>a solid body</source>
+        <translation>kietas kūnas</translation>
     </message>
     <message>
         <source>a solid groove weld cuts its preparation into both parts, so both must be parts of the weld&apos;s own component</source>
@@ -37382,6 +38250,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline has a whole number of teeth from %1 to %2, got %3</source>
         <translation>spline turi sveiką skaičių dantų nuo %1 iki %2, gavo %3</translation>
+    </message>
+    <message>
+        <source>a spline has no corners: corner radii belong to a straight curve</source>
+        <translation>splaine kampų nėra: kampų spinduliai skirti tiesiai kreivei</translation>
     </message>
     <message>
         <source>a spline in no plane whose ends are not its end poles is not translated (a 3D sketch&apos;s spline starts and ends at its end control points)</source>
@@ -37504,6 +38376,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>taškinis suvirinimas neturi ilgio; jo žingsnio atstumas tarp taškų</translation>
     </message>
     <message>
+        <source>a spun surface without its profile</source>
+        <translation>sukinio paviršius be profilio</translation>
+    </message>
+    <message>
         <source>a square groove (an angle of 0) needs a root gap</source>
         <translation>kvadratiniam grioveliui (0 kampo) reikia šaknies tarpo</translation>
     </message>
@@ -37540,8 +38416,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Žingsnis nuo disko padarė nieko</translation>
     </message>
     <message>
+        <source>a stored body: %1</source>
+        <translation>saugomas kūnas: %1</translation>
+    </message>
+    <message>
         <source>a stored body: no body record names it</source>
         <translation>saugomas kūnas: jokio kūno įrašo pavadinimai tai</translation>
+    </message>
+    <message>
+        <source>a stored copy of a tool does not build</source>
+        <translation>išsaugota įrankio kopija nesukuriama</translation>
     </message>
     <message>
         <source>a stored shape does not decompress: %1</source>
@@ -37550,6 +38434,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a straight bevel gear has no helix angle</source>
         <translation>tiesus kūginis krumpliaratis neturi spiralinio kampo</translation>
+    </message>
+    <message>
+        <source>a straight curve&apos;s ends follow their segments: end conditions belong to a spline</source>
+        <translation>tiesios kreivės galai seka jos atkarpas: galų sąlygos skirtos splainui</translation>
     </message>
     <message>
         <source>a straight or dovetail bit needs the cut&apos;s depth</source>
@@ -37606,6 +38494,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a string without its length</source>
         <translation>eilutė be jos ilgio</translation>
+    </message>
+    <message>
+        <source>a sub-assembly could not be read: %1</source>
+        <translation>posąrankos nepavyko nuskaityti: %1</translation>
     </message>
     <message>
         <source>a subscription asks for a QoS that does not exist</source>
@@ -37672,12 +38564,36 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>paviršiaus ekstruzijos kreivės iki objekto</translation>
     </message>
     <message>
+        <source>a surface finish symbol has no text of its own: its requirement is its finish&apos;s text</source>
+        <translation>paviršiaus apdailos simbolis neturi savo teksto: jo reikalavimas yra jo apdailos tekstas</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet has its finish, a place and a height only</source>
+        <translation>paviršiaus apdailos simbolis lape turi tik savo apdailą, vietą ir aukštį</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet needs its place, `at`</source>
+        <translation>paviršiaus apdailos simboliui lape reikia jo vietos, `at`</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet takes its `sheet` and `at`, no picks, points or pen; one on a view its `view` and its pick</source>
+        <translation>paviršiaus apdailos simbolis lape priima `sheet` ir `at`, be pasirinkimų, taškų ar rašiklio; simbolis vaizde priima `view` ir savo pasirinkimą</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol turns by a number of degrees, at most a whole turn either way</source>
+        <translation>paviršiaus apdailos simbolis pasisuka laipsnių skaičiumi, ne daugiau kaip vienu pilnu apsisukimu į bet kurią pusę</translation>
+    </message>
+    <message>
         <source>a surface helix is built by MitCad&apos;s construction</source>
         <translation>paviršiaus spiralė yra pastatyta MitCad konstrukcija</translation>
     </message>
     <message>
         <source>a surface helix of curves of another construction than MitCad&apos;s</source>
         <translation>paviršiaus spiralė kreivių kitos konstrukcijos nei MitCad&apos;s</translation>
+    </message>
+    <message>
+        <source>a surface it knits was not found</source>
+        <translation>jos susiuvamas paviršius nerastas</translation>
     </message>
     <message>
         <source>a surface loft along guide rails is not mapped</source>
@@ -37706,6 +38622,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a surface not read</source>
         <translation>paviršius neskaitomas</translation>
+    </message>
+    <message>
+        <source>a surface of a kind the reader does not know</source>
+        <translation>skaitytuvui nežinomos rūšies paviršius</translation>
     </message>
     <message>
         <source>a surface of class %1</source>
@@ -37768,8 +38688,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>fiksuotų kreivių paviršiaus šlavimas be sukimosi, kūgio, kreipiamosios bėgelės, kreipiamojo paviršių ar rėmo</translation>
     </message>
     <message>
+        <source>a surface sweep takes no points as profiles</source>
+        <translation>paviršiaus šlavimas nepriima taškų kaip profilių</translation>
+    </message>
+    <message>
         <source>a surface that is an %1</source>
         <translation>paviršius, kuris yra %1</translation>
+    </message>
+    <message>
+        <source>a surface whose data is incomplete</source>
+        <translation>paviršius su nepilnais duomenimis</translation>
     </message>
     <message>
         <source>a surface with more control points than MitCad builds</source>
@@ -37804,6 +38732,22 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>šlavimas užima kreipiamąjį bėgelį arba kreipiamuosius paviršius, o ne abu</translation>
     </message>
     <message>
+        <source>a sweep takes at most two points as profiles, one at each end of the path</source>
+        <translation>šlavimas priima ne daugiau kaip du taškus kaip profilius, po vieną kiekviename kelio gale</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes a profile without holes</source>
+        <translation>šlavimas iki taško priima profilį be skylių</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no guide rail or guide surfaces</source>
+        <translation>šlavimas iki taško nepriima kreipiamojo bėgio ar kreipiamųjų paviršių</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no taper or end scale: the point sizes the profile</source>
+        <translation>šlavimas iki taško nepriima nuolydžio ar galinio mastelio: profilio dydį nustato taškas</translation>
+    </message>
+    <message>
         <source>a sweep under a non-uniform scale</source>
         <translation>šlavimas pagal nevienodį skalę</translation>
     </message>
@@ -37826,6 +38770,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>nušluostytas diskas po nevienoda skale</translation>
+    </message>
+    <message>
+        <source>a swept surface without its section</source>
+        <translation>šluojamasis paviršius be skerspjūvio</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -37900,6 +38848,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Sistemos pavadinimas tuščias</translation>
     </message>
     <message>
+        <source>a tab of an open profile is not translated yet</source>
+        <translation>atviro profilio liežuvėlis dar neišverstas</translation>
+    </message>
+    <message>
         <source>a table is laid out with its rows (tables::lay_out_table)</source>
         <translation>lentelė yra išdėstyta su jos eilutėmis (tables::lay_out_table)</translation>
     </message>
@@ -37944,6 +38896,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Tangentinis atstumas turi apskritimą arba lanką ir liniją, apskritimą, lanką ar tašką</translation>
     </message>
     <message>
+        <source>a tangent end&apos;s point must lie on its support: the marked end point is off the face or plane; move the point onto it or take Perpendicular</source>
+        <translation>liestinės galo taškas turi būti ant jo atramos: pažymėtas galo taškas yra už sienos ar plokštumos ribų; perkelkite tašką ant jos arba pasirinkite Statmenai</translation>
+    </message>
+    <message>
         <source>a tangent goal at an end (0 or 1) of an open spline, finite</source>
         <translation>Tangentinis tikslas atviro spline pabaigoje (0 arba 1), baigtinis</translation>
     </message>
@@ -37974,6 +38930,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a tangent of a %1 and a %2: %3 (the faces&apos; gap %4 where the file places the occurrences after the item, %5 at the end)</source>
         <translation>%1 ir %2 tangentas: %3 (veidų tarpas %4, kur failas įdeda įvykius po elemento, %5 pabaigoje)</translation>
+    </message>
+    <message>
+        <source>a tangent or curvature %1 of a curve on a face goes on from a curve: give `curve`, not a point, which has no direction</source>
+        <translation>paviršiuje esančios kreivės liestinės arba kreivumo %1 tęsiasi nuo kreivės: nurodykite `curve`, o ne tašką, kuris neturi krypties</translation>
     </message>
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
@@ -38212,8 +39172,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>plonas kūno paviršiaus išstūmimas seka veido ribas: nėra jokių kreivių ar briaunų šalia jo</translation>
     </message>
     <message>
+        <source>a thin wall along several open chains is not translated yet</source>
+        <translation>plona sienelė išilgai kelių atvirų grandinių dar neišversta</translation>
+    </message>
+    <message>
         <source>a thin wall curve: %1</source>
         <translation>plonos sienos kreivė: %1</translation>
+    </message>
+    <message>
+        <source>a thin wall whose profile starts with a spline is not translated yet</source>
+        <translation>plona sienelė, kurios profilis prasideda splainu, dar neišversta</translation>
     </message>
     <message>
         <source>a thread depth of %1</source>
@@ -38222,6 +39190,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread from where the tool is not known</source>
         <translation>sriegis, iš kurio įrankis nėra žinomas</translation>
+    </message>
+    <message>
+        <source>a thread of several starts is not made with rounded crests and roots</source>
+        <translation>kelių pradų sriegis nedaromas su suapvalintomis viršūnėmis ir dugnais</translation>
     </message>
     <message>
         <source>a thread over the whole face has no offset</source>
@@ -38238,6 +39210,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>siūlas per visą sieną neturi vietos išnykti: suteikti jai gylį</translation>
+    </message>
+    <message>
+        <source>a thread with rounded crests and roots takes no extra clearance</source>
+        <translation>sriegis su suapvalintomis viršūnėmis ir dugnais nepriima papildomo laisvumo</translation>
     </message>
     <message>
         <source>a thread with the spindle stopped</source>
@@ -38324,6 +39300,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>jo geometrijos tolerancija negalioja</translation>
     </message>
     <message>
+        <source>a tool body</source>
+        <translation>įrankio kūnas</translation>
+    </message>
+    <message>
         <source>a tool body cannot be grown by the clearance: %1</source>
         <translation>įrankio korpusas negali būti išaugintas iki atstumo: %1</translation>
     </message>
@@ -38374,6 +39354,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a torus whose center is not in the plane</source>
         <translation>torus, kurio centras yra ne plokštumoje</translation>
+    </message>
+    <message>
+        <source>a torus without a tube radius</source>
+        <translation>toras be vamzdžio spindulio</translation>
     </message>
     <message>
         <source>a torus&apos;s section angles are the wrong way round</source>
@@ -38430,6 +39414,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a trim by every curve of a sketch</source>
         <translation>apdaila pagal kiekvieną eskizo kreivę</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without its basis</source>
+        <translation>apkirpta kreivė be bazinės kreivės</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without parameters</source>
+        <translation>apkirpta kreivė be parametrų</translation>
     </message>
     <message>
         <source>a trimmed mullion of class %1</source>
@@ -38760,6 +39752,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>tipo %1 pločio plotis (nedekoduotas)</translation>
     </message>
     <message>
+        <source>a width mate between other faces than planes is not mapped</source>
+        <translation>pločio sąryšis tarp sienų, kurios nėra plokštumos, nesusietas</translation>
+    </message>
+    <message>
         <source>a width was not decoded</source>
         <translation>plotis nebuvo iššifruotas</translation>
     </message>
@@ -38874,6 +39870,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>accept_deviations: %1 is not all, none or indices</source>
         <translation>accept_deviations: %1 yra ne visi, nė vienas ar indeksai</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or its permissions may not allow writing it (%2)</source>
+        <translation>prieiga buvo draudžiama ilgiau nei %1 s: kita programa, pvz., sinchronizavimo klientas ar antivirusinė programa, gali laikyti failą atvirą, arba jo teisės gali neleisti į jį rašyti (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or the folder&apos;s permissions may not allow replacing it (%2)</source>
+        <translation>prieiga buvo draudžiama ilgiau nei %1 s: kita programa, pvz., sinchronizavimo klientas ar antivirusinė programa, gali laikyti failą atvirą, arba aplanko teisės gali neleisti jo pakeisti (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: the folder may not allow new files in it (%2)</source>
+        <translation>prieiga buvo draudžiama ilgiau nei %1 s: aplankas gali neleisti naujų failų (%2)</translation>
     </message>
     <message>
         <source>accessor %1 has component type %2</source>
@@ -39080,6 +40088,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>išilgai pločio</translation>
     </message>
     <message>
+        <source>already made by an earlier item: its edges are gone, their material too</source>
+        <translation>jau padaryta ankstesnio elemento: jos briaunų nebėra, jų medžiagos taip pat</translation>
+    </message>
+    <message>
         <source>already named</source>
         <translation>jau pavadintas</translation>
     </message>
@@ -39146,6 +40158,46 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an On Face relation&apos;s source is a face of a body, not a point or a curve</source>
         <translation>On Face santykio šaltinis yra kūno siena, o ne taškas ar kreivė</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a blend the reader cannot evaluate</source>
+        <translation>SP-curve ant užapvalinimo, kurio skaitytuvas negali įvertinti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a plane without its frame</source>
+        <translation>SP-curve ant plokštumos be jos rėmo</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a spun surface the reader cannot evaluate</source>
+        <translation>SP-curve ant sukinio paviršiaus, kurio skaitytuvas negali įvertinti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a surface the reader cannot evaluate</source>
+        <translation>SP-curve ant paviršiaus, kurio skaitytuvas negali įvertinti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a swept surface the reader cannot evaluate</source>
+        <translation>SP-curve ant šluojamojo paviršiaus, kurio skaitytuvas negali įvertinti</translation>
+    </message>
+    <message>
+        <source>an SP-curve on an offset surface the reader cannot evaluate</source>
+        <translation>SP-curve ant poslinkio paviršiaus, kurio skaitytuvas negali įvertinti</translation>
+    </message>
+    <message>
+        <source>an SP-curve whose curve is not in 2D</source>
+        <translation>SP-curve, kurios kreivė nėra 2D</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its curve</source>
+        <translation>SP-curve be kreivės</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its surface</source>
+        <translation>SP-curve be paviršiaus</translation>
+    </message>
+    <message>
+        <source>an SP-curve&apos;s surface is missing</source>
+        <translation>trūksta SP-curve paviršiaus</translation>
     </message>
     <message>
         <source>an SVG image has no PDF form here</source>
@@ -39262,6 +40314,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an angle needs two lines</source>
         <translation>kampui reikia dviejų linijų</translation>
+    </message>
+    <message>
+        <source>an angle of zero between its sides is not mapped</source>
+        <translation>nulinis kampas tarp jos pusių nesusietas</translation>
     </message>
     <message>
         <source>an angle row takes planes and axes, not a %1</source>
@@ -39760,6 +40816,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>krašto pratęsimas užima vieną ar du tiesius kraštus</translation>
     </message>
     <message>
+        <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
+        <translation>briaunos flanšas ant lakšto, kurio nesukūrė joks nuskaitytas kontūrinis bazinis flanšas, dar neišverstas</translation>
+    </message>
+    <message>
         <source>an edge found again after a change in %1</source>
         <translation>kraštas vėl rastas po %1 pakeitimo</translation>
     </message>
@@ -39936,6 +40996,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>pjūvio kraštas negalėjo būti išdėstytas plokščiai kartu su lakštais</translation>
     </message>
     <message>
+        <source>an edge of the face laid flat is a curve the drawing cannot write</source>
+        <translation>išskleistos sienos briauna yra kreivė, kurios brėžinys negali įrašyti</translation>
+    </message>
+    <message>
         <source>an edge of the hole&apos;s position is at right angles to the face</source>
         <translation>skylės padėties kraštas yra stačiu kampu į sieną</translation>
     </message>
@@ -39980,6 +41044,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>briauna eina prieš savo B-spline</translation>
     </message>
     <message>
+        <source>an edge runs against its curve&apos;s sense</source>
+        <translation>briauna eina prieš savo kreivės kryptį</translation>
+    </message>
+    <message>
         <source>an edge set without its radius</source>
         <translation>briaunos rinkinys be jo spindulio</translation>
     </message>
@@ -39990,6 +41058,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge was not found in the replay</source>
         <translation>peržiūroje nerastas kraštas</translation>
+    </message>
+    <message>
+        <source>an edge without a curve</source>
+        <translation>briauna be kreivės</translation>
+    </message>
+    <message>
+        <source>an edge without fins</source>
+        <translation>briauna be pusbriaunių</translation>
     </message>
     <message>
         <source>an edge without its next</source>
@@ -40004,12 +41080,28 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>briauna be dviejų jos pusių</translation>
     </message>
     <message>
+        <source>an edge without vertices on an unknown curve</source>
+        <translation>briauna be viršūnių ant nežinomos kreivės</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve is missing</source>
+        <translation>trūksta briaunos kreivės</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve: %1</source>
+        <translation>briaunos kreivė: %1</translation>
+    </message>
+    <message>
         <source>an edge&apos;s knot interval is not positive</source>
         <translation>briaunos mazgo intervalas nėra teigiamas</translation>
     </message>
     <message>
         <source>an edge&apos;s line style names its body</source>
         <translation>briaunos linijos stilius pavadina jo kūną</translation>
+    </message>
+    <message>
+        <source>an edge: %1</source>
+        <translation>briauna: %1</translation>
     </message>
     <message>
         <source>an edge: %1 is not a panel&apos;s boundary</source>
@@ -40140,6 +41232,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>elipsė be jos galinių parametrų</translation>
     </message>
     <message>
+        <source>an ellipse without its radii</source>
+        <translation>elipsė be spindulių</translation>
+    </message>
+    <message>
         <source>an ellipse without size</source>
         <translation>elipsė be dydžio</translation>
     </message>
@@ -40264,8 +41360,20 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>galinis dangtelio įdėklas yra ilgis arba santykis, o ne abu</translation>
     </message>
     <message>
+        <source>an end condition is either Position or Tangent</source>
+        <translation>galinė sąlyga yra arba Padėtis, arba Liestinė</translation>
+    </message>
+    <message>
+        <source>an end condition is given for a point that is not an end of the path</source>
+        <translation>galinė sąlyga nurodyta taškui, kuris nėra trajektorijos galas</translation>
+    </message>
+    <message>
         <source>an end cut along the wall</source>
         <translation>galas supjaustytas palei sieną</translation>
+    </message>
+    <message>
+        <source>an end direction %1 has no length</source>
+        <translation>galinė kryptis %1 neturi ilgio</translation>
     </message>
     <message>
         <source>an end of %1 at (%2, %3, %4) is within the join tolerance (%5 mm) of ends that are apart</source>
@@ -40294,6 +41402,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an end of its stored body has two faces apart</source>
         <translation>jo saugomo kūno galas turi du sienas atskirai</translation>
+    </message>
+    <message>
+        <source>an end of the path is given two end conditions</source>
+        <translation>trajektorijos galui nurodytos dvi galinės sąlygos</translation>
     </message>
     <message>
         <source>an end point was not read</source>
@@ -40592,6 +41704,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>importas pakeitė šį kūną su kūnu, kuriame yra jo failo saugyklos, o lapų domeno adapteris negalėjo iš naujo gauti savo medžiagos</translation>
     </message>
     <message>
+        <source>an imported body after other bodies is not translated yet</source>
+        <translation>importuotas kūnas po kitų kūnų dar neišverstas</translation>
+    </message>
+    <message>
         <source>an imported body that already matches them</source>
         <translation>importuotas kūnas, kuris jau atitinka juos</translation>
     </message>
@@ -40692,6 +41808,30 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>sankirtos kreivės kreivės yra {&quot;feature&quot;: &quot;F5&quot;} vieni</translation>
     </message>
     <message>
+        <source>an intersection of fewer than two distinct points</source>
+        <translation>sankirtos kreivė su mažiau nei dviem skirtingais taškais</translation>
+    </message>
+    <message>
+        <source>an intersection of fewer than two points</source>
+        <translation>sankirtos kreivė su mažiau nei dviem taškais</translation>
+    </message>
+    <message>
+        <source>an intersection without its chart</source>
+        <translation>sankirtos kreivė be taškų lentelės</translation>
+    </message>
+    <message>
+        <source>an invalid B-curve</source>
+        <translation>netinkama B-curve</translation>
+    </message>
+    <message>
+        <source>an invalid B-surface</source>
+        <translation>netinkamas B-surface</translation>
+    </message>
+    <message>
+        <source>an invalid SP-curve</source>
+        <translation>netinkama SP-curve</translation>
+    </message>
+    <message>
         <source>an isoparametric curve needs a face of a body</source>
         <translation>izoparametrinė kreivė turi kūno sieną</translation>
     </message>
@@ -40702,6 +41842,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an item of the pack has no kind</source>
         <translation>pakuotės elementas neturi rūšies</translation>
+    </message>
+    <message>
+        <source>an item on the sheet is set aside as a forming operation: hardware pressed into it, or a feature formed into it; the sheet and the Flat Pattern keep the hole it leaves through the sheet</source>
+        <translation>elementas lakšte atidedamas kaip formavimo operacija: į jį įspaustos tvirtinimo detalės arba į jį suformuota forma; lakštas ir išklotinė išsaugo skylę, kurią jis palieka per lakštą</translation>
+    </message>
+    <message>
+        <source>an item set aside is fused into the sheet with no trace of the hole it is mounted in: the sheet and the Flat Pattern keep its bore, which may be smaller; cut the mounting hole there with a Hole of its diameter</source>
+        <translation>atidėtas elementas yra įlydytas į lakštą be jokio pėdsako angos, kurioje jis sumontuotas: lakštas ir Plokščias raštas išlaiko jo angą, kuri gali būti mažesnė; išpjaukite ten montavimo angą Skyle jos skersmens</translation>
     </message>
     <message>
         <source>an item to copy is not on this sheet</source>
@@ -40904,6 +42052,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>offset paviršius turi savo kūną ar sienas</translation>
     </message>
     <message>
+        <source>an offset surface without its basis</source>
+        <translation>poslinkio paviršius be bazinio paviršiaus</translation>
+    </message>
+    <message>
         <source>an offset that does not read</source>
         <translation>offsetas, kuris neskaito</translation>
     </message>
@@ -40950,6 +42102,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an open curve</source>
         <translation>atvira kreivė</translation>
+    </message>
+    <message>
+        <source>an open edge is picked as one edge of its surface: pick it again</source>
+        <translation>atvira briauna pasirenkama kaip viena jos paviršiaus briauna: pasirinkite ją dar kartą</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by its opening and one point on it: %1</source>
+        <translation>atvira briauna pasirenkama jos anga ir vienu tašku ant jos: %1</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by one point on it, &quot;at&quot;: [[x, y, z]]</source>
+        <translation>atvira briauna pasirenkama vienu tašku ant jos, „at“: [[x, y, z]]</translation>
     </message>
     <message>
         <source>an open edge on a surface not read</source>
@@ -41264,6 +42428,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kita istorija</translation>
     </message>
     <message>
+        <source>another program held the file open for more than %1 seconds (%2)</source>
+        <translation>kita programa laikė failą atvirą ilgiau nei %1 s (%2)</translation>
+    </message>
+    <message>
+        <source>another of its kind has the same size: their edges are not told apart</source>
+        <translation>kitas tos pačios rūšies elementas yra to paties dydžio: jų briaunos neatskiriamos</translation>
+    </message>
+    <message>
+        <source>another reference</source>
+        <translation>kita nuoroda</translation>
+    </message>
+    <message>
         <source>another release of this design has that name</source>
         <translation>kitas leidimas šio dizaino turi tą pavadinimą</translation>
     </message>
@@ -41274,6 +42450,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>appearance %1 of this design is now %2: the library has an appearance %3</source>
         <translation>išvaizda %1 šio dizaino dabar yra %2: biblioteka turi išvaizdą %3</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on a body</source>
+        <translation>išvaizda %1: nėra ant kūno</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on body %2</source>
+        <translation>išvaizda %1: nėra ant kūno %2</translation>
     </message>
     <message>
         <source>appearance must be &quot;replace&quot; or &quot;keep&quot;, got &quot;%1&quot;</source>
@@ -41760,6 +42944,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>bend_relief.width: nerasta taisyklėje; storis yra paimtas</translation>
     </message>
     <message>
+        <source>beside the assembly</source>
+        <translation>šalia sąrankos</translation>
+    </message>
+    <message>
         <source>beside the design</source>
         <translation>šalia dizaino</translation>
     </message>
@@ -41944,8 +43132,16 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kūnai negalėjo būti sujungti: %1</translation>
     </message>
     <message>
+        <source>bodies cut from another design, which the file does not hold, and pasted here: the pasted bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kūnai, išpjauti iš kito dizaino, kurio failas neturi, ir įklijuoti čia: įklijuoti kūnai tokie, kokius juos saugo failas (jokie šio dizaino parametrai jų nevaldo)</translation>
+    </message>
+    <message>
         <source>bodies deleted: %1</source>
         <translation>Ištrintų kūnų: %1</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design in a version of it that is not at hand (its file found is another version): its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kūnai, išvesti iš kito dizaino jo versijoje, kurios nėra (rastas failas yra kita versija): jo kūnai tokie, kokius saugo failas (jokie šio dizaino parametrai jų nevaldo)</translation>
     </message>
     <message>
         <source>bodies derived from another design, which the file does not hold: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
@@ -41954,6 +43150,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies derived from another design, which the file does not hold: static in the source too, its stored bodies stand in</source>
         <translation>kūnai, gauti iš kito dizaino, kurio failas neturi: statinis šaltinyje taip pat, jo saugomi kūnai stovi</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file found is of another version than the one the design used: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kūnai, išvesti iš kito dizaino, kurio rastas failas yra kitos versijos nei ta, kurią naudojo dizainas: jo kūnai tokie, kokius saugo failas (jokie šio dizaino parametrai jų nevaldo)</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file was not found among the references: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kūnai, kilę iš kito dizaino, kurio failas nerastas tarp nuorodų: jo kūnai, kaip juos saugo failas (nė vienas šio dizaino parametras jų nevaldo)</translation>
     </message>
     <message>
         <source>bodies from boundaries</source>
@@ -41986,6 +43190,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies of surface patches</source>
         <translation>paviršiaus pleistrų kūnai</translation>
+    </message>
+    <message>
+        <source>bodies stored</source>
+        <translation>saugomi kūnai</translation>
     </message>
     <message>
         <source>bodies whose geometry changed: %1</source>
@@ -42388,8 +43596,20 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kūnas nerodomas</translation>
     </message>
     <message>
+        <source>body of another part</source>
+        <translation>kitos detalės kūnas</translation>
+    </message>
+    <message>
+        <source>body operation</source>
+        <translation>kūno operacija</translation>
+    </message>
+    <message>
         <source>body record %1: %2</source>
         <translation>kūno įrašas %1: %2</translation>
+    </message>
+    <message>
+        <source>body stream</source>
+        <translation>kūno srautas</translation>
     </message>
     <message>
         <source>bore clearance</source>
@@ -42438,6 +43658,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
         <translation>abu įėjimai yra plokštumos, kurios susitinka tiesia linija: supjaustykite paviršius ar kūnus su plokštuma arba padarykite konstrukcijos ašį, kur susikerta dvi plokštumų</translation>
+    </message>
+    <message>
+        <source>both its sides are on one component</source>
+        <translation>abi jos pusės yra viename komponente</translation>
     </message>
     <message>
         <source>both picks are at the same end of the curve: pick near the two ends to join</source>
@@ -42632,12 +43856,24 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>pagal GUID</translation>
     </message>
     <message>
+        <source>by its names</source>
+        <translation>pagal jų pavadinimus</translation>
+    </message>
+    <message>
         <source>by layer</source>
         <translation>pagal sluoksnį</translation>
     </message>
     <message>
         <source>by name</source>
         <translation>pagal pavadinimą</translation>
+    </message>
+    <message>
+        <source>by name in a folder searched</source>
+        <translation>pagal pavadinimą ieškotame aplanke</translation>
+    </message>
+    <message>
+        <source>by name in the assembly&apos;s folders</source>
+        <translation>pagal pavadinimą sąrankos aplankuose</translation>
     </message>
     <message>
         <source>by object</source>
@@ -43504,6 +44740,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>pasirinkti bent vieną dizaino atvejį arba kūną, kurį norite susieti</translation>
     </message>
     <message>
+        <source>choose the bodies or components to copy</source>
+        <translation>pasirinkite kopijuojamus kūnus arba komponentus</translation>
+    </message>
+    <message>
         <source>choose what the filter does: outliers, noise, or a crop by a box or a lasso</source>
         <translation>pasirinkti, ką daro filtras: neįprastos reikšmės, triukšmas arba apkarpymas pagal dėžutę ar lazą</translation>
     </message>
@@ -43522,6 +44762,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>chunks nested more than %1 deep</source>
         <translation>gabalėliai įdėtas daugiau nei %1 giliai</translation>
+    </message>
+    <message>
+        <source>circular pattern</source>
+        <translation>apskritiminis masyvas</translation>
     </message>
     <message>
         <source>circular reference: %1</source>
@@ -43676,6 +44920,10 @@ ament_package()
     <message>
         <source>colors must not have an empty id</source>
         <translation>spalvos negali turėti tuščio id</translation>
+    </message>
+    <message>
+        <source>colors of bodies that did not come in, not set: %1</source>
+        <translation>neimportuotų kūnų spalvos nenustatytos: %1</translation>
     </message>
     <message>
         <source>colors.%1 must be a color &quot;#rrggbb&quot;</source>
@@ -43848,6 +45096,10 @@ ament_package()
     <message>
         <source>components[%1]: component %2 is listed more than once</source>
         <translation>komponentai[%1]: komponentas %2 yra išvardytas daugiau nei vieną kartą</translation>
+    </message>
+    <message>
+        <source>compound file</source>
+        <translation>sudėtinis failas</translation>
     </message>
     <message>
         <source>compressed data ends early</source>
@@ -44262,6 +45514,10 @@ ament_package()
         <translation>kopijos projekcija: %1</translation>
     </message>
     <message>
+        <source>copy projection: %1 is not the name of a face</source>
+        <translation>kopijuoti projekciją: %1 nėra sienelės pavadinimas</translation>
+    </message>
+    <message>
         <source>copy: %1 lost its parameter</source>
         <translation>kopija: %1 prarado savo parametrą</translation>
     </message>
@@ -44346,8 +45602,20 @@ ament_package()
         <translation>Nepavyko perskaityti</translation>
     </message>
     <message>
+        <source>could not create the temporary file beside it: %1</source>
+        <translation>nepavyko sukurti laikinojo failo šalia jo: %1</translation>
+    </message>
+    <message>
+        <source>could not give the temporary file written beside it its name: %1</source>
+        <translation>nepavyko šalia jo įrašytam laikinajam failui suteikti failo vardo: %1</translation>
+    </message>
+    <message>
         <source>could not make a key</source>
         <translation>Nepavyko sukurti rakto</translation>
+    </message>
+    <message>
+        <source>could not open it for writing: %1</source>
+        <translation>nepavyko atidaryti failo rašymui: %1</translation>
     </message>
     <message>
         <source>could not read password</source>
@@ -44358,12 +45626,20 @@ ament_package()
         <translation>Nepavyko perskaityti naudotojo vardo</translation>
     </message>
     <message>
+        <source>could not replace it with the temporary file written beside it: %1</source>
+        <translation>nepavyko pakeisti failo šalia jo įrašytu laikinuoju failu: %1</translation>
+    </message>
+    <message>
         <source>could not resolve host</source>
         <translation>Nepavyko išspręsti kompiuterio</translation>
     </message>
     <message>
         <source>could not resolve hostname</source>
         <translation>Nepavyko išspręsti kompiuterio vardo</translation>
+    </message>
+    <message>
+        <source>could not write the temporary file beside it: %1</source>
+        <translation>nepavyko įrašyti laikinojo failo šalia jo: %1</translation>
     </message>
     <message>
         <source>couldn&apos;t connect to server</source>
@@ -44662,6 +45938,10 @@ ament_package()
         <translation>cilindro aukštis</translation>
     </message>
     <message>
+        <source>cylindrical between %1 and ending on %2</source>
+        <translation>cilindrinė, šonai: %1, galai: %2</translation>
+    </message>
+    <message>
         <source>cylindrical interpolation</source>
         <translation>cilindrinė interpoliacija</translation>
     </message>
@@ -44672,6 +45952,10 @@ ament_package()
     <message>
         <source>cylindrical interpolation outside the YZ plane (G19)</source>
         <translation>cilindrinė interpoliacija už YZ plokštumos ribų (G19)</translation>
+    </message>
+    <message>
+        <source>damaged XT data: %1</source>
+        <translation>pažeisti XT duomenys: %1</translation>
     </message>
     <message>
         <source>damaged compound file: %1</source>
@@ -45094,10 +46378,6 @@ ament_package()
         <translation>vilkite &quot;subjektus&quot; &quot;pagal&quot; nuokrypį</translation>
     </message>
     <message>
-        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset or to a &quot;radius&quot;</source>
-        <translation>vilkite tašką &quot;į&quot; poziciją, arba kreivę &quot;pagal&quot; poslinkį ar į &quot;spindulį&quot;</translation>
-    </message>
-    <message>
         <source>draw sheet %1 of %2</source>
         <translation>Puslapis %1 iš %2</translation>
     </message>
@@ -45136,10 +46416,6 @@ ament_package()
     <message>
         <source>drawing_snap snaps a placing click: the command has no `at`</source>
         <translation>drawing_snap užfiksuoja paspaudimą: komanda neturi `at`</translation>
-    </message>
-    <message>
-        <source>drawing_snap snaps an add_drawing_annotation or an edit_drawing_annotation, not %1</source>
-        <translation>drawing_snap užfiksuoja add_drawing_annotation arba edit_drawing _annotation, o ne %1</translation>
     </message>
     <message>
         <source>drawings added: %1</source>
@@ -45216,6 +46492,10 @@ ament_package()
     <message>
         <source>each body this reference lists needs the whole body, or faces or edges of it, selected</source>
         <translation>kiekvienam kūnui, kurio sąrašas pateiktas šioje nuorodoje, reikia viso kūno arba jo sienų ar briaunų, pasirinktų</translation>
+    </message>
+    <message>
+        <source>each body&apos;s box holds its own geometry</source>
+        <translation>kiekvieno kūno dėžė apima jo geometriją</translation>
     </message>
     <message>
         <source>each class ends with a counted list of 16-byte GUIDs; their meaning is not known</source>
@@ -45894,6 +47174,10 @@ ament_package()
         <translation>galo sienos viršus</translation>
     </message>
     <message>
+        <source>endpoint_conditions: %1 for %2: position or tangent</source>
+        <translation>endpoint_conditions: %1 objektui %2: padėtis arba liestinė</translation>
+    </message>
+    <message>
         <source>ends before byte %1</source>
         <translation>baigiasi prieš baitą %1</translation>
     </message>
@@ -46114,6 +47398,10 @@ ament_package()
         <translation>kiekvieno krumpliaračio dantys turi būti sveikas skaičius, ne mažesnis kaip 5;</translation>
     </message>
     <message>
+        <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
+        <translation>kiekvienas trajektorijos sujungimas yra aštrus kampas: nėra dviejų ar daugiau dalių ruožo, kurį reikėtų konvertuoti</translation>
+    </message>
+    <message>
         <source>every occurrence where it was after the refused %1</source>
         <translation>kiekvienas atvejis, kai jis buvo po atsisakymo %1</translation>
     </message>
@@ -46124,6 +47412,10 @@ ament_package()
     <message>
         <source>every project is public, from its first save</source>
         <translation>kiekvienas projektas yra viešas, nuo jo pirmojo išsaugojimo</translation>
+    </message>
+    <message>
+        <source>every solid valid</source>
+        <translation>visi tūriniai kūnai tinkami</translation>
     </message>
     <message>
         <source>every solid, surface and mesh taken</source>
@@ -46310,10 +47602,6 @@ ament_package()
         <translation>papildomas laukas</translation>
     </message>
     <message>
-        <source>extrude distance must be greater than zero, got %1</source>
-        <translation>ekstruzijos atstumas turi būti didesnis nei nulis, gavo %1</translation>
-    </message>
-    <message>
         <source>extrude distance must not be zero</source>
         <translation>ekstruzijos atstumas negali būti lygus nuliui</translation>
     </message>
@@ -46470,6 +47758,10 @@ ament_package()
         <translation>Siena %1 nerasta</translation>
     </message>
     <message>
+        <source>face %1 of %2 cannot be laid flat: %3</source>
+        <translation>%2 sienos %1 negalima išskleisti plokštumoje: %3</translation>
+    </message>
+    <message>
         <source>face %1 of %2 is not there at the timeline marker: %3</source>
         <translation>veidas %1 iš %2 nėra ten laiko juostos žymeklio: %3</translation>
     </message>
@@ -46556,6 +47848,10 @@ ament_package()
     <message>
         <source>face centroids</source>
         <translation>sienos centroidai</translation>
+    </message>
+    <message>
+        <source>face colors not set (no face of the body where the file has it): %1</source>
+        <translation>sienų spalvos nenustatytos (kūnas neturi sienos failo nurodytoje vietoje): %1</translation>
     </message>
     <message>
         <source>face cones</source>
@@ -46714,6 +48010,10 @@ ament_package()
         <translation>lakštų kraštų paviršiai pasvirusi iki %1 laipsnių nuo jo: lapas yra supjaustytas stačiu kampu į jo paviršius ten, išilgai pasirinkto paviršiaus pusės kraštų</translation>
     </message>
     <message>
+        <source>faces laid flat</source>
+        <translation>plokštumoje išskleistos sienos</translation>
+    </message>
+    <message>
         <source>faces laid flat by triangulation are converted on their own: bend and rip edges join flat faces only</source>
         <translation>trianguliacijos būdu išlyginti paviršiai yra konvertuojami savaime: lenkimo ir pjovimo kraštai jungiasi tik su plokščiais paviršiais</translation>
     </message>
@@ -46818,6 +48118,10 @@ ament_package()
         <translation>briaunuotasis brep</translation>
     </message>
     <message>
+        <source>failed in the file, suppressed; it does not build here either; not built or checked against the file&apos;s history</source>
+        <translation>faile nepavyko, užblokuota; čia taip pat nesukuriama; nesukurta ir nepatikrinta pagal failo istoriją</translation>
+    </message>
+    <message>
         <source>failed in the file: it names the operation of an item before it, so the file&apos;s history holds none of its own (its state is the state before it), which none of its definitions reproduces</source>
         <translation>faile nepavyko: jis įvardija prieš jį esančio elemento operaciją, todėl failo istorija neturi savo (jo būsena yra prieš ją buvusi būsena), kuri nėra atkuriama jokiais jos apibrėžimais</translation>
     </message>
@@ -46886,6 +48190,10 @@ ament_package()
         <translation>funkcijos pavadinimas %1 yra naudojamas daugiau nei vieną kartą</translation>
     </message>
     <message>
+        <source>feature of an unknown type</source>
+        <translation>nežinomo tipo modeliavimo operacija</translation>
+    </message>
+    <message>
         <source>features added: %1</source>
         <translation>Pridėta funkcijų: %1</translation>
     </message>
@@ -46908,6 +48216,14 @@ ament_package()
     <message>
         <source>features of other components change bodies of %1: its history cannot be discarded while they do</source>
         <translation>funkcijos kitų komponentų pakeisti kūnus %1: jo istorija negali būti atmestas, o jie daro</translation>
+    </message>
+    <message>
+        <source>features of the history could not be replayed: the stored bodies come in</source>
+        <translation>istorijos modeliavimo operacijų nepavyko pakartoti: įkeliami saugomi kūnai</translation>
+    </message>
+    <message>
+        <source>features that change the bodies are not translated yet</source>
+        <translation>kūnus keičiančios modeliavimo operacijos dar neišverstos</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;acknowledged_warning&quot; must be a string</source>
@@ -47334,6 +48650,10 @@ ament_package()
         <translation>metalui ir plastikui</translation>
     </message>
     <message>
+        <source>foreign geometry</source>
+        <translation>svetima geometrija</translation>
+    </message>
+    <message>
         <source>form: a library&apos;s component is not inserted yet; component, occurrence, parameters and config are for an inserted one</source>
         <translation>forma: bibliotekos komponentas dar nėra įterptas; komponentas, atvejis, parametrai ir konfigūracija yra skirti įterptai</translation>
     </message>
@@ -47396,6 +48716,14 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>suformuotas lenkimas %1: siena nebėga iš jo</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend leaves no room for it; make the corner gap smaller</source>
+        <translation>suformuotas lenkimas %1: plyšys ten, kur sienelės susitinka be lenkimo, jam nepalieka vietos; sumažinkite kampinį tarpą</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
+        <translation>suformuotas lenkimas %1: plyšys ten, kur sienelės susitinka be lenkimo, užimtų jį visą; sumažinkite kampinį tarpą</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -47480,6 +48808,10 @@ ament_package()
     <message>
         <source>free curves: no curves are given</source>
         <translation>laisvos kreivės: nėra kreivių</translation>
+    </message>
+    <message>
+        <source>free edge</source>
+        <translation>laisva briauna</translation>
     </message>
     <message>
         <source>free edge of %1 of %2</source>
@@ -48098,6 +49430,10 @@ ament_package()
         <translation>aukštis datumas %1 nėra žinomas</translation>
     </message>
     <message>
+        <source>held ends of curves on faces</source>
+        <translation>paviršiuose esančių kreivių užfiksuoti galai</translation>
+    </message>
+    <message>
         <source>held parallel, the two moving faces of a center are both planar or both cylindrical</source>
         <translation>Dvi judančio centro pusės yra plokščios arba cilindrinės, jei jos laikomos lygiagrečiai.</translation>
     </message>
@@ -48362,6 +49698,22 @@ ament_package()
         <translation>images[%1]: atvaizdo SHA-256 yra %2, o ne %3</translation>
     </message>
     <message>
+        <source>imploded data copying from before its start</source>
+        <translation>implode duomenys, kopijuojantys iš vietos prieš jų pradžią</translation>
+    </message>
+    <message>
+        <source>imploded data ending before its end code</source>
+        <translation>implode duomenys, pasibaigiantys prieš pabaigos kodą</translation>
+    </message>
+    <message>
+        <source>imploded data too large</source>
+        <translation>per dideli implode duomenys</translation>
+    </message>
+    <message>
+        <source>imploded data with a code too long</source>
+        <translation>implode duomenys su per ilgu kodu</translation>
+    </message>
+    <message>
         <source>import notes</source>
         <translation>importuoti pastabas</translation>
     </message>
@@ -48402,12 +49754,28 @@ ament_package()
         <translation>import_rvt reikia &quot;kelio&quot;</translation>
     </message>
     <message>
+        <source>import_sldprt needs a &quot;path&quot;</source>
+        <translation>import_sldprt reikia &quot;path&quot;</translation>
+    </message>
+    <message>
         <source>import_solidcraft needs a &quot;path&quot;</source>
         <translation>import_solidcraft reikia &quot;kelio&quot;</translation>
     </message>
     <message>
         <source>imported bodies</source>
         <translation>importuoti kūnai</translation>
+    </message>
+    <message>
+        <source>imported body</source>
+        <translation>importuotas kūnas</translation>
+    </message>
+    <message>
+        <source>imported feature</source>
+        <translation>importuota modeliavimo operacija</translation>
+    </message>
+    <message>
+        <source>imported features</source>
+        <translation>importuotos modeliavimo operacijos</translation>
     </message>
     <message>
         <source>in a group&apos;s definition (not placed where it is)</source>
@@ -48550,6 +49918,10 @@ ament_package()
         <translation>inline tag %1 neatitinka nuorodos %2 at %3</translation>
     </message>
     <message>
+        <source>inner boundary length %1 mm</source>
+        <translation>vidinės ribos ilgis %1 mm</translation>
+    </message>
+    <message>
         <source>inner diameter %1 mm</source>
         <translation>vidinis skersmuo %1 mm</translation>
     </message>
@@ -48590,6 +49962,10 @@ ament_package()
         <translation>Kiti rasti dokumentai</translation>
     </message>
     <message>
+        <source>inputs it lost: </source>
+        <translation>prarasti įvesties duomenys: </translation>
+    </message>
+    <message>
         <source>inputs not decoded: %1 of %2 checked against the history</source>
         <translation>įvesties duomenys nedekoduoti: %1 iš %2 patikrinti pagal istoriją</translation>
     </message>
@@ -48624,6 +50000,10 @@ ament_package()
     <message>
         <source>inside a component of another document</source>
         <translation>kito dokumento komponente</translation>
+    </message>
+    <message>
+        <source>inside wall thickness</source>
+        <translation>vidinės sienelės storis</translation>
     </message>
     <message>
         <source>integer coding cut short</source>
@@ -48982,8 +50362,16 @@ ament_package()
         <translation>jis pakeitė jokio savo komponento kūno; jo pokytis kitame komponente yra %1</translation>
     </message>
     <message>
+        <source>it changed nothing in the stored bodies (it failed in the file): it comes in suppressed</source>
+        <translation>ji nieko nepakeitė saugomuose kūnuose (faile jai nepavyko): ji įkeliama užblokuota</translation>
+    </message>
+    <message>
         <source>it changes the sheet other than by holes and cuts through its thickness from the front</source>
         <translation>jis keičia lakštą kitaip nei skylėmis ir perpjauna jo storį iš priekio</translation>
+    </message>
+    <message>
+        <source>it combines %1 bodies of the %2 the history made</source>
+        <translation>ji sujungia %1 iš %2 istorijos sukurtų kūnų</translation>
     </message>
     <message>
         <source>it converts several picked faces, where MitCad&apos;s Convert to Sheet Metal starts from one face</source>
@@ -49000,6 +50388,10 @@ ament_package()
     <message>
         <source>it copies feature %1, which the file does not have</source>
         <translation>jis kopijuoja funkciją %1, kurio failas neturi</translation>
+    </message>
+    <message>
+        <source>it could not be built</source>
+        <translation>jos nepavyko sukurti</translation>
     </message>
     <message>
         <source>it could not be read</source>
@@ -49086,6 +50478,14 @@ ament_package()
         <translation>ji nesako, kokios rūšies įrankis tai yra</translation>
     </message>
     <message>
+        <source>it fills the volume of surfaces no knit before it closed</source>
+        <translation>ji užpildo tūrį paviršių, kurių neuždarė joks ankstesnis susiuvimas</translation>
+    </message>
+    <message>
+        <source>it fills the volume of the surfaces the knit before it closed: the knit&apos;s solid</source>
+        <translation>ji užpildo tūrį paviršių, kuriuos uždarė prieš ją esantis susiuvimas: susiuvimo tūrinis kūnas</translation>
+    </message>
+    <message>
         <source>it fits %1 × %2, the member is %3 × %4</source>
         <translation>Tai tinka %1 × %2, narys yra %3 × %4</translation>
     </message>
@@ -49132,6 +50532,10 @@ ament_package()
     <message>
         <source>it has extra bytes after its zlib data</source>
         <translation>jis turi papildomų baitų po jo zlib duomenų</translation>
+    </message>
+    <message>
+        <source>it has fewer control points than it says</source>
+        <translation>ji turi mažiau valdymo taškų, nei nurodo</translation>
     </message>
     <message>
         <source>it has fewer than five points</source>
@@ -49478,6 +50882,10 @@ ament_package()
         <translation>jis išlaiko įdubų paviršius kaip juos supančios plokštės graviūras, kurių MitCad konvertavimas į lakštinį metalą nepriima</translation>
     </message>
     <message>
+        <source>it knits fewer than two bodies</source>
+        <translation>ji susiuva mažiau nei du kūnus</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>jis susieja %1, kuris neturi geometrijos į vietą</translation>
     </message>
@@ -49516,6 +50924,10 @@ ament_package()
     <message>
         <source>it moves %1 itself, which would leave its component</source>
         <translation>ji juda %1 pati, kuri paliktų savo komponentą</translation>
+    </message>
+    <message>
+        <source>it moves a part inside a component of another document, whose occurrence is flexible for it, as the file&apos;s relationship does</source>
+        <translation>jis perkelia dalį kito dokumento komponento viduje, kurio įvykis jai yra lankstus, kaip tai daro failo ryšys</translation>
     </message>
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
@@ -49622,6 +51034,10 @@ ament_package()
         <translation>jis paima liniją nuo paviršiaus ašies, kurios kryptį nustato komponento ašys</translation>
     </message>
     <message>
+        <source>it thickens a surface no surface offset before it made</source>
+        <translation>ji sustorina paviršių, kurio nesukūrė joks ankstesnis paviršiaus poslinkis</translation>
+    </message>
+    <message>
         <source>it took away %1</source>
         <translation>jis paėmė toli %1</translation>
     </message>
@@ -49640,6 +51056,10 @@ ament_package()
     <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>jis naudoja pakeisto komponento korpusą, kurio pakaitalas neturi; duoti jam kitą kūną</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: which of the sketch&apos;s contours it uses is not read, it is given the whole sketch</source>
+        <translation>ji naudoja eskizą, kurį naudoja ir ankstesnė modeliavimo operacija: kuriuos eskizo kontūrus ji naudoja, nenuskaityta, jai duodamas visas eskizas</translation>
     </message>
     <message>
         <source>it uses geometry that is missing</source>
@@ -49728,6 +51148,10 @@ ament_package()
     <message>
         <source>its %1 is not a file</source>
         <translation>jo %1 nėra failas</translation>
+    </message>
+    <message>
+        <source>its %1 is not a path MitCad takes</source>
+        <translation>jos %1 nėra trajektorija, kurią priima MitCad</translation>
     </message>
     <message>
         <source>its %1 is not at the point it refers to</source>
@@ -49824,6 +51248,10 @@ ament_package()
     <message>
         <source>its %1 was not read</source>
         <translation>jo %1 nebuvo skaityti</translation>
+    </message>
+    <message>
+        <source>its %1 was on a component inside the replaced one that the replacement has no counterpart for; the drawing reports it as not found until it is picked again</source>
+        <translation>jo %1 buvo komponente, esančiame pakeistojo viduje, kuriam pakaitalas neturi atitikmens; brėžinys praneša, kad jis nerastas, kol bus pasirinktas iš naujo</translation>
     </message>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
@@ -49954,6 +51382,10 @@ ament_package()
         <translation>jo ašis yra tarp eskizo linijų</translation>
     </message>
     <message>
+        <source>its axis is not read: it is looked for among its sketch&apos;s lines and the origin axes</source>
+        <translation>jos ašis nenuskaityta: ji ieškoma tarp jos eskizo linijų ir pradžios ašių</translation>
+    </message>
+    <message>
         <source>its axis on the assembly</source>
         <translation>jo ašis ant surinkimo</translation>
     </message>
@@ -49990,8 +51422,32 @@ ament_package()
         <translation>jo pagrindas pasiekia žemiau sienos, kurio MitCad &quot;snap fit&quot; nepriima</translation>
     </message>
     <message>
+        <source>its bend does not run along the sheet&apos;s width</source>
+        <translation>jos lenkimas neina išilgai lakšto pločio</translation>
+    </message>
+    <message>
+        <source>its bend was not seen on the stored bodies</source>
+        <translation>jos lenkimas nematomas saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s cylinders are not of one radius</source>
+        <translation>jos lenkimo cilindrai nėra vieno spindulio</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s radius is no value the file keeps</source>
+        <translation>jos lenkimo spindulys nėra faile saugoma reikšmė</translation>
+    </message>
+    <message>
         <source>its bends were not decoded</source>
         <translation>jo lenkimai nebuvo iššifruoti</translation>
+    </message>
+    <message>
+        <source>its bends&apos; cylinders on the stored bodies are not of one radius</source>
+        <translation>jos lenkimų cilindrai saugomuose kūnuose nėra vieno spindulio</translation>
+    </message>
+    <message>
+        <source>its bends&apos; radius is no value the file keeps</source>
+        <translation>jos lenkimų spindulys nėra faile saugoma reikšmė</translation>
     </message>
     <message>
         <source>its bends&apos; slot holds no face</source>
@@ -50026,12 +51482,20 @@ ament_package()
         <translation>jo kūnai yra iš %1, kuris nebuvo importuotas (jo failas nerastas tarp nuorodų)</translation>
     </message>
     <message>
+        <source>its bodies come from another design, whose file was not found among the references</source>
+        <translation>jo kūnai yra iš kito dizaino, kurio failas nerastas tarp nuorodų</translation>
+    </message>
+    <message>
         <source>its bodies were not decoded</source>
         <translation>jos kūnai nebuvo iššifruoti</translation>
     </message>
     <message>
         <source>its bodies were not decoded (no history to find them)</source>
         <translation>jo kūnai nebuvo iššifruoti (nėra istorijos juos rasti)</translation>
+    </message>
+    <message>
+        <source>its bodies were not read</source>
+        <translation>jos kūnai nenuskaityti</translation>
     </message>
     <message>
         <source>its body</source>
@@ -50186,6 +51650,10 @@ ament_package()
         <translation>jo centrinė linija netraukia tiesios linijos</translation>
     </message>
     <message>
+        <source>its chain of %1 lines does not fit its %2 bends</source>
+        <translation>jos linijų grandinė (%1) neatitinka jos lenkimų (%2)</translation>
+    </message>
+    <message>
         <source>its change differs from the file&apos;s by %1 mm³, more than its faces account for (%2 mm³)</source>
         <translation>jo pokytis skiriasi nuo failo %1 mm³, daugiau negu sudaro jo paviršiai (%2 mm³)</translation>
     </message>
@@ -50214,6 +51682,10 @@ ament_package()
         <translation>jo komponentas nėra dedamas</translation>
     </message>
     <message>
+        <source>its component list is damaged (%1)</source>
+        <translation>jos komponentų sąrašas pažeistas (%1)</translation>
+    </message>
+    <message>
         <source>its component was not made</source>
         <translation>jo komponentas nebuvo pagamintas</translation>
     </message>
@@ -50224,6 +51696,22 @@ ament_package()
     <message>
         <source>its components are not known</source>
         <translation>jo sudedamosios dalys nėra žinomos</translation>
+    </message>
+    <message>
+        <source>its components could not be told apart (they share a placement)</source>
+        <translation>jos komponentų nepavyko atskirti (jų padėtis bendra)</translation>
+    </message>
+    <message>
+        <source>its compressed data is cut short</source>
+        <translation>jos suglaudinti duomenys nutrūkę</translation>
+    </message>
+    <message>
+        <source>its compressed data is damaged</source>
+        <translation>jos suglaudinti duomenys pažeisti</translation>
+    </message>
+    <message>
+        <source>its configuration</source>
+        <translation>jos konfigūracija</translation>
     </message>
     <message>
         <source>its connectors are %1 mm apart across their z axis where the file places the parts</source>
@@ -50260,6 +51748,10 @@ ament_package()
     <message>
         <source>its coordinates follow parameters in world coordinates, and the component is placed elsewhere</source>
         <translation>jo koordinatės seka parametrus pasaulio koordinatėse, o komponentas yra dedamas kitur</translation>
+    </message>
+    <message>
+        <source>its copies are not in the stored bodies</source>
+        <translation>jos kopijų nėra saugomuose kūnuose</translation>
     </message>
     <message>
         <source>its copies are placed by their sources&apos; placements in another component, which MitCad&apos;s move does not take</source>
@@ -50318,6 +51810,38 @@ ament_package()
         <translation>jo skaičius nebuvo skaitomas</translation>
     </message>
     <message>
+        <source>its counterbore depth was not read</source>
+        <translation>jos cilindrinio įgilinimo gylis nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its countersink angle was not read</source>
+        <translation>jos kūginio įgilinimo kampas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its curve does not go round its axis</source>
+        <translation>jos kreivė neapeina aplink jos ašį</translation>
+    </message>
+    <message>
+        <source>its curve has no axis it turns about</source>
+        <translation>jos kreivė neturi ašies, apie kurią sukasi</translation>
+    </message>
+    <message>
+        <source>its curve is not a helix of one pitch and radius: not translated yet</source>
+        <translation>jos kreivė nėra vieno žingsnio ir spindulio sraigtinė linija: dar neišversta</translation>
+    </message>
+    <message>
+        <source>its curve is not one piece</source>
+        <translation>jos kreivė nėra vientisa</translation>
+    </message>
+    <message>
+        <source>its curve starts on its axis</source>
+        <translation>jos kreivė prasideda ant jos ašies</translation>
+    </message>
+    <message>
+        <source>its curve was not read</source>
+        <translation>jos kreivė nenuskaityta</translation>
+    </message>
+    <message>
         <source>its curves were not decoded</source>
         <translation>jo kreivės nebuvo iššifruotos</translation>
     </message>
@@ -50370,12 +51894,20 @@ ament_package()
         <translation>jo iššifruoti duomenys viršija %1 baitų</translation>
     </message>
     <message>
+        <source>its definition does not read</source>
+        <translation>jo apibrėžties nepavyksta nuskaityti</translation>
+    </message>
+    <message>
         <source>its definition was not evaluated in its share of the item&apos;s time</source>
         <translation>jo apibrėžimas nebuvo įvertintas pagal jo dalį elemento laiko</translation>
     </message>
     <message>
         <source>its definition was not evaluated in the time it is given</source>
         <translation>jo apibrėžimas nebuvo įvertintas tuo metu, kai jis yra pateiktas</translation>
+    </message>
+    <message>
+        <source>its degree is out of range</source>
+        <translation>jos laipsnis už ribų</translation>
     </message>
     <message>
         <source>its depth is zero</source>
@@ -50408,6 +51940,10 @@ ament_package()
     <message>
         <source>its design has no bodies to show</source>
         <translation>jo dizainas neturi kūnų parodyti</translation>
+    </message>
+    <message>
+        <source>its diameter was not read</source>
+        <translation>jos skersmuo nenuskaitytas</translation>
     </message>
     <message>
         <source>its dimension is a driven one</source>
@@ -50454,12 +51990,20 @@ ament_package()
         <translation>jos kryptis buvo ant komponento, esančio pakeisto komponento viduje; kryptis prarandama ir jungtis sugenda, kol jai suteikiamas naujas</translation>
     </message>
     <message>
+        <source>its directions were not read</source>
+        <translation>jos kryptys nenuskaitytos</translation>
+    </message>
+    <message>
         <source>its distance was not decoded</source>
         <translation>jo atstumas nebuvo iššifruotas</translation>
     </message>
     <message>
         <source>its distance was not measured</source>
         <translation>jo atstumas nebuvo išmatuotas</translation>
+    </message>
+    <message>
+        <source>its distance was not read</source>
+        <translation>jos atstumas nenuskaitytas</translation>
     </message>
     <message>
         <source>its double bend&apos;s axis and direction are parallel</source>
@@ -50578,6 +52122,14 @@ ament_package()
         <translation>jo kraštai nebuvo iššifruoti, ir joks pakartojimo kraštas nėra išnykęs kitose istorijos būsenose</translation>
     </message>
     <message>
+        <source>its edges were not found on the stored bodies</source>
+        <translation>jos briaunos nerastos saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>its edges were not found on the stored bodies (its faces there: %1)</source>
+        <translation>jos briaunos nerastos saugomuose kūnuose (jos sienos ten: %1)</translation>
+    </message>
+    <message>
         <source>its edited profile across its width, within its footprint</source>
         <translation>jo redaguotas profilis per savo plotį, per savo pėdsaką</translation>
     </message>
@@ -50588,6 +52140,14 @@ ament_package()
     <message>
         <source>its embedded wall&apos;s extent</source>
         <translation>jo įterptos sienos dydis</translation>
+    </message>
+    <message>
+        <source>its end condition (up to a face, a vertex or the next face) is not translated yet</source>
+        <translation>jos pabaigos sąlyga (iki sienos, viršūnės ar kitos sienos) dar neišversta</translation>
+    </message>
+    <message>
+        <source>its end condition was not read</source>
+        <translation>jos pabaigos sąlyga nenuskaityta</translation>
     </message>
     <message>
         <source>its end cuts cross</source>
@@ -50670,6 +52230,10 @@ ament_package()
         <translation>jos sienos yra</translation>
     </message>
     <message>
+        <source>its faces are not on the stored bodies</source>
+        <translation>jos sienų nėra saugomuose kūnuose</translation>
+    </message>
+    <message>
         <source>its faces are not the file&apos;s beyond %1: %2</source>
         <translation>jo sienos nėra failo už %1: %2</translation>
     </message>
@@ -50682,8 +52246,32 @@ ament_package()
         <translation>jo sienos neužsidaro</translation>
     </message>
     <message>
+        <source>its faces do not lie on its sketch plane: its side is not read</source>
+        <translation>jos sienos nėra jos eskizo plokštumoje: jos pusė nenuskaityta</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>jo paviršiai yra nukreipti priešinga kryptimi nei FreeCAD (pasirašytas tūris %1 prieš FreeCAD %2)</translation>
+    </message>
+    <message>
+        <source>its faces lean both ways from the neutral plane: one pull direction does not draft them</source>
+        <translation>jos sienos pasvirusios į abi puses nuo neutralios plokštumos: viena traukimo kryptis joms nuolydžio nesuteikia</translation>
+    </message>
+    <message>
+        <source>its faces lie on both sides of its sketch</source>
+        <translation>jos sienos yra abiejose jos eskizo pusėse</translation>
+    </message>
+    <message>
+        <source>its faces moved differently: its motion is not read</source>
+        <translation>jos sienos pasislinko skirtingai: jos judesys nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show a plate&apos;s two sides: its thickness is not read</source>
+        <translation>jos sienos saugomuose kūnuose nerodo dviejų plokštės pusių: jos storis nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show its side</source>
+        <translation>jos sienos saugomuose kūnuose nerodo jos pusės</translation>
     </message>
     <message>
         <source>its faces share %1 edges in the history state</source>
@@ -50700,6 +52288,10 @@ ament_package()
     <message>
         <source>its faces sized to the thread&apos;s diameter by a tube</source>
         <translation>jo paviršiai, kurių dydis atitinka sriegio skersmenį vamzdeliu</translation>
+    </message>
+    <message>
+        <source>its faces sized to the thread&apos;s diameter up to the cones at their ends</source>
+        <translation>jo sienos, pritaikytos sriegio skersmeniui, iki kūgių jų galuose</translation>
     </message>
     <message>
         <source>its faces were not decoded</source>
@@ -50722,6 +52314,10 @@ ament_package()
         <translation>jo sienos nebuvo skaityti</translation>
     </message>
     <message>
+        <source>its faces&apos; distance is no sheet thickness the file keeps: a plate is not what it made</source>
+        <translation>jos sienų atstumas nėra faile saugomas lakšto storis: ji sukūrė ne plokštę</translation>
+    </message>
+    <message>
         <source>its far end ends inside</source>
         <translation>jo tolimas galas baigiasi viduje</translation>
     </message>
@@ -50732,6 +52328,14 @@ ament_package()
     <message>
         <source>its favorite</source>
         <translation>Įtraukti į mėgstamiausius</translation>
+    </message>
+    <message>
+        <source>its feature id was not read</source>
+        <translation>jos modeliavimo operacijos ID nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its feature is gone</source>
+        <translation>jo požymio nebėra</translation>
     </message>
     <message>
         <source>its features made no body</source>
@@ -50772,6 +52376,10 @@ ament_package()
     <message>
         <source>its format is not %1</source>
         <translation>jo formatas nėra %1</translation>
+    </message>
+    <message>
+        <source>its four sides are not two on each of two components</source>
+        <translation>jos keturios pusės nėra po dvi kiekviename iš dviejų komponentų</translation>
     </message>
     <message>
         <source>its frame is not the file&apos;s</source>
@@ -50902,12 +52510,28 @@ ament_package()
         <translation>jo rūšis nebuvo perskaityta</translation>
     </message>
     <message>
+        <source>its knots and multiplicities do not match</source>
+        <translation>jos mazgai ir kartotinumai nesutampa</translation>
+    </message>
+    <message>
+        <source>its knots decrease</source>
+        <translation>jos mazgai mažėja</translation>
+    </message>
+    <message>
+        <source>its knots do not fit its control points</source>
+        <translation>jos mazgai neatitinka jos valdymo taškų</translation>
+    </message>
+    <message>
         <source>its knots do not fit its poles</source>
         <translation>jo mazgai netelpa į jo polius</translation>
     </message>
     <message>
         <source>its landing type is not read</source>
         <translation>jo nusileidimo tipas nėra skaitomas</translation>
+    </message>
+    <message>
+        <source>its length %1 mm is no value the file keeps</source>
+        <translation>jos ilgis %1 mm nėra faile saugoma reikšmė</translation>
     </message>
     <message>
         <source>its length is measured from no virtual sharp of the bend</source>
@@ -50946,12 +52570,24 @@ ament_package()
         <translation>jos eilutė</translation>
     </message>
     <message>
+        <source>its line %1 is not in its sketch</source>
+        <translation>jos linija %1 nėra jos eskize</translation>
+    </message>
+    <message>
         <source>its line has no direction</source>
         <translation>jos linija neturi krypties</translation>
     </message>
     <message>
+        <source>its line is not in its sketch</source>
+        <translation>jos linija nėra jos eskize</translation>
+    </message>
+    <message>
         <source>its line was not read</source>
         <translation>jos eilutė nebuvo perskaityta</translation>
+    </message>
+    <message>
+        <source>its lines were not decoded</source>
+        <translation>jos linijos neiššifruotos</translation>
     </message>
     <message>
         <source>its lines&apos; sketch is in another component</source>
@@ -51006,8 +52642,16 @@ ament_package()
         <translation>jo materialinė kryptis nebuvo iššifruota</translation>
     </message>
     <message>
+        <source>its material is not on one side of its lines</source>
+        <translation>jos medžiaga nėra vienoje jos linijų pusėje</translation>
+    </message>
+    <message>
         <source>its material lies `%1` the faces, where MitCad&apos;s Convert to Sheet Metal keeps it behind the face</source>
         <translation>jo medžiaga yra `%1` paviršiai, kur MitCad konvertavimas į lakštinį metalą laiko jį už paviršiaus</translation>
+    </message>
+    <message>
+        <source>its material&apos;s side was not decoded</source>
+        <translation>jos medžiagos pusė neiššifruota</translation>
     </message>
     <message>
         <source>its member did not come in</source>
@@ -51076,6 +52720,10 @@ ament_package()
     <message>
         <source>its neighbor&apos;s type gives no mullion profile</source>
         <translation>jo kaimyno tipas nesuteikia stulpo profilio</translation>
+    </message>
+    <message>
+        <source>its neutral plane was not read</source>
+        <translation>jos neutrali plokštuma nenuskaityta</translation>
     </message>
     <message>
         <source>its new component is not in the design</source>
@@ -51182,6 +52830,10 @@ ament_package()
         <translation>jo atidarymas sienoje %1 nėra supjaustytas: %2</translation>
     </message>
     <message>
+        <source>its operation (%1) is not translated yet</source>
+        <translation>jos operacija (%1) dar neišversta</translation>
+    </message>
+    <message>
         <source>its origin is not three numbers</source>
         <translation>jos kilmė yra ne trys skaičiai</translation>
     </message>
@@ -51192,6 +52844,10 @@ ament_package()
     <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>jo kitų sienų gijos prasideda pabaigoje arčiausiai jų pasirinkimų</translation>
+    </message>
+    <message>
+        <source>its outer surface lies %1 mm beyond the end wall&apos;s end: only the material inside is read</source>
+        <translation>jos išorinis paviršius yra %1 mm už galinės sienelės galo: nuskaityta tik viduje esanti medžiaga</translation>
     </message>
     <message>
         <source>its own %1 links are not followed</source>
@@ -51250,6 +52906,10 @@ ament_package()
         <translation>jo kelias nėra projekto kelias</translation>
     </message>
     <message>
+        <source>its path is not a sketch, a helix or a composite curve</source>
+        <translation>jos trajektorija nėra eskizas, sraigtinė linija ar sudėtinė kreivė</translation>
+    </message>
+    <message>
         <source>its path is not read</source>
         <translation>jo kelias nėra skaitomas</translation>
     </message>
@@ -51286,6 +52946,10 @@ ament_package()
         <translation>jo kelio kreivės ne visi skaityti (%1)</translation>
     </message>
     <message>
+        <source>its path&apos;s sketch has no curves</source>
+        <translation>jos trajektorijos eskize nėra kreivių</translation>
+    </message>
+    <message>
         <source>its pick is not a planar face or a datum plane</source>
         <translation>jo pasirinkimas nėra plokščias paviršius arba duomenų plokštuma</translation>
     </message>
@@ -51296,6 +52960,10 @@ ament_package()
     <message>
         <source>its pick is not there: %1</source>
         <translation>jo pasirinkimas nėra ten: %1</translation>
+    </message>
+    <message>
+        <source>its pieces do not join end to end</source>
+        <translation>jos dalys nesijungia galas prie galo</translation>
     </message>
     <message>
         <source>its place is not a point</source>
@@ -51326,8 +52994,20 @@ ament_package()
         <translation>jo išdėstymas ant plokštumos</translation>
     </message>
     <message>
+        <source>its placement sketch was not read</source>
+        <translation>jos padėties eskizas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its plane faces the other way</source>
+        <translation>jo plokštuma atsukta į kitą pusę</translation>
+    </message>
+    <message>
         <source>its plane has no extent</source>
         <translation>jos plokštuma neturi apimties</translation>
+    </message>
+    <message>
+        <source>its plane is not this sketch&apos;s (%1 mm off)</source>
+        <translation>jo plokštuma nėra šio eskizo plokštuma (nuokrypis %1 mm)</translation>
     </message>
     <message>
         <source>its plane on the assembly</source>
@@ -51336,6 +53016,10 @@ ament_package()
     <message>
         <source>its plane was not read</source>
         <translation>jo plokštuma nebuvo skaityti</translation>
+    </message>
+    <message>
+        <source>its plane was not read (a face of the body, whose geometry the file does not keep there)</source>
+        <translation>jos plokštuma nenuskaityta (kūno siena, kurios geometrijos failas ten nesaugo)</translation>
     </message>
     <message>
         <source>its plane, another component&apos;s</source>
@@ -51422,6 +53106,10 @@ ament_package()
         <translation>jo profilis neturi uždarojo ciklo</translation>
     </message>
     <message>
+        <source>its profile has no curve</source>
+        <translation>jos profilis neturi kreivės</translation>
+    </message>
+    <message>
         <source>its profile is %1 sketch texts the file no longer has%2</source>
         <translation>jo profilis yra %1 eskizų tekstai failas nebeturi%2</translation>
     </message>
@@ -51436,6 +53124,10 @@ ament_package()
     <message>
         <source>its profile is not found in the section drawn on the line</source>
         <translation>jo profilis nerastas ant linijos nubrėžtame sekcijoje</translation>
+    </message>
+    <message>
+        <source>its profile is the face as the file keeps it: the face picked is no longer in the design</source>
+        <translation>jo profilis yra siena, kokią ją saugo failas: pasirinktos sienos projekte nebėra</translation>
     </message>
     <message>
         <source>its profile lies in none of its sketches</source>
@@ -51472,6 +53164,18 @@ ament_package()
     <message>
         <source>its profile&apos;s family is not read</source>
         <translation>jo profilio šeima nėra skaitoma</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first arc has no radius</source>
+        <translation>jos profilio pirmasis lankas neturi spindulio</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first line has no length</source>
+        <translation>jos profilio pirmoji linija neturi ilgio</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s sketch was not read</source>
+        <translation>jos profilio eskizas nenuskaitytas</translation>
     </message>
     <message>
         <source>its profile&apos;s x to the %1 of its path, its y %2 (by its %3)</source>
@@ -51524,6 +53228,10 @@ ament_package()
     <message>
         <source>its record was not decoded</source>
         <translation>jo įrašas nebuvo iššifruotas</translation>
+    </message>
+    <message>
+        <source>its record was not read</source>
+        <translation>jos įrašas nenuskaitytas</translation>
     </message>
     <message>
         <source>its rectangle</source>
@@ -51654,6 +53362,14 @@ ament_package()
         <translation>jo išsaugotas tinklelis: %1</translation>
     </message>
     <message>
+        <source>its second count was not read</source>
+        <translation>jos antrasis kiekis nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its second direction or taper is not read: only its first side is taken</source>
+        <translation>jos antroji kryptis ar kūgiškumas nenuskaityti: imama tik pirmoji pusė</translation>
+    </message>
+    <message>
         <source>its section does not evaluate</source>
         <translation>jo skyrius neįvertina</translation>
     </message>
@@ -51714,6 +53430,10 @@ ament_package()
         <translation>jo lapo kūnas nebuvo iššifruotas, ir yra keletas</translation>
     </message>
     <message>
+        <source>its sheet has no chain</source>
+        <translation>jos lakštas neturi grandinės</translation>
+    </message>
+    <message>
         <source>its sheet has no rules</source>
         <translation>jo lape nėra taisyklių</translation>
     </message>
@@ -51728,6 +53448,14 @@ ament_package()
     <message>
         <source>its side byte %1 is not known</source>
         <translation>jo pusėje baitų %1 nėra žinomas</translation>
+    </message>
+    <message>
+        <source>its side was not seen on the stored bodies: inwards is taken</source>
+        <translation>jos pusė nematoma saugomuose kūnuose: imama į vidų</translation>
+    </message>
+    <message>
+        <source>its sides along the edge were not seen within the sheet&apos;s width (%1 in %2..%3)</source>
+        <translation>jos pusės išilgai briaunos nematomos lakšto pločio ribose (%1 intervale %2..%3)</translation>
     </message>
     <message>
         <source>its sides start in different components</source>
@@ -51752,6 +53480,10 @@ ament_package()
     <message>
         <source>its sketch did not evaluate</source>
         <translation>jo eskizas neįvertino</translation>
+    </message>
+    <message>
+        <source>its sketch has no drawn curves</source>
+        <translation>jos eskize nėra nubrėžtų kreivių</translation>
     </message>
     <message>
         <source>its sketch has no line `%1`</source>
@@ -51816,6 +53548,10 @@ ament_package()
     <message>
         <source>its source was removed</source>
         <translation>jo šaltinis buvo pašalintas</translation>
+    </message>
+    <message>
+        <source>its spacing was not read</source>
+        <translation>jos tarpas nenuskaitytas</translation>
     </message>
     <message>
         <source>its splitting tool was not decoded</source>
@@ -51946,6 +53682,18 @@ ament_package()
         <translation>jo tekstas yra tuščias</translation>
     </message>
     <message>
+        <source>its thickness and side from its faces on the stored bodies</source>
+        <translation>jos storis ir pusė pagal jos sienas saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>its thickness is not read</source>
+        <translation>jos storis nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its thickness was not decoded</source>
+        <translation>jos storis neiššifruotas</translation>
+    </message>
+    <message>
         <source>its thickness was not read</source>
         <translation>jo storis nebuvo skaitomas</translation>
     </message>
@@ -51986,8 +53734,16 @@ ament_package()
         <translation>jo laikas turi būti didesnis nei 0 ir ne daugiau kaip %1 sekundės</translation>
     </message>
     <message>
+        <source>its tool is not a sketch&apos;s curves: a split by faces is not translated yet</source>
+        <translation>jos įrankis nėra eskizo kreivės: padalijimas sienomis dar neišverstas</translation>
+    </message>
+    <message>
         <source>its tool was not decoded</source>
         <translation>jo įrankis nebuvo iššifruotas</translation>
+    </message>
+    <message>
+        <source>its tools as the file keeps them: the items that made them are no longer in the design</source>
+        <translation>jo įrankiai tokie, kokius saugo failas: jų sukūrusių elementų dizaine nebėra</translation>
     </message>
     <message>
         <source>its top follows %1&apos;s lower surface</source>
@@ -52016,6 +53772,10 @@ ament_package()
     <message>
         <source>its transform is not a rotation</source>
         <translation>jo transformacija nėra sukimasis</translation>
+    </message>
+    <message>
+        <source>its transform was not read</source>
+        <translation>jos transformacija nenuskaityta</translation>
     </message>
     <message>
         <source>its tread %1 is not deeper than its nosing profile (%2 mm)</source>
@@ -52142,16 +53902,60 @@ ament_package()
         <translation>jos siena atėjo kaip %1</translation>
     </message>
     <message>
+        <source>its wall square to the end wall was not seen on the stored bodies</source>
+        <translation>jos sienelė, statmena galinei sienelei, nematoma saugomuose kūnuose</translation>
+    </message>
+    <message>
         <source>its wall thickness was not decoded</source>
         <translation>jo sienos storis nebuvo iššifruotas</translation>
+    </message>
+    <message>
+        <source>its wall thickness was not read</source>
+        <translation>jos sienelės storis nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>its wall was not found on the stored bodies</source>
+        <translation>jos sienelė nerasta saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s far end was not seen on the stored bodies</source>
+        <translation>jos sienelės tolimasis galas nematomas saugomuose kūnuose</translation>
     </message>
     <message>
         <source>its wall&apos;s location line has no length</source>
         <translation>jo sienos vietos linija neturi ilgio</translation>
     </message>
     <message>
+        <source>its wall&apos;s side is not told apart on the stored bodies</source>
+        <translation>jos sienelės pusė saugomuose kūnuose neatskiriama</translation>
+    </message>
+    <message>
+        <source>its walls are not of one thickness</source>
+        <translation>jos sienelės nėra vieno storio</translation>
+    </message>
+    <message>
         <source>its walls cannot be made square to the sheet, so the body is no longer sheet metal: %1</source>
         <translation>jo sienos negali būti stačiakampės su lakštu, todėl korpusas nebėra lakštinis metalas: %1</translation>
+    </message>
+    <message>
+        <source>its walls&apos; distance is not a thickness the file keeps</source>
+        <translation>jos sienelių atstumas nėra faile saugomas storis</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines are not one chain</source>
+        <translation>jos sienelių linijos nesudaro vienos grandinės</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines branch</source>
+        <translation>jos sienelių linijos šakojasi</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines close: an open profile was expected</source>
+        <translation>jos sienelių linijos užsidaro: tikėtasi atviro profilio</translation>
+    </message>
+    <message>
+        <source>its width does not start at its sketch plane</source>
+        <translation>jos plotis neprasideda eskizo plokštumoje</translation>
     </message>
     <message>
         <source>its width extent&apos;s definition was not found</source>
@@ -52172,6 +53976,14 @@ ament_package()
     <message>
         <source>its width of %1 mm does not cover the %2 mm of the faces</source>
         <translation>jo plotis %1 mm neapima %2 mm paviršių</translation>
+    </message>
+    <message>
+        <source>its width of type %1 is not known</source>
+        <translation>jos pločio tipas %1 nežinomas</translation>
+    </message>
+    <message>
+        <source>its width was not seen on the stored bodies</source>
+        <translation>jos plotis nematomas saugomuose kūnuose</translation>
     </message>
     <message>
         <source>its x values run from %1 to %2, not from about 0 to 1</source>
@@ -52438,6 +54250,18 @@ ament_package()
         <translation>library_sources [%1]: šaltinis %2 yra išvardyta daugiau nei vieną kartą</translation>
     </message>
     <message>
+        <source>library_textures[%1]: %2 is listed more than once</source>
+        <translation>library_textures[%1]: %2 išvardytas daugiau nei vieną kartą</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: image %3 is not in `images`</source>
+        <translation>library_textures[%1]: %2: vaizdo %3 nėra `images`</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: the image is not embedded</source>
+        <translation>library_textures[%1]: %2: vaizdas neįterptas</translation>
+    </message>
+    <message>
         <source>lid ear</source>
         <translation>dangtelio ausis</translation>
     </message>
@@ -52560,6 +54384,10 @@ ament_package()
     <message>
         <source>linear dimension</source>
         <translation>linijinis matmuo</translation>
+    </message>
+    <message>
+        <source>linear pattern</source>
+        <translation>tiesinis masyvas</translation>
     </message>
     <message>
         <source>lines %1 vanish at this distance</source>
@@ -53550,6 +55378,10 @@ ament_package()
         <translation>no Document.xml: nėra FreeCAD dokumento</translation>
     </message>
     <message>
+        <source>no Douglas fir set: a flat-sawn softwood</source>
+        <translation>nėra Douglaso eglės rinkinio: tangentiškai pjauta spygliuočių mediena</translation>
+    </message>
+    <message>
         <source>no From selected: an end face or an end edge of the board</source>
         <translation>ne Nuo pasirinkto: galinės plokštės paviršiaus arba galinės plokščių briaunos</translation>
     </message>
@@ -53568,6 +55400,10 @@ ament_package()
     <message>
         <source>no Kerf Cuts feature is being previewed</source>
         <translation>ne Kerf Cuts funkcija yra peržiūrima</translation>
+    </message>
+    <message>
+        <source>no MDF set: the finest chipboard</source>
+        <translation>nėra MDF rinkinio: smulkiausia drožlių plokštė</translation>
     </message>
     <message>
         <source>no MitCad project</source>
@@ -53634,6 +55470,10 @@ ament_package()
         <translation>nėra WebSocket adreso</translation>
     </message>
     <message>
+        <source>no XT header</source>
+        <translation>nėra XT antraštės</translation>
+    </message>
+    <message>
         <source>no address of a remote repository was given</source>
         <translation>nebuvo nurodytas nuotolinės saugyklos adresas</translation>
     </message>
@@ -53644,6 +55484,10 @@ ament_package()
     <message>
         <source>no angle dimension</source>
         <translation>jokio kampo matmens</translation>
+    </message>
+    <message>
+        <source>no appearance %1</source>
+        <translation>nėra išvaizdos %1</translation>
     </message>
     <message>
         <source>no author for the version: set user.name and user.email in git&apos;s configuration, or the name and email in MitCad&apos;s settings</source>
@@ -53790,12 +55634,20 @@ ament_package()
         <translation>be dėžutės</translation>
     </message>
     <message>
+        <source>no brass set: a clean gold of brass&apos;s hue</source>
+        <translation>nėra žalvario rinkinio: grynas auksas žalvario atspalviu</translation>
+    </message>
+    <message>
         <source>no byte order mark</source>
         <translation>jokio baitų tvarkos ženklo</translation>
     </message>
     <message>
         <source>no category</source>
         <translation>Kategorijos nėra</translation>
+    </message>
+    <message>
+        <source>no cedar set: the closest reddish veneer</source>
+        <translation>nėra kedro rinkinio: artimiausias rausvas lukštas</translation>
     </message>
     <message>
         <source>no cell inside the boundary has points</source>
@@ -53880,6 +55732,10 @@ ament_package()
     <message>
         <source>no component %1</source>
         <translation>jokio komponento %1</translation>
+    </message>
+    <message>
+        <source>no component is where the file places a side of it</source>
+        <translation>jokio komponento nėra ten, kur failas padeda jos pusę</translation>
     </message>
     <message>
         <source>no component libraries are set up here</source>
@@ -53984,6 +55840,18 @@ ament_package()
     <message>
         <source>no counterbore diameter</source>
         <translation>jokio priešgrąžto skersmens</translation>
+    </message>
+    <message>
+        <source>no counterdrill angle</source>
+        <translation>nėra įgilinimo gręžinio kampo</translation>
+    </message>
+    <message>
+        <source>no counterdrill depth</source>
+        <translation>nėra įgilinimo gręžinio gylio</translation>
+    </message>
+    <message>
+        <source>no counterdrill diameter</source>
+        <translation>nėra įgilinimo gręžinio skersmens</translation>
     </message>
     <message>
         <source>no countersink angle</source>
@@ -54218,6 +56086,14 @@ ament_package()
         <translation>Įrašo pavadinimas: %1</translation>
     </message>
     <message>
+        <source>no eucalyptus set: okoume, a plywood veneer</source>
+        <translation>nėra eukalipto rinkinio: okumė, fanerinis lukštas</translation>
+    </message>
+    <message>
+        <source>no eucalyptus set: the closest pale reddish veneer</source>
+        <translation>nėra eukalipto rinkinio: artimiausias blyškiai rausvas lukštas</translation>
+    </message>
+    <message>
         <source>no expression</source>
         <translation>nėra išraiškos</translation>
     </message>
@@ -54330,8 +56206,16 @@ ament_package()
         <translation>jokia funkcija yra pavadinta %1</translation>
     </message>
     <message>
+        <source>no feature of the history could be replayed: the stored bodies come in</source>
+        <translation>nė vienos istorijos modeliavimo operacijos nepavyko pakartoti: įkeliami saugomi kūnai</translation>
+    </message>
+    <message>
         <source>no feature was added: %1</source>
         <translation>ne funkcija buvo pridėta: %1</translation>
+    </message>
+    <message>
+        <source>no features</source>
+        <translation>nėra modeliavimo operacijų</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -54400,6 +56284,10 @@ ament_package()
     <message>
         <source>no free appearance name for %1</source>
         <translation>nėra laisvo išvaizdos vardo %1</translation>
+    </message>
+    <message>
+        <source>no free edge of the opening is near the point</source>
+        <translation>šalia taško nėra laisvos angos briaunos</translation>
     </message>
     <message>
         <source>no geometry</source>
@@ -54658,6 +56546,10 @@ ament_package()
         <translation>ne eilutė %1</translation>
     </message>
     <message>
+        <source>no line of its sketch carries its walls on the stored bodies</source>
+        <translation>jokia jos eskizo linija neneša jos sienelių saugomuose kūnuose</translation>
+    </message>
+    <message>
         <source>no line or arc drawn in the view is there</source>
         <translation>vaizde nėra nubrėžtos linijos ar lanko</translation>
     </message>
@@ -54762,6 +56654,10 @@ ament_package()
         <translation>nėra veidrodinės plokštės</translation>
     </message>
     <message>
+        <source>no names</source>
+        <translation>nėra pavadinimų</translation>
+    </message>
+    <message>
         <source>no neutral plane</source>
         <translation>nėra neutralios plokštumos</translation>
     </message>
@@ -54844,6 +56740,10 @@ ament_package()
     <message>
         <source>no other curve crosses this curve and no point lies on it, so there is nowhere to break it</source>
         <translation>jokia kita kreivė nesikerta su šia kreive ir joje nėra taško, todėl nėra kur ją nutraukti</translation>
+    </message>
+    <message>
+        <source>no outline</source>
+        <translation>nėra kontūro</translation>
     </message>
     <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
@@ -54930,6 +56830,10 @@ ament_package()
         <translation>jokio plokščiojo paviršiaus per savo padėtį</translation>
     </message>
     <message>
+        <source>no plane</source>
+        <translation>nėra plokštumos</translation>
+    </message>
+    <message>
         <source>no plane fits the region</source>
         <translation>nė vienas plokštuma neatitinka regiono</translation>
     </message>
@@ -54952,6 +56856,10 @@ ament_package()
     <message>
         <source>no point is kept on the sketch plane</source>
         <translation>eskizo plokštumoje nėra taško</translation>
+    </message>
+    <message>
+        <source>no point of its placement sketch lies on a hole of the stored bodies</source>
+        <translation>joks jos padėties eskizo taškas nėra ant saugomų kūnų skylės</translation>
     </message>
     <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
@@ -55186,12 +57094,28 @@ ament_package()
         <translation>jokių plokštės parametrų</translation>
     </message>
     <message>
+        <source>no slot of its width lies at a point of its placement sketch in the stored bodies</source>
+        <translation>saugomuose kūnuose jokiame jos padėties eskizo taške nėra jos pločio griovelio</translation>
+    </message>
+    <message>
         <source>no slot system</source>
         <translation>nėra laiko tarpsnių sistemos</translation>
     </message>
     <message>
+        <source>no slot was read</source>
+        <translation>nenuskaitytas nė vienas griovelis</translation>
+    </message>
+    <message>
         <source>no smooth curve fits the path</source>
         <translation>jokia lygi kreivė netelpa į kelią</translation>
+    </message>
+    <message>
+        <source>no smooth curve keeps the direction of the path at its ends within the tolerance: set the ends to Position or raise the tolerance</source>
+        <translation>jokia glotni kreivė neišlaiko trajektorijos krypties galuose neviršijant paklaidos: nustatykite galus į Padėtis arba padidinkite paklaidą</translation>
+    </message>
+    <message>
+        <source>no smooth spline runs through the points in their order</source>
+        <translation>jokio glotnaus splaino per taškus šia tvarka nėra</translation>
     </message>
     <message>
         <source>no solution was found from the current positions (a relation cannot be solved where its curve has no length or extent); the largest error is %1 mm</source>
@@ -55236,6 +57160,14 @@ ament_package()
     <message>
         <source>no spline runs through the curve&apos;s points: %1</source>
         <translation>jokia spline eina per kreivės taškus: %1</translation>
+    </message>
+    <message>
+        <source>no spline through %1 with the ends %2 and %3</source>
+        <translation>nėra splaino per %1 su galais %2 ir %3</translation>
+    </message>
+    <message>
+        <source>no spruce set: a light softwood</source>
+        <translation>nėra eglės rinkinio: lengva spygliuočių mediena</translation>
     </message>
     <message>
         <source>no stair run</source>
@@ -55316,6 +57248,10 @@ ament_package()
     <message>
         <source>no such library</source>
         <translation>tokios bibliotekos nėra</translation>
+    </message>
+    <message>
+        <source>no such node</source>
+        <translation>tokio mazgo nėra</translation>
     </message>
     <message>
         <source>no such point</source>
@@ -55870,6 +57806,10 @@ ament_package()
         <translation>ne važiuoti, kad yra skaitomas</translation>
     </message>
     <message>
+        <source>not a sketch that evaluated</source>
+        <translation>ne eskizas, kuris buvo apskaičiuotas</translation>
+    </message>
+    <message>
         <source>not a solid extrusion</source>
         <translation>ne kieta ekstruzija</translation>
     </message>
@@ -55990,40 +57930,952 @@ ament_package()
         <translation>ne MitCad Debesys id</translation>
     </message>
     <message>
+        <source>not imploded data</source>
+        <translation>ne implode duomenys</translation>
+    </message>
+    <message>
+        <source>not mapped</source>
+        <translation>nesusieta</translation>
+    </message>
+    <message>
+        <source>not neutral binary XT data (%1)</source>
+        <translation>ne neutralūs dvejetainiai XT duomenys (%1)</translation>
+    </message>
+    <message>
+        <source>not placed</source>
+        <translation>nepadėta</translation>
+    </message>
+    <message>
+        <source>not valid</source>
+        <translation>netinkamas</translation>
+    </message>
+    <message>
+        <source>nothing was copied to paste: copy bodies or components first</source>
+        <translation>nieko nenukopijuota įklijuoti: pirmiausia nukopijuokite kūnus arba komponentus</translation>
+    </message>
+    <message>
+        <source>on a face of %1</source>
+        <translation>ant sienos %1</translation>
+    </message>
+    <message>
+        <source>on the plane of the sketch whose profile it is drawn on</source>
+        <translation>eskizo, kurio profilis joje nubraižytas, plokštumoje</translation>
+    </message>
+    <message>
+        <source>only 3MF files take the occurrences sent whole</source>
+        <translation>tik 3MF failai priima visas išsiųstas įvykdymo vietas</translation>
+    </message>
+    <message>
+        <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
+        <translation>tik Whitworth sriegis (BSW, BSF, G) turi suapvalintas viršūnes ir dugnus</translation>
+    </message>
+    <message>
         <source>only a linear, a diameter or an angle dimension has its arrows inside or outside by choice</source>
         <translation>tik tiesinis, skersmens ar kampo matmuo turi rodykles viduje arba išorėje pagal pasirinkimą</translation>
+    </message>
+    <message>
+        <source>only a modeled thread has rounded crests and roots</source>
+        <translation>tik modeliuotas sriegis turi suapvalintas viršūnes ir dugnus</translation>
+    </message>
+    <message>
+        <source>only one point can be a profile at each end of the path</source>
+        <translation>kiekviename kelio gale profilis gali būti tik vienas taškas</translation>
     </message>
     <message>
         <source>options are for a design file or a library part, not for a STEP, IGES or circuit board file</source>
         <translation>parinktys skirtos modelio failui ar bibliotekos detalei, o ne STEP, IGES ar plokštės failui</translation>
     </message>
     <message>
+        <source>other feature</source>
+        <translation>kita modeliavimo operacija</translation>
+    </message>
+    <message>
+        <source>outer boundary length %1 mm</source>
+        <translation>išorinės ribos ilgis %1 mm</translation>
+    </message>
+    <message>
+        <source>pick two points or more for the curve to run through</source>
+        <translation>pasirinkite du ar daugiau taškų, per kuriuos eis kreivė</translation>
+    </message>
+    <message>
+        <source>point %1 turns back on itself</source>
+        <translation>taškas %1 grįžta atgal į save</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 are both at %3</source>
+        <translation>taškai %1 ir %2 abu yra ties %3</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 need %3 mm of the %4 mm between them</source>
+        <translation>taškams %1 ir %2 reikia %3 mm iš %4 mm tarp jų</translation>
+    </message>
+    <message>
+        <source>points are both at %1</source>
+        <translation>abu taškai yra ties %1</translation>
+    </message>
+    <message>
+        <source>points need %1 mm of the %2 mm between them</source>
+        <translation>taškams reikia %1 mm iš %2 mm tarp jų</translation>
+    </message>
+    <message>
+        <source>profiles raised on a face</source>
+        <translation>ant sienos iškelti profiliai</translation>
+    </message>
+    <message>
+        <source>projection of %1 of %2: %3</source>
+        <translation>%1 projekcija iš %2: %3</translation>
+    </message>
+    <message>
+        <source>projection of %1: an open edge&apos;s projection names its body</source>
+        <translation>%1 projekcija: atviros briaunos projekcija nurodo jos kūną</translation>
+    </message>
+    <message>
+        <source>record container</source>
+        <translation>įrašų konteineris</translation>
+    </message>
+    <message>
+        <source>replayed, its result is the stored bodies</source>
+        <translation>pakartota, jos rezultatas – saugomi kūnai</translation>
+    </message>
+    <message>
+        <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>plyšio briauna %1 yra ten, kur jokios dvi lakšto sienelės nesusitinka be lenkimo tarp jų</translation>
+    </message>
+    <message>
+        <source>several stored bodies carry the moved body&apos;s faces</source>
+        <translation>keli saugomi kūnai turi perkelto kūno sienas</translation>
+    </message>
+    <message>
+        <source>sheet metal</source>
+        <translation>lakštinis metalas</translation>
+    </message>
+    <message>
+        <source>sketch pattern</source>
+        <translation>eskizo masyvas</translation>
+    </message>
+    <message>
+        <source>ruled bands</source>
+        <translation>tiesinės juostos</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge names its body once: the source&apos;s body and the command&apos;s are not the same</source>
+        <translation>atviros briaunos sketch.project nurodo jos kūną vieną kartą: šaltinio kūnas ir komandos kūnas nėra tas pats</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body</source>
+        <translation>atviros briaunos sketch.project reikia jos kūno</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body, &quot;body&quot;: &quot;F2.b0&quot;</source>
+        <translation>atviros briaunos sketch.project reikia jos kūno, &quot;body&quot;: &quot;F2.b0&quot;</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge of a surface projects it; a section of it is not made</source>
+        <translation>paviršiaus atviros briaunos sketch.project ją projektuoja; jos pjūvis nekuriamas</translation>
+    </message>
+    <message>
+        <source>start or end given with the straight form</source>
+        <translation>pradžia ar pabaiga nurodyta su tiesia forma</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: a face of the edge is in no state of its component&apos;s history (an item suppressed before it would make it)</source>
+        <translation>sustabdyta faile: briaunos siena nėra jokioje jos komponento istorijos būsenoje (anksčiau sustabdytas elementas ją sukurtų)</translation>
+    </message>
+    <message>
+        <source>stored body</source>
+        <translation>saugomas kūnas</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: the deepest are left out</source>
+        <translation>posąrankos įdėtos per giliai: giliausios praleidžiamos</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: it comes in suppressed, without its definition (%1)</source>
+        <translation>faile užblokuota: įkeliama užblokuota, be apibrėžimo (%1)</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: left out of the history, its definition not read</source>
+        <translation>faile užblokuota: praleista iš istorijos, jos apibrėžimas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>surface finish symbol %1</source>
+        <translation>paviršiaus apdailos simbolis %1</translation>
+    </message>
+    <message>
+        <source>surface knit</source>
+        <translation>paviršių susiuvimas</translation>
+    </message>
+    <message>
+        <source>surface offset</source>
+        <translation>paviršiaus poslinkis</translation>
+    </message>
+    <message>
+        <source>texture: it has no image: give the base color or another map an image, or remove the texture</source>
+        <translation>tekstūra: ji neturi vaizdo: pagrindinei spalvai ar kitam žemėlapiui priskirkite vaizdą arba pašalinkite tekstūrą</translation>
+    </message>
+    <message>
+        <source>the %1 a point is %2 mm off its support %3</source>
+        <translation>%1: taškas yra %2 mm nuo savo atramos %3</translation>
+    </message>
+    <message>
+        <source>the %1 at %2 has its neighbour along the normal of %3</source>
+        <translation>%1 ties %2 turi savo kaimyną išilgai %3 normalės</translation>
+    </message>
+    <message>
+        <source>the %1 of a curve on a face takes `end` only with a curve</source>
+        <translation>paviršiuje esančios kreivės %1 priima `end` tik su kreive</translation>
+    </message>
+    <message>
+        <source>the %1 of the curve on the face is held but meets nothing</source>
+        <translation>paviršiuje esančios kreivės %1 užfiksuotas, bet nieko nesutinka</translation>
+    </message>
+    <message>
+        <source>the %1 point %2 is %3 mm off its support %4</source>
+        <translation>%1 taškas %2 yra %3 mm nuo savo atramos %4</translation>
+    </message>
+    <message>
+        <source>the %1&apos;s support %2 has no normal there</source>
+        <translation>%1 atramai %2 ten normalės nėra</translation>
+    </message>
+    <message>
+        <source>the XT data ends early</source>
+        <translation>XT duomenys baigiasi per anksti</translation>
+    </message>
+    <message>
+        <source>the bend radius (a plate has no bend: the thickness)</source>
+        <translation>lenkimo spindulys (plokštė neturi lenkimo: storis)</translation>
+    </message>
+    <message>
+        <source>the blend&apos;s end in the sketch: %1</source>
+        <translation>jungties galas eskize: %1</translation>
+    </message>
+    <message>
+        <source>the bodies share no open edges to sew; to join solids use Combine</source>
+        <translation>kūnai neturi bendrų atvirų briaunų, kurias būtų galima susiūti; tūriniams kūnams sujungti naudokite Sujungti</translation>
+    </message>
+    <message>
+        <source>the bodies it joins are one already: the extrusions it unites joined them</source>
+        <translation>jos jungiami kūnai jau yra vienas: juos sujungė jos jungiami išstūmimai</translation>
+    </message>
+    <message>
+        <source>the body is not shown anywhere in the design</source>
+        <translation>kūnas niekur modelyje nerodomas</translation>
+    </message>
+    <message>
+        <source>the body it moves was not found among the stored bodies</source>
+        <translation>jos perkeliamas kūnas nerastas tarp saugomų kūnų</translation>
+    </message>
+    <message>
+        <source>the body&apos;s center of mass cannot be measured: %1</source>
+        <translation>kūno masės centro išmatuoti negalima: %1</translation>
+    </message>
+    <message>
+        <source>the closest smooth curve with at most %1 control points is %2 off the path, more than the tolerance of %3: raise the tolerance or Maximum Control Points</source>
+        <translation>artimiausia glotni kreivė su ne daugiau kaip %1 valdymo taškų yra %2 nuo trajektorijos, daugiau nei paklaida %3: padidinkite paklaidą arba Daugiausia valdymo taškų</translation>
+    </message>
+    <message>
+        <source>the chosen assembly lists no components</source>
+        <translation>pasirinktoje sąrankoje nėra komponentų</translation>
+    </message>
+    <message>
+        <source>the color %1 was not made: %2</source>
+        <translation>spalva %1 nesukurta: %2</translation>
+    </message>
+    <message>
+        <source>the color of a body was not set: %1</source>
+        <translation>kūno spalva nenustatyta: %1</translation>
+    </message>
+    <message>
+        <source>the color of body %1 was not set: %2</source>
+        <translation>kūno %1 spalva nenustatyta: %2</translation>
+    </message>
+    <message>
+        <source>the colors of faces of a body were not set: %1</source>
+        <translation>kūno sienų spalvos nenustatytos: %1</translation>
+    </message>
+    <message>
+        <source>the colors of faces of body %1 were not set: %2</source>
+        <translation>kūno %1 sienų spalvos nenustatytos: %2</translation>
+    </message>
+    <message>
+        <source>the configuration taken keeps no bodies: the file was saved without that configuration&apos;s geometry</source>
+        <translation>naudojama konfigūracija nesaugo kūnų: failas išsaugotas be tos konfigūracijos geometrijos</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>elemento, kuris sukuria naują kūną, kopijose nėra medžiagos, iš kurios būtų galima sukurti kūnus</translation>
+    </message>
+    <message>
+        <source>the corner angle must be from 0 to 180 degrees</source>
+        <translation>kampo kampas turi būti nuo 0 iki 180 laipsnių</translation>
+    </message>
+    <message>
+        <source>the curve on a face links %1, which none of its ends meets</source>
+        <translation>kreivė ant sienelės susieja %1, kurio nesutinka nė vienas jos galas</translation>
+    </message>
+    <message>
+        <source>the curve on a face links a body that is not the one of its face or of an edge or a vertex its ends meet</source>
+        <translation>kreivė ant sienelės susieja kūną, kuris nėra jos sienelės arba briaunos ar viršūnės, kurias sutinka jos galai, kūnas</translation>
+    </message>
+    <message>
+        <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
+        <translation>paviršiuje esančios kreivės %1 laisvas: jis nepriima kreivės, galo, taško ar apvertimo</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets has no pieces</source>
+        <translation>kreivė, kurią sutinka %1, neturi dalių</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets is closed or has no direction at its %2</source>
+        <translation>kreivė, kurią sutinka %1, yra uždara arba neturi krypties ties %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets: %2</source>
+        <translation>kreivė, kurią sutinka %1: %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 of the curve on the face meets: %2</source>
+        <translation>kreivė, kurią sutinka paviršiuje esančios kreivės %1: %2</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no curves now: pick it again</source>
+        <translation>kreivė, kurią sutinka kreivės pabaiga, dabar neturi kreivių: pasirinkite ją iš naujo</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>kreivė, kurią sutinka kreivės pabaiga, ten neturi galo su kryptimi: uždara kreivė neturi galo, kurį būtų galima sutikti; pasirinkite atvirą kreivę</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no result now: pick it again</source>
+        <translation>kreivė, kurią sutinka kreivės pabaiga, dabar neturi rezultato: pasirinkite ją iš naujo</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no curves now: pick it again</source>
+        <translation>kreivė, kurią sutinka kreivės pradžia, dabar neturi kreivių: pasirinkite ją iš naujo</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>kreivė, kurią sutinka kreivės pradžia, ten neturi galo su kryptimi: uždara kreivė neturi galo, kurį būtų galima sutikti; pasirinkite atvirą kreivę</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no result now: pick it again</source>
+        <translation>kreivė, kurią sutinka kreivės pradžia, dabar neturi rezultato: pasirinkite ją iš naujo</translation>
     </message>
     <message>
         <source>the edge extension whose lines crossed there is gone</source>
         <translation>krašto pratęsimo, kurio linijos ten susikirto, nebėra</translation>
     </message>
     <message>
+        <source>the edge is not one curve in the sketch&apos;s plane: pick an edge that is not seen end on</source>
+        <translation>briauna nėra viena kreivė eskizo plokštumoje: pasirinkite briauną, kuri nematoma iš galo</translation>
+    </message>
+    <message>
+        <source>the face has no outline to lay flat</source>
+        <translation>siena neturi kontūro, kurį būtų galima išskleisti</translation>
+    </message>
+    <message>
+        <source>the face it wraps onto was not found on the stored bodies</source>
+        <translation>siena, ant kurios ji apvynioja, nerasta saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>the face its end condition goes up to was not found on the stored bodies</source>
+        <translation>siena, iki kurios eina jos pabaigos sąlyga, nerasta saugomuose kūnuose</translation>
+    </message>
+    <message>
+        <source>the face&apos;s outline laid flat: %1</source>
+        <translation>sienos kontūras, išskleistas plokštumoje: %1</translation>
+    </message>
+    <message>
+        <source>the face&apos;s surface is not supported: a vertex blend stored without its surface</source>
+        <translation>sienos paviršius nepalaikomas: viršūnės užapvalinimas išsaugotas be paviršiaus</translation>
+    </message>
+    <message>
+        <source>the file is read-only</source>
+        <translation>failas yra tik skaitomas</translation>
+    </message>
+    <message>
+        <source>the faces it offsets lie on more than one body</source>
+        <translation>jos poslenkamos sienos yra daugiau nei viename kūne</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not decoded</source>
+        <translation>jos poslenkamos sienos neiššifruotos</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not read</source>
+        <translation>jos poslenkamos sienos nenuskaitytos</translation>
+    </message>
+    <message>
+        <source>the feature history is not used: %1</source>
+        <translation>modeliavimo operacijų istorija nenaudojama: %1</translation>
+    </message>
+    <message>
+        <source>the features it copies were not found</source>
+        <translation>jos kopijuojamos modeliavimo operacijos nerastos</translation>
+    </message>
+    <message>
+        <source>the features it copies were not read</source>
+        <translation>jos kopijuojamos modeliavimo operacijos nenuskaitytos</translation>
+    </message>
+    <message>
+        <source>the file chosen for it</source>
+        <translation>jai pasirinktas failas</translation>
+    </message>
+    <message>
+        <source>the file is neither of the two known containers</source>
+        <translation>failas nėra nė vienas iš dviejų žinomų konteinerių</translation>
+    </message>
+    <message>
+        <source>the file keeps no list of its components</source>
+        <translation>failas nesaugo savo komponentų sąrašo</translation>
+    </message>
+    <message>
+        <source>the file keeps no state %1</source>
+        <translation>failas nesaugo būsenos %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s container is damaged: %1</source>
+        <translation>failo konteineris pažeistas: %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s schema is neither the base schema nor embedded in it</source>
+        <translation>failo schema nėra nei bazinė schema, nei į ją įterpta</translation>
+    </message>
+    <message>
+        <source>the first and the last point have no corner: a corner radius belongs to an inner point</source>
+        <translation>pirmasis ir paskutinis taškai neturi kampo: kampo spindulys priklauso vidiniam taškui</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points (at most %2) is %3 mm off, tolerance %4 mm</source>
+        <translation>derinimas su %1 valdymo taškų (ne daugiau kaip %2) nukrypsta %3 mm, paklaida %4 mm</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points turns back at an end kept tangent</source>
+        <translation>derinimas su %1 valdymo taškų grįžta atgal gale, laikomame liestiniu</translation>
+    </message>
+    <message>
+        <source>the font %1 its text asks for is not installed, and a substitute font&apos;s letters stand in for its own</source>
+        <translation>teksto reikalaujamas šriftas %1 neįdiegtas, o pakaitinio šrifto raidės stoja į jo paties raidžių vietą</translation>
+    </message>
+    <message>
+        <source>the fonts %1 its texts ask for are not installed, and a substitute font&apos;s letters stand in for their own</source>
+        <translation>tekstų reikalaujami šriftai %1 neįdiegti, o pakaitinio šrifto raidės stoja į jų pačių raidžių vietą</translation>
+    </message>
+    <message>
+        <source>the free edge of %1</source>
+        <translation>%1 laisva briauna</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are %2 edges</source>
+        <translation>pasirinktos %1 laisvos briaunos yra %2 briaunos</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are not one point on one opening</source>
+        <translation>pasirinktos %1 laisvos briaunos nėra vienas taškas vienoje angoje</translation>
+    </message>
+    <message>
+        <source>the geometry kernel finds it not valid</source>
+        <translation>geometrijos branduolys ją laiko netinkama</translation>
+    </message>
+    <message>
+        <source>the history holds no feature that makes a body</source>
+        <translation>istorijoje nėra modeliavimo operacijos, kuri sukurtų kūną</translation>
+    </message>
+    <message>
+        <source>the history&apos;s design is not well formed: %1</source>
+        <translation>istorijos modelis netaisyklingas: %1</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not built</source>
+        <translation>importuotas kūnas, nuo kurio prasideda istorija, nesukurtas</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not read</source>
+        <translation>importuotas kūnas, nuo kurio prasideda istorija, nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
+        <translation>vidinis profilio poslinkis padaro, kad nuo %1 mm skylė pasiektų sienos kontūrą, ir tai atvertų ar padalytų sieną: naudokite mažesnį poslinkį</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline, which would open up or split the face: use a smaller offset</source>
+        <translation>vidinis profilio poslinkis padaro, kad skylė pasiektų sienos kontūrą, ir tai atvertų ar padalytų sieną: naudokite mažesnį poslinkį</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline from %1 mm on, which would open up or split the profile: use a smaller offset</source>
+        <translation>vidinis profilio poslinkis padaro, kad nuo %1 mm skylė pasiektų profilio kontūrą, ir tai atvertų ar padalytų profilį: naudokite mažesnį poslinkį</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline, which would open up or split the profile: use a smaller offset</source>
+        <translation>vidinis profilio poslinkis padaro, kad skylė pasiektų profilio kontūrą, ir tai atvertų ar padalytų profilį: naudokite mažesnį poslinkį</translation>
+    </message>
+    <message>
+        <source>the joint would move a component from where the file places it</source>
+        <translation>jungtis perkeltų komponentą iš vietos, kur jį padeda failas</translation>
+    </message>
+    <message>
+        <source>the joint: %1</source>
+        <translation>jungtis: %1</translation>
+    </message>
+    <message>
         <source>the license %1 is not one MitCad accepts for shared libraries</source>
         <translation>licencija %1 nėra tokia, kurią MitCad priima bendrinamoms bibliotekoms</translation>
+    </message>
+    <message>
+        <source>the loop&apos;s curves, cut near an end</source>
+        <translation>kontūro kreivės, nupjautos šalia galo</translation>
+    </message>
+    <message>
+        <source>the mate does not hold where the file places its components</source>
+        <translation>sąryšis netenkinamas ten, kur failas padeda jo komponentus</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 free motions of a kind no joint has</source>
+        <translation>sąryšiai palieka laisvųjų judesių, kokių neturi jokia jungtis: %1</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 slides without turns, which no joint has</source>
+        <translation>sąryšiai palieka slinkimų be sukimosi, kokių neturi jokia jungtis: %1</translation>
+    </message>
+    <message>
+        <source>the mates leave a screw motion, which no joint has</source>
+        <translation>sąryšiai palieka sraigtinį judesį, kokio neturi jokia jungtis</translation>
+    </message>
+    <message>
+        <source>the mates leave a turn and slides no joint has</source>
+        <translation>sąryšiai palieka sukimąsi ir slinkimus, kokių neturi jokia jungtis</translation>
+    </message>
+    <message>
+        <source>the mates leave three turns, not about one point</source>
+        <translation>sąryšiai palieka tris sukimusis, ne apie vieną tašką</translation>
+    </message>
+    <message>
+        <source>the missing file is a part, but the chosen file is not one</source>
+        <translation>trūkstamas failas yra detalė, bet pasirinktas failas – ne</translation>
+    </message>
+    <message>
+        <source>the missing file is an assembly, but the chosen file is not one</source>
+        <translation>trūkstamas failas yra sąranka, bet pasirinktas failas – ne</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across %1 edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>tinklelio negalima orientuoti: per %1 briaunų jo trikampiai nesutaria dėl pusės (paviršius tik su viena puse); Remonto tinklelis pašalina trikampius, kuriuose paviršius apsivertė į kitą pusę</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across 1 edge its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>tinklelio negalima orientuoti: per 1 briauną jo trikampiai nesutaria dėl pusės (paviršius tik su viena puse); Remonto tinklelis pašalina trikampius, kuriuose paviršius apsivertė į kitą pusę</translation>
+    </message>
+    <message>
+        <source>the open edge cannot be reached from the sketch</source>
+        <translation>atviros briaunos iš eskizo pasiekti negalima</translation>
+    </message>
+    <message>
+        <source>the open edge is of another component: pick it where that component is shown</source>
+        <translation>atvira briauna priklauso kitam komponentui: pasirinkite ją ten, kur tas komponentas rodomas</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s first end is no longer on its surface: pick the end again</source>
+        <translation>pirmojo sklandaus perėjimo galo atvira briauna nebėra ant jo paviršiaus: pasirinkite galą iš naujo</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s second end is no longer on its surface: pick the end again</source>
+        <translation>antrojo sklandaus perėjimo galo atvira briauna nebėra ant jo paviršiaus: pasirinkite galą iš naujo</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s first end are several edges: pick one edge near the end to join</source>
+        <translation>pirmojo sklandaus perėjimo galo atviros briaunos yra kelios briaunos: pasirinkite vieną briauną prie galo, kad sujungtumėte</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s second end are several edges: pick one edge near the end to join</source>
+        <translation>antrojo sklandaus perėjimo galo atviros briaunos yra kelios briaunos: pasirinkite vieną briauną prie galo, kad sujungtumėte</translation>
+    </message>
+    <message>
+        <source>the opening of an open edge names the faces it runs along</source>
+        <translation>atviros briaunos anga nurodo sieneles, pagal kurias ji eina</translation>
+    </message>
+    <message>
+        <source>the part has no configuration &quot;%1&quot;: its active one is taken</source>
+        <translation>detalė neturi konfigūracijos „%1“: imama jos aktyvioji</translation>
+    </message>
+    <message>
+        <source>the part keeps no bodies</source>
+        <translation>detalė nesaugo kūnų</translation>
+    </message>
+    <message>
+        <source>the part keeps no configuration</source>
+        <translation>detalė nesaugo konfigūracijos</translation>
+    </message>
+    <message>
+        <source>the part keeps no feature tree for its configuration</source>
+        <translation>detalė nesaugo savo konfigūracijos modeliavimo operacijų medžio</translation>
+    </message>
+    <message>
+        <source>the path turns straight back at the marked point: no arc rounds that corner; give it no radius or move a point</source>
+        <translation>kelias pažymėtame taške sukasi tiesiai atgal: joks lankas to kampo neapvalina; nenurodykite spindulio arba perkelkite tašką</translation>
+    </message>
+    <message>
+        <source>the point next to the marked tangent end lies straight off its support along the normal: there is no direction along the support to leave in; move a point or take Perpendicular</source>
+        <translation>taškas šalia pažymėto liestinės galo yra tiesiai už savo atramos išilgai normalės: nėra krypties išilgai atramos, kuria galima išeiti; perkelkite tašką arba pasirinkite Statmenai</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
         <translation>apvalaus paviršiaus pjūvyje pasirinktas taškas nėra nė vienoje jo dalyje</translation>
     </message>
     <message>
+        <source>the point that picks an open edge is not finite</source>
+        <translation>taškas, pasirenkantis atvirą briauną, nėra baigtinis</translation>
+    </message>
+    <message>
+        <source>the point the %1 meets: %2</source>
+        <translation>taškas, kurį sutinka %1: %2</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s end meets has no place now: pick it again</source>
+        <translation>taškas, kurį sutinka kreivės pabaiga, dabar neturi vietos: pasirinkite jį iš naujo</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s start meets has no place now: pick it again</source>
+        <translation>taškas, kurį sutinka kreivės pradžia, dabar neturi vietos: pasirinkite jį iš naujo</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves, cut near an end</source>
+        <translation>profilio kreivės, nupjautos šalia galo</translation>
+    </message>
+    <message>
+        <source>the projection of the edge made %1 curves and used %2 the sketch had</source>
+        <translation>briaunos projekcija sukūrė %1 kreives ir panaudojo %2, kurias turėjo eskizas</translation>
+    </message>
+    <message>
+        <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
+        <translation>dviejų pažymėtų kampų spinduliai persidengia: jų lankams kartu reikia daugiau nei tiesios atkarpos tarp jų; nurodykite mažesnius spindulius</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at a point reaches %2 mm along each side; the shorter side is %3 mm</source>
+        <translation>%1 mm spindulys taške siekia %2 mm išilgai kiekvienos pusės; trumpesnė pusė yra %3 mm</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at point %2 reaches %3 mm along each side; the shorter side is %4 mm</source>
+        <translation>%1 mm spindulys taške %2 siekia %3 mm išilgai kiekvienos pusės; trumpesnė pusė yra %4 mm</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1</source>
+        <translation>spindulys taške yra %1</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1 mm</source>
+        <translation>spindulys taške yra %1 mm</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2</source>
+        <translation>spindulys taške %1 yra %2</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2 mm</source>
+        <translation>spindulys taške %1 yra %2 mm</translation>
+    </message>
+    <message>
+        <source>the radius at the marked corner does not fit: its arc would run past the end of a straight segment beside it; give a smaller radius</source>
+        <translation>pažymėto kampo spindulys netelpa: jo lankas išeitų už greta esančios tiesios atkarpos galo; nurodykite mažesnį spindulį</translation>
+    </message>
+    <message>
         <source>the ray must be finite and have a direction</source>
         <translation>spindulys turi būti baigtinis ir turėti kryptį</translation>
+    </message>
+    <message>
+        <source>the reliefs (round, of the thickness)</source>
+        <translation>iškirpos (apvalios, storio dydžio)</translation>
+    </message>
+    <message>
+        <source>the replacement has no %1 that matches it by name or by place; the drawing reports it as not found until it is picked again</source>
+        <translation>pakaitalas neturi %1, kuris atitiktų pagal pavadinimą ar vietą; brėžinys praneša, kad jis nerastas, kol bus pasirinktas iš naujo</translation>
+    </message>
+    <message>
+        <source>the replay was stopped before its end: the stored bodies come in</source>
+        <translation>pakartojimas sustabdytas prieš pabaigą: įkeliami saugomi kūnai</translation>
+    </message>
+    <message>
+        <source>the replayed history does not give the stored bodies: they come in as stored</source>
+        <translation>pakartota istorija neduoda saugomų kūnų: jie įkeliami kaip saugomi</translation>
     </message>
     <message>
         <source>the repository is not a MitCad library at that version</source>
         <translation>šios versijos saugykla nėra MitCad biblioteka</translation>
     </message>
     <message>
+        <source>the sketch&apos;s curves, cut near an end</source>
+        <translation>eskizo kreivės, nupjautos šalia galo</translation>
+    </message>
+    <message>
+        <source>the sense of its directions was not read</source>
+        <translation>jos krypčių orientacija nenuskaityta</translation>
+    </message>
+    <message>
+        <source>the sense of its turn was not read</source>
+        <translation>jos sukimosi kryptis nenuskaityta</translation>
+    </message>
+    <message>
+        <source>the sketch it uses was not read</source>
+        <translation>jos naudojamas eskizas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>the sketch it wraps was not read</source>
+        <translation>jos apvyniojamas eskizas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>the spacing of its second direction was not read</source>
+        <translation>jos antrosios krypties tarpas nenuskaitytas</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face bends in two directions, so it cannot be unrolled flat: sketch on a plane, or on a face that is straight in one direction, such as a cylinder&apos;s, a cone&apos;s or a loft&apos;s to a point</source>
+        <translation>eskizo siena lenkiasi dviem kryptimis, todėl jos negalima išklostyti plokščiai: braižykite eskizą ant plokštumos arba ant sienos, kuri viena kryptimi yra tiesi, pavyzdžiui, cilindro, kūgio ar perėjimo į tašką sienos</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is flat, neither cylindrical nor conical: sketch on it as on a plane</source>
+        <translation>eskizo siena yra plokščia, nei cilindrinė, nei kūginė: braižykite eskizą ant jos kaip ant plokštumos</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is made of straight lines but twists along them, so it cannot be unrolled flat</source>
+        <translation>eskizo siena sudaryta iš tiesių, bet išilgai jų susisuka, todėl jos negalima išklostyti plokščiai</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is not known</source>
+        <translation>eskizo siena nežinoma</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>eskizo siena per maža arba viduryje atsiremia į viršūnę</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face: %1</source>
+        <translation>eskizo siena: %1</translation>
+    </message>
+    <message>
+        <source>the straight lines of faces</source>
+        <translation>sienų tiesės</translation>
+    </message>
+    <message>
+        <source>the support has no normal at the end</source>
+        <translation>atrama pabaigoje neturi normalės</translation>
+    </message>
+    <message>
+        <source>the surface has no open edge where it was picked: pick the edge again</source>
+        <translation>paviršius neturi atviros briaunos ten, kur jis pasirinktas: pasirinkite briauną dar kartą</translation>
+    </message>
+    <message>
+        <source>the surface it thickens was not found</source>
+        <translation>jos sustorinamas paviršius nerastas</translation>
+    </message>
+    <message>
+        <source>the surface of the open edge is not there before the sketch</source>
+        <translation>atviros briaunos paviršiaus nėra prieš eskizą</translation>
+    </message>
+    <message>
+        <source>the surfaces it knits were not decoded</source>
+        <translation>jos susiuvami paviršiai neiššifruoti</translation>
+    </message>
+    <message>
+        <source>the target body</source>
+        <translation>tikslinis kūnas</translation>
+    </message>
+    <message>
+        <source>the text form</source>
+        <translation>tekstinė forma</translation>
+    </message>
+    <message>
+        <source>the tool bodies</source>
+        <translation>įrankių kūnai</translation>
+    </message>
+    <message>
+        <source>the union of target %1 and tools %2 lost %3: %4</source>
+        <translation>taikinio %1 ir įrankių %2 sąjunga prarado %3: %4</translation>
+    </message>
+    <message>
+        <source>the vertex its end condition goes up to was not read</source>
+        <translation>viršūnė, iki kurios eina jos pabaigos sąlyga, nenuskaityta</translation>
+    </message>
+    <message>
+        <source>there are not two bodies to knit</source>
+        <translation>nėra dviejų kūnų susiuvimui</translation>
+    </message>
+    <message>
+        <source>there is no body to change</source>
+        <translation>nėra kūno pakeitimui</translation>
+    </message>
+    <message>
+        <source>there is no body to copy</source>
+        <translation>nėra kūno kopijavimui</translation>
+    </message>
+    <message>
+        <source>there is no body to cut</source>
+        <translation>nėra kūno pjovimui</translation>
+    </message>
+    <message>
+        <source>there is no body to drill</source>
+        <translation>nėra kūno gręžimui</translation>
+    </message>
+    <message>
+        <source>there is no body to mirror</source>
+        <translation>nėra kūno veidrodiniam atspindžiui</translation>
+    </message>
+    <message>
+        <source>there is no body to round</source>
+        <translation>nėra kūno užapvalinimui</translation>
+    </message>
+    <message>
+        <source>there is no body to split</source>
+        <translation>nėra kūno padalijimui</translation>
+    </message>
+    <message>
+        <source>there is no body to wrap onto</source>
+        <translation>nėra kūno, ant kurio apvynioti</translation>
+    </message>
+    <message>
+        <source>thin extrusion</source>
+        <translation>plonasienis išstūmimas</translation>
+    </message>
+    <message>
+        <source>too many nodes</source>
+        <translation>per daug mazgų</translation>
+    </message>
+    <message>
+        <source>two nodes have the same index</source>
+        <translation>du mazgai turi tą patį indeksą</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place</source>
+        <translation>du taškai iš eilės yra toje pačioje vietoje</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place: the curve cannot run from a point to itself; pick each point once or move one</source>
+        <translation>du taškai iš eilės yra toje pačioje vietoje: kreivė negali eiti iš taško į jį patį; kiekvieną tašką pasirinkite vieną kartą arba perkelkite vieną</translation>
+    </message>
+    <message>
+        <source>vertex blend</source>
+        <translation>viršūnės užapvalinimas</translation>
+    </message>
+    <message>
+        <source>where it was relative to the assembly</source>
+        <translation>kur jis buvo sąrankos atžvilgiu</translation>
+    </message>
+    <message>
+        <source>where the assembly saved it</source>
+        <translation>kur sąranka jį išsaugojo</translation>
+    </message>
+    <message>
+        <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
+        <translation>„%1“ nėra žemėlapis: base_color, normal, roughness, metalness, occlusion arba displacement</translation>
+    </message>
+    <message>
         <source>not an installation key</source>
         <translation>nėra diegimo raktas</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a curve of a network names a feature that makes one, such as a blend curve or an intersection curve</source>
+        <translation>%1 (%2) nesukuria kreivės: tinklo kreivė nurodo operaciją, kuri sukuria kreivę, pavyzdžiui, maišymo kreivę arba sankirtos kreivę</translation>
+    </message>
+    <message>
+        <source>%1 are two lines on top of each other</source>
+        <translation>%1 yra dvi viena ant kitos esančios atkarpos</translation>
+    </message>
+    <message>
+        <source>%1 close on themselves</source>
+        <translation>%1 užsidaro savaime</translation>
+    </message>
+    <message>
+        <source>%1 has more than one end condition</source>
+        <translation>%1 turi daugiau nei vieną galinę sąlygą</translation>
+    </message>
+    <message>
+        <source>%1 is not an end of %2</source>
+        <translation>%1 nėra %2 galas</translation>
+    </message>
+    <message>
+        <source>%1 turn by more than the corner angle at every join</source>
+        <translation>%1 kiekviename sujungime pasisuka daugiau nei kampo kampas</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol has no text of its own: its requirement is written over it</source>
+        <translation>%1: paviršiaus apdailos simbolis neturi savo teksto: jo reikalavimas užrašomas virš jo</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol on the sheet stands upright or at its rotation: it has no edge to stand square to</source>
+        <translation>%1: paviršiaus apdailos simbolis lape stovi status arba pasuktas pagal savo sukimą: jis neturi briaunos, statmenos jo padėčiai</translation>
+    </message>
+    <message>
+        <source>. Edges that do not meet at a corner get walls of their own, which must clear each other: change the flange&apos;s angle, length or position, or put those edges in flanges of their own; where walls meet at a corner, a larger Corner Gap opens it.</source>
+        <translation>. Briaunos, kurios nesusitinka kampe, gauna savo sieneles, kurios neturi kirstis viena su kita: pakeiskite flanšo kampą, ilgį ar padėtį arba įdėkite tas briaunas į atskirus flanšus; kur sienelės susitinka kampe, didesnis Kampinis tarpas jį atveria.</translation>
+    </message>
+    <message>
+        <source>Convert to Curve takes joined lines, arcs, elliptical arcs, open splines and conics</source>
+        <translation>Konvertuoti į kreivę priima sujungtas atkarpas, lankus, elipsinius lankus, atvirus splainus ir kūgio pjūvius</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners takes an open path: turn it off to convert a closed loop</source>
+        <translation>Palikti aštrius kampus taikoma atvirai trajektorijai: išjunkite, kad konvertuotumėte uždarą kilpą</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60</source>
+        <translation>Didžiausias valdymo taškų skaičius turi būti sveikasis skaičius nuo 4 iki 60</translation>
+    </message>
+    <message>
+        <source>More than two of the flange&apos;s edges meet at one corner; at a corner two walls meet, so leave out the edges that would make a third.</source>
+        <translation>Daugiau nei dvi flanšo briaunos susitinka viename kampe; kampe susitinka dvi sienelės, todėl praleiskite briaunas, kurios sudarytų trečią.</translation>
+    </message>
+    <message>
+        <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
+        <translation>Išsaugotų modelių plyšio griovelis nebepasiekiamas naujoms lenkimo išpjovoms. Pasirinkite Stačiakampis, Apvalus arba Plyšys (plyšio tipas), kuris nepašalina medžiagos.</translation>
+    </message>
+    <message>
+        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.</source>
+        <translation>Ši išsaugota lenkimo išpjova Plyšys išpjauna stačiakampį griovelį. Norėdami ją pakeisti, pasirinkite Stačiakampis, Apvalus arba Plyšys.</translation>
+    </message>
+    <message>
+        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
+        <translation>%1 neturi smaigalio, kurį būtų galima slinkti išilgai briaunos: slenka datos etiketės trikampis, geometrinių tolerancijų rėmelio rodyklė, paviršiaus apdailos simbolio smaigalys, suvirinimo simbolio rodyklė ir pastabos ar numerio burbulo rodyklė</translation>
+    </message>
+    <message>
+        <source>a boundary curve is sketch curves, a body&apos;s edges, a feature&apos;s curve or a point, one of them</source>
+        <translation>ribinė kreivė yra eskizo kreivės, kūno briaunos, operacijos kreivė arba taškas, viena iš jų</translation>
+    </message>
+    <message>
+        <source>a boundary loop is made of sketch curves and edges; a feature&apos;s curve is a curve of a network</source>
+        <translation>ribinė kilpa sudaryta iš eskizo kreivių ir briaunų; operacijos kreivė yra tinklo kreivė</translation>
+    </message>
+    <message>
+        <source>a closed fit has no ends to keep directions at</source>
+        <translation>uždaras derinimas neturi galų, kuriuose reikėtų išlaikyti kryptis</translation>
+    </message>
+    <message>
+        <source>a closed loop has no ends to give end conditions to</source>
+        <translation>uždara kilpa neturi galų, kuriems būtų galima nurodyti galines sąlygas</translation>
+    </message>
+    <message>
+        <source>a closed path of lines converts only when it is three lines or more</source>
+        <translation>uždara atkarpų trajektorija konvertuojama tik tada, kai atkarpų yra trys ar daugiau</translation>
+    </message>
+    <message>
+        <source>a curve of the network has no curve</source>
+        <translation>tinklo kreivė neturi kreivės</translation>
+    </message>
+    <message>
+        <source>a curve of the network is a feature that makes no curve</source>
+        <translation>tinklo kreivė yra operacija, kuri nesukuria kreivės</translation>
+    </message>
+    <message>
+        <source>a curve of the network is not one continuous curve: its pieces do not join end to end</source>
+        <translation>tinklo kreivė nėra viena ištisinė kreivė: jos dalys nesijungia galais</translation>
+    </message>
+    <message>
+        <source>a rip edge lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>plyšio briauna yra ten, kur jokios dvi lakšto sienelės nesusitinka be lenkimo tarp jų</translation>
+    </message>
+    <message>
+        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
+        <translation>vilkite tašką &quot;to&quot; į padėtį arba kreivę &quot;by&quot; per poslinkį, į &quot;radius&quot; arba &quot;from&quot; jos taško &quot;to&quot; į padėtį</translation>
+    </message>
+    <message>
+        <source>drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or an edit_drawing_view, not %1</source>
+        <translation>drawing_snap prisitraukia add_drawing_annotation, edit_drawing_annotation arba edit_drawing_view, o ne %1</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -56476,6 +59328,10 @@ ament_package()
     <message>
         <source>nothing to make a block of: select sketch points and curves</source>
         <translation>nieko padaryti bloką iš: pasirinkti eskizo taškus ir kreives</translation>
+    </message>
+    <message>
+        <source>nothing to mirror</source>
+        <translation>nėra ko atspindėti</translation>
     </message>
     <message>
         <source>nothing to pattern</source>
@@ -56998,10 +59854,6 @@ ament_package()
         <translation>vienpusis: jo antrasis kampas nenaudojamas</translation>
     </message>
     <message>
-        <source>only 3MF files take the occurrences to write and those sent whole</source>
-        <translation>tik 3MF failai imtis atvejų rašyti ir tie, kurie siunčiami visa</translation>
-    </message>
-    <message>
         <source>only 3MF, STL and OBJ files put the bodies on the print bed</source>
         <translation>tik 3MF, STL ir OBJ failai įdėkite kūnus ant spausdinimo lovos</translation>
     </message>
@@ -57144,10 +59996,6 @@ ament_package()
     <message>
         <source>only a line or an arc drawn in a view takes references, and only a hatch an angle and a spacing</source>
         <translation>tik vaizde nubrėžta linija ar lankas gali būti nuorodos, ir tik griovelis, kampas ir tarpai</translation>
-    </message>
-    <message>
-        <source>only a linked design takes chosen parts; a copy takes the whole design</source>
-        <translation>tik susietas dizainas turi pasirinktas dalis; kopija turi visą dizainą</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -59608,10 +62456,6 @@ ament_package()
         <translation>žiedas krumpliaratis</translation>
     </message>
     <message>
-        <source>rip edge %1 is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>%1 neužfiksuojamas su lenkimu, kurį sukūrė kūnas; palikite plyšius tuščius</translation>
-    </message>
-    <message>
         <source>rip edge %1 must lie between two of the converted faces, and not be a bend</source>
         <translation>rip kraštas %1 turi būti tarp dviejų konvertuotų veidų, o ne lenkti</translation>
     </message>
@@ -59622,10 +62466,6 @@ ament_package()
     <message>
         <source>rip edge %1: face %2 does not run from it</source>
         <translation>rip kraštas %1: siena %2 neveikia iš jo</translation>
-    </message>
-    <message>
-        <source>rip edges are not taken with the bends the body has formed; leave Rip Edges empty</source>
-        <translation>Rip briaunos nėra paimtos su lenkimu, kurį kūnas suformavo; palikite Rip Edges tuščią</translation>
     </message>
     <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
@@ -60342,18 +63182,6 @@ ament_package()
     <message>
         <source>sheet domain trimming</source>
         <translation>lapų domeno apkarpymas</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief must extend behind the tangent</source>
-        <translation>lapo galutinio taško reljefas turi tęstis už liežuvio</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires a positive explicit clearance</source>
-        <translation>lapų galinių taškų reljefui reikia teigiamo aiškaus atstumo</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires positive width and depth</source>
-        <translation>lakštų galinių taškų reljefas reikalauja teigiamo pločio ir gylio</translation>
     </message>
     <message>
         <source>sheet flange bend angle must be nonzero and less than 360 degrees</source>
@@ -64176,12 +67004,24 @@ ament_package()
         <translation>kūnas nėra pagrindo flanšo lapas</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind a face outside the items and countersinks the conversion takes</source>
+        <translation>kūnas nėra vienodo storio plokštė už sienos, neskaitant elementų ir kūginių įgilinimų, kuriuos apdoroja konversija</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind a face: the sheet of that face differs from it</source>
         <translation>kūnas nėra vienodo storio plokštė už veido: to veido lapas skiriasi nuo jo</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind face %1 outside the items and countersinks the conversion takes</source>
+        <translation>kūnas nėra vienodo storio plokštė už sienos %1, neskaitant elementų ir kūginių įgilinimų, kuriuos apdoroja konversija</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind face %1: the sheet of that face differs from it</source>
         <translation>kūnas nėra vienodo storio plokštė už paviršiaus %1: to paviršiaUS lapas skiriasi nuo jo</translation>
+    </message>
+    <message>
+        <source>the body is not a plate of even thickness behind the face, besides the items set aside and the countersunk holes: the sheet of that face differs from it elsewhere</source>
+        <translation>kūnas nėra vienodo storio plokštė už sienos, išskyrus atidėtus elementus ir skyles su kūginiu įgilinimu: tos sienos lakštas kitur nuo jo skiriasi</translation>
     </message>
     <message>
         <source>the body is not a plate of even thickness behind the face: the sheet of that face differs from it</source>
@@ -64224,12 +67064,24 @@ ament_package()
         <translation>kūnas nėra plokštė, kurios storis pagal taisykles yra %1 mm už sienų (jo tūris yra %2 mm³, sienų plotas padaugintas iš storio %3 mm³): pasiimkite kiekvieną sieną iš jo priekio arba pirmiausia suskaidykite kūną</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness across its formed bends, besides the walls ripped where they meet, the items set aside and the countersunk holes: faces or walls elsewhere that are not normal to the sheet keep it from converting</source>
+        <translation>kūnas nėra vienodo storio lakštas per suformuotus lenkimus, išskyrus sienelės, atskirtas plyšiu ten, kur susitinka, atidėtus elementus ir skyles su kūginiu įgilinimu: kitur esančios sienos ar sienelės, nestatmenos lakštui, trukdo konvertuoti</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ); faces or walls that are not normal to the sheet keep it from converting</source>
         <translation>kūnas nėra vienodo storio lakštas per jo suformuotus lenkimus: jo plokščių paviršių ir lenkimų lakštas turi tūrį %1 mm³, kūnas - %2 mm³ (arba jų masės centrai skiriasi); paviršiai ar sienos, kurie nėra normalūs lakštui, neleidžia jam virsti</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness behind a face across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %1 mm³, the body %2 mm³)</source>
+        <translation>kūnas nėra vienodo storio lakštas už sienos per suformuotus lenkimus, neskaitant plyšių, elementų ir kūginių įgilinimų, kuriuos apdoroja konversija (lakštas %1 mm³, kūnas %2 mm³)</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness behind a face across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ)</source>
         <translation>kūnas nėra vienodo storio lakštas už paviršiaus per jo suformuotus lenkimus: jo plokščių paviršių ir lenkimų lakštas turi tūrį %1 mm³, kūnas - %2 mm³ (arba jų masės centrai skiriasi)</translation>
+    </message>
+    <message>
+        <source>the body is not a sheet of even thickness behind face %1 across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %2 mm³, the body %3 mm³)</source>
+        <translation>kūnas nėra vienodo storio lakštas už sienos %1 per suformuotus lenkimus, neskaitant plyšių, elementų ir kūginių įgilinimų, kuriuos apdoroja konversija (lakštas %2 mm³, kūnas %3 mm³)</translation>
     </message>
     <message>
         <source>the body is not a sheet of even thickness behind face %1 across its formed bends: the sheet of its flat faces and bends has a volume of %2 mm³, the body %3 mm³ (or their centres of mass differ)</source>
@@ -66300,8 +69152,16 @@ ament_package()
         <translation>%1 kreivė</translation>
     </message>
     <message>
+        <source>the curve of %1 has no pieces</source>
+        <translation>%1 kreivė neturi dalių</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>%1 kreivė nėra čia</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
+        <translation>%1 kreivė nėra viena ištisinė kreivė: %2 ir %3 nesijungia galais</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -66310,10 +69170,6 @@ ament_package()
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>antro mišinio galo kreivė nebėra jo eskize: dar kartą pasirinkite galą</translation>
-    </message>
-    <message>
-        <source>the curve on a face links a body that is not the one of its face</source>
-        <translation>kreivė ant sienos jungia kūną, kuris nėra vienas iš jo sienos</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -69176,6 +72032,10 @@ ament_package()
         <translation>failas skaityti nėra asamblėja šios projekcijos yra susiję su</translation>
     </message>
     <message>
+        <source>the file records no placement of it</source>
+        <translation>faile nėra jo vietos įrašo</translation>
+    </message>
+    <message>
         <source>the file requires %1, which MitCad does not read</source>
         <translation>failas reikalauja %1, kuris MitCad neskaito</translation>
     </message>
@@ -71940,10 +74800,6 @@ ament_package()
         <translation>tinklelio kūno dvi vietos skiriasi</translation>
     </message>
     <message>
-        <source>the mesh cannot be oriented: its triangles do not agree on a side (a one-sided surface)</source>
-        <translation>tinklelis negali būti orientuotas: jo trikampiai nesutampa vienoje pusėje (vienpusis paviršius)</translation>
-    </message>
-    <message>
         <source>the mesh container ends in its header</source>
         <translation>tinklelio konteineris baigiasi jo antraštės dalyje</translation>
     </message>
@@ -72820,6 +75676,10 @@ ament_package()
         <translation>atvejai yra įdėtas daugiau nei %1 giliai</translation>
     </message>
     <message>
+        <source>the occurrences in %1 are not where the plane reflects those in %2</source>
+        <translation>egzemplioriai %1 nėra ten, kur plokštuma atspindi egzempliorius iš %2</translation>
+    </message>
+    <message>
         <source>the occurrences of one captured position are placed in one component</source>
         <translation>vienos užfiksuotos pozicijos atvejai yra dedami į vieną komponentą</translation>
     </message>
@@ -73150,6 +76010,10 @@ ament_package()
     <message>
         <source>the other document has no history, and %1 of its stored bodies have an entity of these names</source>
         <translation>kitas dokumentas neturi istorijos, o %1 jo saugomi kūnai turi šių pavadinimų subjektą</translation>
+    </message>
+    <message>
+        <source>the other document has no history, and %1 of its stored bodies have an entity of these names: their %2 places kept for the occurrence</source>
+        <translation>kitas dokumentas neturi istorijos, o %1 jo sandėliuojamų kūnų turi esybę su šiais pavadinimais: jų %2 vietos išsaugotos įvykiui</translation>
     </message>
     <message>
         <source>the other part is not made from a library part</source>
@@ -80458,6 +83322,10 @@ ament_package()
         <translation>laiko juostos indeksas %1 yra ne diapazone (0 iki %2)</translation>
     </message>
     <message>
+        <source>timeline index %1, placements %2, a later captured position places it: %3</source>
+        <translation>laiko juostos indeksas %1, vietos %2, vėlesnė užfiksuota pozicija ją padeda: %3</translation>
+    </message>
+    <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>laiko juostos elementas %1 atėjo kaip saugomi kūnai</translation>
     </message>
@@ -80968,6 +83836,18 @@ ament_package()
     <message>
         <source>two vertices of the cage have the same id</source>
         <translation>du viršūnės narve turi tą patį ID</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
+        <translation>dvi lakšto sienelės glaudžiasi viena prie kitos paviršiais: ten lakšto negalima įplėšti</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet meet at a corner that neither ends at: a sheet cannot be ripped there</source>
+        <translation>dvi lakšto sienelės susitinka kampe, kuriame nė viena nesibaigia: ten lakšto negalima įplėšti</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet pass through each other: a sheet cannot be ripped there</source>
+        <translation>dvi lakšto sienelės kerta viena kitą: ten lakšto negalima įplėšti</translation>
     </message>
     <message>
         <source>two-sided: its second angle on the other side of the plane</source>
@@ -81774,6 +84654,18 @@ ament_package()
         <translation>veido galų ar skylių sienos nėra normalios medžiagai: lapas jas pjauna normaliai, kaip ir jo pjovimo modelis, todėl jis skiriasi nuo kūno %1 mm³</translation>
     </message>
     <message>
+        <source>walls of the sheet meet without a bend between them: ripping them needs a Corner Gap above 0</source>
+        <translation>lakšto sienelės susitinka be lenkimo tarp jų: joms atskirti plyšiu reikia Kampinio tarpo, didesnio už 0</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at %1 places, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>lakšto sienelės, kurios susitinka be lenkimo tarp jų, Kampinio tarpo atskiriamos plyšiais %1 vietose, kiekviena sienelė ten perpjaunama, o šalia esantys lenkimai baigiasi ten, kur leidžia plyšys</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>lakšto sienelės, kurios susitinka be lenkimo tarp jų, Kampinio tarpo atskiriamos plyšiu vienoje vietoje, kiekviena sienelė ten perpjaunama, o šalia esantys lenkimai baigiasi ten, kur leidžia plyšys</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>įspėjimas: %1 nuorodos %2 (komponentas %3), už projekto ribų: kitos projekto kopijos neturi jo</translation>
     </message>
@@ -81822,6 +84714,10 @@ ament_package()
         <translation>kas mazgas buvo prijungtas prie nebeegzistuoja; mazgas lieka ten, kur jis buvo</translation>
     </message>
     <message>
+        <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
+        <translation>tai, kas pasirinkta, nerodo jokių kopijuotinų kūnų: pirmiausia parodykite kopijuojamus kūnus</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>ko jis yra pritvirtintas prie negali būti skaitomas</translation>
     </message>
@@ -81844,6 +84740,14 @@ ament_package()
     <message>
         <source>where its thickness lies was not read</source>
         <translation>kur jo storis slypi nebuvo skaityti</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
+        <translation>ten, kur lakšto sienelės susitinka be lenkimo, plyšys nepalieka vietos suformuotam lenkimui; sumažinkite Kampinį tarpą</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
+        <translation>ten, kur lakšto sienelės susitinka be lenkimo, plyšys užimtų visą suformuotą lenkimą; sumažinkite Kampinį tarpą</translation>
     </message>
     <message>
         <source>whether it scales alike along every axis was not decoded</source>
@@ -82054,10 +84958,6 @@ ament_package()
     <message>
         <source>“%1” is no machine library: user or project</source>
         <translation>„%1“ nėra mašinos biblioteka: vartotojas ar projektas</translation>
-    </message>
-    <message>
-        <source>“%1” is no map: base_color, normal, roughness, metalness or occlusion</source>
-        <translation>„%1“ nėra žemėlapis: base_color, normalus, šiurkštumas, metališkumas arba apkliuvimas</translation>
     </message>
     <message>
         <source>“%1” is no mount frame name (1 to 64 of letters, digits, _ - + .)</source>
@@ -82500,6 +85400,14 @@ ament_package()
         </translation>
     </message>
     <message numerus="yes">
+        <source>Removed %n triangles where the surface turned over onto its other side</source>
+        <translation>
+            <numerusform>Pašalintų trikampių, kuriuose paviršius apsivertė į kitą pusę, skaičius: %n</numerusform>
+            <numerusform>Pašalintų trikampių, kuriuose paviršius apsivertė į kitą pusę, skaičius: %n</numerusform>
+            <numerusform>Pašalintų trikampių, kuriuose paviršius apsivertė į kitą pusę, skaičius: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Removed %n triangles without area</source>
         <translation>
             <numerusform>Pašalinti trikampiai be ploto (skaičius: %n)</numerusform>
@@ -82857,6 +85765,14 @@ ament_package()
             <numerusform>Didysis spindulys iš dalies kartoja kitus apribojimus, bet laisvės laipsnių skaičių vis tiek sumažina per %n</numerusform>
             <numerusform>Didysis spindulys iš dalies kartoja kitus apribojimus, bet laisvės laipsnių skaičių vis tiek sumažina per %n</numerusform>
             <numerusform>Didysis spindulys iš dalies kartoja kitus apribojimus, bet laisvės laipsnių skaičių vis tiek sumažina per %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>the mesh cannot be oriented: across %n edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>
+            <numerusform>tinklelio negalima orientuoti: per %n briauną jo trikampiai nesutaria dėl pusės (paviršius tik su viena puse); Remonto tinklelis pašalina trikampius, kuriuose paviršius apsivertė į kitą pusę</numerusform>
+            <numerusform>tinklelio negalima orientuoti: per %n briaunas jo trikampiai nesutaria dėl pusės (paviršius tik su viena puse); Remonto tinklelis pašalina trikampius, kuriuose paviršius apsivertė į kitą pusę</numerusform>
+            <numerusform>tinklelio negalima orientuoti: per %n briaunų jo trikampiai nesutaria dėl pusės (paviršius tik su viena puse); Remonto tinklelis pašalina trikampius, kuriuose paviršius apsivertė į kitą pusę</numerusform>
         </translation>
     </message>
     <message numerus="yes">

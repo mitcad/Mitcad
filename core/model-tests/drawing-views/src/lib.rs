@@ -97,3 +97,9 @@ mod cross_hole_tests;
 // Where an edge extension's lines cross, as a dimension's point
 // (mitcad#4117).
 mod extension_crossing_tests;
+// Surface finish symbols on an edge's extension line, square to their
+// edge, turned and on the sheet (mitcad#4170).
+mod finish_symbol_tests;
+// Snap to Grid: views on the sheet's grid, annotations on their view's
+// (mitcad#4137).
+mod grid_snap_tests;

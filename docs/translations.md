@@ -29,7 +29,11 @@ Users choose the language in Preferences › General › Language ([user guide](
   message is added, see below) and compiles it with Qt's `lrelease`
   (finished entries only) into `<build>/translations/mitcad_<code>.qm`,
   beside Qt's own `qtbase_<code>.qm` (Qt's standard dialogs and buttons,
-  from Qt's translations module, BSD-3-Clause) where Qt has one. A build
+  from Qt's translations module, BSD-3-Clause) where Qt has one. Where Qt
+  has none, or its catalogue lacks texts, MitCad's `qt_dialogs_<code>.ts`
+  supplies them (merged into `qtbase_<code>.qm`), among them the macOS
+  application menu's (`MAC_APPLICATION_MENU`, `QCocoaMenuItem`,
+  `QCocoaTheme`), which only `app.ui-macos-language-<code>` looks up. A build
   tree copies them into `translations/` beside `mitcad`; the packages carry
   them: `bin/translations` in the Windows installer and zip,
   `usr/share/mitcad/translations` in the AppImage,
@@ -267,6 +271,12 @@ Users choose the language in Preferences › General › Language ([user guide](
   or needs its case rephrases around it ("Valittu %1 kuuluu…") rather than
   bracketing it. A list joined in code gets its conjunction from a whole
   translated text (`walls %1 and %2`), never a joined `" and "`.
+- **The orientation cube's faces** (context `ViewCube`, mitcad#4264) name
+  the side of the object it shows (the back side, not 'return'), one short
+  word where the language has one, in capitals. The cube draws every name
+  in capitals whatever case the catalogue has (`viewCubeFaceName`,
+  `app/view/ViewCubeLabel.hpp`); a wider name is drawn smaller to fit the
+  face. Each language's glossary below lists its six faces.
 - **The model's messages** (Rust, `core/`: refusals, errors, warnings,
   notes) are translated as they are shown: [below](#the-models-messages).
 - **English plurals** (mitcad#1756). A text with a count is written once,
@@ -948,7 +958,7 @@ päätä", never "napsauta keskipiste".
 | layout (toolbars and menus) | asettelu | default layout: oletusasettelu; Restore Default Layout: Palauta oletusasettelu; Move to Group: Siirrä ryhmään; Also Show in Group: Näytä myös ryhmässä (mitcad#1951) |
 | along sketch lines (Build) | luonnoksen viivoja pitkin | Chain: Ketju; Place along sketch lines: Sijoita luonnoksen viivoja pitkin; edge frame: särmäkehys; left square: jätetään suoriksi (mitcad#1965) |
 | second direction (sketch pattern) | toinen suunta | Direction 2: Suunta 2; At Right Angles: Kohtisuoraan; As Stored: Tallennettu (mitcad#1969) |
-| Manage (the tab), other new tabs and groups | Hallinta | Parameters: Parametrit; Configurations: Konfiguraatiot; Rules: Säännöt; Design: Malli; Curves: Käyrät; Joinery: Puuliitokset; Project / Include: Projisoi / sisällytä; Customize Toolbar…: Mukauta työkaluriviä…; Reset Toolbar: Palauta työkalurivi; Recompute All: Laske kaikki uudelleen (mitcad#1975) |
+| Manage (the tab), other new tabs and groups | Hallinta | Parameters: Parametrit; Configurations: Konfiguraatiot; Rules: Säännöt; Design: Malli; Curves: Käyrät; Joinery: Puuliitokset; Project / Intersect: Projisoi / leikkaa (mitcad#4055); Customize Toolbar…: Mukauta työkaluriviä…; Reset Toolbar: Palauta työkalurivi; Recompute All: Laske kaikki uudelleen (mitcad#1975) |
 | sheet process | levyprosessi | Metal: Metalli; Board: Kartonki (cardboard, corrugated board, fluted plastic sheet: kartonki, aaltopahvi, kennomuovilevy; folding carton: taivekartonki; corrugated polypropylene: PP-kennolevy); Laser Sheet: Laserlevy; plate (laser-cut): levy |
 | bend allowance, bend deduction | taivutuslisä, taivutusvähennys | Allowance (how the flat length is worked out): Levityslaskenta; per 90°: 90°:lle |
 | crease (board) | nuutti | to crease: nuutata; creasing, crease line: nuuttaus, nuuttausviiva; Crease Table: Nuuttaustaulukko; Crease Deduction: Nuutin vähennys; flute (corrugated board): aalto, aaltotyyppi; along/across the flutes: aaltojen suuntaisesti/poikki; blank: aihio |
@@ -1195,7 +1205,7 @@ English terms as above. Style:
 | layout (toolbars and menus) | layout | default layout: layout predefinito; Restore Default Layout: Ripristina layout predefinito; Move to Group: Sposta nel gruppo; Also Show in Group: Mostra anche nel gruppo |
 | along sketch lines (Build) | lungo le linee dello schizzo | Chain: Catena; Place along sketch lines: Posiziona lungo le linee dello schizzo; edge frame: terna di spigolo; left square: lasciati a squadra |
 | second direction (sketch pattern) | seconda direzione | Direction 2: Direzione 2; At Right Angles: Ad angolo retto; As Stored: Come memorizzato |
-| Manage (the tab), other new tabs and groups | Gestisci | Parameters: Parametri; Configurations: Configurazioni; Rules: Regole; Design: Modello; Curves: Curve; Joinery: Falegnameria; Project / Include: Proietta / includi; Customize Toolbar…: Personalizza barra degli strumenti…; Reset Toolbar: Ripristina barra degli strumenti; Recompute All: Ricalcola tutto |
+| Manage (the tab), other new tabs and groups | Gestisci | Parameters: Parametri; Configurations: Configurazioni; Rules: Regole; Design: Modello; Curves: Curve; Joinery: Falegnameria; Project / Intersect: Proietta / interseca; Customize Toolbar…: Personalizza barra degli strumenti…; Reset Toolbar: Ripristina barra degli strumenti; Recompute All: Ricalcola tutto |
 | sheet process | processo della lastra | Metal: Metallo; Board: Cartone (corrugated board: cartone ondulato; fluted plastic sheet: plastica alveolare; folding carton: cartoncino pieghevole; corrugated polypropylene: polipropilene alveolare); Laser Sheet: Lastra laser; plate (laser-cut): lastra |
 | bend allowance, bend deduction | compensazione di piega, deduzione di piega | Allowance (how the flat length is worked out): Calcolo dello sviluppo; per 90°: per 90° |
 | crease (board) | cordonatura | to crease: cordonare; crease line: linea di cordonatura; Crease Table: Tabella cordonature; Crease Deduction: Deduzione di cordonatura; flute (corrugated board): onda, tipo di onda; along/across the flutes: lungo l'onda / trasversale all'onda; blank: fustellato |
@@ -1458,7 +1468,7 @@ Simplified Chinese style:
 | layout (toolbars and menus) | 布局 | default layout: 默认布局; Restore Default Layout: 恢复默认布局; Move to Group: 移至组; Also Show in Group: 同时在组中显示 (mitcad#1951) |
 | along sketch lines (Build) | 沿草图线 | Chain: 链; Place along sketch lines: 沿草图线放置; edge frame: 边坐标系; left square: 保持方正 (mitcad#1965) |
 | second direction (sketch pattern) | 第二方向 | Direction 2: 方向 2; At Right Angles: 垂直; As Stored: 按存储 (mitcad#1969) |
-| Manage (the tab), other new tabs and groups | 管理 | Parameters: 参数; Configurations: 配置; Rules: 规则; Design: 设计; Curves: 曲线; Joinery: 木工连接; Project / Include: 投影 / 包含; Customize Toolbar…: 自定义工具栏…; Reset Toolbar: 重置工具栏; Recompute All: 全部重新计算 (mitcad#1975) |
+| Manage (the tab), other new tabs and groups | 管理 | Parameters: 参数; Configurations: 配置; Rules: 规则; Design: 设计; Curves: 曲线; Joinery: 木工连接; Project / Intersect: 投影 / 相交; Customize Toolbar…: 自定义工具栏…; Reset Toolbar: 重置工具栏; Recompute All: 全部重新计算 (mitcad#1975) |
 | sheet process | 板材工艺 | Metal: 金属; Board: 纸板 (cardboard, corrugated board, fluted plastic sheet: 纸板, 瓦楞纸板, 中空塑料板; folding carton: 折叠纸盒; corrugated polypropylene: 中空 PP 板); Laser Sheet: 激光板材; plate (laser-cut): 板 |
 | bend allowance, bend deduction | 折弯余量, 折弯扣除 | Allowance (how the flat length is worked out): 展开计算; per 90°: 每 90° |
 | crease (board) | 压痕 | to crease: 压痕; creasing, crease line: 压痕, 压痕线; Crease Table: 压痕表; Crease Deduction: 压痕扣除; flute (corrugated board): 楞, 楞型; along/across the flutes: 顺楞/横楞; blank: 坯料 |
@@ -2118,7 +2128,7 @@ Its column is a table of its own, by the same English terms as above.
 | layout (toolbars and menus) | layout; default layout: layout padrão; Restore Default Layout: Restaurar layout padrão; Move to Group: Mover para o grupo; Also Show in Group: Mostrar também no grupo |
 | along sketch lines (Build) | ao longo das linhas do esboço; Chain: Cadeia; Place along sketch lines: Posicionar ao longo das linhas do esboço; edge frame: referencial de aresta; left square: deixadas em esquadro |
 | second direction (sketch pattern) | segunda direção; Direction 2: Direção 2; At Right Angles: Em ângulo reto; As Stored: Como armazenado |
-| Manage (the tab), other new tabs and groups | Gerenciar; Parameters: Parâmetros; Configurations: Configurações; Rules: Regras; Design: Modelo; Curves: Curvas; Joinery: Marcenaria; Project / Include: Projetar / incluir; Customize Toolbar…: Personalizar barra de ferramentas…; Reset Toolbar: Redefinir barra de ferramentas; Recompute All: Recalcular tudo |
+| Manage (the tab), other new tabs and groups | Gerenciar; Parameters: Parâmetros; Configurations: Configurações; Rules: Regras; Design: Modelo; Curves: Curvas; Joinery: Marcenaria; Project / Intersect: Projetar / interseção; Customize Toolbar…: Personalizar barra de ferramentas…; Reset Toolbar: Redefinir barra de ferramentas; Recompute All: Recalcular tudo |
 | sheet process | processo de chapa; Metal: Metal; Board: Papelão (cardboard, corrugated board, fluted plastic sheet: papelão, papelão ondulado, chapa plástica alveolar; folding carton: cartão dobrável; corrugated polypropylene: polipropileno alveolar); Laser Sheet: Chapa a laser; plate: chapa |
 | bend allowance, bend deduction | compensação de dobra, dedução de dobra; Allowance: Cálculo da planificação; per 90°: por 90° |
 | crease (board) | vinco; to crease: vincar; creasing, crease line: vincagem, linha de vinco; Crease Table: Tabela de vincos; Crease Deduction: Dedução de vinco; flute: onda, tipo de onda; along/across the flutes: no sentido das ondas/transversal às ondas; blank: blank |
@@ -2349,7 +2359,7 @@ terms as above. Style:
 | layout (toolbars and menus) | disposición | default layout: disposición predeterminada; Restore Default Layout: Restaurar disposición predeterminada; Move to Group: Mover al grupo; Also Show in Group: Mostrar también en el grupo |
 | along sketch lines (Build) | a lo largo de líneas de boceto | Chain: Cadena; Place along sketch lines: Colocar a lo largo de líneas de boceto; edge frame: marco de arista; left square: se dejan rectos |
 | second direction (sketch pattern) | segunda dirección | Direction 2: Dirección 2; At Right Angles: En ángulo recto; As Stored: Como se guardó |
-| Manage (the tab), other new tabs and groups | Gestionar | Parameters: Parámetros; Configurations: Configuraciones; Rules: Reglas; Design: Diseño; Curves: Curvas; Joinery: Carpintería; Project / Include: Proyectar / incluir; Customize Toolbar…: Personalizar barra de herramientas…; Reset Toolbar: Restablecer barra de herramientas; Recompute All: Recalcular todo |
+| Manage (the tab), other new tabs and groups | Gestionar | Parameters: Parámetros; Configurations: Configuraciones; Rules: Reglas; Design: Diseño; Curves: Curvas; Joinery: Carpintería; Project / Intersect: Proyectar / intersecar; Customize Toolbar…: Personalizar barra de herramientas…; Reset Toolbar: Restablecer barra de herramientas; Recompute All: Recalcular todo |
 | sheet process | proceso de lámina | Metal: Metal; Board: Cartón (corrugated board: cartón ondulado; fluted plastic sheet: plástico alveolar; folding carton: cartulina plegable; corrugated polypropylene: polipropileno alveolar); Laser Sheet: Lámina láser; plate (laser-cut): placa |
 | bend allowance, bend deduction | margen de pliegue, deducción de pliegue | Allowance (how the flat length is worked out): Cálculo del desarrollo; per 90°: por 90° |
 | crease (board) | hendido | to crease: hender; crease line: línea de hendido; Crease Table: Tabla de hendidos; Crease Deduction: Deducción de hendido; flute (corrugated board): onda, tipo de onda; along/across the flutes: a lo largo de la onda / a través de la onda; blank: plancha |
@@ -2603,7 +2613,7 @@ Box and Extrude panels, the Appearances dialog and Preferences is cut
 | layout (toolbars and menus) | Layout; default layout: Standardlayout; Restore Default Layout: Standardlayout wiederherstellen; Move to Group: In Gruppe verschieben; Also Show in Group: Auch in Gruppe anzeigen |
 | along sketch lines (Build) | entlang Skizzenlinien; Chain: Kette; Place along sketch lines: Entlang Skizzenlinien platzieren; edge frame: Kantenrahmen; left square: rechtwinklig belassen |
 | second direction (sketch pattern) | zweite Richtung; Direction 2: Richtung 2; At Right Angles: Rechtwinklig; As Stored: Wie gespeichert |
-| Manage (the tab), other new tabs and groups | Verwalten; Parameters: Parameter; Configurations: Konfigurationen; Rules: Regeln; Design: Konstruktion; Curves: Kurven; Joinery: Holzverbindungen; Project / Include: Projizieren / Einbeziehen; Customize Toolbar…: Symbolleiste anpassen…; Reset Toolbar: Symbolleiste zurücksetzen; Recompute All: Alles neu berechnen |
+| Manage (the tab), other new tabs and groups | Verwalten; Parameters: Parameter; Configurations: Konfigurationen; Rules: Regeln; Design: Konstruktion; Curves: Kurven; Joinery: Holzverbindungen; Project / Intersect: Projizieren / Schneiden; Customize Toolbar…: Symbolleiste anpassen…; Reset Toolbar: Symbolleiste zurücksetzen; Recompute All: Alles neu berechnen |
 | sheet process | Plattenverfahren; Metal: Metall; Board: Karton (cardboard, corrugated board, fluted plastic sheet: Karton, Wellpappe, Hohlkammerplatte; folding carton: Faltschachtelkarton; corrugated polypropylene: PP-Hohlkammerplatte); Laser Sheet: Laserplatte; plate (laser-cut): Platte |
 | bend allowance, bend deduction | Biegezugabe, Biegeabzug; Allowance: Abwicklungsberechnung; per 90°: je 90° |
 | crease (board) | Rillung; to crease: rillen; crease line: Rilllinie; Crease Table: Rilltabelle; Crease Deduction: Rillabzug; flute: Welle, Wellenart; along/across the flutes: längs/quer zur Welle; blank: Zuschnitt |
@@ -2847,7 +2857,7 @@ smoke test checks French in both layouts.
 | layout (toolbars and menus) | disposition; default layout: disposition par défaut; Restore Default Layout: Restaurer la disposition par défaut; Move to Group: Déplacer vers le groupe; Also Show in Group: Afficher aussi dans le groupe |
 | along sketch lines (Build) | le long des lignes d'esquisse; Chain: Chaîne; Place along sketch lines: Placer le long des lignes d'esquisse; edge frame: repère d'arête; left square: laissées d'équerre |
 | second direction (sketch pattern) | deuxième direction; Direction 2: Direction 2; At Right Angles: À angle droit; As Stored: Tel qu'enregistré |
-| Manage (the tab), other new tabs and groups | Gérer; Parameters: Paramètres; Configurations: Configurations; Rules: Règles; Design: Conception; Curves: Courbes; Joinery: Assemblages bois; Project / Include: Projeter / inclure; Customize Toolbar…: Personnaliser la barre d'outils…; Reset Toolbar: Réinitialiser la barre d'outils; Recompute All: Tout recalculer |
+| Manage (the tab), other new tabs and groups | Gérer; Parameters: Paramètres; Configurations: Configurations; Rules: Règles; Design: Conception; Curves: Courbes; Joinery: Assemblages bois; Project / Intersect: Projeter / intersection; Customize Toolbar…: Personnaliser la barre d'outils…; Reset Toolbar: Réinitialiser la barre d'outils; Recompute All: Tout recalculer |
 | sheet process | procédé de feuille; Metal: Métal; Board: Carton (cardboard, corrugated board, fluted plastic sheet: carton, carton ondulé, plastique alvéolaire; folding carton: carton plat; corrugated polypropylene: polypropylène alvéolaire); Laser Sheet: Plaque laser; plate (laser-cut): plaque |
 | bend allowance, bend deduction | tolérance de pliage, déduction de pliage; Allowance: Calcul du développé; per 90°: pour 90° |
 | crease (board) | rainage (rainer); creasing, crease line: rainage, ligne de rainage; Crease Table: Table de rainage; Crease Deduction: Déduction de rainage; flute: cannelure, type de cannelure; along/across the flutes: dans le sens / en travers des cannelures; blank: flan |
@@ -3570,6 +3580,7 @@ for zero and the other counts.
 | command search | opdrachten zoeken |
 | bill of materials | stuklijst |
 | toolpath | gereedschapsbaan |
+| orientation cube | oriëntatiekubus; its faces, in capitals: VOOR, ACHTER, LINKS, RECHTS, BOVEN, ONDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Irish (ga)
 
@@ -3610,6 +3621,7 @@ one is available.
 | drawing | líníocht |
 | annotation | anótáil |
 | assembly | cóimeáil |
+| orientation cube | ciúb treoshuímh; its faces, in capitals: TOSACH, CÚL, CLÉ, DEIS, BARR, BUN (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Latvian (lv)
 
@@ -3654,6 +3666,7 @@ zero where the count directly qualifies a noun.
 | joint | savienojums |
 | toolpath | instrumenta trajektorija |
 | stock (machining) | sagatave |
+| orientation cube | orientācijas kubs; its faces, in capitals: PRIEKŠA, AIZMUGURE, KREISĀ, LABĀ, AUGŠA, APAKŠA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Maltese (mt)
 
@@ -3694,6 +3707,7 @@ one is available.
 | drawing | tpinġija |
 | annotation | annotazzjoni |
 | assembly | assemblaġġ |
+| orientation cube | kubu tal-orjentazzjoni; its faces, in capitals: QUDDIEM, WARA, XELLUG, LEMIN, FUQ, ISFEL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Lithuanian (lt)
 
@@ -3742,6 +3756,7 @@ catalogue is installed, the supplement supplies the standard dialog keys.
 | joint | jungtis |
 | toolpath | įrankio trajektorija |
 | stock (machining) | ruošinys |
+| orientation cube | orientacijos kubas; its faces, in capitals: PRIEKIS, GALAS, KAIRĖ, DEŠINĖ, VIRŠUS, APAČIA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Swedish (sv)
 
@@ -3786,6 +3801,7 @@ and the other counts.
 | command search | sök kommandon |
 | bill of materials | stycklista |
 | toolpath | verktygsbana |
+| orientation cube | orienteringskub; its faces, in capitals: FRAM, BAK, VÄNSTER, HÖGER, ÖVER, UNDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Slovak (sk)
 
@@ -3793,6 +3809,9 @@ Use sentence case, Slovak diacritics and the polite plural imperative
 in instructions ("Vyberte hranu"). Use short infinitives for actions.
 Qt uses three numerus forms. Singular is used for 1, the nominative
 plural for 2–4 and the genitive plural for all other counts.
+
+Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
+`qt_dialogs_sk.ts` into it.
 
 | English | Slovak (sk) |
 |---|---|
@@ -3828,6 +3847,7 @@ plural for 2–4 and the genitive plural for all other counts.
 | joint | spoj |
 | toolpath | dráha nástroja |
 | stock (machining) | polotovar |
+| orientation cube | orientačná kocka; its faces, in capitals: PREDNÁ, ZADNÁ, ĽAVÁ, PRAVÁ, HORNÁ, DOLNÁ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Slovenian (sl)
 
@@ -3865,6 +3885,7 @@ either Qt catalogue use the supplement for standard dialogs.
 | drawing | risba |
 | annotation | oznaka |
 | assembly | sestav |
+| orientation cube | orientacijska kocka; its faces, in capitals: SPREDAJ, ZADAJ, LEVO, DESNO, ZGORAJ, SPODAJ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Danish (da)
 
@@ -3909,6 +3930,7 @@ and the other counts.
 | command search | søg efter kommandoer |
 | bill of materials | stykliste |
 | toolpath | værktøjsbane |
+| orientation cube | orienteringskube; its faces, in capitals: FOR, BAG, VENSTRE, HØJRE, TOP, BUND (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Estonian (et)
 
@@ -3957,3 +3979,4 @@ A catalogue provided by Qt takes precedence.
 | command search | käsuotsing |
 | bill of materials | tükitabel |
 | toolpath | tööriistarada |
+| orientation cube | orientatsioonikuup; its faces, in capitals: EES, TAGA, VASAK, PAREM, ÜLAL, ALL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |

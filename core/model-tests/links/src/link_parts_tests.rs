@@ -223,8 +223,8 @@ fn an_insert_with_parts_holds_only_their_bodies() {
     assert_eq!(data.len(), 1, "{data:?}");
     assert!(!data[0].contains("moved("), "{data:?}");
 
-    // What the design does not have is refused, and so is a copy with
-    // chosen parts.
+    // What the design does not have is refused. (A copy takes chosen parts
+    // since mitcad#4094: `assembly/src/body_paste_4094_tests.rs`.)
     let refused = command(
         &mut doc,
         json!({"cmd": "insert_component", "path": "assembly.mitcad", "base": base(&dir),
@@ -235,10 +235,10 @@ fn an_insert_with_parts_holds_only_their_bodies() {
     let refused = command(
         &mut doc,
         json!({"cmd": "insert_component", "path": "assembly.mitcad", "base": base(&dir),
-               "link": false, "parts": {"occurrences": [ids.bracket1.to_string()]}}),
+               "link": false, "parts": {"occurrences": ["O99"]}}),
     )
     .unwrap_err();
-    assert!(refused.contains("only a linked design"), "{refused}");
+    assert!(refused.contains("no occurrence O99"), "{refused}");
     let refused = command(
         &mut doc,
         json!({"cmd": "insert_component", "path": "assembly.mitcad", "base": base(&dir),

@@ -184,6 +184,26 @@ impl<K: Kernel> Document<K> {
         crate::features::curve_run(&self.preview_curve()?)
     }
 
+    /// How the previewed Curve Through Points runs (mitcad#4130): its
+    /// length, its start and end and its direction at the start, for its
+    /// panel's readout and its Start and End markers; None for another
+    /// feature or when the preview failed.
+    pub fn preview_through_points_run(&self) -> Option<crate::features::CurveRun> {
+        let preview = self.preview.as_ref()?;
+        let entry = preview
+            .state
+            .features
+            .iter()
+            .find(|entry| entry.uid == preview.uid)?;
+        if !matches!(
+            entry.def,
+            crate::features::FeatureDef::CurveThroughPoints(_)
+        ) {
+            return None;
+        }
+        crate::features::curve_run(&self.preview_curve()?)
+    }
+
     pub fn resolver(&self) -> DocResolver<'_, K> {
         DocResolver { document: self }
     }

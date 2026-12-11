@@ -537,7 +537,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "drawing_snap",
-        "Tells where a drawing annotation being placed or dragged would snap to keep the spacing of the dimensions beside it, without changing anything.",
+        "Tells where a drawing annotation being placed or dragged, or a view being dragged, would snap (to the spacing of the dimensions beside it, or to the drawing's grid while its Snap to Grid is on), without changing anything.",
     ),
     (
         "print_plates",
@@ -1038,6 +1038,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "body_timeline",
         "Lists the timeline steps of one body's history in order: the step that made it, the later steps that may change it, the step that moved it into a component, and what those steps use, across components; and the component it ends in. Nothing changes.",
+    ),
+    // Bodies copied for a paste into any design (mitcad#4094).
+    (
+        "copy_bodies",
+        "Copies bodies and the visible bodies of occurrences as they are placed now, each with its shape data, name, material and appearances, for the paste_bodies command of this design or another. Nothing changes.",
     ),
 ];
 

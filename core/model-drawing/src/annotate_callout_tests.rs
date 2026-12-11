@@ -17,6 +17,7 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         view_box: Bounds::empty(),
         text: DIMENSION_TEXT,
         standard: Standard::Iso,
+        separator: crate::DecimalSeparator::Point,
     }
 }
 
@@ -231,6 +232,7 @@ fn a_hole_callout_on_a_round_face_seen_from_the_side_keeps_its_arrow() {
 fn frame_to(map: &ViewMap, standard: Standard) -> Frame<'_> {
     Frame {
         standard,
+        separator: crate::DecimalSeparator::Point,
         ..frame(map)
     }
 }

@@ -2,7 +2,13 @@
 //! Stitch (mitcad#456): bodies' faces sewn into one body where their edges
 //! meet within a tolerance. The first body keeps its id and becomes the
 //! sewn body, a solid where the faces close up, else a surface body; the
-//! others are consumed. The faces keep their names.
+//! others are consumed. The faces keep their names. Several bodies none of
+//! which the kernel sews to another, a solid (which has no open edges)
+//! among them, fail with [`KernelError::STITCH_NOTHING_SEWN`], which names
+//! Combine, rather than becoming one body of separate pieces (mitcad#4246).
+//! Surface bodies alone that meet nowhere still become one body.
+//!
+//! [`KernelError::STITCH_NOTHING_SEWN`]: crate::kernel::KernelError::STITCH_NOTHING_SEWN
 
 use serde::{Deserialize, Serialize};
 

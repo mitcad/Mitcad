@@ -78,6 +78,14 @@ mod hangul_ks_tests;
 // layout writes (mitcad#4118).
 #[cfg(test)]
 mod decimal_separator_4118_tests;
+// A Korean note's text style in the DXF and DWG files names a font with
+// Hangul (mitcad#4020); test-only by its own `#![cfg(test)]`.
+mod hangul_export_tests;
+// A cylindrical or conical face laid flat as Export Face as DXF writes it
+// (mitcad#4131).
+pub mod developed_face;
+// Snap to Grid (mitcad#4137).
+pub mod grid;
 
 use std::sync::Arc;
 

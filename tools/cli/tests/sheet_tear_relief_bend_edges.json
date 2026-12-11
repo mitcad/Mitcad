@@ -1,0 +1,24 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Face Bend Edges over part of a sheet's edge with the rules' bend relief a Tear (mitcad#4052, the type slit: no material removed, its width and depth 0), as case (1) of sheet_face_bend_edges_partial.json. Rules t = 2, r = 3, K = 0.3, the reference side the front. A 40 x 20 Face on XY (z = 0..2, 1600 mm3) bent at its edge y = 0 by an upright face on XZ (y = 0..2), a tab 15 wide at x = 10..25 drawn from z = 0 to 20: a bend of 90 degrees and radius 3 over the tab only, the panel cut back to y = 5 under it and the face to z = 5, so the bend adds 60 pi and the face 15 x 15 x 2. The Tear is a slit c = 0.00001 mm wide beside each end of the bend, from c behind the setback line (y = 5 + c) out to the edge y = 0: it takes c (5 + c) t at each end. Volume 1600 - 2 (75) - 4c (5 + c) + 60 pi + 450 = 2088.4953592149876 mm3; Flat Pattern 950 + 27 pi - 2c (5 + c) = 1034.8229016467244 mm2, with two tears 5.00001 long. Rules with a Rectangular bend relief of size 0 are refused in words."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"slit","width":0,"depth":0},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F1","status":"ok"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":40,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"body":"F3.b0","volume":1600}},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[10,-20],"width":15,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","body":"F3.b0","bend_edges":true,"profiles":[{"sketch":"F4","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"feature":"F5","status":"ok","bodies":1}},
+  {"expect":{"body":"F3.b0","volume":2088.4953592149876,"tolerance":1e-9}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","bends":[{"radius":3}],"charts":[{},{},{}]}}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1034.8229016467244,"regions":[{}],"tears":[{"length":5.00001},{"length":5.00001}]},"tolerance":1e-9}},
+  {"cmd":"recompute"},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"expect":{"body":"F3.b0","volume":2088.4953592149876,"tolerance":1e-9}},
+
+  {"comment":"The rules' Rectangular relief of size 0 is refused in words, and nothing changes."},
+  {"expect":{"command":{"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"rectangular","width":0,"depth":0},"corner_relief":{"type":"round","width":2,"depth":3}}},"error_contains":"A Rectangular bend relief needs a width and a depth above 0"}},
+  {"expect":{"body":"F3.b0","volume":2088.4953592149876,"tolerance":1e-9}}
+]

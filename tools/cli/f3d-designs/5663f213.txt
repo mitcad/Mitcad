@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A plate made as an electronics board (2 timeline items, mitcad#3162):
+# the board item comes as its board's extrusion (mitcad#3002) and its
+# outline sketch, whose sketch feature no timeline item lists, as a
+# sketch item before it. The sketch lies on the board component's XY
+# origin plane, which only that feature's plane input names; it came in
+# on a fixed plane in its place. On the origin plane now; nothing falls
+# back and the board's body is the stored volume within 1e-6.
+parametric: #1,#2
+volume tolerance: 1e-6

@@ -407,8 +407,9 @@ impl Rewrite<'_> {
                 }
             }
             // A Curve on Face on another component's face (mitcad#3532).
+            // And its ends at what other components hold (mitcad#4183).
             FeatureDef::CurveOnFace(c) => {
-                for link in c.links.values_mut() {
+                for link in c.links.values_mut().chain(c.datum_links.values_mut()) {
                     changed |= self.link(link)?;
                 }
             }

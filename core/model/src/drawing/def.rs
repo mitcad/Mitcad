@@ -182,7 +182,25 @@ pub struct DrawingDefaults {
     /// before keep their look.
     #[serde(default, skip_serializing_if = "is_default")]
     pub decimal_separator: super::DecimalSeparator,
+    /// The step of its grid (mitcad#4137), paper mm; [`GRID_STEP`] when
+    /// left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<f64>,
+    /// Snap to Grid (mitcad#4137): views placed or dragged snap their
+    /// place to the sheet's grid, an annotation on a view to its view's
+    /// grid (the same step from the view's place), a text and a table on
+    /// the sheet to the sheet's grid; the application asks the
+    /// `drawing_snap` query, an Alt held places freely.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub snap_grid: bool,
 }
+
+/// A drawing's grid step by default, paper mm (mitcad#4137).
+pub const GRID_STEP: f64 = 5.0;
+/// The finest and the coarsest grid step a drawing takes, paper mm
+/// (mitcad#4137).
+pub const MIN_GRID_STEP: f64 = 0.1;
+pub const MAX_GRID_STEP: f64 = 100.0;
 
 /// How far a section's letter stands behind its arrow by default, paper
 /// mm (mitcad#3466: [`DrawingDefaults::letter_gap`]).
@@ -207,7 +225,26 @@ impl DrawingDefaults {
             .unwrap_or(super::annotate_def::DIMENSION_TEXT)
     }
 
+    /// Its grid's step, paper mm (mitcad#4137).
+    pub fn grid_step(&self) -> f64 {
+        self.grid.unwrap_or(GRID_STEP)
+    }
+
+    /// The step places snap to while its Snap to Grid is on (mitcad#4137);
+    /// None while it is off.
+    pub fn snapping_grid(&self) -> Option<f64> {
+        self.snap_grid.then(|| self.grid_step())
+    }
+
     fn check(&self) -> Result<(), String> {
+        // Its grid's step (mitcad#4137).
+        if let Some(step) = self.grid
+            && !(step.is_finite() && (MIN_GRID_STEP..=MAX_GRID_STEP).contains(&step))
+        {
+            return Err(format!(
+                "a drawing's grid step is {MIN_GRID_STEP} to {MAX_GRID_STEP} mm"
+            ));
+        }
         if let Some(decimals) = self.decimals
             && decimals > crate::document::MAX_DECIMALS
         {
@@ -468,6 +505,14 @@ pub struct DrawingView {
     /// the view. Other views take their base view's.
     #[serde(default, skip_serializing_if = "is_default")]
     pub frame: ViewFrame,
+    /// Its own style's Hidden Edges was turned on while it was isometric
+    /// (mitcad#4116), when isometric views began to draw their hidden
+    /// edges: only then does an isometric view draw them
+    /// ([`DrawingSheet::style`]). One of a design file written before,
+    /// whose Hidden Edges drew nothing, is read with it off, so that its
+    /// sheet looks as it did. Written only where it is set.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub isometric_hidden_lines: bool,
 }
 
 /// Whose coordinates a base view looks in (mitcad#3661, *Orient In*).
@@ -1952,11 +1997,59 @@ impl DrawingSheet {
         }
     }
 
-    /// A view's style: its own, or its parent's.
+    /// A view's style: its own, or its parent's. An isometric view's Hidden
+    /// Edges (mitcad#4116) is its own (or, for a detail of one, the view it
+    /// enlarges), never its parent's, and on only where it was turned on
+    /// since isometric views draw hidden edges
+    /// ([`DrawingView::isometric_hidden_lines`]): new isometric views start
+    /// with it off, and those of files written before read it off.
     pub fn style(&self, id: u32) -> ViewStyle {
-        match self.lineage(id) {
-            Ok(views) => views.iter().find_map(|v| v.style).unwrap_or_default(),
-            Err(_) => ViewStyle::default(),
+        let Ok(views) = self.lineage(id) else {
+            return ViewStyle::default();
+        };
+        let mut style = views.iter().find_map(|v| v.style).unwrap_or_default();
+        if self.isometric(id) {
+            // The view itself, its details' chain down to the view they
+            // enlarge.
+            let seen = views
+                .iter()
+                .position(|v| !matches!(v.kind, ViewKind::Detail { .. }))
+                .map_or(views.len(), |i| i + 1);
+            style.hidden_lines = views[..seen]
+                .iter()
+                .find(|v| v.style.is_some())
+                .is_some_and(|v| {
+                    v.isometric_hidden_lines && v.style.is_some_and(|s| s.hidden_lines)
+                });
+        }
+        style
+    }
+
+    /// Whether a view is isometric (mitcad#729, mitcad#4116): its eye is
+    /// an isometric view's however it is turned, or it is projected from a
+    /// corner of its parent; a detail of one too. A section never is.
+    pub fn isometric(&self, id: u32) -> bool {
+        let Ok((toward_eye, _)) = self.axes(id) else {
+            return false;
+        };
+        let Some(seen) = self.lineage(id).ok().and_then(|views| {
+            views
+                .into_iter()
+                .find(|v| !matches!(v.kind, ViewKind::Detail { .. }))
+        }) else {
+            return false;
+        };
+        is_isometric(toward_eye, seen)
+    }
+
+    /// Marks a view whose own style was just given (mitcad#4116): its
+    /// Hidden Edges counts while it is isometric when it is on
+    /// ([`DrawingView::isometric_hidden_lines`]). Set only for an isometric
+    /// view, so that the files of other views stay as they were.
+    pub fn mark_isometric_hidden_lines(&mut self, id: u32) {
+        let on = self.isometric(id);
+        if let Some(view) = self.views.iter_mut().find(|v| v.id == id) {
+            view.isometric_hidden_lines = on && view.style.is_some_and(|s| s.hidden_lines);
         }
     }
 
@@ -2102,16 +2195,16 @@ impl DrawingSheet {
     }
 
     /// Why a view draws no hidden edges whatever its style's Hidden Edges
-    /// (mitcad#2447): an isometric view and a section never do, and a
-    /// detail of one neither. None when the style decides.
+    /// (mitcad#2447): a section never does, and a detail of one neither.
+    /// None when the style decides, as for an isometric view since
+    /// mitcad#4116.
     pub fn no_hidden_lines(&self, id: u32) -> Option<NoHiddenLines> {
-        let (toward_eye, _) = self.axes(id).ok()?;
         let seen = self
             .lineage(id)
             .ok()?
             .into_iter()
             .find(|v| !matches!(v.kind, ViewKind::Detail { .. }))?;
-        no_hidden_lines(toward_eye, seen)
+        no_hidden_lines(seen)
     }
 
     /// The view spec of a view in its own style: a section's with its
@@ -2176,7 +2269,7 @@ impl DrawingSheet {
         } else {
             Vec::new()
         };
-        let no_hidden = no_hidden_lines(toward_eye, seen);
+        let no_hidden = no_hidden_lines(seen);
         Ok(ViewSpec {
             toward_eye,
             x_axis,
@@ -2550,30 +2643,37 @@ fn check_letter(letter: &str) -> Result<(), String> {
 /// view's Hidden Edges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoHiddenLines {
-    /// An isometric view, however it is turned (mitcad#729), or a
-    /// projected view from a corner of its parent.
-    Isometric,
     /// A section view: what is cut away is gone, the rest drawn as seen.
+    /// (An isometric view was one too until mitcad#4116.)
     Section,
 }
 
 impl NoHiddenLines {
     pub fn key(self) -> &'static str {
         match self {
-            NoHiddenLines::Isometric => "isometric",
             NoHiddenLines::Section => "section",
         }
     }
 }
 
-/// [`DrawingSheet::no_hidden_lines`] of a view looking towards
-/// `toward_eye` that shows `seen` (itself, or the view a detail enlarges).
-fn no_hidden_lines(toward_eye: Vec3, seen: &DrawingView) -> Option<NoHiddenLines> {
+/// [`DrawingSheet::no_hidden_lines`] of a view that shows `seen` (itself,
+/// or the view a detail enlarges).
+fn no_hidden_lines(seen: &DrawingView) -> Option<NoHiddenLines> {
     match &seen.kind {
         ViewKind::Section { .. } => Some(NoHiddenLines::Section),
-        ViewKind::Projected { side, .. } if side.is_corner() => Some(NoHiddenLines::Isometric),
-        _ if StandardView::isometric_eye(toward_eye) => Some(NoHiddenLines::Isometric),
         _ => None,
+    }
+}
+
+/// [`DrawingSheet::isometric`] of a view looking towards `toward_eye` that
+/// shows `seen` (itself, or the view a detail enlarges): an isometric eye
+/// however the view is turned (mitcad#729), or a projection from a corner
+/// of its parent; never a section.
+fn is_isometric(toward_eye: Vec3, seen: &DrawingView) -> bool {
+    match &seen.kind {
+        ViewKind::Section { .. } => false,
+        ViewKind::Projected { side, .. } if side.is_corner() => true,
+        _ => StandardView::isometric_eye(toward_eye),
     }
 }
 

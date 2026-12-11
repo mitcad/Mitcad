@@ -11,11 +11,21 @@
 //!    triangles touch (two cones tip to tip) becomes one vertex per fan.
 //! 4. Orientation: the triangles are turned to agree with their neighbours
 //!    across every edge, a closed shell outwards (a positive volume), an
-//!    open surface the way most of its area already faced. A shell that
-//!    cannot be oriented (a one-sided surface) is left as it was.
+//!    open surface the way most of its area already faced. A piece that
+//!    cannot be oriented (a one-sided surface, mitcad#4291) is oriented
+//!    from its largest triangle outwards, and across each edge where it
+//!    then turns over onto its other side the smaller of the two triangles
+//!    is taken out; the rest agrees across every edge and is oriented
+//!    again, and the holes the cut left are filled in step 5 (then every
+//!    closed shell is turned outwards once more).
 //! 5. Holes (loops of edges of one triangle) up to `max_hole` across (the
 //!    diagonal of the loop's box) are filled with triangles: ears clipped
-//!    in the loop's plane, or a fan to its centre where no ear is free.
+//!    in the loop's plane, or a fan to its centre where no ear is free. A
+//!    loop that passes a vertex twice is filled as the loops it makes
+//!    there. No fill triangle lies on an edge the mesh already has, also
+//!    not between vertices at the same points as that edge's (the copies
+//!    step 3 made of a vertex where surfaces touched, which a later weld
+//!    joins again, mitcad#4291): such an ear is not clipped.
 //!
 //! What it did is counted in a [`RepairReport`], which says it in words.
 
@@ -49,8 +59,12 @@ pub struct RepairReport {
     pub split: usize,
     /// Triangles turned over.
     pub flipped: usize,
-    /// Shells that could not be oriented (one-sided surfaces).
+    /// Pieces left as they were because they could not be oriented
+    /// (one-sided surfaces), after the cut of `one_sided`.
     pub unorientable: usize,
+    /// Triangles taken out where a piece turned over onto its other side
+    /// (mitcad#4291).
+    pub one_sided: usize,
     pub holes_filled: usize,
     /// Holes larger than the size, or too long a loop, left open.
     pub holes_left: usize,
@@ -98,6 +112,15 @@ impl RepairReport {
             plural_count,
             "Separated 1 vertex where surfaces touched",
             format!("Separated {plural_count} vertices where surfaces touched"),
+        );
+        let plural_count = self.one_sided;
+        said(
+            plural_count,
+            "Removed 1 triangle where the surface turned over onto its other side",
+            format!(
+                "Removed {plural_count} triangles where the surface turned over onto its other \
+                 side"
+            ),
         );
         let plural_count = self.flipped;
         said(
@@ -222,10 +245,100 @@ pub(crate) fn boundary_loops(triangles: &[[u32; 3]]) -> Vec<Vec<u32>> {
     loops
 }
 
+/// The edges a fill may not make again (mitcad#4291): the mesh's and those
+/// fills made, each by the points at its ends, so that vertices at the
+/// same point (the copies [`split_fans`] makes, which a later weld joins
+/// again) count as one.
+pub(crate) struct FillEdges {
+    /// Each vertex's first vertex at the same point.
+    point: Vec<u32>,
+    taken: HashSet<(u32, u32)>,
+}
+
+impl FillEdges {
+    pub(crate) fn new(mesh: &TriangleMesh) -> Self {
+        let mut first: HashMap<[u64; 3], u32> = HashMap::with_capacity(mesh.vertices.len());
+        let point = mesh
+            .vertices
+            .iter()
+            .enumerate()
+            // -0.0 and 0.0 are one point.
+            .map(|(i, p)| {
+                *first
+                    .entry(p.map(|c| (c + 0.0).to_bits()))
+                    .or_insert(i as u32)
+            })
+            .collect();
+        let mut edges = Self {
+            point,
+            taken: HashSet::new(),
+        };
+        edges.add(&mesh.triangles);
+        edges
+    }
+
+    /// The vertex standing for `v`'s point (a vertex added after
+    /// [`FillEdges::new`], a fan's centre, stands for itself).
+    fn point(&self, v: u32) -> u32 {
+        self.point.get(v as usize).copied().unwrap_or(v)
+    }
+
+    fn key(&self, a: u32, b: u32) -> (u32, u32) {
+        edge_key(self.point(a), self.point(b))
+    }
+
+    fn add(&mut self, triangles: &[[u32; 3]]) {
+        for tri in triangles {
+            for k in 0..3 {
+                let key = self.key(tri[k], tri[(k + 1) % 3]);
+                self.taken.insert(key);
+            }
+        }
+    }
+
+    /// Whether a fill may join `a` and `c` by a new edge.
+    fn free(&self, a: u32, c: u32) -> bool {
+        self.point(a) != self.point(c) && !self.taken.contains(&self.key(a, c))
+    }
+}
+
+/// The loop as loops that pass each vertex once: where it comes back to a
+/// vertex, the part since it was there is a loop of its own (in the same
+/// direction). A loop that does not is itself.
+pub(crate) fn simple_loops(lp: &[u32]) -> Vec<Vec<u32>> {
+    let mut loops = Vec::new();
+    let mut stack: Vec<u32> = Vec::with_capacity(lp.len());
+    let mut at: HashMap<u32, usize> = HashMap::new();
+    for &v in lp {
+        if let Some(&i) = at.get(&v) {
+            let mut part = vec![v];
+            part.extend(stack.drain(i + 1..));
+            for w in &part[1..] {
+                at.remove(w);
+            }
+            if part.len() >= 3 {
+                loops.push(part);
+            }
+        } else {
+            at.insert(v, stack.len());
+            stack.push(v);
+        }
+    }
+    if stack.len() >= 3 {
+        loops.push(stack);
+    }
+    loops
+}
+
 /// Triangles that close the loop (vertex indices into `points`, in the
 /// loop's fill direction); `points` gains a centre vertex when no ear is
-/// free. None for a loop too long to fill.
-pub(crate) fn fill_loop(points: &mut Vec<Point>, lp: &[u32]) -> Option<Vec<[u32; 3]>> {
+/// free. An ear whose new edge `edges` does not leave free, or with two
+/// corners at one point, is not free. None for a loop too long to fill.
+pub(crate) fn fill_loop(
+    points: &mut Vec<Point>,
+    lp: &[u32],
+    edges: &mut FillEdges,
+) -> Option<Vec<[u32; 3]>> {
     let n = lp.len();
     if !(3..=MAX_HOLE_EDGES).contains(&n) {
         return None;
@@ -271,6 +384,15 @@ pub(crate) fn fill_loop(points: &mut Vec<Point>, lp: &[u32]) -> Option<Vec<[u32;
             if turn <= 1e-15 {
                 continue;
             }
+            // A new edge on one the mesh has makes an edge of more than two
+            // triangles, now or when a weld joins vertices at one point.
+            let (va, vb, vc) = (lp[a], lp[b], lp[c]);
+            if !edges.free(va, vc)
+                || edges.point(va) == edges.point(vb)
+                || edges.point(vb) == edges.point(vc)
+            {
+                continue;
+            }
             let inside = remaining.iter().any(|&k| {
                 k != a
                     && k != b
@@ -303,6 +425,8 @@ pub(crate) fn fill_loop(points: &mut Vec<Point>, lp: &[u32]) -> Option<Vec<[u32;
             remaining[(i + 1) % m],
         );
         triangles.push([lp[a], lp[b], lp[c]]);
+        let diagonal = edges.key(lp[a], lp[c]);
+        edges.taken.insert(diagonal);
         remaining.remove(i);
     }
     triangles.push([lp[remaining[0]], lp[remaining[1]], lp[remaining[2]]]);
@@ -340,21 +464,25 @@ pub(crate) fn fill_holes(
     only: Option<HoleFilter<'_>>,
 ) -> (usize, usize) {
     let loops = boundary_loops(&mesh.triangles);
+    let mut edges = FillEdges::new(mesh);
     let (mut filled, mut left) = (0, 0);
-    for lp in loops {
-        if only.is_some_and(|only| !only(&lp)) {
+    for whole in loops {
+        if only.is_some_and(|only| !only(&whole)) {
             continue;
         }
-        if loop_size(&mesh.vertices, &lp) > max_hole {
-            left += 1;
-            continue;
-        }
-        match fill_loop(&mut mesh.vertices, &lp) {
-            Some(mut triangles) => {
-                mesh.triangles.append(&mut triangles);
-                filled += 1;
+        for lp in simple_loops(&whole) {
+            if loop_size(&mesh.vertices, &lp) > max_hole {
+                left += 1;
+                continue;
             }
-            None => left += 1,
+            match fill_loop(&mut mesh.vertices, &lp, &mut edges) {
+                Some(mut triangles) => {
+                    edges.add(&triangles);
+                    mesh.triangles.append(&mut triangles);
+                    filled += 1;
+                }
+                None => left += 1,
+            }
         }
     }
     (filled, left)
@@ -422,15 +550,38 @@ pub fn repair(
         source = keep.iter().map(|&t| source[t]).collect();
     }
     report.split = split_fans(&mut out);
-    // 4. Orientation.
-    let (flips, unorientable) = orient(&out);
-    report.unorientable = unorientable;
-    for (t, flip) in flips.iter().enumerate() {
-        if *flip {
-            out.triangles[t].swap(1, 2);
+    // 4. Orientation; a piece that cannot be oriented loses the triangles
+    // where it turns over onto its other side, and the rest is oriented
+    // again.
+    let (mut flips, mut unorientable, seam) = orient(&out);
+    if !seam.is_empty() {
+        report.one_sided = seam.len();
+        let mut cut = vec![false; out.triangles.len()];
+        for &t in &seam {
+            cut[t] = true;
         }
+        let keep: Vec<usize> = (0..out.triangles.len()).filter(|&t| !cut[t]).collect();
+        out.triangles = keep.iter().map(|&t| out.triangles[t]).collect();
+        source = keep.iter().map(|&t| source[t]).collect();
+        (flips, unorientable, _) = orient(&out);
     }
-    // Turned from the input: the welded input triangle runs the other way.
+    report.unorientable = unorientable;
+    turn_over(&mut out, &flips);
+    // 5. Holes.
+    if let Some(max_hole) = options.max_hole {
+        let (filled, left) = fill_holes(&mut out, max_hole, None);
+        report.holes_filled = filled;
+        report.holes_left = left;
+    }
+    // The cut made a piece open, so it was oriented as an open one: closed
+    // again by the fills, it is turned outwards.
+    if report.one_sided > 0 {
+        let (flips, left, _) = orient(&out);
+        report.unorientable = report.unorientable.max(left);
+        turn_over(&mut out, &flips);
+    }
+    // Turned from the input: the welded input triangle runs the other way
+    // (the fills come after the input's triangles).
     report.flipped = source
         .iter()
         .zip(&out.triangles)
@@ -439,17 +590,20 @@ pub fn repair(
             !same_turn(&input, tri)
         })
         .count();
-    // 5. Holes.
-    if let Some(max_hole) = options.max_hole {
-        let (filled, left) = fill_holes(&mut out, max_hole, None);
-        report.holes_filled = filled;
-        report.holes_left = left;
-    }
     let out = submesh(&out, |_| true);
     if out.triangles.is_empty() {
         return Err("no triangles are left after the repair".to_owned());
     }
     Ok((out, report))
+}
+
+/// The triangles `flips` marks turned over.
+fn turn_over(mesh: &mut TriangleMesh, flips: &[bool]) {
+    for (t, flip) in flips.iter().enumerate() {
+        if *flip {
+            mesh.triangles[t].swap(1, 2);
+        }
+    }
 }
 
 /// Whether two triangles on the same vertices run the same way round.
@@ -535,15 +689,20 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 
 /// Which triangles to turn over so that each connected piece agrees with
 /// itself across its edges of two triangles, a closed piece outwards and
-/// an open one the way most of its area faces; and how many pieces could
-/// not be made to agree (they are left as they were).
-pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize) {
+/// an open one the way most of its area faces; how many pieces could not
+/// be made to agree (they are left as they were); and their seam
+/// (mitcad#4291): oriented from its largest triangle outwards, across each
+/// edge where such a piece then disagrees with itself the smaller of its
+/// two triangles (of equal ones the later), in their order. Without the
+/// seam's triangles every such piece agrees with itself.
+pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize, Vec<usize>) {
     let n = mesh.triangles.len();
     let edges = edge_triangles(&mesh.triangles);
     let areas: Vec<f64> = (0..n).map(|t| area(&corners(mesh, t))).collect();
     let mut flip = vec![false; n];
     let mut seen = vec![false; n];
     let mut unorientable = 0;
+    let mut in_seam = vec![false; n];
     // Seeds: the largest triangles first.
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| areas[b].total_cmp(&areas[a]).then(a.cmp(&b)));
@@ -555,6 +714,7 @@ pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize) {
         let mut queue = std::collections::VecDeque::from([seed]);
         seen[seed] = true;
         let mut consistent = true;
+        let mut disagree: Vec<(usize, usize)> = Vec::new();
         let mut closed = true;
         while let Some(t) = queue.pop_front() {
             let tri = oriented(&mesh.triangles[t], flip[t]);
@@ -574,6 +734,7 @@ pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize) {
                 if seen[other] {
                     if !runs_back(flip[other]) {
                         consistent = false;
+                        disagree.push((t, other));
                     }
                 } else {
                     flip[other] = !runs_back(false);
@@ -585,6 +746,17 @@ pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize) {
         }
         if !consistent {
             unorientable += 1;
+            for (t, other) in disagree {
+                let smaller = match areas[t].total_cmp(&areas[other]) {
+                    std::cmp::Ordering::Less => t,
+                    std::cmp::Ordering::Greater => other,
+                    std::cmp::Ordering::Equal => t.max(other),
+                };
+                // One of the two out is enough for the edge.
+                if !in_seam[t] && !in_seam[other] {
+                    in_seam[smaller] = true;
+                }
+            }
             for &t in &piece {
                 flip[t] = false;
             }
@@ -611,7 +783,8 @@ pub(crate) fn orient(mesh: &TriangleMesh) -> (Vec<bool>, usize) {
             }
         }
     }
-    (flip, unorientable)
+    let seam = (0..n).filter(|&t| in_seam[t]).collect();
+    (flip, unorientable, seam)
 }
 
 fn oriented(tri: &[u32; 3], flip: bool) -> [u32; 3] {

@@ -366,6 +366,10 @@ QJsonObject materialJson(const MaterialData& m) {
         texture.insert(QLatin1String(name), double(factor));
       }
     }
+    // The displacement's height (mitcad#4093), with its map.
+    if (!m.displacementMap.empty()) {
+      texture.insert(QStringLiteral("displacement_amount"), double(m.displacementAmount));
+    }
     // The base colour image's tint (mitcad#3712), when it is not white.
     if (m.textureTint != std::array<float, 3>{1.0f, 1.0f, 1.0f}) {
       texture.insert(QStringLiteral("tint"), color(m.textureTint));
@@ -380,7 +384,8 @@ QJsonObject materialJson(const MaterialData& m) {
                                      {"normal", &m.normalMap},
                                      {"roughness", &m.roughnessMap},
                                      {"metalness", &m.metalnessMap},
-                                     {"occlusion", &m.occlusionMap}}) {
+                                     {"occlusion", &m.occlusionMap},
+                                     {"displacement", &m.displacementMap}}) {
       if (!file->empty()) {
         texture.insert(QLatin1String(name), QString::fromStdString(*file));
       }
@@ -429,6 +434,11 @@ MaterialData materialOf(const QJsonObject& json) {
   m.roughnessMap = texture.value(QStringLiteral("roughness")).toString().toStdString();
   m.metalnessMap = texture.value(QStringLiteral("metalness")).toString().toStdString();
   m.occlusionMap = texture.value(QStringLiteral("occlusion")).toString().toStdString();
+  m.displacementMap = texture.value(QStringLiteral("displacement")).toString().toStdString();
+  // The displacement's height (mitcad#4093): mm, 0 to 100, else the
+  // default.
+  const double amount = texture.value(QStringLiteral("displacement_amount")).toDouble(0.5);
+  m.displacementAmount = static_cast<float>(amount >= 0.0 && amount <= 100.0 ? amount : 0.5);
   const auto channel = [&texture](const char* name) {
     const int value = texture.value(QLatin1String(name)).toInt(-1);
     return value >= 0 && value <= 2 ? value : -1;

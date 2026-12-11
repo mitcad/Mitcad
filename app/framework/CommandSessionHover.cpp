@@ -178,7 +178,7 @@ void CommandSession::updateViewZones() {
 // mitcad#3997): the view holds a left press the command takes, and passes
 // its moves and its release here instead of selecting.
 void CommandSession::hookPlaneDrag() {
-  if (!m_def.dragPlane || !m_def.planeDragged) {
+  if ((!m_def.dragPlane || !m_def.planeDragged) && !m_def.itemDragged) {
     return;
   }
   OcctViewer& viewer = m_host.viewer();
@@ -194,9 +194,13 @@ void CommandSession::hookPlaneDrag() {
 bool CommandSession::planeDragPressed(const QPointF& position) {
   m_planeDragFrom.reset();
   m_planeDragPlane.reset();
+  m_itemDragHeld = false;
   if (m_done || m_suspended || m_cancelRequested || m_committing || m_commitRequested ||
       (m_presenter && !m_presenter->inputEnabled(m_active))) {
     return false;
+  }
+  if (m_def.itemDragged && !m_def.dragPlane) {
+    return itemDragPressed(position);
   }
   const std::optional<gp_Ax3> plane = m_def.dragPlane(m_state);
   if (!plane) {
@@ -212,6 +216,10 @@ bool CommandSession::planeDragPressed(const QPointF& position) {
 }
 
 void CommandSession::planeDragMoved(const QPointF& position) {
+  if (m_itemDragHeld) {
+    itemDragMoved(position);
+    return;
+  }
   if (m_done || !m_planeDragFrom || !m_planeDragPlane) {
     return;
   }
@@ -223,6 +231,11 @@ void CommandSession::planeDragMoved(const QPointF& position) {
 }
 
 void CommandSession::planeDragReleased(const QPointF& position) {
+  if (m_itemDragHeld) {
+    m_itemDragHeld = false;
+    finishItemDrag(itemUnder(position));
+    return;
+  }
   if (!m_planeDragFrom || !m_planeDragPlane) {
     return;
   }
@@ -260,7 +273,66 @@ void CommandSession::finishPlaneDrag(const gp_Pnt& from, const gp_Pnt& to) {
   inputsChanged();
 }
 
+// A drag over the items under the pointer (CommandDef::itemDragged,
+// mitcad#4145): the same hook of the view as a drag on the command's plane.
+SelectionItem CommandSession::itemUnder(const QPointF& position) {
+  return m_host.viewer().itemAt(position).value_or(SelectionItem());
+}
+
+bool CommandSession::itemDragPressed(const QPointF& position) {
+  if (!m_def.itemDragged(itemUnder(position), PlaneDragPhase::Pressed, m_state, m_host)) {
+    return false;
+  }
+  m_itemDragHeld = true;
+  return true;
+}
+
+void CommandSession::itemDragMoved(const QPointF& position) {
+  if (m_done) {
+    return;
+  }
+  // No model question here: the command changes its state from the item
+  // under the pointer, the preview follows (throttled) and the markers are
+  // drawn again where the model is free for them.
+  if (!m_def.itemDragged(itemUnder(position), PlaneDragPhase::Moved, m_state, m_host)) {
+    return;
+  }
+  if (!m_host.modelBusy()) {
+    updateManipulators();
+  }
+  pointerPreview();
+}
+
+void CommandSession::finishItemDrag(const SelectionItem& under) {
+  if (m_done) {
+    return;
+  }
+  if (m_host.modelBusy()) {
+    inputAction([this, under] { finishItemDrag(under); });
+    return;
+  }
+  ++m_generation;
+  if (!m_def.itemDragged(under, PlaneDragPhase::Finished, m_state, m_host)) {
+    updateManipulators();
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("%1: the drag over the view taken").arg(m_def.name);
+  if (m_presenter) {
+    m_presenter->refresh(m_state);
+  }
+  updateHighlights();
+  inputsChanged();
+}
+
 void CommandSession::planeDragCancelled() {
+  if (m_itemDragHeld) {
+    m_itemDragHeld = false;
+    if (!m_done) {
+      m_def.itemDragged(SelectionItem(), PlaneDragPhase::Cancelled, m_state, m_host);
+      updateManipulators();
+    }
+    return;
+  }
   const bool held = m_planeDragFrom.has_value();
   const gp_Pnt from = m_planeDragFrom.value_or(gp_Pnt());
   m_planeDragFrom.reset();

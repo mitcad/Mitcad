@@ -2479,8 +2479,8 @@ So the 9 faces are item 87's 13 less item 90's 4.
 
 Re-checked, unchanged: item 88 (the file makes four of its faces analytic,
 cylinders and tori of 1, where OCCT walks them), item 90's corners, item
-94's corners at (±6.6, -11.8, 9.0). The design's fields in
-`tools/cli/f3d-designs.cmake` are unchanged.
+94's corners at (±6.6, -11.8, 9.0). The design's fields (since mitcad#4252
+its row file in `tools/cli/f3d-designs/`) are unchanged.
 
 ### Item 87's transitions cut by their pieces (port patches 1350 to 1352)
 
@@ -4661,3 +4661,324 @@ way. The design's line in `f3d.corpus_designs` checks it;
 | linked curves as projections | 25 / 31 | Sketch5's 6 curves on the model's edges kept as fixed reference geometry: no single edge of the replay follows each of them (as before the fix; the sketch is parametric) |
 | placements correct, visibility | 1 / 1, 1 / 1 (one component, one body; 6 sketches hidden as in the file) | |
 | features verified at the file's state within 1e-6 | 9 / 10 | C-Pattern1 at 1.6e-6 (as before the fix) |
+
+## A hook whose cut tools the design lost, its first sketch drawn with lines twice (mitcad#4069)
+
+A hook of 24 items (the ninth link of the sketch-dims chain): the coverage
+run of 8.12.2026 had 20 parametric, 1 partial (Sketch1), 2 fallback
+(Combine1, Combine2), the stored bodies replacing the replay's.
+
+- Combine1 and Combine2 cut with tools whose making items were deleted
+  from the design; the file keeps the tools in its `.smb` blob under the
+  recipes' names. They come in as base features of those copies and cuts
+  that consume them (`docs/f3d-history.md`, *Combine tools the design no
+  longer has, by their stored copies*), verified at 2e-7 of the file's
+  states.
+- Sketch1 comes in partial, as before, with its line distance and
+  diameter inactive. With them active the solve moves a line's end 4 µm.
+  An offset and a diameter hold the line tangent to an arc, a double root
+  that the file's numbers miss by 1e-6 mm. The move is within the import's
+  tolerance, but the regions the solve bounds are not the file's numbers'
+  (`linked::regions_kept`), for two reasons:
+  - The sketch draws a line twice (two lines along one another between
+    points of their own). The file's numbers put them 1e-14 mm apart and the
+    solve 1.4e-5 mm, so which of the two bounds a region turns on the last
+    digits. The check now takes a curve drawn twice once (`drawn_twice`,
+    within 1e-4 mm) and compares the regions region for region
+    (`regions_alike`); that is no change of material.
+  - A circle that the dimensions put on a line (no constraint) touches it in
+    the file's numbers and lies micrometres off it in the solve, so the
+    regions above and below it become one. That is a change: tried, a
+    branch that took such a solve as the file's made this design's Sketch1
+    parametric. But a sibling design holding the same component extruded
+    it into a body of 32 faces where the file's has 40, and its next
+    extrusion's faces missed the file's, so the check keeps rejecting it.
+    What would make Sketch1 parametric is a solve that keeps the circle on
+    the line, which the file's constraints do not ask for.
+- The decoded profiles of extrusions on a solved sketch can select slivers
+  between twice-drawn lines: with them an extrusion joins its two halves,
+  without them it gives two solids or a wall 1.4e-5 mm thin beside its
+  region. The decoded set comes as it is and then without its slivers
+  (`RegionSet::variants`), both read; the history picks.
+
+Base Feature1 stays skipped: it holds no body (the history's state for it
+has none), so nothing is built for it.
+
+| Group (the design, 24 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 22 / 23 (1 partial, 0 fallback) | Sketch1 partial (2 dimensions inactive, see above); Base Feature1 skipped: an empty base feature |
+| feature inputs read | 18 / 19 (1 inferred, 0 fallback) | Plane1's plane inferred (as before the fix) |
+| sketches imported, on the right plane | 4 / 4, 4 / 4 | Sketch1 on a fixed plane: the file's own plane reference is lost (a reconstructed plane), and no body exists before it |
+| final body | volume -0.0021 %, 161 faces against 150 | more faces than the file's; every item's state matches the file's within the tolerance |
+| placements, visibility | 1 / 1, 1 / 1 | |
+
+## The hook design: Sketch1's solve and the faces after Sweep1 (mitcad#4168)
+
+The same hook (24 items; dev before: 22 parametric, 1 partial, 0
+fallback, 1 skipped, the final body 161 faces against the file's 150).
+Worked on in the import lab, with traces added for it: the faces of the
+bodies before each item, the replay's and the file's (`faces before it`),
+and where they differ, the replay's faces the file's state has not, with
+names and boxes (`Importer::trace_face_difference`).
+
+- **The first item with more faces is Sweep1** (60 against 58 before
+  Mirror1). Its two extra faces are a strip of its end cap, 2.44 mm long
+  and 19.5 µm wide (0.047 mm²), and a piece of 1.8e-7 mm² of the face its
+  arc of radius 11 sweeps. The profile lies on Plane2, a plane tangent to
+  Extrude1's cylinder of radius 8 (the plane at z = 41, the cylinder's top
+  at 33 + 8.000000001): the cap touches the cylinder along one line. The
+  join keeps the zone where the cap lies within about 6e-6 mm of the
+  cylinder as a face of its own (√(2 · 8 · 5.9e-6) = 0.0097 mm, the strip's
+  half width); the file's body has no face there. Mirror1 copies the strip
+  and the piece (80 faces against 73 after it), and the roundings after it
+  make more faces on them (154 against 143 before the last one). Not changed here: the
+  profile already lies on its plane within 1e-9 mm (a stored frame
+  5.9e-6 mm below the plane was tried on the plane: the same strip), so
+  the strip comes from the join's tolerance on a tangent contact (the
+  sweep's own tolerance), not from the replay's numbers.
+- **Sketch1** stays partial. Two touches the file's sizes hold without a
+  constraint:
+  - the circle of radius 5 on the line x = 21.5 (it parts the regions
+    of 42.77 and 44.87 mm²): held by a tangent constraint of its own
+    (`sketch::touches`) where a solve lost it, it stays on the line
+    (8.9e-16 mm in the solved curves);
+  - the double root itself: the line 2 mm off the line tangent to the
+    arc of radius 10 ends on the end of the concentric arc of radius 8,
+    tangent to it there (8.000000196 against 8.000000001 mm), with no
+    tangency in the file. The solve leaves the line 9.9e-5 mm inside the
+    circle of 8.
+
+  With the touches held, the solved curves still bound other regions than
+  the file's numbers near the double root (two regions of 338.39 and
+  150.30 mm² where the file's numbers give 452.21, 36.48 and 110.94).
+  The check by the solved points (`linked::regions_kept`) did not show
+  this: it builds circles with the file's radii and the solved centres;
+  the solver's own curves now count too
+  (`linked::regions_kept_by_curves`).
+
+| Group (the design, 24 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 22 / 23 (1 partial, 0 fallback) | Sketch1 partial (2 dimensions inactive, the double root, see above); Base Feature1 skipped: an empty base feature |
+| feature inputs read | 18 / 19 (1 inferred, 0 fallback) | Plane1's plane inferred (it lies within 1e-3 mm of the file's) |
+| sketches imported, on the right plane | 4 / 4, 4 / 4 | |
+| final body | volume -0.0021 %, 161 faces against 150 | Sweep1's join keeps a strip of its cap on a tangent contact (+2), copied by Mirror1 and rounded by the fillets after it |
+| placements, visibility | 1 / 1, 1 / 1 | |
+
+## A pin's foot rounding grazing the plate's outer edges (mitcad#4162)
+
+The design `12ba73d9` (a pad, after mitcad#4125) imports with every
+modelling item parametric, but its base body has 442 faces against the
+file's 426, all 16 more from Fillet10 (item 102: 2 mm roundings of the
+feet of four pins as tangent chains). Traced with the dressup dump
+(`MITCAD_IMPORT_DRESSUPS`, the item's input, its result and the states
+before and after it) and OCCT's fillet alone (DRAW `blend`) in the OCCT
+lab.
+
+The pins (radius 2.5) stand at the corners of the plate's top face, each
+centre 4.5 mm from two of the plate's outer sides less 1.833 µm (the
+centre at 123.0000018 against sides at 127.5, in the file's own state).
+The rounding's contact circle on the top face (radius 4.5) so runs 1.8 µm
+past both outer top edges (their tolerance 1e-4), over 0.008 mm at each.
+The file's result has one torus face per pin (63.694 mm²) and the top
+face split into the main face and a corner piece of 4.346 mm² that touch
+only where the contact circle meets the outer edges (vertices of
+tolerance 1e-4; the contact arcs are the exact circle).
+
+OCCT's rounding gives at each pin two torus pieces (15.905 and 47.752 mm²),
+three B-spline slivers (0.009, 0.009 and 0.018 mm²) and the corner piece:
+six faces more than its input where the file has two. It does so on the
+file's own state before the item too (442 faces, valid, the volume within
+1e-6 of the file's), so the cause is the kernel, not the replay:
+`ChFi3d_Builder::SplitKPart` hatches the contact circle on the top face
+with an intersection tolerance of 1e-9, cuts it into two domains at the
+two 0.008 mm excursions, makes a torus piece of each, and fills the gaps
+by walking (the slivers: two at the start of the pin's circle, which lies
+in one excursion, one at the other). On a synthetic block with the pin
+exactly 4.5 from the sides, OCCT's result is invalid (the contact circle
+left whole inside the top face, touching its outer wire): OCCT has no
+topology for a contact touching its face's boundary at a point.
+
+The file's topology needs three changes in OCCT, tried in the lab: the
+domains on either side of such an excursion (the line leaving its face
+across one edge and coming back across it within the edge's tolerance)
+meet at the touch point, on the edge (no slivers); the two pieces meeting
+there are one surface (one torus); and the top face's new wire, which then
+passes twice through each touch vertex, is split into its two loops
+(`TopOpeBRepBuild_Builder::MakeFaces`, the path of the fillet's faces,
+does not regularize wires). The first two work; the split faces are still
+refused by OCCT's checker on a synthetic block, and on the file's body
+the wire regularization refuses the top face's wire. The work is left to
+mitcad#4173.
+
+The 79.016 and 301.985 mm² faces at the four inner bosses (axes through
+(±55, ±55)), which come in as B-spline surfaces where the file has tori,
+are not Fillet10's: they are already so in the replay's base body after
+item 101, with the file's face counts. Left to mitcad#4174.
+
+| Group (the base body at Fillet10) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 109 / 109 (as after mitcad#4125) | |
+| Fillet10's faces | 442 / 426 | the contact circle grazing the outer edges by 1.8 µm (above; mitcad#4173) |
+| tori at the pins' feet | 0 whole / 4 (8 pieces and 12 slivers) | the same |
+| tori at the inner bosses | 0 / 8 (B-splines) | an item before item 101 (mitcad#4174) |
+| Fillet10's volume against its state | within 6.4e-6 | |
+
+
+## Tori of a pad's bosses walked as B-splines (mitcad#4174)
+
+The design `12ba73d9` (a pad, after mitcad#4125) has at four bosses of its
+base body (axes through (±55, ±55)) two faces each of 79.016 and
+301.985 mm² that came in as rational B-spline surfaces (degrees 2 and 10,
+closed along the rim) where the file's states have tori (radii 10.758 and
+1, 5.101 and 5). The face counts and volumes agree, so the face-count trace
+did not find them.
+
+Traced with the dressup dump (`MITCAD_IMPORT_DRESSUPS`,
+`MITCAD_IMPORT_DRESSUPS_ITEMS` naming items 62 to 101), each dumped body's
+faces about the bosses listed by surface type and area against the
+history's stored bodies:
+
+- The boss at (55, -55) is made by its own features (a cylinder of radius
+  10, 4 high, on the base's top at z = -15.4); C-Pattern4 (item 101) then
+  copies it with its roundings to the other three corners, so all four are
+  as the first.
+- The first item whose result has a B-spline there is Fillet8 (item 98):
+  its rim rounded with 5, more than the boss is high. The ball touches the
+  top and rolls on the boss's foot edge; its centres lie on a circle about
+  the boss's axis (radius 10 - sqrt(24) = 5.101 at z = -16.4) and the
+  rounding is a torus, which the file has (345.121 mm², the boss's side
+  consumed). The replay's face is the same face as a B-spline.
+- Fillet9 (item 99), the boss's foot rounded with 1 between that rounding
+  and the base's top, splits it into the 301.985 and 79.016 mm² faces; on
+  the file's own state before it (the torus), its rounding is a B-spline
+  too.
+
+Both happen on the file's own stored bodies (OCCT's `blend` on the states
+before items 98 and 99: valid, the file's face counts and volumes, B-spline
+surfaces), so the cause is the kernel, not the replay: OCCT's analytic
+fillets are a plane with a cylinder or a cone (and two coaxial cylinders or
+cones, port patch 0500); a ball rolling on an edge, and a plane with a
+torus, are walked and stored as their approximation. Port patch 4174 makes
+a closed constant rounding along a circle, walked in one piece that lies on
+a torus about the circle's axis, that torus (third_party/vcpkg-ports,
+`ChFi3d_WalkedTorusAboutAxis`). With it, on the file's states, Fillet8
+gives the torus of 345.121 mm², Fillet9 the tori of 301.985 and
+79.016 mm², and Fillet9 on Fillet8's own result the same, each valid with
+the file's face count and volume. Its test: geometry.port.4174 (a boss 4
+high on a plate, its rim rounded with 5 and 4.5, then its foot with 1:
+tori of the exact radii and volumes).
+
+The whole import, run with the OCCT lab's build of the port chain with and
+without the patch (the same mitcad-cli, only the patch differing): Fillet8
+and Fillet9 come out as the file's tori, and after C-Pattern4 the replay's
+base body has the eight tori at the four bosses where it had eight
+B-splines; 109 of 115 items parametric, 0 partial, 0 fallback, 6 skipped,
+Body54 +0.0070 % of its stored volume, as before. With that build the base
+body ends with the file's 426 faces with and without the patch: the 16
+faces more of Fillet10 (mitcad#4162, mitcad#4173) depend on the build (its
+contact grazing the plate's edges by 1.8 µm), so they are not this item's.
+
+| Group (the bosses of the base body) | Achieved / target | Cause of the gap |
+|---|---|---|
+| tori at the bosses after item 101 (two per boss) | 8 / 8 with port patch 4174 (0 / 8 without it) | the kernel's walked roundings (above) |
+| Fillet8 and Fillet9 (the replay and the file's states) | tori, valid, the file's face counts and volumes | |
+| items parametric (no fallback, no partial) | 109 / 109, unchanged | |
+| base body's faces at the end | 426 / 426 with the lab's build, with and without the patch | Fillet10's extra faces depend on the build (mitcad#4162, mitcad#4173) |
+
+## A rim's rounding round a rib's tip tighter than the ball (mitcad#4255)
+
+`4365a039` item 12 (Fillet5, radius 2, tangent chain), the furniture foot
+of mitcad#4232. Traced on the import's dressup dump of the item (the
+replay's body before and after it and the file's states 7 and 8) with
+`geometry/tests/probe_fillet_tip_loop.cpp` (a probe, run by hand).
+
+- **The body.** A ring (bore 11.25, outside 14.25, its floor the plane
+  z = 0). A rib stands on the bore's wall: its tip a cylinder of 0.5
+  about (0, 11.25), its foot rounded on both sides with 0.5 (item 10:
+  cylinders about (±0.8459, 10.7167), concave seen from the bore). The
+  item rounds the floor's edge with the bore wall all round: the bore's
+  two arcs (52.1 and 16.8 long), the foot roundings' arcs (0.544 each)
+  and the tip's arc (1.008), one tangent loop, every edge square and
+  convex.
+- **What the ball does.** Along the bore the ball (its centre 2 above the
+  floor, 13.25 from the axis) makes a torus, along each foot rounding a
+  torus of major radius 2.5 about the foot's axis. The tip's arc (0.5)
+  is tighter than the ball: no ball of 2 touches it and the floor. The two
+  foot tori's centre circles cross at C = (0, 13.0692, 2), where the ball
+  touches both foot roundings and the floor (at A = (0, 13.0692, 0)).
+- **The file's construction.** The foot tori run on to A, cut along a
+  curve from A to the end of the tip's arc 2 above the floor
+  (±0.4230, 10.9833, 2). One face closes the tip: a cubic B-spline (6 by
+  12 poles, cubic in both directions, its sections C1 Hermite pieces),
+  from the point A to the tip cylinder's line 2 above the floor (a
+  circle's arc), tangent to the floor at A, to the tip cylinder along its
+  arc and to both tori along their cuts (normals within 0.07°): a
+  four-sided patch, one side a point. The cut on each torus is neither a
+  cross-section of it, nor a plane section, nor a geodesic (its geodesic
+  curvature 0.05 to 0.30), nor a straight line in the torus's parameters;
+  the patch's middle section (the plane x = 0) is no conic (0.0072 mm off
+  the best one, its shoulder at 0.373 against a circle's 0.414). Its
+  definition, a fill between boundaries the file's kernel chooses, is not
+  in the file.
+- **MitCad's (OCCT's) construction.** The same topology: the foot tori
+  cut from A to the same two points, one patch (a B-spline of degree 9 by
+  5, 18 by 18 poles) from A to the tip cylinder's arc. The tori's cuts are
+  the straight lines in the torus's parameters between those points; the
+  patch's middle section is nearly the ellipse's quarter (shoulder 0.417).
+
+On the replay's body before the item (the file's state 7 within
+3.8e-6): valid, the file's 17 faces, the change of volume -63.332 against
+the file's -63.351 mm³ by the analysis library's integrals (the import's
+measures put the body 1.5e-5 off the file's and take the item as
+verified). Face by face: the floor, the bore's torus and walls, the rib's
+walls as the file's (0.0000 mm); the foot tori up to 0.0058 mm past the
+file's cut; the tip's patch up to 0.0505 mm from the file's and the file's
+up to 0.0511 mm from it (at the middle, 0.6 above the floor, the file's
+patch lies further in). That patch is the 0.047 mm by which the body at
+item 14 (Fillet8, failed in the file) is off the file's state 9, and so
+the base feature there.
+
+| Item | Achieved / target | Cause of the gap |
+|---|---|---|
+| `4365a039` 12 Fillet5 | 1 / 1 parametric, verified by its measures; new faces 8 / 9 within 0.01 mm of the file's | the tip's patch 0.05 mm off: both kernels close the tip with a tangent four-sided patch between the same boundaries, the file's fill and its cuts on the foot tori follow a rule not in the file |
+| `4365a039` 14 Fillet8 (failed in the file) | skipped; a base feature brings the body to the file's state 9 | the replay's body 0.047 mm off it (the tip's patch, item 12) |
+| `4365a039` 19 Fillet10 | parametric, its edges inferred (they name the base feature's faces) | the base feature at item 14 |
+
+Not solved. Making item 12's tip the file's within 0.01 mm needs the
+file's rule for the patch (where it cuts the foot tori, how it fills
+between them); fitting one sample would be a substitute construction.
+The dump (the four bodies) is the case for it.
+
+## A wall's edge chamfered across the wedges of earlier bevels (mitcad#4224)
+
+A lamp holder's grid (`ebd77010`, a design under `MITCAD_F3D_BACKUP`; item
+22, Chamfer3) bevels 2 the twelve edges of a thin wall's slanted end with
+its sides, its top and its bottom. Along each side the end's edge is one
+straight line, but in two stretches the end is gone: the wall is 2 thick
+there, and the earlier bevels of two pockets' rims (Chamfer1, Chamfer2, 2
+as well) reach the side, which meets their faces in 45 degree wedges on
+the same line. The file selects those wedges' edges too, and its bevel is
+one plane along the whole line, cutting the earlier bevels' faces; their
+faces are square to it, so the bevel crosses each 1.414 from the wedge's
+edge (2 on the side).
+
+The geometry kernel failed the twelve edges ("the corner's computation
+gives no result"): along a wedge each piece's bevel meets the wedge's face
+parallel to the line and can end nowhere. Without the wedges' edges it
+ended the side's bevels in corners of their own, the long bevel faces
+1.18 mm off the file's, and the item fell back.
+
+MitCad's chamfer now finds such straight runs (`geometry/src/
+straight_run_dressup.hpp`): selected straight edges of one equal-distance
+set end to end on one line on one plane S, the first and last (and any
+others) between S and pieces of one plane P, at least one a convex wedge
+between S and another plane narrower than the corner between S and P, each
+end a vertex of three faces where the line leaves the body through a plane
+and not all three edges are bevelled. The other selected edges are
+bevelled by the chamfer itself; then the end's bevel section, swept along
+the whole line and cut off past the end planes, is cut away. On the dressup
+dump's input of Chamfer3 the twelve edges give the file's state (69 faces,
+-762.396524 mm³ against the file's -762.396524). Tests:
+geometry.chamfer_straight_run (a block whose pocket's rim bevel reaches its
+side, failing before with the kernel's error) and
+cli.f3d_straight_run_chamfer (the design by its content id).

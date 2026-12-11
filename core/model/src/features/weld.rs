@@ -1955,6 +1955,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                             binormal: None,
                             end_scale: 1.0,
                             path_frame: None,
+                            tips: [None, None],
                         })
                         .map_err(kernel_error)?
                     }

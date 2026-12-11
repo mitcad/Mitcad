@@ -78,6 +78,7 @@ fn main() {
                 view_box,
                 text: DIMENSION_TEXT,
                 standard: mitcad_model_drawing::Standard::Iso,
+                separator: mitcad_model_drawing::DecimalSeparator::Point,
             };
             let (a, b) = (start * PI / 180.0, end * PI / 180.0);
             let r = RADIUS * SCALE;

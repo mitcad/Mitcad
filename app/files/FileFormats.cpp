@@ -59,6 +59,10 @@ const Suffix kSuffixes[] = {
     // Circuit boards (mitcad#2648): linked with their components
     // (insert_board).
     {"kicad_pcb", FileKind::Board},
+    // Parts and assemblies of these formats (mitcad#2929): their bodies
+    // and components, without history yet.
+    {"sldprt", FileKind::Sldprt},
+    {"sldasm", FileKind::Sldprt},
 };
 
 } // namespace
@@ -100,11 +104,13 @@ namespace {
 // .ifczip), building projects and families (.rvt, .rfa, .rte, .rft),
 // SolidCraft designs (.sc, .solidcraft, .solvecraft), drawings' 3D content
 // (.dwg), NURBS models (.3dm), .serp files (mitcad#1870), then STEP, IGES
-// and BRep, and circuit boards (.kicad_pcb, mitcad#2648).
+// and BRep, circuit boards (.kicad_pcb, mitcad#2648), and .sldprt parts and
+// .sldasm assemblies (mitcad#2929).
 const char* const kCad = "*.FCStd *.fcstd *.FCSTD *.f3d *.F3D *.f3z *.F3Z *.ipt *.IPT *.iam *.IAM *.ifc *.IFC "
                          "*.ifczip *.IFCZIP *.rvt *.RVT *.rfa *.RFA *.rte *.RTE *.rft *.RFT *.sc *.SC *.solidcraft "
                          "*.SOLIDCRAFT *.solvecraft *.SOLVECRAFT *.dwg *.DWG *.3dm *.3DM *.serp *.SERP *.step *.STEP "
-                         "*.stp *.STP *.iges *.IGES *.igs *.IGS *.brep *.BREP *.brp *.BRP *.kicad_pcb *.KICAD_PCB";
+                         "*.stp *.STP *.iges *.IGES *.igs *.IGS *.brep *.BREP *.brp *.BRP *.kicad_pcb *.KICAD_PCB "
+                         "*.sldprt *.SLDPRT *.sldasm *.SLDASM";
 // STL and OBJ, glTF files (mitcad#1826) and 3MF files (mitcad#2156).
 const char* const kMesh = "*.stl *.STL *.obj *.OBJ *.glb *.GLB *.gltf *.GLTF *.3mf *.3MF";
 const char* const kDrawing = "*.dxf *.DXF *.svg *.SVG";

@@ -57,7 +57,7 @@ expect-log 'Sketch finished'
 mark
 key e
 expect-log 'Command Extrude started'
-type 20
+type-in '^Panel Extrude input distance at ' '20'
 key Return
 expect-log 'Added extrude \(New Body\), distance 20' 20
 capture extruded 'New body \S+ \(F2\.b0\): volume ([0-9.]+) mm3' 30

@@ -84,20 +84,21 @@ void layoutTests() {
     CHECK(entries.indexOf(QStringLiteral("-")) == at + 1);
     CHECK(entries.indexOf(QStringLiteral("construct.offset_plane")) == 0);
     CHECK(entries.indexOf(QStringLiteral("construct.plane_normal_point")) == at - 2);
-    // The points' section ends with Point Along Path and the two routing
-    // points after it (mitcad#3953): no section of its own any more after
-    // the points.
+    // The points' section ends with Point Along Path, the two routing
+    // points after it (mitcad#3953) and Point at Body Center of Mass
+    // (mitcad#4148): no section of its own any more after the points.
     const qsizetype along = entries.indexOf(QStringLiteral("construct.point_along_path"));
     CHECK(along > at);
-    CHECK(along + 2 < entries.size() && entries.at(along + 1) == QStringLiteral("construct.point_offset_face") &&
-          entries.at(along + 2) == QStringLiteral("construct.points_coordinates"));
-    const qsizetype last = along + 2;
+    CHECK(along + 3 < entries.size() && entries.at(along + 1) == QStringLiteral("construct.point_offset_face") &&
+          entries.at(along + 2) == QStringLiteral("construct.points_coordinates") &&
+          entries.at(along + 3) == QStringLiteral("construct.point_body_center"));
+    const qsizetype last = along + 3;
     CHECK(last + 1 == entries.size() || entries.at(last + 1) == QStringLiteral("-"));
     CHECK(last + 2 >= entries.size() || entries.at(last + 2) != kCoordinateSystem);
   }
   // The Surface tab still ends with the construction sets after the points.
   const QStringList surface = entriesOf(layout.entries(QStringLiteral("SURFACE/CONSTRUCT")));
-  const qsizetype last = surface.indexOf(QStringLiteral("construct.points_coordinates"));
+  const qsizetype last = surface.indexOf(QStringLiteral("construct.point_body_center"));
   CHECK(last >= 0 && last + 2 < surface.size());
   CHECK(surface.mid(last + 1) == (QStringList{QStringLiteral("-"), QStringLiteral("surface.construction_set"),
                                               QStringLiteral("surface.deactivate_construction_set")}));

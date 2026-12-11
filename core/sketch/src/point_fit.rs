@@ -44,6 +44,23 @@ pub enum Ends {
     Closed,
 }
 
+/// Directions an open fit keeps at its ends (mitcad#4133, Convert to
+/// Curve's Tangent end condition and kept corners): `start` the direction
+/// the curve leaves its first point in, `end` the one it arrives at its
+/// last point in, each a unit vector; the length of the end's tangent is
+/// free. None: the end is only on its point.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct EndTangents {
+    pub start: Option<P2>,
+    pub end: Option<P2>,
+}
+
+impl EndTangents {
+    fn any(&self) -> bool {
+        self.start.is_some() || self.end.is_some()
+    }
+}
+
 /// A fitted cubic spline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CurveFit {
@@ -82,6 +99,40 @@ pub fn fit(
     max_control: usize,
     ends: Ends,
 ) -> Result<CurveFit, String> {
+    fit_with(points, tolerance, max_control, ends, EndTangents::default())
+}
+
+/// [`fit`] keeping the directions `tangents` at an open curve's ends
+/// (mitcad#4133): the second control point lies on the start's direction
+/// from the first, the last but one against the end's direction from the
+/// last, each at the distance that fits best. A fit whose end tangent
+/// would point back against the direction asked comes back with `within`
+/// false. A closed curve takes no end tangents.
+pub fn fit_with(
+    points: &[P2],
+    tolerance: f64,
+    max_control: usize,
+    ends: Ends,
+    tangents: EndTangents,
+) -> Result<CurveFit, String> {
+    if ends == Ends::Closed && tangents.any() {
+        return Err("a closed fit has no ends to keep directions at".to_owned());
+    }
+    for d in [tangents.start, tangents.end].into_iter().flatten() {
+        if !(d[0].is_finite() && d[1].is_finite() && d[0].hypot(d[1]) > 1e-12) {
+            return Err(format!("an end direction {d:?} has no length"));
+        }
+    }
+    let unit = |d: Option<P2>| {
+        d.map(|d| {
+            let l = d[0].hypot(d[1]);
+            [d[0] / l, d[1] / l]
+        })
+    };
+    let tangents = EndTangents {
+        start: unit(tangents.start),
+        end: unit(tangents.end),
+    };
     if points.len() < 4 {
         return Err("a fitted spline needs at least four points".to_owned());
     }
@@ -92,20 +143,31 @@ pub fn fit(
     }
     let mut t = chord_parameters(points)
         .ok_or_else(|| "the points all lie at one place: no curve runs through them".to_owned())?;
-    // A closed curve starts with a few spans, so that its tangent at the
+    // A closed curve starts with a few spans (three, fewer when the cap
+    // leaves no room for them, mitcad#4133), so that its tangent at the
     // join has room to turn.
     let mut interior: Vec<f64> = match ends {
         Ends::Open => Vec::new(),
-        Ends::Closed => vec![0.25, 0.5, 0.75],
+        Ends::Closed => {
+            let spans = 3.min(max_control.saturating_sub(DEGREE + 1));
+            (1..=spans).map(|i| i as f64 / (spans + 1) as f64).collect()
+        }
     };
     let max_control = max_control.max(interior.len() + DEGREE + 1);
+    let solve = |t: &[f64], knots: &[f64], poles: usize| {
+        if tangents.any() {
+            least_squares_tangent(points, t, knots, poles, tangents)
+        } else {
+            least_squares(points, t, knots, poles, ends)
+        }
+    };
     loop {
         let knots = full_knots(&interior);
         let poles = knots.len() - DEGREE - 1;
-        let mut control = least_squares(points, &t, &knots, poles, ends)?;
+        let mut control = solve(&t, &knots, poles)?;
         for _ in 0..PARAMETER_ROUNDS {
             correct_parameters(points, &mut t, &curve(&control, &knots));
-            control = least_squares(points, &t, &knots, poles, ends)?;
+            control = solve(&t, &knots, poles)?;
         }
         let nurbs = curve(&control, &knots);
         correct_parameters(points, &mut t, &nurbs);
@@ -115,7 +177,14 @@ pub fn fit(
             .map(|(p, &ti)| distance(nurbs.point(ti), *p))
             .collect();
         let deviation = errors.iter().copied().fold(0.0, f64::max);
-        let within = deviation <= tolerance;
+        // An end tangent kept the way it was asked, not turned back.
+        let forward = |handle: P2, at: P2, d: Option<P2>| {
+            d.is_none_or(|d| (handle[0] - at[0]) * d[0] + (handle[1] - at[1]) * d[1] > 0.0)
+        };
+        let last = control.len() - 1;
+        let kept = forward(control[1], control[0], tangents.start)
+            && forward(control[last], control[last - 1], tangents.end);
+        let within = deviation <= tolerance && kept;
         let fitted = CurveFit {
             control,
             knots,
@@ -250,6 +319,98 @@ fn least_squares(
             (1.0 + ratio) * first[0] - ratio * before_last[0],
             (1.0 + ratio) * first[1] - ratio * before_last[1],
         ];
+    }
+    Ok(control)
+}
+
+/// [`least_squares`] of an open curve that keeps end directions
+/// (mitcad#4133): the second pole is `first + a·start`, the last but one
+/// `last − b·end`, `a` and `b` unknowns beside the free poles' x and y,
+/// which the directions couple into one system.
+fn least_squares_tangent(
+    points: &[P2],
+    t: &[f64],
+    knots: &[f64],
+    poles: usize,
+    tangents: EndTangents,
+) -> Result<Vec<P2>, String> {
+    let first = points[0];
+    let last = points[points.len() - 1];
+    let free_from = if tangents.start.is_some() { 2 } else { 1 };
+    let free_to = if tangents.end.is_some() {
+        poles.checked_sub(3)
+    } else {
+        poles.checked_sub(2)
+    }
+    .ok_or_else(|| "too few control points to fit".to_owned())?;
+    if poles < DEGREE + 1 {
+        return Err("too few control points to fit".to_owned());
+    }
+    // The free poles' coordinates (x, y of each), then a, then b.
+    let free = (free_to + 1).saturating_sub(free_from);
+    let start_at = 2 * free;
+    let end_at = start_at + usize::from(tangents.start.is_some());
+    let unknowns = end_at + usize::from(tangents.end.is_some());
+    if unknowns == 0 {
+        return Err("too few control points to fit".to_owned());
+    }
+    let mut a = vec![0.0; unknowns * unknowns];
+    let mut b = [vec![0.0; unknowns], vec![0.0; unknowns]];
+    let mut row = vec![0.0; unknowns];
+    for (p, &ti) in points.iter().zip(t) {
+        let n = basis(knots, poles, ti);
+        for axis in 0..2 {
+            row.iter_mut().for_each(|v| *v = 0.0);
+            // The fixed poles' part on the right-hand side.
+            let mut rest = p[axis] - n[0] * first[axis] - n[poles - 1] * last[axis];
+            for (k, &nk) in n.iter().enumerate().take(free_to + 1).skip(free_from) {
+                row[2 * (k - free_from) + axis] = nk;
+            }
+            if let Some(d) = tangents.start {
+                rest -= n[1] * first[axis];
+                row[start_at] = n[1] * d[axis];
+            }
+            if let Some(d) = tangents.end {
+                rest -= n[poles - 2] * last[axis];
+                row[end_at] = -n[poles - 2] * d[axis];
+            }
+            for i in 0..unknowns {
+                if row[i] == 0.0 {
+                    continue;
+                }
+                b[0][i] += row[i] * rest;
+                for j in 0..unknowns {
+                    a[i * unknowns + j] += row[i] * row[j];
+                }
+            }
+        }
+    }
+    let trace: f64 = (0..unknowns).map(|i| a[i * unknowns + i]).sum();
+    let ridge = 1e-12 * trace.max(1.0) / unknowns as f64;
+    for i in 0..unknowns {
+        a[i * unknowns + i] += ridge;
+    }
+    let solved = cholesky_solve(&mut a, unknowns, &mut b)
+        .ok_or_else(|| "no spline fits the points: the fit's equations are singular".to_owned())?;
+    let x = &solved[0];
+    let mut control = vec![first; poles];
+    for (k, pole) in control
+        .iter_mut()
+        .enumerate()
+        .take(free_to + 1)
+        .skip(free_from)
+    {
+        let i = 2 * (k - free_from);
+        *pole = [x[i], x[i + 1]];
+    }
+    control[poles - 1] = last;
+    if let Some(d) = tangents.start {
+        let s = x[start_at];
+        control[1] = [first[0] + s * d[0], first[1] + s * d[1]];
+    }
+    if let Some(d) = tangents.end {
+        let s = x[end_at];
+        control[poles - 2] = [last[0] - s * d[0], last[1] - s * d[1]];
     }
     Ok(control)
 }

@@ -237,7 +237,7 @@ void holed_block_section(mitcad::Document& document, double diameter, const std:
                 R"( "operation": "cut"}})");
   run(document, R"({"cmd": "add_feature", "def": {"type": "construction_plane", "definition": )" + plane + "}}");
   run(document, R"({"cmd": "sketch.create", "plane": "F4"})");
-  // Create › Project / Include › Intersect with the whole body picked.
+  // Create › Project / Intersect › Intersect with the whole body picked.
   run(document, R"({"cmd": "sketch.project", "sketch": "F5", "body": "F1.b0", "linked": true, "section": true})");
 }
 

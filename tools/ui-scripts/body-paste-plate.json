@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Copy and Paste of bodies between designs (mitcad#4094), tools/ui-body-paste-test.sh: the design pasted into. Holder:1 (C1) at the origin with its body Plate (F1.b0, 40 x 40 x 10 = 16000 mm3) centred on the origin. Holder stays the active component when the design opens."},
+  {"cmd": "create_component", "name": "Holder"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "Plate"}
+]

@@ -342,7 +342,13 @@ bool CommandSession::restoreInputs(const QHash<QString, QString>& choices,
     if (!items.isEmpty() && isShown(slot)) {
       last = slot.key;
     }
-    if (items == m_state.items(slot.key)) {
+    // The same items where they were clicked: a point on a face is where
+    // its click hit it (mitcad#4114: Measure's Points on Faces), which the
+    // items' == leaves out.
+    const Selection& now = m_state.items(slot.key);
+    const bool sameClicks = std::equal(items.cbegin(), items.cend(), now.cbegin(), now.cend(),
+                                       [](const SelectionItem& a, const SelectionItem& b) { return a.at == b.at; });
+    if (items == now && sameClicks) {
       continue;
     }
     m_state.setItems(slot.key, items);

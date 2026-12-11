@@ -3730,26 +3730,71 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   lineWidth->addItem(tr("Thick"), selectedLineWidthId(SelectedLineWidth::Thick));
   lineWidth->setCurrentIndex(lineWidth->findData(selectedLineWidthId(savedLook.width)));
   lineWidth->setToolTip(tr("How wide selected and highlighted edges and curves are drawn"));
-  const auto applySelectionLook = [chosenSelectionColor, lineWidth] {
+  // Selected face color (mitcad#4295, GitHub mitcad/Mitcad#1452): the fill
+  // of selected faces and bodies, so that a bright Selection color for
+  // edges does not wash out a selected face or body. None of its own by
+  // default (no view/selectedFaceColor key): the button shows Selection
+  // color's, and follows it, until one is chosen; Restore Defaults takes
+  // it away again. Saved with the selection's look (SelectionLook::faceColor).
+  const auto chosenFaceColor = std::make_shared<std::optional<QColor>>(savedLook.faceColor);
+  auto* faceColorButton = new QPushButton;
+  faceColorButton->setObjectName(QStringLiteral("selectedFaceColor"));
+  faceColorButton->setAutoDefault(false); // Return takes the dialog's OK, not the color dialog
+  faceColorButton->setToolTip(tr("The fill of selected faces and bodies; the selection color until you choose one"));
+  const auto showFaceColor = [faceColorButton, chosenFaceColor, chosenSelectionColor] {
+    const QColor shown = chosenFaceColor->value_or(*chosenSelectionColor);
+    faceColorButton->setIcon(swatchIcon(shown));
+    faceColorButton->setText(shown.name());
+  };
+  showFaceColor();
+  const auto applySelectionLook = [chosenSelectionColor, chosenFaceColor, lineWidth] {
+    const SelectionLook before = savedSelectionLook();
     SelectionLook chosen;
     chosen.color = *chosenSelectionColor;
     chosen.width = selectedLineWidthFromId(lineWidth->currentData().toString()).value_or(SelectedLineWidth::Normal);
+    chosen.faceColor = *chosenFaceColor;
     if (saveSelectionLook(chosen)) {
-      qDebug().noquote() << QStringLiteral("Preferences: selection %1").arg(chosen.describe());
+      if (chosen.color.rgb() != before.color.rgb() || chosen.width != before.width) {
+        qDebug().noquote() << QStringLiteral("Preferences: selection %1").arg(chosen.describe());
+      }
+      if (chosen.describeFaces() != before.describeFaces()) {
+        // "Preferences: selected face color #806000" (mitcad#4295).
+        qDebug().noquote() << QStringLiteral("Preferences: selected face color %1")
+                                  .arg(chosen.faceColor ? chosen.faceColor->name() : QStringLiteral("= selection"));
+      }
     }
   };
   const QString selectionColorTitle = tr("Selection Color");
   connect(selectionColorButton, &QPushButton::clicked, host,
-          [host, chosenSelectionColor, showSelectionColor, applySelectionLook, saved, selectionColorTitle,
-           live = window != nullptr] {
+          [host, chosenSelectionColor, showSelectionColor, showFaceColor, applySelectionLook, saved,
+           selectionColorTitle, live = window != nullptr] {
             const QColor picked = dialogColor(*chosenSelectionColor, host, selectionColorTitle);
             if (!picked.isValid()) {
               return;
             }
             *chosenSelectionColor = QColor(picked.rgb()); // opaque
             showSelectionColor();
+            showFaceColor(); // follows it while it has no colour of its own (mitcad#4295)
             qDebug().noquote() << QStringLiteral("Preferences selection color chosen: %1")
                                       .arg(chosenSelectionColor->name());
+            if (live) {
+              applySelectionLook();
+              saved();
+            }
+          });
+  const QString faceColorTitle = tr("Selected Face Color");
+  connect(faceColorButton, &QPushButton::clicked, host,
+          [host, chosenFaceColor, chosenSelectionColor, showFaceColor, applySelectionLook, saved, faceColorTitle,
+           live = window != nullptr] {
+            const QColor picked =
+                dialogColor(chosenFaceColor->value_or(*chosenSelectionColor), host, faceColorTitle);
+            if (!picked.isValid()) {
+              return;
+            }
+            *chosenFaceColor = QColor(picked.rgb()); // opaque
+            showFaceColor();
+            qDebug().noquote() << QStringLiteral("Preferences selected face color chosen: %1")
+                                      .arg((*chosenFaceColor)->name());
             if (live) {
               applySelectionLook();
               saved();
@@ -3994,6 +4039,15 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   bodyEdgeRow->addSpacing(12);
   bodyEdgeRow->addWidget(bodyEdgeWidthLabel);
   bodyEdgeRow->addWidget(bodyEdgeWidth);
+  // Selected face color (mitcad#4295) after them, on the shortest row of
+  // the view's colours: the background's row and the custom colours' are
+  // full, and a row of its own would make the page taller. No mnemonic: no
+  // letter of its label is free on this page.
+  auto* faceColorLabel = new QLabel(tr("Selected face color:"));
+  faceColorLabel->setBuddy(faceColorButton);
+  bodyEdgeRow->addSpacing(12);
+  bodyEdgeRow->addWidget(faceColorLabel);
+  bodyEdgeRow->addWidget(faceColorButton);
   bodyEdgeRow->addStretch(1);
   display->addRow(bodyEdgeColorLabel, bodyEdgeRow);
   // The render device (mitcad#50): a setting of this machine, not of the
@@ -4312,6 +4366,22 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   rowSpacingChoice->setToolTip(tr("Compact: more Browser rows in sight; Comfortable: roomier rows"));
   auto* rowSpacingLabel = new QLabel(tr("Browser row spacing:"));
   rowSpacingLabel->setBuddy(rowSpacingChoice);
+  // The History list rows' spacing (mitcad#4121, GitHub
+  // mitcad/Mitcad#1384), beside the Browser's on the same row (the page
+  // fits a 768 px high screen): the same three choices for the History
+  // list's rows alone, applied to every window's History list when the
+  // dialog is accepted, at once in the Settings window. No mnemonic, as the
+  // Browser's.
+  auto* historySpacingChoice = new QComboBox;
+  historySpacingChoice->setObjectName(QStringLiteral("historyRowSpacing"));
+  historySpacingChoice->addItem(tr("Compact"), browserRowSpacingId(BrowserRowSpacing::Compact));
+  historySpacingChoice->addItem(tr("Standard"), browserRowSpacingId(BrowserRowSpacing::Standard));
+  historySpacingChoice->addItem(tr("Comfortable"), browserRowSpacingId(BrowserRowSpacing::Comfortable));
+  historySpacingChoice->setCurrentIndex(
+      std::max(0, historySpacingChoice->findData(browserRowSpacingId(historyRowSpacing()))));
+  historySpacingChoice->setToolTip(tr("Compact: more History list rows in sight; Comfortable: roomier rows"));
+  auto* historySpacingLabel = new QLabel(tr("History list row spacing:"));
+  historySpacingLabel->setBuddy(historySpacingChoice);
   if (layoutChoosable()) {
     layoutChoice = new QComboBox;
     layoutChoice->setObjectName(QStringLiteral("layout"));
@@ -4327,6 +4397,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     layoutRow->addSpacing(12);
     layoutRow->addWidget(rowSpacingLabel);
     layoutRow->addWidget(rowSpacingChoice);
+    layoutRow->addSpacing(12);
+    layoutRow->addWidget(historySpacingLabel);
+    layoutRow->addWidget(historySpacingChoice);
     layoutRow->addStretch(1);
     auto* layoutLabel = new QLabel(tr("&Layout:"));
     layoutLabel->setBuddy(layoutChoice);
@@ -4337,6 +4410,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     timelineRow->addSpacing(12);
     timelineRow->addWidget(rowSpacingLabel);
     timelineRow->addWidget(rowSpacingChoice);
+    timelineRow->addSpacing(12);
+    timelineRow->addWidget(historySpacingLabel);
+    timelineRow->addWidget(historySpacingChoice);
     timelineRow->addStretch(1);
     display->addRow(timelineLabel, timelineRow);
   }
@@ -4351,6 +4427,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(rowSpacingChoice, &QComboBox::currentIndexChanged, host, saving(applyRowSpacing));
   } else {
     connect(dialog.get(), &QDialog::accepted, rowSpacingChoice, applyRowSpacing);
+  }
+  const auto applyHistorySpacing = [historySpacingChoice] {
+    const BrowserRowSpacing chosen = browserRowSpacingFromId(historySpacingChoice->currentData().toString());
+    if (chosen != historyRowSpacing()) {
+      qDebug().noquote() << QStringLiteral("Preferences: history list row spacing %1").arg(browserRowSpacingId(chosen));
+    }
+    setHistoryRowSpacing(chosen);
+  };
+  if (window != nullptr) {
+    connect(historySpacingChoice, &QComboBox::currentIndexChanged, host, saving(applyHistorySpacing));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, historySpacingChoice, applyHistorySpacing);
   }
   const auto applyTimelinePresentation = [timelineChoice] {
     const TimelinePresentation chosen = timelinePresentationFromId(timelineChoice->currentData().toString());
@@ -6125,6 +6213,12 @@ void ViewController::showShortcutOverview() {
   // from a wheel's zooms as the wheel does.
   if (navigationPansRecognizedTouchpad(m_settings.navigation.scheme)) {
     mouse.rows.append({tr("Two-finger scroll on a recognized touchpad"), navigationActionText(NavigationAction::Pan),
+                       QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});
+  }
+  // Middle click accepts (mitcad#4136), while it is on.
+  if (m_settings.navigation.middleClickAccepts) {
+    mouse.rows.append({tr("Middle click in a command or a sketch tool"),
+                       tr("OK, as Enter; a double-click after it does nothing more"),
                        QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});
   }
   // The F preset's middle double-click fits (mitcad#3138): its own row says

@@ -126,9 +126,16 @@ fn surface_json(output: &SketchOutput) -> Value {
     match &output.developed {
         None => json!({"kind": "plane", "frame": frame(&output.frame)}),
         Some(d) => {
-            let (kind, half_angle) = match d.surface {
+            let (kind, half_angle) = match &d.surface {
                 DevelopedSurface::Cylinder { .. } => ("cylinder", 0.0),
-                DevelopedSurface::Cone { half_angle } => ("cone", half_angle),
+                DevelopedSurface::Cone { half_angle } => ("cone", *half_angle),
+                // A general cone or cylinder (mitcad#4290): `axis` is the
+                // face's straight line at the sketch's origin, `radius` the
+                // face's size.
+                DevelopedSurface::Ruled(ruled) => match ruled.lines {
+                    mitcad_model::developed::Lines::Cone { .. } => ("general_cone", 0.0),
+                    mitcad_model::developed::Lines::Cylinder { .. } => ("general_cylinder", 0.0),
+                },
             };
             let mut value = json!({
                 "kind": kind,
@@ -141,9 +148,39 @@ fn surface_json(output: &SketchOutput) -> Value {
                 value["half_angle"] = json!(half_angle);
                 value["apex"] = json!(d.origin);
             }
+            // A general cone or cylinder (mitcad#4290): the map sampled for
+            // the view, which draws between the samples.
+            if d.surface.ruled().is_some() {
+                value["lattice"] = lattice_json(d);
+            }
             value
         }
     }
+}
+
+/// Samples of each side of the lattice of a general cone's or cylinder's
+/// map (mitcad#4290).
+const LATTICE: usize = 49;
+
+/// A general cone's or cylinder's map sampled for the view (mitcad#4290):
+/// `{"from": [x, y], "to": [x, y], "count": n, "points": [[x, y, z], …],
+/// "normals": […]}`, `n` by `n` sketch points at equal steps from `from` to
+/// `to` (twice the face's size each way from the sketch's origin), row by
+/// row along x, each with its point of the face and the outward normal.
+fn lattice_json(d: &Development) -> Value {
+    let reach = 2.0 * d.radius();
+    let step = 2.0 * reach / (LATTICE - 1) as f64;
+    let mut points = Vec::with_capacity(LATTICE * LATTICE);
+    let mut normals = Vec::with_capacity(LATTICE * LATTICE);
+    for j in 0..LATTICE {
+        for i in 0..LATTICE {
+            let p = [-reach + step * i as f64, -reach + step * j as f64];
+            points.push(d.point(p));
+            normals.push(d.outward(p));
+        }
+    }
+    json!({"from": [-reach, -reach], "to": [reach, reach], "count": LATTICE,
+           "points": points, "normals": normals})
 }
 
 /// The `surface` of the `sketch` query (mitcad#1768): the face's

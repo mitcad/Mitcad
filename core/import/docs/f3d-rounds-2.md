@@ -378,7 +378,10 @@ copy of the design):
   document GUID is the design's own (the third GUID of its manifest), and
   its names (faces of operation 357 that the history's operation 357 did
   not make; it made six others) are in none of the history's 47 states:
-  a selection older than the design's last edits.
+  a selection older than the design's last edits. (mitcad#4225: the file
+  keeps the face in its `.smb` blob and extrudes it from there, which the
+  import now reads; `f3d-history.md`, *Profile faces the design no longer
+  has, by their stored copies*.)
 - **A cut that fails on the replay's body** (`9e53857a` item 10): the
   decoded cut builds an unorientable face on the replay's body, which
   measures as the state's (signature within 0 mm) but carries 0.57 mm³

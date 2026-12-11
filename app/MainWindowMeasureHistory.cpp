@@ -10,6 +10,7 @@
 // and draw its line; a row whose picks the view no longer has is grey.
 #include "MainWindow.hpp"
 
+#include <array>
 #include <exception>
 #include <utility>
 #include <vector>
@@ -58,14 +59,24 @@ MeasureHistoryView* MainWindow::createMeasureHistory(const CommandDef& def, QWid
   // annotation is the Make tab's Annotate group (mitcad#1049,
   // MainWindowMake.cpp).
   // Show Δx Δy Δz in the View (mitcad#3551): the readout's components.
+  // Also show in inches|millimeters (mitcad#4288): Measure measures again,
+  // its rows, the view's readout and the history row in both units.
   view->setActions({[this](int number) { showMeasurement(number); }, [this] { clearMeasureHistory(); },
-                    [this](bool shown) { m_viewer->setMeasureComponentsShown(shown); }});
+                    [this](bool shown) { m_viewer->setMeasureComponentsShown(shown); },
+                    [this](bool) {
+                      if (m_session && m_session->def().id == measureId()) {
+                        m_session->previewAgain();
+                      }
+                    }});
+  view->setLengthUnit(lengthFormat().unit);
   m_measureHistoryView = view;
   return view;
 }
 
 void MainWindow::refreshMeasureHistory() {
   if (auto* view = static_cast<MeasureHistoryView*>(m_measureHistoryView.data())) {
+    // The other unit's check follows a change of the design's unit.
+    view->setLengthUnit(lengthFormat().unit);
     view->refresh();
   }
 }
@@ -88,7 +99,13 @@ void MainWindow::inspectionRecorded(const CommandDef& def, const CommandState& s
     row.inputs.insert(key, items);
     row.picks += static_cast<int>(items.size());
     for (const SelectionItem& item : items) {
-      identity << item.logDescription() + QStringLiteral(" @") + item.occurrence;
+      QString entry = item.logDescription() + QStringLiteral(" @") + item.occurrence;
+      // Points on faces (mitcad#4114): where each was clicked.
+      if (result.record.clicks && item.at) {
+        const std::array<double, 3>& at = *item.at;
+        entry += QStringLiteral(" at %1,%2,%3").arg(at[0], 0, 'g', 12).arg(at[1], 0, 'g', 12).arg(at[2], 0, 'g', 12);
+      }
+      identity << entry;
     }
   }
   row.key = identity.join(QLatin1Char('\n'));

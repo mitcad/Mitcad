@@ -171,6 +171,8 @@ const TestDriver::StepSpec kSpecs[] = {
     // A drag in a dialog (mitcad#2011): the logged place and two offsets.
     {"dialog-drag-logged", 5, 5, TestDriver::kInputOfTarget},
     {"click-pick", 1, 2, TestDriver::kInputOfMain},
+    // A double-click on a pick place (mitcad#4143).
+    {"dblclick-pick", 1, 2, TestDriver::kInputOfMain},
     {"drag-logged", 2, 4, TestDriver::kInputOfMain},
     {"drag-from", 3, 3, TestDriver::kInputOfMain},
     {"type-in", 2, 2, TestDriver::kInputOfMain},
@@ -393,6 +395,10 @@ int keyFromName(const QString& name) {
       // Ctrl (the Command key on macOS) on its own: held, it hides a
       // command's preview (mitcad#1421, key-down).
       {QStringLiteral("ctrl"), Qt::Key_Control},
+      // Alt on its own: pressed and released alone it opens the menus by
+      // the keys; held through a sketch drag it opens none (mitcad#4101,
+      // key-down).
+      {QStringLiteral("alt"), Qt::Key_Alt},
   };
   const QString lower = name.toLower();
   const auto named = names.constFind(lower);
@@ -2518,6 +2524,14 @@ void TestDriver::run(const Step& step) {
     down.modifiers |= own;
     KeyPress up = held;
     up.modifiers &= ~own;
+    if (held.key == Qt::Key_Alt && name != QLatin1String("key-chord")) {
+      // Alt as the platforms deliver it (mitcad#4101): QKeyEvent::modifiers()
+      // flips a modifier key's own modifier, so the press is made without
+      // Alt to read as Alt held, and the release with it to read as none;
+      // the menu filter takes only such a press for Alt alone.
+      down.modifiers &= ~own;
+      up.modifiers |= own;
+    }
     if (name == QLatin1String("key-down")) {
       queue([this, down] { sendKeyHalf(down, true); });
       return;
@@ -2648,8 +2662,8 @@ void TestDriver::run(const Step& step) {
     queue([this, at, notches, modifiers] { sendWheel(at, qRound(notches), modifiers); });
   } else if (name == QLatin1String("click-logged") || name == QLatin1String("dblclick-logged") ||
              name == QLatin1String("dialog-click-logged") || name == QLatin1String("dialog-dblclick-logged") ||
-             name == QLatin1String("click-pick")) {
-    const bool pick = name == QLatin1String("click-pick");
+             name == QLatin1String("click-pick") || name == QLatin1String("dblclick-pick")) {
+    const bool pick = name == QLatin1String("click-pick") || name == QLatin1String("dblclick-pick");
     QRegularExpression re;
     if (!regex(pick ? QStringLiteral("^Pick (?:.*)(?:%1)").arg(a.at(0)) : a.at(0), re)) {
       return;
@@ -2662,7 +2676,10 @@ void TestDriver::run(const Step& step) {
       return;
     }
     const bool dialog = name.startsWith(QLatin1String("dialog-"));
-    const int clicks = name == QLatin1String("dblclick-logged") || name == QLatin1String("dialog-dblclick-logged") ? 2 : 1;
+    const int clicks = name == QLatin1String("dblclick-logged") || name == QLatin1String("dialog-dblclick-logged") ||
+                               name == QLatin1String("dblclick-pick")
+                           ? 2
+                           : 1;
     if (mac::test::active() && !pick && clicks == 1 && button == Qt::LeftButton &&
         modifiers == Qt::NoModifier && a.at(0).contains(QStringLiteral(" input "))) {
       const auto identifier = std::make_shared<QString>();

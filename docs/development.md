@@ -801,6 +801,61 @@ rights and the elevation itself is not exercised.
 
 Signing a release: [updates.md](updates.md#signing-a-release).
 
+### winget
+
+The winget manifests of a stable release (mitcad#3301; package identifier
+`MitCad.MitCad`, multi-file manifest: version, default locale, installer)
+are generated from the templates in
+[packaging/windows/winget](../packaging/windows/winget), never written by
+hand per version:
+
+```sh
+python3 packaging/windows/winget/make-manifests.py --version <X.Y.Z> \
+  --installer mitcad-<X.Y.Z>-windows-x64.exe --out build/winget
+```
+
+(`--sha256 <hex>` instead of `--installer` when the file is not at hand;
+`--url` overrides the installer's address, which defaults to the GitHub
+release's asset `.../releases/download/v<X.Y.Z>/mitcad-<X.Y.Z>-windows-x64.exe`;
+`--release-date` defaults to today.) It writes
+`build/winget/manifests/m/MitCad/MitCad/<X.Y.Z>/`, the layout of the winget
+package repository, and refuses a pre-release version. ctest
+`repo.winget-manifests` tests it. Submitting the manifests to the winget
+package repository, and whether an installer without an Authenticode
+signature goes there, is the owner's step.
+
+What the manifests rest on (this section's installer above):
+
+- `InstallerType: nullsoft`: winget passes `/S` and, when asked for a
+  location, `/D=<dir>` itself. The two installer entries differ only in
+  scope: `user` with `/CurrentUser`, `machine` with `/AllUsers` and
+  `ElevationRequirement: elevatesSelf`, since the installer runs as the
+  user and starts itself again elevated.
+- `ProductCode: Mitcad` is the uninstall entry's key,
+  `Software\Microsoft\Windows\CurrentVersion\Uninstall\Mitcad`
+  (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY` follows
+  `CPACK_PACKAGE_INSTALL_DIRECTORY`), under `HKCU` for the current user and
+  `HKLM` for all users, with `DisplayVersion` the version, `DisplayName`
+  `MitCad <version>` and `Publisher` `MitCad developers`. winget matches
+  an installation by that key and reads its version from `DisplayVersion`,
+  so it finds an installation made by the installer by hand as well as
+  one made by winget, and the scope from the hive.
+- Exit codes: 1 and 1223 (elevation refused) are cancellations, 3 means
+  programs from the installation are running and nothing was changed.
+
+**MitCad's own updates and winget see the same installation.** The
+updater ([updates.md](updates.md)) downloads the same installer asset,
+checks its SHA-256 against the signed manifest and runs it with
+`/S /CurrentUser /D=<dir>` or `/S /AllUsers /D=<dir>`, the folder and scope
+of the running installation (`installation.ini`). The installer
+uninstalls the earlier version of that scope and writes the same
+uninstall entry again, so after an in-app update `winget list` shows the
+new version and `winget upgrade` offers nothing. `winget upgrade` runs the
+installer in the scope it found the entry in; without `/D` the installer
+takes the folder registered in that scope, so it updates the same folder
+the in-app updater would. The in-app update checks stay on in a
+winget installation: both install the same signed release.
+
 Icons: edit `app/branding/mitcad.svg` (64 px and up) and
 `mitcad-small.svg` (below 64 px), then run `tools/make-icons.sh` in the
 distro; the PNGs and `mitcad.ico` it writes are committed.
@@ -1586,7 +1641,7 @@ it into use on its machine.
   with a floor of real available memory (1.5 GiB), a CPU gate (no start
   above 90 % load), longest first with complementary pairing, a priority
   lane for the tests with the highest failure scores (a test predicted to
-  run at least 300 s, in the lane or outside it, goes ahead of the lane
+  run at least 240 s (300 s until mitcad#4054), in the lane or outside it, goes ahead of the lane
   and keeps its first claim on memory, mitcad#3963, mitcad#4038; with
   cluster nodes such a test waits for a node while the machine of the run
   is above its CPU gate, and while no node takes it one is held for it,
@@ -1742,6 +1797,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_LIBRARIES_DIR` | Where fetched component libraries are kept (default: `libraries` in the user's local data folder). |
 | `MITCAD_TEXTURES_DIR` | The texture cache of Edit Appearances' texture sources: thumbnails and fetched maps (default: `textures` in the user's local data folder; mitcad#315). |
 | `MITCAD_TEXTURE_FIXTURES` | The online texture sources' requests answered by files of this folder (`<folder>/<host>/<path>`, the query left out; a missing file is HTTP 404) instead of the network: UI tests (`tools/ui-appearance-polyhaven-test.sh`, mitcad#313). |
+| `MITCAD_TEST_LIBRARY_TEXTURES` | `1`: a library look set in a UI test run may ask whether its texture may be fetched from the internet, as outside tests (mitcad#4092, `app/materials/LibraryTextures.hpp`); without it a test run never asks by itself. |
 | `MITCAD_TEST_REMOTE_RETRY_SECONDS` | First push retry delay instead of a minute. |
 | `MITCAD_TEST_REMOTE_CHANGE_CHECK_SECONDS` | Age of the last fetch after which the first change refetches (default two minutes). |
 | `MITCAD_TEST_LIVE_RETRY_MS` | The live updates' first delay before connecting again to a broker (default one second, doubling up to five minutes; with this, up to 20 times it). |
@@ -1777,6 +1833,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_3DXWARE=1` | Windows: the 3DxWare runtime's stand-in (mitcad#2152, `app/platform/windows/SpaceMouse3DxWare.cpp`) loads in place of the installed `siappdll.dll` and reports one device, `Test 3D mouse`, so the 3D mouse's backend asks for MitCad's window at the moment a real driver start does; it opens the device only for a window and sends no events (`app.ui-windows-space-mouse-3dxware`). |
 | `MITCAD_TEST_LINK_SCHEME=<name or folder>` | In a run of a UI test script (`MITCAD_TEST_INPUT`): where the `mitcad://` scheme is checked and registered (mitcad#2450, `app/cloud/LinkScheme.hpp`) instead of the system: on Windows the key `HKEY_CURRENT_USER\Software\MitcadTest\<name>\Classes` (a name of letters, digits, `-` and `_`), on Linux the folders `<folder>/data`, `config`, `data-dirs` and `config-dirs` as the XDG folders, on macOS the file `<folder>/handler` in place of NSWorkspace. It also lets the start ask about the links in a test run (`tools/ui-link-scheme-test.sh`, `app.ui-windows-link-scheme`, `app.ui-macos-link-scheme`). |
 | `MITCAD_TEST_TIME_SCALE=<n>` | A slower machine (mitcad#2683): every ctest timeout (when the build is configured), the corpus children's and the `.f3d` designs' limits, the check script's UI test limit and the tests' own speed checks `n` times as long (a whole number from 1 to 100, default 1); see [A slower machine](#a-slower-machine). |
+| `MITCAD_BOOLEAN_DUMP=<folder>` | Every join, cut and intersection (`boolean` in `geometry/src/boolean.cpp`) writes its operands and its result as `boolean-<stamp>-<n>-<operation>-target<i>.brep`, `…-tool.brep` and `…-result.brep` (the stamp per process, the result the pieces as one compound; none when the operation fails) into the folder (mitcad#4015), so that a wrong result of an import's replay can be made again in DRAW or the OCCT lab; with `MITCAD_BOOLEAN_TRACE` the trace names the files. |
 
 App options for tests: `--demo` (a ready block), `--screenshot <png>`,
 `--no-recovery`, `--no-native-dialogs` (Qt's file dialogs, so paths can
@@ -1871,6 +1928,20 @@ visibly on a desktop in use.
   xdotool does not reach a Wayland client. Without `weston` the test
   notes so and passes. `--trace` runs its long trace, the RSS and the
   system's available memory sampled into `build/sketch-idle-wayland-*.tsv`.
+- Popups and grabs on native Wayland (mitcad#4208, mitcad#4215): headless
+  Weston's simulated keys carry no serials, so a popup there never takes a
+  grab. `tools/wayland-menu-probe/menu-probe.sh keys|drag <name> <mitcad>
+  <mitcad-cli> <output root>` is a diagnosis tool, not a test: it runs a
+  headless GNOME Shell with PipeWire and WirePlumber in a session bus of
+  its own (all its files under `<output root>/<name>`), gives real
+  keyboard and pointer input through mutter's remote desktop linked to a
+  screen-cast stream, and records the app's `WAYLAND_DEBUG=1` trace. It
+  prints the menus by the keys, the popup grabs, `popup_done` and
+  `wl_display.error` counts, and the first protocol error with the
+  requests before it. `keys` is the key sequence of the menus by the keys;
+  `drag` drags a sketch line and a point and places Printable Circle with
+  Alt pressed during each (the drags with the button held), then opens
+  the ☰ menu by Alt alone.
 - The app runs without gdb: gdb loads the debug build's symbols (about
   1 GB) at every start, and the app's crash handler logs a crash's signal
   and stack itself. `UI_GDB=1` starts it under gdb for gdb's backtrace.
@@ -2133,10 +2204,39 @@ what is known; lines starting with `#` are comments
 - **Leaving the queue.** The file is fixed in the import lab (one file at a
   time, on a build of its own, until its import comes in fully
   parametric). The fix removes its line and brings the file's narrow
-  test: that one file with its exact expectations (an entry of
-  `tools/cli/f3d-designs.cmake` or `fcstd-designs.cmake`, a model of
+  test: that one file with its exact expectations (a row file in
+  `tools/cli/f3d-designs/`, an entry of `fcstd-designs.cmake`, a model of
   `test_f3d_import --models`, or the corpus test's own check of the file).
   From then on the corpus test checks it again.
+
+#### The `.f3d` designs' row files
+
+`f3d.corpus_designs` (`tools/cli/f3d-designs.cmake`) checks single `.f3d`
+designs item by item, each by its own row file
+`tools/cli/f3d-designs/<id>.txt`, `<id>` the design's content id (the first
+8 hex digits of its SHA-256; mitcad#4252, which replaced the one shared list
+that parallel branches kept conflicting on). A row file holds comments
+(`#` lines: what the design is and what its items needed, with the
+tickets) and `<key>: <value>` lines: `parametric:` (required), `inferred:`,
+`time limit:`, `volume tolerance:`, `retried:`, `reference folder: yes` and
+`out of the test: <why>`; [tools/cli/f3d-design-rows.cmake](../tools/cli/f3d-design-rows.cmake)
+says what each means. Items are comma separated, without spaces, by name or
+by their place on the timeline (`#<index>`). A design whose same content is
+also kept outside its reference folder can have its copy there checked by a
+second row file `<id>-outside.txt` (mitcad#4243).
+
+- **Adding a design**: add its row file; no list to edit, no re-configure
+  (the test reads the folder each time it runs).
+- **Changing a design's expectations**: edit its row file only.
+- **Removing a design**: remove its row file; to keep its row while it is
+  out of the test, give it `out of the test: <why>` instead (the test
+  prints one line naming it).
+
+A row file that cannot be read (an unknown or repeated key, an item list
+with spaces, a time limit that is not whole seconds, a file not named by a
+content id) fails the test with the file and line named; the other designs
+are still checked. `cli.f3d_design_rows` reads every row file of the
+repository without the corpus, so a broken one fails on every platform.
 
 #### Core dumps
 
@@ -2248,6 +2348,34 @@ solids, surfaces and meshes, their volumes and bounding boxes, the
 components of its blocks). A row whose `check` is empty or `no` is only
 imported. Skipped without the variable; not one of the release's
 required corpora.
+
+### .sldprt corpus
+
+Real `.sldprt`, `.sldasm` and `.slddrw` files are never committed (the
+import's test files are written by `mitcad-cli import-sldprt
+--write-test`). `MITCAD_SLDPRT_CORPUS` points at folders of them
+(subfolders too; several separated as `PATH` is), third-party designs
+kept private (mitcad#2929). The ctest `sldprt.corpus_reads` opens every
+part and assembly, reads every XT body the parts keep without OCCT, every
+part's feature history and every assembly's mates (mitcad#2930; the
+`read` test group's ignored corpus tests, which `core.sldprt` leaves out:
+together far longer than its time limit, so only the full check runs
+them, `FULL_ONLY` in `tools/ctest-fingerprints.py`);
+the ctests `sldprt.corpus.1` to `sldprt.corpus.24`
+(`tools/cli/sldprt-corpus.cmake`) run beside each other: `.1` to `.8`
+each every eighth part of the files up to 1 MB, `.9` to `.24` each every
+sixteenth of the larger files, the slow ones since the parts' feature
+histories are replayed (mitcad#2930: a few minutes each under a check's
+load, where a test's runner may hold its other children back for memory
+and run its parts one after another). They import their parts with `mitcad-cli import-sldprt --check`, a
+part a child process, several at once, as the `.dwg` corpus does. Each
+part has a time limit (`MITCAD_SLDPRT_FILE_TIMEOUT`, 360 s by default,
+times `MITCAD_TEST_TIME_SCALE`); one over it is counted as "over its time
+limit". Each prints how many of its parts pass and the others by their
+first failing check (no file names). It fails when an import ends
+without a report otherwise (a crash), or when fewer pass than the share
+`MITCAD_SLDPRT_MIN_PASS` (0 to 1). Both skip without the variable; not
+one of the release's required corpora.
 
 ### FreeCAD reference models and corpus
 
@@ -3216,7 +3344,15 @@ runner that saw the other only as load on the nodes.
   user service; the orchestrator installs it) places the ready entries of
   every check that runs on the nodes and this machine, by the runner's
   rules over all of them, the older check's first, so that it finishes and
-  publishes first; a newer check fills what is left. After the build the
+  publishes first; a newer check fills what is left. The rules are those
+  built into the service's own program, not the check's runner: since
+  mitcad#4054 every answer names the service's build of them (`rules …` in
+  `check-logs/queue.log`, and a line in the run's head and report when they
+  differ from the runner's), and `<the pinned runner> --queue-install`
+  installs a runner as the service's program, which the service takes up
+  once no check asks it ([tools/testrun/README.md](../tools/testrun/README.md#one-queue-for-the-cluster)).
+  bundle-dev-695 and -696 ran mitcad#4038's runner through a service from
+  1.12.2026 and kept its old placements. After the build the
   check asks whether it answers (`mitcad-testrun --queue-ping`,
   `check-logs/queue.log`); then the ctest step (group `ctest-corpus`), the
   corpus step (group `corpus`) and the UI tests start at once, the runners
@@ -3286,6 +3422,22 @@ runner that saw the other only as load on the nodes.
   answering during the check leaves its runners and its UI step to go on
   by their own rules.
 
+The heavy steps on the cluster's nodes since mitcad#2995 (`--node-steps
+auto`, the default, `MITCAD_CHECK_NODE_STEPS`;
+[tools/testrun/README.md](../tools/testrun/README.md#a-checks-heavy-steps-on-nodes)).
+With the cluster switched on, the build step, clippy, the crates' test
+build beside the build step and the corpus run each run on a free node of
+their own (the least loaded node with at least 13 GB available and no other
+step, `mitcad-testrun --step-on-node`), in the same folder over the shared
+file system and with the same environment, in a systemd scope with a
+memory limit there; their logs, status files and rows stay where they are.
+Where the check pipeline names its own clippy step (`MITCAD_NODE_STEP`),
+clippy goes through that instead.
+The configure (with vcpkg's install), fmt, deps, guide, root-compile, the
+ctest step's runner and the UI step stay on the machine of the check. A
+step that no node takes, or whose node is lost, runs here as before, and
+the check's output says why (`   build: ...: it runs here`).
+
 Build and lint use half the cores unless
 `CMAKE_BUILD_PARALLEL_LEVEL` / `CARGO_BUILD_JOBS` are set; cargo at most 8
 jobs and one per 3 GiB of the memory available
@@ -3314,7 +3466,8 @@ e.g. 3), makes every time limit of the tests that many times as long
 - **The corpus tests' time limits**: each corpus child's limit
   (`MITCAD_CORPUS_TIMEOUT`, `--file-timeout`; `core/tests/parallel_runs.cpp`)
   and the `.f3d` designs' own limits and own-start time
-  (`tools/cli/f3d-designs.cmake`, its `SLOWER` times the factor).
+  (`tools/cli/f3d-designs.cmake` with the `time limit:` of the designs' row
+  files in `tools/cli/f3d-designs/`, its `SLOWER` times the factor).
 - **The tests that check their own speed** read it through one helper:
   `tools/test-bundle/test_time_scale.hpp` in C++
   (`CHECK(mitcad::test_time::within(seconds, 8.0, "what"))`, for the C++

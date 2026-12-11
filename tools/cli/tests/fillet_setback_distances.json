@@ -83,25 +83,22 @@
   {"expect": {"feature": "Fillet1", "status": "ok"}},
   {"expect": {"body": "F2.b0", "volume_kept": "at eight", "tolerance": 1e-9}},
 
-  {"comment": "Refused by the geometry, the feature failing and its body as before it: V at 2 (the roundings meet 3 mm from it), V at 12 with (40, 30, 0) at 10 (none of their 20 mm edge left between them). Undo brings back the fillet at 8."},
-  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+  {"comment": "Refused by the geometry with nothing changed (mitcad#4000): V at 2 (the roundings meet 3 mm from it), V at 12 with (40, 30, 0) at 10 (none of their 20 mm edge left between them); the fillet stays at 8."},
+  {"expect": {"command": {"cmd": "edit_feature", "uid": "F3", "def": {"type": "fillet", "body": "F2.b0", "sets": [
     {"faces": ["F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
                "F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
                "F2:side(c1[c4,c2])", "F2:side(c2[c1,c3])", "F2:side(c3[c2,c4])", "F2:side(c4[c3,c1])"],
      "size": {"type": "constant", "radius": 3}}], "rolling_ball_corners": false,
     "setbacks": [{"vertex": "V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])}", "distance": 2}]}},
-  {"expect": {"feature": "Fillet1", "status": "error", "error_contains": "is too small: the roundings meet each other farther from"}},
-  {"expect": {"body": "F2.b0", "volume": 24000}},
-  {"cmd": "undo"},
-  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    "error_contains": "is too small: the roundings meet each other farther from"}},
+  {"expect": {"command": {"cmd": "edit_feature", "uid": "F3", "def": {"type": "fillet", "body": "F2.b0", "sets": [
     {"faces": ["F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
                "F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
                "F2:side(c1[c4,c2])", "F2:side(c2[c1,c3])", "F2:side(c3[c2,c4])", "F2:side(c4[c3,c1])"],
      "size": {"type": "constant", "radius": 3}}], "rolling_ball_corners": false,
     "setbacks": [{"vertex": "V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])}", "distance": 12},
                  {"vertex": "V{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])|F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})}", "distance": 10}]}},
-  {"expect": {"feature": "Fillet1", "status": "error", "error_contains": "leave none of"}},
-  {"cmd": "undo"},
+    "error_contains": "leave none of"}},
   {"expect": {"feature": "Fillet1", "status": "ok"}},
   {"expect": {"body": "F2.b0", "volume_kept": "at eight", "tolerance": 1e-9}},
 
@@ -152,14 +149,13 @@
     "corner": "miter",
     "setbacks": [{"vertex": "V{F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F5:side(c2[c1,c3])|F5:side(c3[c2,c4])}", "distance": 6}]}},
     "error_contains": "the chamfer sets no corner back"}},
-  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "chamfer", "body": "F5.b0", "sets": [
+  {"expect": {"command": {"cmd": "edit_feature", "uid": "F6", "def": {"type": "chamfer", "body": "F5.b0", "sets": [
     {"edges": ["E{F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F5:side(c2[c1,c3])}",
                "E{F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F5:side(c3[c2,c4])}",
                "E{F5:side(c2[c1,c3])|F5:side(c3[c2,c4])}"],
      "size": {"type": "equal_distance", "distance": 2}}], "corner": "blend",
     "setbacks": [{"vertex": "V{F5:side(c1[c4,c2])|F5:side(c4[c3,c1])|F5:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})}", "distance": 6}]}},
-  {"expect": {"feature": "Chamfer1", "status": "error", "error_contains": "has no blend corner at a listed vertex"}},
-  {"cmd": "undo"},
+    "error_contains": "has no blend corner at a listed vertex"}},
   {"expect": {"feature": "Chamfer1", "status": "ok"}},
 
   {"comment": "Sketch3 F7, Extrude3 F8 (Body3) at (200, 0): the same box, its twelve edges rounded 3 mm G2 with rolling ball corners (Fillet2 F9); its corner (240, 30, 20) listed at 8 mm: built, with its corner patch (the worked-out G2 distance follows from the roundings' reach; listed at it, the same body: geometry.fillet_setback_distances)."},

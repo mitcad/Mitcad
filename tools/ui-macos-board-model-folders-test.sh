@@ -21,6 +21,7 @@ if [ "$#" != 3 ]; then
   exit 2
 fi
 ui_init "$1" "$3"
+ui_fixture_documents
 cli=$2
 UI_TIMEOUT=240
 # The variable has a folder only through the table.

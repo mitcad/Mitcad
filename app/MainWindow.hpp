@@ -27,6 +27,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QRect>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -109,6 +110,7 @@ bool checkLayoutCoverage(const CommandRegistry& registry);
 
 class AutosaveManager;
 class AutoselectPanel;
+class LibraryTextures; // mitcad#4092
 class BrowserController;
 class FilamentChangeDialog;
 class CommandRegistry;
@@ -259,6 +261,12 @@ public:
   // Presents the selected frontend; the Qt host is the embedded viewport
   // root when AppKit owns the visible window.
   void present();
+  // Its top-level window was shown for the first time: by present(), or by
+  // the document frame that shows it (DocumentFrame's presenter). Whether
+  // its widgets reach the screen (PaintWatch, mitcad#2031, mitcad#3502) and,
+  // on Windows, what the screen shows (platform/PresentDiagnostics.hpp,
+  // mitcad#2874).
+  void noteWindowShown();
   bool usesNativeUi() const { return m_nativeUi; }
   // Logs the window's size and where its bars, docks and central widget
   // are ("Window layout: ..."), which every UI test's clicks and
@@ -571,6 +579,12 @@ public:
 
   // CommandHost
   QJsonValue query(const QJsonObject& query) const override;
+  // As query(), but a query the model refuses (a body, sketch or feature
+  // that is no longer there, a stale uid) answers {"error": {"message"}}
+  // with the model's words instead of throwing rust::Error (mitcad#4144):
+  // for a caller with nothing to catch the refusal, such as the UI test
+  // driver's model steps, where an escaped refusal ended the app.
+  QJsonValue queryOrError(const QJsonObject& query) const;
   QString lengthUnit() const override; // mitcad#888
   LengthFormat lengthFormat() const override; // mitcad#3252
   QJsonObject documentUnits() const override; // mitcad#3401, mitcad#3618
@@ -937,6 +951,16 @@ private:
   void mcpLabelAgentChange(int depthBefore);
   QJsonObject mcpSave(const QJsonObject& arguments);
   QJsonObject mcpUiState();
+  // ui_state's message_band (mitcad#4286): what the message band shows of
+  // the window's MessageCenter, which a later status line may not say: null
+  // when it shows nothing, else `shown` (full or stub), `text`, `level`,
+  // `time` and, for an error about something, `subject`.
+  QJsonValue mcpMessageBand() const;
+  // ui_close_message (mitcad#4286): the message shown in full closed as the
+  // band's close button closes it (MessageCenter::close), logged `Message
+  // band closed by an agent: <level> <text>`; `closed` false when none was
+  // shown in full. With the band's state after it.
+  QJsonObject mcpCloseMessage();
   QJsonObject mcpLog(const QJsonObject& arguments) const;
   QJsonObject mcpScreenshot(const QJsonObject& arguments);
   // ui_screenshot's size of an offscreen render (width, height, aspect;
@@ -1085,6 +1109,12 @@ private:
                            const QJsonObject& analysis = QJsonObject());
   // The command that can edit a feature, and the feature's name.
   const CommandDef* editorOf(const QString& uid, QString* name = nullptr) const;
+  // The feature that made a view item (SelectionItem::creatingFeature) when
+  // editFeature opens an edit of it: a Form (Edit Form) or a feature with
+  // an editor (editorOf); empty otherwise. The one rule of the context
+  // menu's Edit <feature> and of a double-click on the item in the view
+  // (mitcad#4143); `name` gets the feature's name.
+  QString editableFeatureOf(const SelectionItem& item, QString* name = nullptr) const;
   void onCommandFinished(bool committed);
   void confirm();
   void cancel();
@@ -1093,6 +1123,13 @@ private:
   // mode, the last command and the focus.
   bool repeatableCommand() const;
   void updateConfirmEnabled();
+  // Middle click accepts (mitcad#4136, OcctViewer::setMiddleClickAccepts):
+  // whether a still middle click in the view is OK now (a command panel
+  // open, a 2D sketch tool or value editor, a 3D sketch tool), and that OK:
+  // the panel's OK or Enter in the sketch tool, never Finish Sketch nor a
+  // repeat.
+  bool middleClickAccepts() const;
+  void acceptByMiddleClick();
   // Starts the last command again (repeatCommand) and logs it, naming the
   // key that did it (`Repeat Extrude (Enter)`; none from the command
   // search or MCP), with `repeat <id>` among the error report's recent
@@ -1324,6 +1361,18 @@ private:
   // and the card's text.
   void updateIdleHighlights();
   void updateIdleCard();
+  // What sketch `uid` lies on (mitcad#4296, sketchPlaneText): read from its
+  // definition when first asked after a change of the design and kept
+  // (m_sketchPlaneTexts); empty for a 3D sketch or another feature. While
+  // the model computes, the line known before the change
+  // (m_lastSketchPlaneTexts), so the Sketch Palette's line does not blink
+  // away and back. Its rich text line, in the warning colour when the
+  // plane or face is gone.
+  SketchPlaneText sketchPlaneLine(const QString& uid);
+  // After a change of the design or of the origin planes' names: the lines
+  // read again when next asked, the old ones kept for while it computes.
+  void forgetSketchPlaneTexts();
+  QString sketchPlaneHtml(const SketchPlaneText& plane) const;
   // Preferences › Display's Selection color and Selected line width changed
   // (mitcad#1803, view/SelectionLook.hpp): the view's highlights, the idle
   // selection in the new colour and sketch mode's overlay drawn anew.
@@ -1615,14 +1664,18 @@ private:
   // The Flex item a view item is of (its body, a face, an edge or a vertex
   // of it), when it is one before the marker; empty otherwise.
   QString flexItemOf(const SelectionItem& item) const;
-  // A click of the view (onPicked): true when it was the second click of a
-  // double-click on a Flex item, which opened its edit session (owner
-  // 14.11.2026: a single click only selects it).
-  bool flexDoubleClicked(const Selection& items, Qt::KeyboardModifiers modifiers, quint64 click);
+  // A click of the view in Idle (onPicked): true when it was the second
+  // click of a double-click on one item with no modifier, which opened the
+  // edit of the feature that made it: a Flex item's edit session (any of
+  // its body, faces, edges, vertices; owner 14.11.2026: a single click
+  // only selects it), any other feature's where the context menu's Edit
+  // <feature> offers it (editableFeatureOf, mitcad#4143: a face, a body, a
+  // construction item). False otherwise: the click selects.
+  bool featureDoubleClicked(const Selection& items, Qt::KeyboardModifiers modifiers, quint64 click);
   // The edit session's preview was drawn: the handles read it again.
   void flexSessionPreviewShown();
-  QString m_flexClickUid;     // the Flex item the last click was on
-  quint64 m_flexClickNumber = 0;
+  QString m_editClickUid;     // the feature the last click's item was made by
+  quint64 m_editClickNumber = 0;
   flex::FlexEditController* m_flexEdit = nullptr;
 
   // Let It Hang (mitcad#1713, MainWindowGravity.cpp,
@@ -1904,6 +1957,9 @@ private:
   // written, and `required` says why (`failure`, empty when cancelled), so
   // that the caller writes nothing over those bytes.
   bool writeFile(const QString& path, const QString& description = QString(), VersionRecord* required = nullptr);
+  // A save's failure as the user was told it, kept in the recent actions
+  // so that a report sent after it carries it (mitcad#4218).
+  void noteSaveFailure(const QString& failure);
   // What follows writing the document's design file (`content`) to path:
   // the document is that file's now (mark_saved) and its autosave goes.
   // `preview`: the 3D view as the save wrote it into the file, for the
@@ -3113,6 +3169,10 @@ private:
   // faces, edges and vertices, and a component's bodies where its
   // occurrence places them (the root's: every body).
   QStringList exportBodies(const Selection& items) const;
+  // The placements of those bodies "Selected bodies" writes (mitcad#4107,
+  // files/MainWindowSaveAsMesh.cpp): `export`'s `occurrences`, the
+  // occurrences the items were picked in (meshItemsOccurrences).
+  QJsonObject selectionExportOccurrences(const Selection& items) const;
   // The bodies and faces the context menu's Appearance… gives the
   // Appearance tool (mitcad#1059): those the selection stands for (bodies,
   // faces, and the bodies of edges and vertices), each once.
@@ -3548,6 +3608,12 @@ private:
   // file for each component that took its changed file, a warning for one
   // that could not.
   void showLinkMessages(const QJsonArray& messages);
+  // The lines a model command's answer gives of designs linked with their
+  // components and options read again (mitcad#4253, its `link_messages`:
+  // Edit Options or a parameter edit dropped a placement's own value),
+  // shown as Update Link shows its lines, and logged. `command`: the model
+  // command's name.
+  void noteLinkMessages(const QString& command, const QJsonObject& result);
   // The linked files that changed since the design took their bodies (all,
   // or those that are `file`): "<file> changed" with Update in the band.
   // Nothing is updated on its own. Later, when the model is busy.
@@ -3679,6 +3745,12 @@ private:
   // Its measurements of faces, edges and bodies as last logged ("Idle card
   // measurements: …", mitcad#2787).
   QString m_loggedIdleMeasurements;
+  // What the sketches lie on (mitcad#4296, sketchPlaneLine), by sketch uid;
+  // cleared with each refresh of the design. The idle card's lines last
+  // logged ("Idle card sketch plane: …").
+  QHash<QString, SketchPlaneText> m_sketchPlaneTexts;
+  QHash<QString, SketchPlaneText> m_lastSketchPlaneTexts; // before the last change
+  QString m_loggedIdlePlane;
   // A body's print bed face shown while a face's context menu is open
   // (mitcad#731; invalid: none).
   SelectionItem m_printBedShown;
@@ -3856,6 +3928,13 @@ private:
   // seen along it, to a DXF file the user names; false when cancelled or
   // refused (its panel then stays open, mitcad#1963).
   bool exportFaceDxf(const SelectionItem& face);
+  // Whether Export Face as DXF… takes the face, in its panel and the
+  // face's right-click (mitcad#4205): a flat face, or one the model lays
+  // flat by its surface (a cylinder, a cone, an oblique cone: the body's
+  // face through geometry::develops_flat); and what a click on another
+  // face says, in words true for it (curved two ways only where it is).
+  bool exportsAsDxf(const SelectionItem& item) const;
+  QString faceDxfRefusal(const SelectionItem& item) const;
   // Nest Flat Patterns… (Laser, mitcad#2553): the sheet-metal parts
   // chosen with their copies onto a new or a design's cut sheet, nested,
   // in one undo step; the cut sheet then opens. Logs "Nest Flat Patterns:
@@ -5314,6 +5393,19 @@ private:
   // The bodies at an `explode_view` answer's places (with `placements`);
   // `lines` its trail lines in the design. The bodies moved.
   static int placeExploded(const QJsonObject& explode, std::vector<BodyDisplay>& bodies, std::vector<float>& lines);
+
+  // The library looks' texture sets on the internet (mitcad#4092,
+  // MainWindowLibraryTextures.cpp, materials/LibraryTextures.hpp): a look
+  // that becomes used in the design gets its set, from the texture cache or
+  // fetched, embedded with embed_library_texture once the model is idle.
+  // displayBodies tells it the looks used at each full refresh.
+  void setUpLibraryTextures();
+  void noteLibraryLooks(const QJsonArray& appearances, const QSet<QString>& used) const;
+  QString embedLibraryTexture(const QString& look, const QJsonObject& texture);
+  LibraryTextures* m_libraryTextures = nullptr;
+
+public:
+  LibraryTextures* libraryTextures() override { return m_libraryTextures; }
 };
 
 } // namespace mitcad

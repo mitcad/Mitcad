@@ -1670,11 +1670,15 @@ impl<K: Kernel> Document<K> {
             .unwrap_or("Inserted")
             .to_owned();
         let wanted = options.name.clone().unwrap_or(stem);
-        if options.parts.is_some() && !options.link {
-            return Err(invalid(
-                "only a linked design takes chosen parts; a copy takes the whole design",
-            ));
-        }
+        // A copy of chosen parts only (mitcad#4094, `copy_parts.rs`): what
+        // to take out of the whole copy, worked out before anything
+        // changes.
+        let parts_copy = match (&options.parts, options.link) {
+            (Some(input), false) => Some(super::copy_parts::plan(&source, input)?),
+            _ => None,
+        };
+        let depth = self.undo_depth();
+        let mut copied_map: Option<ComponentCopy> = None;
         // A design whose root holds nothing of its own and one component
         // (a new design's shape) comes in as that component, copied or
         // linked whole (mitcad#2429, GitHub mitcad/Mitcad#618).
@@ -1781,7 +1785,8 @@ impl<K: Kernel> Document<K> {
             let recorded = recorded_link_path(path, &resolved, options.base.as_deref());
             self.remember_link_folder(&recorded, options.base.as_deref());
         }
-        self.apply(|state| {
+        let step = label.clone();
+        let inserted = self.apply(|state| {
             let name = match &options.name {
                 Some(name) => {
                     state.check_component_name(name, ComponentUid(u32::MAX))?;
@@ -1851,7 +1856,13 @@ impl<K: Kernel> Document<K> {
                         None,
                         CopySource::Document(resolved.parent()),
                     )?;
-                    super::mounts::copied_mounts(state, made, &listed, &copy)
+                    let frames = super::mounts::copied_mounts(state, made, &listed, &copy);
+                    // Chosen parts of the copy are kept from it next
+                    // (mitcad#4094).
+                    if parts_copy.is_some() {
+                        copied_map = Some(copy);
+                    }
+                    frames
                 }
             };
             if let Some(rows) = &purchased {
@@ -1878,8 +1889,14 @@ impl<K: Kernel> Document<K> {
                 reused: false,
                 others: Vec::new(),
             };
-            Ok((label, inserted))
-        })
+            Ok((step, inserted))
+        })?;
+        // Only the chosen parts of a copy stay (mitcad#4094), in the
+        // insert's undo step.
+        if let (Some(plan), Some(copy)) = (&parts_copy, &copied_map) {
+            self.keep_copied_parts(plan, &inserted, copy, depth, &label)?;
+        }
+        Ok(inserted)
     }
 
     /// Copies another document's design (its root component with its

@@ -45,10 +45,11 @@ wait-idle
 
 # 3. An orbit off the face: perspective, as large at the target.
 capture-view-height front
+capture-view-orientation front_orientation
 mark
 drag 45 50 58 56 middle shift
 wait-log '^Camera direction .* [(]perspective, perspective with orthographic faces[)]$' 30
-expect-no-log '^Camera direction -?0 1 -?0 up '
+expect-view-orientation ${front_orientation} changed
 expect-view-zoom ${front} unchanged
 wait-idle
 

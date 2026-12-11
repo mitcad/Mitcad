@@ -8,6 +8,9 @@
 // Esc or Cancel takes the whole session back, Undo takes its last change
 // back. A single click only selects the item, as any body. Esc and Delete go
 // to the handles first (MainWindow::cancel, keyPressEvent).
+// featureDoubleClicked: the double-click in the view, for a Flex item and
+// for any other feature's item (mitcad#4143, app/COMMANDS.md "Double-click
+// in the view edits the feature").
 #include "MainWindow.hpp"
 
 #include <QApplication>
@@ -108,26 +111,54 @@ QString MainWindow::selectedFlexItem() const {
   return uid;
 }
 
-bool MainWindow::flexDoubleClicked(const Selection& items, Qt::KeyboardModifiers modifiers, quint64 click) {
+bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifiers modifiers, quint64 click) {
   // (A click comes in two reports with one number: the second is no click.)
-  if (click != 0 && click == m_flexClickNumber) {
+  if (click != 0 && click == m_editClickNumber) {
     return false;
   }
-  const QString uid = items.size() == 1 && modifiers == Qt::NoModifier ? flexItemOf(items.front()) : QString();
+  // The feature the clicked item was made by: a Flex item's (its body, a
+  // face, an edge or a vertex of it), else the one the context menu's
+  // Edit <feature> would open (SelectionItem::creatingFeature: a face's,
+  // a body's, a construction item's; an edge, a vertex or a sketch curve
+  // names none, mitcad#4143). Only read here; whether it has an editor is
+  // asked on the second click (a model query, not one for every click).
+  QString uid;
+  bool flex = false;
+  if (items.size() == 1 && modifiers == Qt::NoModifier) {
+    uid = flexItemOf(items.front());
+    flex = !uid.isEmpty();
+    if (!flex) {
+      uid = items.front().creatingFeature();
+    }
+  }
   // The second click of a double click as the system classed the mouse
   // events, by their own times (OcctViewer::clickWasDoubleClick), not by
   // when the picks are handled here: the first click's selection may take
   // longer than the double-click interval under load (mitcad#2189: half a
   // second for its card), and the second click's pick then came too late
-  // by the clock and took the selection away instead.
-  const bool second = !uid.isEmpty() && uid == m_flexClickUid && m_viewer->clickWasDoubleClick();
-  m_flexClickNumber = click;
+  // by the clock and took the selection away instead. A double-tap that
+  // the system classes as a double click is one too.
+  const bool second = !uid.isEmpty() && uid == m_editClickUid && m_viewer->clickWasDoubleClick();
+  m_editClickNumber = click;
   if (!second) {
-    m_flexClickUid = uid;
+    m_editClickUid = uid;
     return false;
   }
-  m_flexClickUid.clear();
-  qDebug().noquote() << QStringLiteral("Flex: double-click on %1 opens its edit session").arg(uid);
+  m_editClickUid.clear();
+  if (flex) {
+    qDebug().noquote() << QStringLiteral("Flex: double-click on %1 opens its edit session").arg(uid);
+    editFeature(uid);
+    return true;
+  }
+  // As the context menu's Edit <feature> (editableFeatureOf): a feature
+  // with no editor is not opened, and the second click selects as any
+  // click does.
+  QString name;
+  if (editableFeatureOf(items.front(), &name).isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Double-click on an item of %1: no edit to open").arg(uid);
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("Double-click on an item of %1 opens Edit %2").arg(uid, name);
   editFeature(uid);
   return true;
 }

@@ -225,6 +225,14 @@ pub struct StoredFile {
     healed: Arc<Mutex<HashMap<usize, Option<SharedPtr<F3dBuilt>>>>>,
     /// The design's mesh bodies, placed (mitcad#1366, [`read_meshes`]).
     meshes: Vec<mitcad_import::StoredMesh>,
+    /// Variants of the bodies of blobs without a history that are below
+    /// their top level and are one face each (mitcad#4225): a `.smb` blob
+    /// saves each face the design refers to as a body of that face, which
+    /// is in no state; an input whose face no history state holds takes
+    /// one as its stored copy (`_f3d.stored_copy`). Converted while the
+    /// blob is read, as the inputs are found at the same time (from the
+    /// dump before they are), so which ones they name is not known yet.
+    copies: Vec<usize>,
 }
 
 /// The smallest body (faces) whose build reuses healed faces
@@ -458,6 +466,7 @@ impl StoredFile {
             heirs: Vec::new(),
             healed: Arc::new(Mutex::new(HashMap::new())),
             meshes: read_meshes(doc, dump),
+            copies: Vec::new(),
         };
         // The threads converting the bodies, shared with the large bodies
         // healed while the file is read (mitcad#245), which take at most
@@ -598,6 +607,20 @@ impl StoredFile {
                         .collect();
                     b.states.push((i64::MIN, ids));
                     geometry.plain.push(index);
+                    // The faces the design refers to, each a body below
+                    // the top level (mitcad#4225): converted beside the
+                    // blob's state, never part of it, for the inputs that
+                    // take them as stored copies.
+                    for (r, top) in convert::body_records(&file) {
+                        if top {
+                            continue;
+                        }
+                        let body = convert::convert_body(&file, r, &options);
+                        if body.body.faces.len() == 1 {
+                            let v = geometry.variant(index, body);
+                            geometry.copies.push(v);
+                        }
+                    }
                     None
                 }
             };
@@ -1411,6 +1434,7 @@ impl F3dGeometry {
             let variant = &file.variants[v];
             if file.lost_faces(v) {
                 broken += 1;
+                trace_lost_faces(file, v);
             }
             let blob = &file.blobs[variant.blob];
             let name = blob.entry.rsplit('/').next().unwrap_or(&blob.entry);
@@ -1441,6 +1465,36 @@ fn trace_body(file: &StoredFile, variant: usize, what: &str) {
         entry.rsplit('/').next().unwrap_or(entry),
         v.record,
         file.body(variant).body.faces.len()
+    );
+}
+
+/// Traces why a variant's body counts as having lost faces in the
+/// conversion (`MITCAD_IMPORT_TRACE`; mitcad#3992).
+fn trace_lost_faces(file: &StoredFile, variant: usize) {
+    if std::env::var_os("MITCAD_IMPORT_TRACE").is_none() {
+        return;
+    }
+    let v = &file.variants[variant];
+    let entry = &file.blobs[v.blob].entry;
+    let body = file.body(variant);
+    let c = &body.check;
+    eprintln!(
+        "import: body {}#{} ({} faces) lost faces in the conversion: {} skipped faces, {} \
+         unknown edges, {} unpaired coedges, {} open loops, {} vertex gaps (largest {:.2e} mm), \
+         solid {}, {} free edges; issues {:?}; check {:?}",
+        entry.rsplit('/').next().unwrap_or(entry),
+        v.record,
+        body.body.faces.len(),
+        body.skipped_faces,
+        body.unknown_edges,
+        c.unpaired_coedges,
+        c.open_loops,
+        c.vertex_mismatches,
+        c.max_vertex_gap,
+        body.body.is_solid(),
+        c.free_edges,
+        body.issues.iter().take(6).collect::<Vec<_>>(),
+        c.messages.iter().take(6).collect::<Vec<_>>(),
     );
 }
 
@@ -2246,6 +2300,27 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
             }
         }
         out
+    }
+
+    // Stored copies of bodies (mitcad#4069) and of faces (mitcad#4225, the
+    // bodies below a blob's top level that inputs name).
+    fn stored_copy(&mut self, source: &str) -> Option<StoredBody<SharedPtr<Shape>>> {
+        let (entry, record) = source.rsplit_once('#')?;
+        let record: usize = record.parse().ok()?;
+        let file = &self.file;
+        let in_blob = |v: &usize| {
+            let e = &file.blobs[file.variants[*v].blob].entry;
+            e.rsplit('/').next().unwrap_or(e) == entry
+        };
+        let variant = file
+            .plain
+            .iter()
+            .flat_map(|&b| file.blobs[b].states[0].1.iter().copied())
+            .chain(file.copies.iter().copied())
+            .filter(in_blob)
+            .find(|&v| file.variants[v].record == record)?;
+        let (mut bodies, _) = self.bodies(&[variant]);
+        bodies.pop()
     }
 }
 
@@ -3081,7 +3156,13 @@ fn prepare(path: &str, options: &TimelineOptions) -> Result<Prepared, ApiError> 
         && !options.no_references
         && let Some(dump) = decoded.dump.as_ref()
     {
-        let files = crate::f3d_references::external_files(path, &label, options, dump);
+        let (files, other_versions) =
+            crate::f3d_references::external_files(path, &label, options, dump);
+        // The derives made in a version of their source design that is not
+        // at hand (mitcad#4185).
+        if let Some(dump) = decoded.dump.as_mut() {
+            mitcad_import::derive::mark_sources_of_other_versions(dump, &other_versions);
+        }
         if !files.is_empty() {
             let clock = Instant::now();
             let documents: Vec<mitcad_f3d_design::inputs::ExternalFile<'_>> = files
@@ -3583,6 +3664,8 @@ impl Document {
                 .as_ref()
                 .map(|d| crate::f3d_references::context_derives(path, &prepared.label, options, d))
                 .unwrap_or_default(),
+            // Documents found only at another version (mitcad#4035).
+            other_versions: references.other_versions().to_vec(),
             learn: options
                 .learn
                 .clone()

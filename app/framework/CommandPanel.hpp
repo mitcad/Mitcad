@@ -123,6 +123,9 @@ public:
   // whole, opening a folded section it is in; false if not shown or
   // disabled.
   bool focusValue(const QString& key) override;
+  // As focusValue, marked as given (mitcad#4142): its first key that types
+  // goes to givenValueTyped, as the first value field's does.
+  bool focusValueGiven(const QString& key) override;
   // The label of a value edited over the 3D view (mitcad#3828): in the
   // accent and underlined while `on`, its width unchanged; logged as
   // "Panel <command> label <key> highlighted: <label>" and "… unhighlighted".

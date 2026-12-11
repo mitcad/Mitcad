@@ -342,10 +342,15 @@ pub(super) fn setbacks_on<K: Kernel>(
         let distance = ctx.param(setback.distance)?;
         check_setback_distance(distance)
             .map_err(|e| format!("{}: {e}", ctx.param_name(setback.distance)))?;
-        found.push(CornerSetback {
-            vertex: ctx.vertex_on(shape, &setback.vertex)?,
-            distance,
-        });
+        // A vertex not found is about that corner, painted there, so that
+        // a command listing it is refused (mitcad#4000).
+        let vertex = ctx.vertex_on(shape, &setback.vertex).map_err(|e| {
+            crate::notice::about_place(
+                crate::notice::NoticePlace::vertex(setback.vertex.to_string()),
+                &e,
+            )
+        })?;
+        found.push(CornerSetback { vertex, distance });
     }
     Ok(found)
 }

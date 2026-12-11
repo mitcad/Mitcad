@@ -3218,8 +3218,8 @@ ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& s
       while (before < order.size() && place(order[before]) <= middle) {
         ++before;
       }
-      const std::size_t first = std::min(std::max<std::size_t>(before, 1), order.size() - 1) - 1;
-      pairs.emplace_back(order[first], order[first + 1]);
+      const std::size_t lower = std::min(std::max<std::size_t>(before, 1), order.size() - 1) - 1;
+      pairs.emplace_back(order[lower], order[lower + 1]);
     }
   } else if (!rails.empty()) {
     const auto ahead = [&](double from, double to) { return std::fmod(to - from + 2 * length, length); };

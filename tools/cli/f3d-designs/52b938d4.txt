@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A post with a flange 1 thick at its foot (28 items, mitcad#3990, the
+# seventh link of the fillet and chamfer fallback chain): the post's
+# foot on the flange is chamfered 1, which takes the flange's top away,
+# and the flange's bottom rim is then rounded with 2 (#17), taller than
+# the flange's side. The kernel's ball ran past the side's top edge
+# over the chamfer into the corner at the post (89.95 mm³ taken away)
+# and the rounding fell back to a ring that cut the chamfer (32.33, the
+# file 20.70); the ball rolls on the side's top edge now (port patch
+# 3689), as the file's does. Every item parametric but the component's
+# occurrence (#8) and the fastener (#25), which only place occurrences.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#26,#27
+volume tolerance: 1e-4

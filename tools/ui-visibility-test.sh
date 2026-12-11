@@ -32,11 +32,12 @@
 # The same design with a component (Part, its body across the origin) and
 # the root active:
 #   - Create Sketch shows the origin planes too, the Origin folder's light
-#     bulb off and unchanged; they lie behind the bodies for the pick: a
-#     click on Part's top face, which XZ and YZ run through and XY lies
-#     below, picks the face; the design's origin is hidden again in the
-#     sketch.
-#   - A click on XZ beside the bodies picks the plane; after the pick the
+#     bulb off and unchanged; drawn over the bodies for the pick
+#     (mitcad#4299), at their size on the screen: a click on Part's top
+#     face, which XZ and YZ run through and XY lies below, beside the
+#     planes' squares picks the face; the design's origin is hidden again
+#     in the sketch.
+#   - A click on XZ picks the plane; after the pick the
 #     origin is hidden again, as its light bulb is off.
 #   - The Origin folder's light bulb switched on during the pick: XY can be
 #     picked, and the origin stays shown in the sketch, as the bulb says.
@@ -292,11 +293,11 @@ expect_none "Design origin hidden in the view" "the shown origin stayed shown du
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
-echo "--- A design with a component: the origin planes shown, behind the bodies (mitcad#844)"
-# The origin as 100 mm Centered squares, which reach out beside the
-# blocks as the checks below expect (mitcad#1748: the default 80 px
-# Corner squares lie under Part).
-ui_origin_in_millimeters
+echo "--- A design with a component: the origin planes shown, over the bodies (mitcad#844, mitcad#4299)"
+# The origin at its default size on the screen (80 px Corner squares):
+# drawn over the bodies while Create Sketch waits for a plane, so that
+# Part, built over the origin, no longer hides them, and small enough that
+# Part's top face shows beside them (100 mm squares would cover it all).
 ui_start_app --open "$PARTS"
 ui_step "fit (F6)"                       ui_key F6
 ui_expect_log "Bodies shown: " "the blocks shown"
@@ -308,14 +309,15 @@ ui_expect_new "$ORIGIN_SHOWN" "the design's origin shown for the pick, its light
 ui_expect_new "Datum xy at" "the XY plane can be picked"
 ui_expect_new "Pick face F4.b0/F4:end(" "Body2's top face can be picked"
 # Part's body lies across the origin: XZ and YZ run through it, XY lies
-# below it, so a plane is in front of or behind each point of its top face.
+# below it; its top face is picked beside the planes' squares, which a
+# click inside takes (mitcad#4299).
 ui_expect_new "Pick face F7.b0/F7:end(" "Part's top face, which the origin planes run through, can be picked"
 ui_mark
 ui_step "activate Part (radio)"          ui_click_logged "Browser radio Root/Part:1"
 ui_expect_new "Create Sketch is waiting for a plane: pick one or press Esc." "other browser actions wait for the plane pick"
 expect_none "Activated Part" "Part not activated"
 ui_step "pick Part's top face"           ui_click_pick "face F7.b0/F7:end("
-ui_expect_new 'Sketch started on {"body":"F7.b0","face":"F7:end(' "the face is picked, not the plane through it"
+ui_expect_new 'Sketch started on {"body":"F7.b0","face":"F7:end(' "the face is picked beside the planes' squares"
 ui_expect_new "$ORIGIN_HIDDEN" "the design's origin hidden again in the sketch"
 expect_none "Visibility Root/Origin" "the Origin's light bulb not changed"
 ui_mark

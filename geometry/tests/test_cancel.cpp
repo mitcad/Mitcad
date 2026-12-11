@@ -6,7 +6,9 @@
 // and throws Cancelled, also while a thread builds its tools on all cores
 // (mitcad#843); the scope restores the source before it, and a
 // source that never says yes changes nothing. A kernel step built within
-// a time (mitcad#3614) stops once the time is up, as on a request.
+// a time (mitcad#3614) stops once the time is up, as on a request. A
+// plane's section of a body (mitcad#4098) stops between its faces and
+// inside each face's section.
 
 #include <atomic>
 #include <chrono>
@@ -22,6 +24,7 @@
 #include "../src/util.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/sketch_ref.hpp"
 
 namespace test {
 namespace {
@@ -256,6 +259,53 @@ void test_build_within() {
   CHECK(throws_with([&] { detail::build_within(*cancelled, 60.0); }, "cancelled"));
 }
 
+// A plane's section of a body's faces (section_curves, the sketch's section
+// snaps; mitcad#4098) asks its source between the faces and inside each
+// face's section, gives the same curves when nothing stops it, and stops
+// where the source says yes, throwing Cancelled, with the faces after it
+// not cut.
+void test_section_stops() {
+  const ShapePtr threaded = modeled_thread(*rod(6), m10());
+  // The plane through the rod's axis cuts every helical face of the thread
+  // (at 45 degrees, away from the side's seam).
+  const gp_Pnt origin(0, 0, 3);
+  const gp_Dir normal(1, 1, 0);
+  const std::size_t plain = section_curves(*threaded, "", origin, normal).size();
+  CHECK(plain > 0);
+  CountingSource never(std::numeric_limits<long>::max());
+  std::size_t asked_curves = 0;
+  {
+    const CancelScope scope(never);
+    asked_curves = section_curves(*threaded, "", origin, normal).size();
+  }
+  CHECK(asked_curves == plain);
+  const long total = never.asked();
+  std::printf("cancel: the section of a threaded rod's %d faces asks its source %ld times\n",
+              threaded->face_count(), total);
+  // Once between each two faces at least, and inside their sections.
+  CHECK(total > threaded->face_count());
+
+  // Yes halfway through: it stops there.
+  CountingSource halfway(total / 2);
+  bool cancelled = false;
+  try {
+    const CancelScope scope(halfway);
+    section_curves(*threaded, "", origin, normal);
+  } catch (const Cancelled&) {
+    cancelled = true;
+  }
+  const Clock::time_point end = Clock::now();
+  CHECK(cancelled);
+  CHECK(halfway.asked() < total);
+  CHECK(ms(end - halfway.first_yes()) < 1000);
+
+  // Asked to stop before it starts: it cuts nothing.
+  CancelFlag flag;
+  flag.cancel();
+  const CancelScope scope(flag);
+  CHECK(throws_with([&] { section_curves(*threaded, "", origin, normal); }, "cancelled"));
+}
+
 } // namespace
 
 void cancel_tests() {
@@ -264,6 +314,7 @@ void cancel_tests() {
   guarded("test_cancel_from_another_thread", test_cancel_from_another_thread);
   guarded("test_cancel_tools_in_parallel", test_cancel_tools_in_parallel);
   guarded("test_build_within", test_build_within);
+  guarded("test_section_stops", test_section_stops);
 }
 
 } // namespace test

@@ -114,11 +114,12 @@ chamfer() {
   ui_expect_new "Preview Chamfer: ok" "previewed"
   ui_expect_new "Section preview ready at " "the preview's body clipped and handed to the view" 20
   ui_expect_new " (preview)" "the caps follow the preview"
-  # 4 mm (of the 5 mm wall), so that the bevel shows; the Distance field
-  # has the focus with its text selected once the edge is picked.
+  # 4 mm (of the 5 mm wall), so that the bevel shows; typed into the
+  # Distance field clicked in the panel (typing with no click would open
+  # the value editor at the arrow, mitcad#4142, and show in the picture).
   local first=$UI_MARK at px py
   ui_mark
-  ui_step "type 4 mm"                        xdotool type --delay 40 "4"
+  ui_step "type 4 mm"                        ui_type_in "Panel Chamfer input sets.0.distance" "4"
   ui_expect_new "Chamfer Distance: 4 = 4 mm" "the distance 4 mm"
   ui_expect_new "Section preview ready at " "the new preview clipped and handed to the view" 20
   ui_expect_new " (preview)" "the caps follow it"

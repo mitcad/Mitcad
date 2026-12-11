@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A bar with a chamfered boss on its side (19 items, mitcad#4033, the
+# sixteenth link of the fillet and chamfer fallback chain). The boss's
+# ridge rounded with 129 (#11) reaches past both slopes onto the bar's
+# earlier corner roundings: those were cut away whole and the rounding
+# sheared on the bar's slanted sides; they are put back whole now and
+# the rounding ends on the boss's end planes. The creases between that
+# rounding and the corner roundings rounded with 100 (#12) end where the
+# boss's flat end meets the bar's slanted side (four faces at each end):
+# the rounding ends on the boss's end now, bounded by the bar's side,
+# and the faces it leaves there are named after the faces they lie on.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18
+volume tolerance: 1e-4

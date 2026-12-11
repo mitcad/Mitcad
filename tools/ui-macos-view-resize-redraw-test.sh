@@ -10,8 +10,8 @@
 # Windows tests, on the empty design MitCad starts with, in the Floating and
 # the Docked layout. Four resizes, each logged once its size rests as drawn
 # again at the view's size, a zoom and a restore, then Top turns the
-# camera. On macOS a resize keeps the view's samples (only Windows draws it
-# without multisampling while the size changes).
+# camera. On macOS a resize keeps the view's samples, as on Linux and
+# Windows.
 # Usage: tools/ui-macos-view-resize-redraw-test.sh <app> <output directory>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

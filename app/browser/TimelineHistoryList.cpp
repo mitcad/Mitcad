@@ -24,6 +24,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
+#include <QPersistentModelIndex>
 #include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
@@ -131,6 +132,12 @@ TimelineHistoryList::TimelineHistoryList(TimelineWidget& owner) : QTreeWidget(&o
     viewport()->update();
     TestSync::singleShot(0, &m_owner, [owner = &m_owner] { owner->logLayout(); });
   });
+  // The rows' height as Preferences › Display › History list row spacing
+  // has it (mitcad#4121), every window's list at once on a change.
+  m_spacing = historyRowSpacing();
+  browserRows::setSpacing(m_delegate, m_spacing);
+  connect(&BrowserPreferencesNotifier::instance(), &BrowserPreferencesNotifier::historyRowSpacingChanged, this,
+          [this] { setRowSpacing(historyRowSpacing()); });
   // A name typed into a row's editor: the feature renamed as the strip's
   // editor does (after the edit has ended: the rows are made again).
   connect(this, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* row, int column) {
@@ -465,8 +472,43 @@ int TimelineHistoryList::contentHeight() const {
     const QTreeWidgetItem* top = topLevelItem(t);
     rows += 1 + (top->isExpanded() ? top->childCount() : 0);
   }
-  const int row = std::max(sizeHintForRow(0), fontMetrics().height() + 8);
+  // Standard as it always was; Compact and Comfortable (mitcad#4121) the
+  // rows' own height, which keeps the icon and the name whole.
+  const int hinted = sizeHintForRow(0);
+  const int row = m_spacing == BrowserRowSpacing::Standard || hinted <= 0
+                      ? std::max(hinted, fontMetrics().height() + 8)
+                      : hinted;
   return std::max(1, rows) * row + 2 * frameWidth() + 4;
+}
+
+void TimelineHistoryList::setRowSpacing(BrowserRowSpacing spacing) {
+  if (spacing == m_spacing) {
+    return;
+  }
+  m_spacing = spacing;
+  // The row at the top of a scrolled list stays at the top (scrolled per
+  // pixel, the same scroll value would show other rows); the selection,
+  // the current row and the groups' folding are the items' own and stay.
+  const QPersistentModelIndex top =
+      verticalScrollBar()->value() > 0 ? QPersistentModelIndex(indexAt(QPoint(1, 1))) : QPersistentModelIndex();
+  browserRows::setSpacing(m_delegate, spacing);
+  doItemsLayout();
+  if (top.isValid()) {
+    scrollTo(top, QAbstractItemView::PositionAtTop);
+  }
+  viewport()->update();
+  updateGeometry();
+  // The card's height for the rows, and the places logged again.
+  emit m_owner.listHeightChanged();
+  TestSync::singleShot(0, &m_owner, [owner = &m_owner] { owner->logLayout(); });
+}
+
+int TimelineHistoryList::shownRowHeight() const {
+  if (topLevelItemCount() == 0) {
+    return 0;
+  }
+  const int laid = rowHeight(indexFromItem(topLevelItem(0), 0));
+  return laid > 0 ? laid : std::max(0, sizeHintForRow(0));
 }
 
 QTreeWidgetItem* TimelineHistoryList::lastShownRow() const {
@@ -595,6 +637,13 @@ QStringList TimelineHistoryList::layoutLines() const {
     const QPoint host = place(at);
     lines << QStringLiteral("%1 at %2,%3").arg(what).arg(host.x()).arg(host.y());
   };
+  // The rows' spacing and the height it gives them (mitcad#4121), as the
+  // Browser logs its own.
+  if (const int height = shownRowHeight(); height > 0) {
+    lines << QStringLiteral("History list row spacing %1: rows %2 px high")
+                 .arg(browserRowSpacingId(m_spacing))
+                 .arg(height);
+  }
   for (QTreeWidgetItemIterator it(const_cast<TimelineHistoryList*>(this)); *it != nullptr; ++it) {
     QTreeWidgetItem* row = *it;
     if (row->parent() != nullptr && !row->parent()->isExpanded()) {

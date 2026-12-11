@@ -109,10 +109,37 @@ pub mod ffi {
             source: &[SweepCurve],
             distance: f64,
         ) -> Result<Vec<CrossingCurve>>;
+
+        /// The curve on the face `face` of `shape` through `points` with
+        /// its ends held (mitcad#4145, `geometry::curve_on_face` with its
+        /// ends): `ends` the start's and the end's seven values each, as
+        /// `held_end` writes them.
+        fn curve_on_face_with_ends(
+            shape: &Shape,
+            face: &str,
+            points: &[f64],
+            ends: &[f64],
+        ) -> Result<CrossingCurve>;
     }
 }
 
 use mitcad_model::Curve3;
+
+/// One held end of a curve on a face for the bridge (mitcad#4145): the
+/// hold (0 free, 1 at its point, 2 tangent, 3 curvature), the direction's
+/// three values and the curvature vector's three.
+pub fn held_end(end: &mitcad_model::kernel::FaceCurveEnd) -> [f64; 7] {
+    use mitcad_model::kernel::FaceCurveHold;
+    let hold = match end.hold {
+        FaceCurveHold::Free => 0.0,
+        FaceCurveHold::Point => 1.0,
+        FaceCurveHold::Tangent => 2.0,
+        FaceCurveHold::Curvature => 3.0,
+    };
+    let [tx, ty, tz] = end.tangent;
+    let [kx, ky, kz] = end.curvature;
+    [hold, tx, ty, tz, kx, ky, kz]
+}
 
 pub fn curve(c: &ffi::CrossingCurve) -> Curve3 {
     match c.kind {

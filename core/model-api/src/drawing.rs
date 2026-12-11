@@ -555,8 +555,10 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     place: [0.0, 0.0],
                     scale: Some(1.0),
                     style: Some(ViewStyle {
-                        // A section shows no hidden edges.
-                        hidden_lines: style.hidden_lines && name.is_some(),
+                        // A section shows no hidden edges; an isometric
+                        // view starts without them (mitcad#4116).
+                        hidden_lines: style.hidden_lines
+                            && name.is_some_and(|n| n != ViewName::Iso),
                         ..style
                     }),
                     label: None,
@@ -578,6 +580,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     hidden: false,
                     scope: None,
                     frame: Default::default(),
+                    isometric_hidden_lines: false,
                 };
                 sheet.views.push(view.clone());
                 let mut spec = sheet.spec(view.id).map_err(ApiError)?;

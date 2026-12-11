@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A planar face's Outer and Inner boundary lengths (mitcad#4132): a 30 x 20 x 10 mm plate with through holes of radius 4 at (8, 10) and radius 2 at (22, 10). Its top face: outline 100 mm, holes 12 pi mm, together the total; a side face has no holes and no split. Also the fixture of tools/ui-measure-boundary-split-test.sh."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 30, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [8, 10], "diameter": 8, "height": 30, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [22, 10], "diameter": 4, "height": 30, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 5371.681469282041, "has_face": "F1:top"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:top"}},
+    "result": {"a": {"kind": "face", "area": 537.1681469282041, "boundary_length": 137.69911184307752,
+                     "outer_boundary_length": 100, "inner_boundary_length": 37.69911184307752}}}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:bottom"}},
+    "result": {"a": {"kind": "face", "boundary_length": 137.69911184307752,
+                     "outer_boundary_length": 100, "inner_boundary_length": 37.69911184307752}}}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:side0"}},
+    "result": {"a": {"kind": "face", "area": 300, "boundary_length": 80}}}}
+]

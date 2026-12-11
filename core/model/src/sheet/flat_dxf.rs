@@ -232,8 +232,21 @@ pub fn drawing_with_punches(
             } else {
                 &preset.cut_inner
             };
-            for (i, piece) in joined(pieces).into_iter().enumerate() {
+            // A Tear's slit (mitcad#4052) is one cut line: the contour
+            // closed across its mouth, the line on the contour's layer.
+            let (pieces, tears) = super::flat_tears::collapsed(joined(pieces));
+            for (i, piece) in pieces.into_iter().enumerate() {
                 curves.push((layer.clone(), format!("contour {l} piece {i}"), piece));
+            }
+            for (i, tear) in tears.into_iter().enumerate() {
+                curves.push((
+                    layer.clone(),
+                    format!("contour {l} tear {i}"),
+                    SegmentGeometry::Line {
+                        start: tear.start,
+                        end: tear.end,
+                    },
+                ));
             }
         }
     }
@@ -367,12 +380,16 @@ const MAX_SAMPLES: usize = 512;
 /// The outline of a valid Flat Pattern's `regions` as a cut sheet takes
 /// it (mitcad#1980): each region's exterior and holes, consecutive pieces
 /// of one line or circle joined as the DXF drawing joins them; a curve
-/// that is no line or circle as points along it.
+/// that is no line or circle as points along it. A Tear's slit
+/// (mitcad#4188) is closed across its mouth, as the DXF drawing closes it:
+/// the cut sheet cuts it as the Flat Pattern's `tears` line, once.
 pub fn outline_loops(regions: &[MaterialRegion]) -> Result<Vec<FlatLoop>, String> {
     let mut out = Vec::new();
     for (r, region) in regions.iter().enumerate() {
         for (l, contour) in region.loops.iter().enumerate() {
             let mut exact: Vec<SegmentGeometry> = Vec::new();
+            let mut every: Vec<SegmentGeometry> = Vec::new();
+            let mut sampled: Vec<(SegmentGeometry, FlatPiece)> = Vec::new();
             let mut curved = false;
             let mut pieces: Vec<FlatPiece> = Vec::new();
             for edge in &contour.edges {
@@ -380,6 +397,7 @@ pub fn outline_loops(regions: &[MaterialRegion]) -> Result<Vec<FlatLoop>, String
                     .curve
                     .geometry_piece()
                     .map_err(|e| format!("contour {l} of region {r}: {e}"))?;
+                every.push(piece.clone());
                 match piece {
                     SegmentGeometry::Line { .. }
                     | SegmentGeometry::Arc { .. }
@@ -400,14 +418,38 @@ pub fn outline_loops(regions: &[MaterialRegion]) -> Result<Vec<FlatLoop>, String
                             .map(|i| edge.curve.point(t0 + (t1 - t0) * i as f64 / n as f64))
                             .collect::<Result<Vec<_>, _>>()
                             .map_err(|e| format!("contour {l} of region {r}: {e}"))?;
-                        pieces.push(FlatPiece::Polyline(points));
+                        let points = FlatPiece::Polyline(points);
+                        sampled.push((piece, points.clone()));
+                        pieces.push(points);
                     }
                 }
             }
             // Lines and arcs split at chart seams joined again, as in the
-            // DXF drawing; a loop with other curves keeps its pieces.
+            // DXF drawing, each Tear's notch closed across its mouth; a
+            // loop with other curves keeps its pieces unless it has a
+            // Tear, whose notch is found as `tears` finds it.
             if !curved {
-                pieces = joined(exact).iter().filter_map(flat_piece).collect();
+                let (closed, _) = super::flat_tears::collapsed(joined(exact));
+                pieces = closed.iter().filter_map(flat_piece).collect();
+            } else {
+                let (closed, tears) = super::flat_tears::collapsed(joined(every));
+                // The curves come through as they were: each its points.
+                let closed = closed
+                    .iter()
+                    .map(|piece| {
+                        flat_piece(piece).or_else(|| {
+                            sampled
+                                .iter()
+                                .find(|(geometry, _)| geometry == piece)
+                                .map(|(_, points)| points.clone())
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>();
+                if !tears.is_empty()
+                    && let Some(closed) = closed
+                {
+                    pieces = closed;
+                }
             }
             out.push(FlatLoop {
                 outer: l == 0,

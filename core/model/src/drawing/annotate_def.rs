@@ -596,7 +596,7 @@ pub enum FinishProcess {
 }
 
 /// A surface finish symbol's requirements: the process and the text over
-/// it (`Ra 1.6`).
+/// it (`Ra 1.6`); how it turns on the sheet (mitcad#4170).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SurfaceFinish {
@@ -604,10 +604,49 @@ pub struct SurfaceFinish {
     pub process: FinishProcess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Its turn on the sheet, degrees counter-clockwise from upright
+    /// (mitcad#4170): its own, over standing square to its pick (`stand`).
+    /// None: square to its pick where it stands so, else upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f64>,
+    /// The side of its pick it stands on, square to the pick at its tip
+    /// (mitcad#4170): set when it is added on a view (the side away from
+    /// the material), and when its pick changes. None (a finish of an
+    /// older file, one on the sheet, one on a point): upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stand: Option<FinishSide>,
 }
 
 fn is_any(process: &FinishProcess) -> bool {
     *process == FinishProcess::Any
+}
+
+/// Which side of its pick a surface finish symbol stands on, square to
+/// it (mitcad#4170): left or right of the pick's own direction at its tip
+/// (an edge's from its start to its end, a circle's counter-clockwise, a
+/// round face's outline along its axis), as its view shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishSide {
+    Left,
+    Right,
+}
+
+impl SurfaceFinish {
+    /// Why it cannot be so, if it cannot: its rotation a number of
+    /// degrees, one turn either way at most.
+    pub fn check(&self) -> Result<(), String> {
+        if let Some(rotation) = self.rotation
+            && !(rotation.is_finite() && rotation.abs() <= 360.0)
+        {
+            return Err(
+                "a surface finish symbol turns by a number of degrees, at most a whole turn \
+                 either way"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 // --- Weld symbols (mitcad#2350) ---------------------------------------------
@@ -1062,16 +1101,19 @@ pub struct ViewAnnotation {
     /// rotated. None: along the view's x or y.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<f64>,
-    /// Where a datum label's triangle or a frame's arrow sits along its
-    /// pick (mitcad#1295), or a note's or a balloon's arrow once its tip
-    /// was dragged (mitcad#3186): the fraction of the way from the pick's start,
+    /// Where a datum label's triangle, a frame's arrow or a surface
+    /// finish's tip (mitcad#4109) sits along its pick (mitcad#1295), or a
+    /// note's or a balloon's arrow once its tip was dragged (mitcad#3186):
+    /// the fraction of the way from the pick's start,
     /// by its own direction (an edge from its start to its end, an arc
     /// from its first end to its second, a round face along its axis), 0
     /// to 1; so it keeps its place on the edge when the model or the view
     /// changes. None (older files, a point, a whole circle): the pick's
     /// point nearest `at`. A datum label on a straight edge may sit on the
     /// edge's line beyond its ends (below 0 or above 1, mitcad#1296): it
-    /// then draws its own extension line.
+    /// then draws its own extension line; so may a frame's arrow, a
+    /// surface finish symbol's tip and a weld symbol's arrow once slid
+    /// there (mitcad#4170).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tip_along: Option<f64>,
     /// A datum label's terminator (mitcad#1296); left out: a dot on a
@@ -1332,25 +1374,48 @@ impl AnnotationColor {
     }
 }
 
-/// A text note on the sheet, without a leader.
+/// A text note on the sheet, without a leader; or a surface finish symbol
+/// of the sheet (`finish`, mitcad#4170: a general requirement, a legend's
+/// symbol), its root at `at`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SheetNote {
     /// Unique among the drawing's annotations and text notes.
     pub id: u32,
-    /// Lines split at `\n`.
+    /// Lines split at `\n`; none for a surface finish symbol.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// Where its first line starts on the sheet, mm.
+    /// Where its first line starts on the sheet, mm; a surface finish
+    /// symbol's root.
     pub at: P2,
     /// Its letters' height, mm (3.5 when left out).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
+    /// A surface finish symbol of the sheet (mitcad#4170): upright, or
+    /// turned by its rotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<SurfaceFinish>,
 }
 
 impl SheetNote {
     pub fn check(&self) -> Result<(), String> {
         let at = format!("note {}", self.id);
-        if self.text.trim().is_empty() {
+        if let Some(finish) = &self.finish {
+            let at = format!("surface finish symbol {}", self.id);
+            if !self.text.is_empty() {
+                return Err(format!(
+                    "{at}: a surface finish symbol has no text of its own: its requirement is \
+                     written over it"
+                ));
+            }
+            if finish.stand.is_some() {
+                return Err(format!(
+                    "{at}: a surface finish symbol on the sheet stands upright or at its \
+                     rotation: it has no edge to stand square to"
+                ));
+            }
+            finish.check().map_err(|e| format!("{at}: {e}"))?;
+        } else if self.text.trim().is_empty() {
             return Err(format!("{at}: a note needs a text"));
         }
         if !self.at.iter().all(|v| v.is_finite()) {
@@ -1549,19 +1614,28 @@ impl ViewAnnotation {
         }
         if let Some(t) = self.tip_along {
             match kind {
-                // On the edge's line beyond its ends too (mitcad#1296).
-                AnnotationType::Datum if !t.is_finite() => {
+                // On the edge's line beyond its ends too (mitcad#1296); a
+                // frame's arrow, a finish symbol's tip and a weld symbol's
+                // arrow as well (mitcad#4170).
+                AnnotationType::Datum
+                | AnnotationType::Frame
+                | AnnotationType::Finish
+                | AnnotationType::Weld
+                    if !t.is_finite() =>
+                {
                     return Err("a place along an edge is a number".to_owned());
                 }
-                AnnotationType::Datum => {}
+                AnnotationType::Datum
+                | AnnotationType::Frame
+                | AnnotationType::Finish
+                | AnnotationType::Weld => {}
                 // A note's and a balloon's arrow slid along its pick
-                // (mitcad#3186) stays on it, as a frame's.
-                AnnotationType::Frame | AnnotationType::Note | AnnotationType::Balloon
-                    if !(0.0..=1.0).contains(&t) =>
-                {
+                // (mitcad#3186) stays on it (a frame's and a surface
+                // finish's, kept since mitcad#4109, may run on: above).
+                AnnotationType::Note | AnnotationType::Balloon if !(0.0..=1.0).contains(&t) => {
                     return Err("a place along an edge is a fraction from 0 to 1".to_owned());
                 }
-                AnnotationType::Frame | AnnotationType::Note | AnnotationType::Balloon => {}
+                AnnotationType::Note | AnnotationType::Balloon => {}
                 _ => return Err("this kind of annotation has no place along its edge".to_owned()),
             }
         }
@@ -1631,6 +1705,9 @@ impl ViewAnnotation {
         }
         if self.finish.is_some() && kind != AnnotationType::Finish {
             return Err("only a surface finish symbol has a finish".to_owned());
+        }
+        if let Some(finish) = &self.finish {
+            finish.check()?;
         }
         match (&self.weld, kind) {
             (Some(weld), AnnotationType::Weld) => weld.check()?,

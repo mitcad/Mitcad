@@ -1028,15 +1028,42 @@ pub(super) fn offset(
                 corner_arcs.push((child.clone(), center));
                 continue;
             }
+            if crate::tracing() {
+                let at = |e: &Value| {
+                    Sketch::points_of(e)
+                        .iter()
+                        .map(|p| s.point(p).ok())
+                        .collect::<Vec<_>>()
+                };
+                eprintln!(
+                    "import:   offset {:?} at {distance} mm: {child} {ce} {:?} has no source among {:?}",
+                    c.id,
+                    at(ce),
+                    parents
+                        .iter()
+                        .map(|(p, _)| {
+                            let e = s.entity(p).ok();
+                            (p, e.cloned(), e.map(at))
+                        })
+                        .collect::<Vec<_>>()
+                );
+            }
             return Err(format!("{child} has no source at the distance"));
         };
         taken.insert(parent.clone());
         pairs.push((parent.clone(), child.clone()));
     }
     // Round corners: the offset Mitcad computes from its source chain
-    // (derived), as the file has it.
+    // (derived), as the file has it. Where the file's offset runs on at
+    // other outer corners (mitcad#4016: an arc closes only a corner whose
+    // offsets do not cross), its sharp corners, as an offset of a chain
+    // with a spline is made.
     if !corner_arcs.is_empty() {
-        derived_offset(s, &parents, &pairs, &corner_arcs, value, &mut g)?;
+        if spline_offset::runs_on(s, &parents, &children, distance) {
+            spline_offset::derived(s, &parents, &children, distance, value, &mut g)?;
+        } else {
+            derived_offset(s, &parents, &pairs, &corner_arcs, value, &mut g)?;
+        }
         return Ok((g, dimension));
     }
     for (parent, child) in &pairs {
@@ -1056,6 +1083,7 @@ pub(super) fn offset(
     // as dropped, so that the curves on either side are not taken for
     // neighbours (their joins, the side each curve runs, what vanishes).
     let parent_names: Vec<String> = parents.iter().map(|(p, _)| p.clone()).collect();
+    let shifts = free_end_shifts(s, &pairs);
     let whole = if parent_names.iter().all(|p| taken.contains(p)) {
         None
     } else {
@@ -1082,8 +1110,117 @@ pub(super) fn offset(
     if !dropped.is_empty() {
         record["dropped"] = json!(dropped);
     }
+    if !shifts.is_empty() {
+        if crate::tracing() {
+            eprintln!(
+                "import:   offset {:?}: free ends off their sources' ends: {shifts:?}",
+                c.id
+            );
+        }
+        record["shifts"] = json!(shifts);
+    }
     g.offsets.push(record);
     Ok((g, dimension))
+}
+
+/// A free end's shift this small (mm or radians) is rounding: the end is
+/// on its source's end.
+const SHIFT_ROUNDING: f64 = 1e-9;
+
+/// The free ends of an offset's results that the file has off their
+/// sources' ends (mitcad#4085), as the offset record's `shifts`
+/// (mitcad#2277). A free end is an end of a result that no other curve of
+/// the sketch goes through: an open chain's first and last result ends,
+/// which the user may drag or trim along the result. MitCad's solve starts
+/// such an end at the offset of its source's end and keeps it off there by
+/// its shift: a line's end by a distance along its source's direction
+/// (start to end), its start matched with the source's end it runs from;
+/// an arc's end by an angle from its source end's angle (within half a
+/// turn). Without them the solve put the ends back on their sources' ends
+/// (3 mm off the file's for an open zig-zag offset 0.5 mm, its first end
+/// run on 2.5 mm and its last cut back 3 mm), and the sketch did not solve
+/// to the file's geometry. An end that a constraint holds lists its shift
+/// too; MitCad leaves a held end to its constraints.
+fn free_end_shifts(s: &Sketch<'_>, pairs: &[(String, String)]) -> Vec<Value> {
+    // How many curves of the sketch go through each point.
+    let mut users: HashMap<String, usize> = HashMap::new();
+    for e in s.entities.values().filter(|e| e["type"] != "point") {
+        for p in Sketch::points_of(e) {
+            *users.entry(p).or_default() += 1;
+        }
+    }
+    let ends = |e: &Value| -> Option<[String; 2]> {
+        Some([
+            e["start"].as_str()?.to_owned(),
+            e["end"].as_str()?.to_owned(),
+        ])
+    };
+    let mut shifts = Vec::new();
+    for (parent, child) in pairs {
+        let (Ok(pe), Ok(ce)) = (s.entity(parent), s.entity(child)) else {
+            continue;
+        };
+        let (Some(source), Some(result)) = (ends(pe), ends(ce)) else {
+            continue;
+        };
+        if !result.iter().any(|p| users.get(p) == Some(&1)) {
+            continue;
+        }
+        let (Ok(a), Ok(b), Ok(p), Ok(q)) = (
+            s.point(&source[0]),
+            s.point(&source[1]),
+            s.point(&result[0]),
+            s.point(&result[1]),
+        ) else {
+            continue;
+        };
+        let by: [Option<f64>; 2] = match ce["type"].as_str() {
+            Some("line") => {
+                let Some(along) = unit_div(sub(b, a)) else {
+                    continue;
+                };
+                // The result's start goes with the source's end it runs
+                // from, as MitCad places it.
+                let (from_start, from_end) = if dot(sub(q, p), along) < 0.0 {
+                    (b, a)
+                } else {
+                    (a, b)
+                };
+                [
+                    Some(dot(sub(p, from_start), along)),
+                    Some(dot(sub(q, from_end), along)),
+                ]
+            }
+            Some("arc") => {
+                let Ok((_, center, _)) = s.round(parent) else {
+                    continue;
+                };
+                let angle = |x: P2| {
+                    let v = sub(x, center);
+                    v[1].atan2(v[0])
+                };
+                let turn = |from: P2, to: P2| -> Option<f64> {
+                    if dist(to, center) == 0.0 {
+                        return None;
+                    }
+                    let whole = std::f64::consts::TAU;
+                    let by = (angle(to) - angle(from)).rem_euclid(whole);
+                    Some(if by > whole / 2.0 { by - whole } else { by })
+                };
+                [turn(a, p), turn(b, q)]
+            }
+            _ => continue,
+        };
+        for (point, by) in result.iter().zip(by) {
+            if let Some(by) = by
+                && by.abs() > SHIFT_ROUNDING
+                && users.get(point) == Some(&1)
+            {
+                shifts.push(json!({"point": point, "by": by}));
+            }
+        }
+    }
+    shifts
 }
 
 /// The sources in chain order, the results, the sources without one and

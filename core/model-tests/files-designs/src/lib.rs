@@ -38,3 +38,6 @@ mod sketch_trim_cap_reported_3042_tests;
 // The reporter's design of GitHub mitcad/Mitcad#1344: Perpendicular between
 // a line and a fit point spline at their Coincident (mitcad#3902).
 mod sketch_perpendicular_spline_reported_3902_tests;
+// The reporter's ellipse of GitHub mitcad/Mitcad#1348: a rim drag changes the
+// minor radius its held points leave free (mitcad#3899).
+mod sketch_ellipse_rim_reported_3899_tests;

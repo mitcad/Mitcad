@@ -7,7 +7,10 @@
 //! linked in a row, with values bound to the design's parameters, shared
 //! by two inserts in one row, changed in place and read again; read at
 //! rest whatever drive the file was saved with. Also the copies' fix of
-//! the ticket: occurrences keep their visibility conditions.
+//! the ticket: occurrences keep their visibility conditions. A placement's
+//! own value of a joint that the new options leave out is dropped with
+//! Update Link's line, in the answer of Edit Options and of the parameter
+//! edit that moves a bound value (mitcad#4253).
 
 use std::path::{Path, PathBuf};
 
@@ -148,7 +151,7 @@ fn slide(drive: Option<f64>) -> Document<MockKernel> {
 }
 
 /// The slide written to `slide.mitcad` in a folder of its own.
-fn saved(name: &str, drive: Option<f64>) -> PathBuf {
+pub(crate) fn saved(name: &str, drive: Option<f64>) -> PathBuf {
     let dir = mitcad_model::testing::unique_temp_dir(name);
     write_source(&dir, &slide(drive));
     dir
@@ -164,7 +167,7 @@ fn base(dir: &Path) -> String {
 
 /// The slide inserted linked with `more` (`config`, `parameters`): its
 /// component and occurrence.
-fn insert(
+pub(crate) fn insert(
     doc: &mut Document<MockKernel>,
     dir: &Path,
     more: Value,
@@ -213,7 +216,7 @@ fn at(
 }
 
 /// The linked component's feature made for the slide's `name`.
-fn feature(doc: &Document<MockKernel>, linked: ComponentUid, name: &str) -> FeatureUid {
+pub(crate) fn feature(doc: &Document<MockKernel>, linked: ComponentUid, name: &str) -> FeatureUid {
     doc.features()
         .find(|f| f.component == linked && f.name == name)
         .unwrap_or_else(|| panic!("no {name}"))
@@ -222,7 +225,7 @@ fn feature(doc: &Document<MockKernel>, linked: ComponentUid, name: &str) -> Feat
 
 /// The greatest tx of the linked component's Joint1, as the joints query
 /// gives it.
-fn travel(doc: &Document<MockKernel>, linked: ComponentUid) -> f64 {
+pub(crate) fn travel(doc: &Document<MockKernel>, linked: ComponentUid) -> f64 {
     let uid = feature(doc, linked, "Joint1");
     let joints = query(doc, json!({"query": "joints"}));
     joints["joints"]
@@ -235,7 +238,7 @@ fn travel(doc: &Document<MockKernel>, linked: ComponentUid) -> f64 {
 }
 
 /// The `components` query's row of a component.
-fn listed(doc: &Document<MockKernel>, uid: ComponentUid) -> Value {
+pub(crate) fn listed(doc: &Document<MockKernel>, uid: ComponentUid) -> Value {
     query(doc, json!({"query": "components"}))["components"]
         .as_array()
         .unwrap()
@@ -246,7 +249,11 @@ fn listed(doc: &Document<MockKernel>, uid: ComponentUid) -> Value {
 }
 
 /// The flexible occurrence's own value of a joint's tx.
-fn own_tx(doc: &Document<MockKernel>, occurrence: OccurrenceUid, joint: FeatureUid) -> Option<f64> {
+pub(crate) fn own_tx(
+    doc: &Document<MockKernel>,
+    occurrence: OccurrenceUid,
+    joint: FeatureUid,
+) -> Option<f64> {
     let flex = doc
         .assembly()
         .occurrence(occurrence)
@@ -750,5 +757,143 @@ fn a_linked_option_recovers_at_its_previous_value() {
     assert_eq!(listed(&doc, linked)["link_options"]["error"], Value::Null);
     assert_eq!(feature(&doc, linked, "Joint1"), joint);
     assert_eq!(travel(&doc, linked), 300.0);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The slide whose row L450 has no Joint1 (mitcad#4253): Joint1 and the
+/// motion link on it suppressed while Pituus is over 400 mm.
+fn slide_lacking_joint1_in_l450() -> Document<MockKernel> {
+    let mut doc = slide(None);
+    let link = doc
+        .features()
+        .find(|f| matches!(f.def, FeatureDef::MotionLink(_)))
+        .expect("the motion link")
+        .uid;
+    let joint = doc
+        .features()
+        .find(|f| f.name == "Joint1")
+        .expect("Joint1")
+        .uid;
+    for uid in [link, joint] {
+        run(
+            &mut doc,
+            json!({"cmd": "suppress_feature", "uid": uid.to_string(),
+                   "expression": "Pituus > 400 mm"}),
+        );
+    }
+    doc
+}
+
+/// The lines of a reply's `key` that drop a placement's own value.
+fn dropped_lines(reply: &Value, key: &str) -> Vec<String> {
+    reply[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|line| line.contains("its own value of"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The slide inserted in L350 into `doc`, flexible, its Joint1 driven to
+/// 100 mm as the placement's own value: the component, the occurrence and
+/// the joint.
+fn flexible_in_l350(
+    doc: &mut Document<MockKernel>,
+    dir: &Path,
+    more: Value,
+) -> (ComponentUid, OccurrenceUid, FeatureUid) {
+    let (linked, occurrence) = insert(doc, dir, more);
+    let joint = feature(doc, linked, "Joint1");
+    doc.set_occurrence_flexible(occurrence, true).unwrap();
+    run(
+        doc,
+        json!({"cmd": "drive_joint", "joint": "Joint1", "occurrence": occurrence.to_string(),
+               "values": {"tx": 100}}),
+    );
+    assert_eq!(own_tx(doc, occurrence, joint), Some(100.0));
+    (linked, occurrence, joint)
+}
+
+#[test]
+fn a_dropped_own_value_is_reported_by_edit_options_and_a_parameter_edit() {
+    let dir = mitcad_model::testing::unique_temp_dir("4253-dropped");
+    write_source(&dir, &slide_lacking_joint1_in_l450());
+
+    // Edit Options: the row without the joint drops the placement's own
+    // value of it, and the answer says so.
+    let mut doc = Document::new(MockKernel::default());
+    let (_, occurrence, joint) = flexible_in_l350(&mut doc, &dir, json!({"config": "L350"}));
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": "slide", "config": "L450"}),
+    );
+    assert_eq!(reply["refused"], Value::Null, "{reply}");
+    assert!(doc.feature(joint).is_none(), "the row has no Joint1");
+    assert_eq!(own_tx(&doc, occurrence, joint), None);
+    let by_options = dropped_lines(&reply, "link_messages");
+    assert_eq!(by_options.len(), 1, "{reply}");
+    assert!(
+        by_options[0].contains("its own value of Joint1 is dropped"),
+        "{by_options:?}"
+    );
+    // Undone: the value is back, and the undo says nothing of it.
+    let undone = run(&mut doc, json!({"cmd": "undo"}));
+    assert!(undone.get("link_messages").is_none(), "{undone}");
+    assert_eq!(own_tx(&doc, occurrence, joint), Some(100.0));
+
+    // The bound parameter changed to the row without the joint: the same
+    // line in the parameter edit's answer.
+    let mut bound = Document::new(MockKernel::default());
+    run(
+        &mut bound,
+        json!({"cmd": "add_parameter", "name": "Drawer", "expression": "350 mm"}),
+    );
+    let (linked, occurrence, joint) = flexible_in_l350(
+        &mut bound,
+        &dir,
+        json!({"parameters": {"Pituus": "Drawer"}}),
+    );
+    let reply = run(
+        &mut bound,
+        json!({"cmd": "set_parameter", "name": "Drawer", "expression": "450 mm"}),
+    );
+    assert_eq!(listed(&bound, linked)["link_options"]["row"], "L450");
+    assert!(bound.feature(joint).is_none(), "the row has no Joint1");
+    assert_eq!(
+        dropped_lines(&reply, "link_messages"),
+        by_options,
+        "{reply}"
+    );
+    // Back in the row with the joint: nothing is dropped, no line.
+    let reply = run(
+        &mut bound,
+        json!({"cmd": "set_parameter", "name": "Drawer", "expression": "350 mm"}),
+    );
+    assert!(reply.get("link_messages").is_none(), "{reply}");
+    assert_eq!(own_tx(&bound, occurrence, joint), None);
+
+    // Update Link gives the same line when the file loses the joint.
+    let mut updated = Document::new(MockKernel::default());
+    flexible_in_l350(&mut updated, &dir, json!({"config": "L350"}));
+    let mut source = slide_lacking_joint1_in_l450();
+    let gone: Vec<FeatureUid> = source
+        .features()
+        .filter(|f| matches!(f.def, FeatureDef::MotionLink(_)) || f.name == "Joint1")
+        .map(|f| f.uid)
+        .collect();
+    for uid in gone.iter().rev() {
+        run(
+            &mut source,
+            json!({"cmd": "delete_feature", "uid": uid.to_string()}),
+        );
+    }
+    write_source(&dir, &source);
+    let reply = run(
+        &mut updated,
+        json!({"cmd": "update_link", "component": "slide", "base": base(&dir)}),
+    );
+    assert_eq!(dropped_lines(&reply, "messages"), by_options, "{reply}");
     std::fs::remove_dir_all(dir).unwrap();
 }

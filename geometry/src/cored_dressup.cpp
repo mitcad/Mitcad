@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
@@ -199,14 +201,22 @@ struct Frame {
 };
 
 // A side of the prism: its face, its edges on the two ends, whether the
-// fillet leaves it alone (no selected edge on it), and its section.
+// fillet leaves it alone (no selected edge on it), whether it is rounded
+// with its edges on the ends left sharp (`flat`: its roundings run straight
+// to the ends), whether the section reaches past its line (`concave`), and
+// its section.
 struct Side {
   int face = -1;
   std::array<int, 2> end_edge{{-1, -1}};
   bool alone = false;
+  bool flat = false;
+  bool concave = false;
   V2 from;
   V2 t;
   V2 inward;
+  // Not rounded by the core's ball: left alone, or rounded only along its
+  // corners (flat).
+  bool open() const { return alone || flat; }
 };
 
 // A corner of the section, where side k - 1 meets side k: the edge along
@@ -475,9 +485,9 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
     corner.convex = cross(before.t, after.t) > 0.0;
   }
   // The selection: the ends are rounded; every side the fillet does not
-  // leave alone has its edges on the ends rounded, every outer corner
-  // between two such sides too (an inner one may be, closed by its notch
-  // below).
+  // leave alone has both its edges on the ends rounded or neither, every
+  // outer corner between two such sides is rounded (an inner one may be,
+  // closed by its notch below).
   for (const int end : ends) {
     bool any = false;
     for (TopExp_Explorer it(body.face(end), TopAbs_EDGE); it.More() && !any; it.Next()) {
@@ -487,43 +497,63 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
       return out;
     }
   }
-  for (const Side& one : sides) {
-    if (!one.alone && (!selected(one.end_edge[0]) || !selected(one.end_edge[1]))) {
+  // A rounded side either has both its edges on the ends rounded or
+  // neither (flat: its roundings along its corners run straight to the end
+  // faces, mitcad#4129).
+  bool any_flat = false;
+  for (Side& one : sides) {
+    if (one.alone) {
+      continue;
+    }
+    const bool first = selected(one.end_edge[0]);
+    if (first != selected(one.end_edge[1])) {
       return out;
     }
+    one.flat = !first;
+    any_flat = any_flat || one.flat;
   }
   std::vector<char> inner(n, 0);
   for (std::size_t k = 0; k < n; ++k) {
-    const bool rounded = !sides[(k + n - 1) % n].alone && !sides[k].alone;
-    if (!rounded) {
+    const Side& before = sides[(k + n - 1) % n];
+    const Side& after = sides[k];
+    if (before.alone || after.alone) {
       continue;
     }
     if (corners[k].convex && !selected(corners[k].edge)) {
       return out;
     }
-    if (!corners[k].convex && selected(corners[k].edge)) {
+    if (!corners[k].convex && selected(corners[k].edge) && !before.open() && !after.open()) {
       inner[k] = 1;
       out.inner.push_back(corners[k].edge);
     }
   }
-  // A side left alone cuts the result by its plane: the whole section lies
-  // on its inner side.
-  for (const Side& one : sides) {
-    if (!one.alone) {
+  // A side the ball does not round cuts the result by its plane where the
+  // whole section lies on its inner side. One the section reaches past
+  // (concave) is left alone and stays where it is: the core runs along its
+  // own line and nothing is swept past it, so that the result ends on it
+  // as the body does (mitcad#4129). A flat side bounds the corners'
+  // roundings beside it: the whole section lies on its inner side.
+  bool any_concave = false;
+  for (Side& one : sides) {
+    if (!one.open()) {
       continue;
     }
     for (const V2& p : q) {
-      if (dot(p - one.from, one.inward) < -tol) {
-        return out;
-      }
+      one.concave = one.concave || dot(p - one.from, one.inward) < -tol;
     }
+    if (one.concave && one.flat) {
+      return out;
+    }
+    any_concave = any_concave || one.concave;
   }
   // The core: the sides moved inward by r (those left alone outward, past
-  // where they cut), their lines met in turn.
+  // where they cut, or kept where concave; flat ones as left alone, their
+  // corners' roundings cut out below), their lines met in turn.
   const double beyond = 4.0 * r + width + 1.0;
   std::vector<V2> moved(n);
   for (std::size_t k = 0; k < n; ++k) {
-    moved[k] = sides[k].from + sides[k].inward * (sides[k].alone ? -beyond : r);
+    const Side& one = sides[k];
+    moved[k] = one.from + one.inward * (one.concave ? 0.0 : one.open() ? -beyond : r);
   }
   std::vector<V2> core(n);
   for (std::size_t k = 0; k < n; ++k) {
@@ -541,12 +571,19 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
       return out;
     }
   }
+  // Every outer corner of the core is r or more from the rounded sides (one
+  // between two sides the ball rounds from the flat sides too, which bound
+  // it).
   for (std::size_t k = 0; k < n; ++k) {
     if (inner[k]) {
       continue;
     }
+    const bool between_rounded = !sides[(k + n - 1) % n].open() && !sides[k].open();
     for (std::size_t j = 0; j < n; ++j) {
-      if (!sides[j].alone && segment_distance(core[k], q[j], q[(j + 1) % n]) < r - tol) {
+      if (sides[j].alone || (sides[j].flat && !between_rounded)) {
+        continue;
+      }
+      if (segment_distance(core[k], q[j], q[(j + 1) % n]) < r - tol) {
         return out;
       }
     }
@@ -634,7 +671,7 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
     }
     if (l > tol) {
       runs.push_back(line);
-    } else if (!sides[k].alone) {
+    } else if (!sides[k].open()) {
       zero_at[k] = line.ga;
     }
     if (inner[next]) {
@@ -695,7 +732,7 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
       continue;
     }
     const Side& side_k = sides[one.side];
-    if (side_k.alone) {
+    if (side_k.open()) {
       continue;
     }
     const double l = length(one.b - one.a);
@@ -741,7 +778,7 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
   };
   const auto touches_alone = [&](std::size_t g) {
     for (std::size_t k = 0; k < n; ++k) {
-      if (group[k] == g && (sides[k].alone || sides[(k + n - 1) % n].alone)) {
+      if (group[k] == g && (sides[k].open() || sides[(k + n - 1) % n].open())) {
         return true;
       }
     }
@@ -824,6 +861,28 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
            !outline.back().second) {
       outline.pop_back();
     }
+    // A point where the outline turns straight back (the core runs out to a
+    // segment and returns along it, as beside a concave side kept where it
+    // is) or repeats bounds no area: left out, so that the face's wire does
+    // not run over itself.
+    for (bool removed = true; removed && outline.size() > 3;) {
+      removed = false;
+      for (std::size_t k = 0; k < outline.size() && !removed; ++k) {
+        const std::size_t before = (k + outline.size() - 1) % outline.size();
+        const std::size_t after = (k + 1) % outline.size();
+        if (outline[before].second || outline[k].second) {
+          continue;
+        }
+        const V2 in = outline[k].first - outline[before].first;
+        const V2 on = outline[after].first - outline[k].first;
+        const double li = length(in);
+        const double lo = length(on);
+        if (li <= tol || lo <= tol || (std::abs(cross(in, on)) <= tol * (li + lo) && dot(in, on) < 0.0)) {
+          outline.erase(outline.begin() + static_cast<std::ptrdiff_t>(k));
+          removed = true;
+        }
+      }
+    }
     std::vector<V2> points;
     for (const auto& p : outline) {
       points.push_back(p.first);
@@ -895,7 +954,7 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
   }
   big = 10.0 * (big + std::abs(s[0]) + std::abs(s[1]) + r + 1.0);
   for (const Side& one : sides) {
-    if (!one.alone) {
+    if (!one.open() || one.concave) {
       continue;
     }
     const gp_Dir outward(frame.across(one.inward * -1.0));
@@ -903,6 +962,83 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
     const gp_Vec y = gp_Vec(outward.Crossed(x));
     const gp_Pnt corner = frame.point(one.from, s[0]).Translated(gp_Vec(x) * -big - y * big);
     cutters.Append(BRepPrimAPI_MakeBox(gp_Ax2(corner, outward, x), 3.0 * big, 3.0 * big, big).Shape());
+  }
+  // Each rounded corner beside a flat side (mitcad#4129): what its
+  // rounding takes away, the corner of the section outside the circle of r
+  // tangent to both sides, cut out along the whole prism and past its ends.
+  // The core runs on past the flat side (as past one left alone), so that
+  // the roundings of the other side's edges on the ends run straight to the
+  // flat side's plane; where they meet the corner's rounding, the two meet
+  // in a mitre, as two roundings of one radius meet at a vertex whose third
+  // edge is sharp.
+  std::vector<ShapePtr> corner_cuts;
+  if (any_flat) {
+    std::vector<double> start_at(n, 0.0);
+    std::vector<double> end_at(n, 0.0);
+    for (std::size_t k = 0; k < n; ++k) {
+      end_at[k] = length(q[(k + 1) % n] - q[k]);
+    }
+    const double margin = r + 1.0;
+    for (std::size_t k = 0; k < n; ++k) {
+      const std::size_t b = (k + n - 1) % n;
+      const Side& before = sides[b];
+      const Side& after = sides[k];
+      if (before.alone || after.alone || !(before.flat || after.flat)) {
+        continue;
+      }
+      const double turn = cross(before.t, after.t);
+      if (!(turn > 1.0e-9) || !selected(corners[k].edge)) {
+        return out;
+      }
+      const V2 pb = before.from + before.inward * r;
+      const V2 pa = after.from + after.inward * r;
+      const V2 c = pb + before.t * (cross(pa - pb, after.t) / turn);
+      const V2 on_before = c - before.inward * r;
+      const V2 on_after = c - after.inward * r;
+      const double sb = dot(on_before - before.from, before.t);
+      const double sa = dot(on_after - after.from, after.t);
+      if (sb < -tol || sb > end_at[b] + tol || sa < -tol || sa > end_at[k] + tol) {
+        return out;
+      }
+      for (std::size_t j = 0; j < n; ++j) {
+        if (!sides[j].alone && segment_distance(c, q[j], q[(j + 1) % n]) < r - tol) {
+          return out;
+        }
+      }
+      end_at[b] = std::min(end_at[b], sb);
+      start_at[k] = std::max(start_at[k], sa);
+      const V2 towards = q[k] - c;
+      if (!(length(towards) > tol)) {
+        return out;
+      }
+      const V2 m = c + towards * (r / length(towards));
+      const double at = s[0] - margin;
+      BRepBuilderAPI_MakeWire wire;
+      wire.Add(BRepBuilderAPI_MakeEdge(frame.point(on_before, at), frame.point(q[k], at)).Edge());
+      wire.Add(BRepBuilderAPI_MakeEdge(frame.point(q[k], at), frame.point(on_after, at)).Edge());
+      wire.Add(arc(frame.point(on_after, at), frame.point(m, at), frame.point(on_before, at)));
+      if (!wire.IsDone()) {
+        return out;
+      }
+      BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+      if (!face.IsDone()) {
+        return out;
+      }
+      BRepPrimAPI_MakePrism along(face.Face(), gp_Vec(frame.d) * (width + 2.0 * margin));
+      if (!along.IsDone()) {
+        return out;
+      }
+      const std::vector<Shape::NamedFace> named =
+          named_sweep(along.Shape(), frame, c0, c1, tol, {}, {}, fillet_of(corners[k].edge));
+      corner_cuts.push_back(std::make_shared<Shape>(along.Shape(), named));
+      cutters.Append(along.Shape());
+    }
+    // The roundings at both ends of a side leave some of it between them.
+    for (std::size_t k = 0; k < n; ++k) {
+      if (start_at[k] > end_at[k] + tol) {
+        return out;
+      }
+    }
   }
   if (!cutters.IsEmpty()) {
     NCollection_List<TopoDS_Shape> argument;
@@ -933,8 +1069,22 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
   if (solids != 1 || shells != 1 || !BRepCheck_Analyzer(result, true, true).IsValid()) {
     return out;
   }
+  if (any_flat || any_concave) {
+    // The result lies within the body: no corner of it outside.
+    for (TopExp_Explorer it(result, TopAbs_VERTEX); it.More(); it.Next()) {
+      const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
+      const double within = std::max(1.0e-5 * std::max(1.0, r), 10.0 * BRep_Tool::Tolerance(vertex));
+      BRepClass3d_SolidClassifier classifier(body.occt(), BRep_Tool::Pnt(vertex), within);
+      if (classifier.State() == TopAbs_OUT) {
+        return out;
+      }
+    }
+  }
   FaceNamer namer(result);
   for (const ShapePtr& piece : pieces) {
+    namer.carry(*history, *piece);
+  }
+  for (const ShapePtr& piece : corner_cuts) {
     namer.carry(*history, *piece);
   }
   namer.carry_by_surface(body, "fillet");

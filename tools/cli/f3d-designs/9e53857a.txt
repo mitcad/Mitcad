@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# A tube with a tube arm and a thin triangular web joined along its side,
+# out of the test while two of its items fall back (mitcad#2739: a design
+# known to fall back tests nothing). It returns with mitcad#4024, naming
+# #14 and #27 too.
+# The design (28 items, mitcad#3982, the fifth link of the other chain): the web's
+# flat face is tangent to the tube's cylinder along the cylinder's seam
+# line. OCCT's merge after that join left the edge there with the same
+# curve twice on the tube's face (a seam of no width), and the cut
+# through the tube below the arm (#10) removed nothing ("does not cut
+# into any participant body") and fell back. The boolean gives such an
+# edge one curve now. The cut's direction (#10) is the flipped one of
+# the decoded definition, Plane2's (#15) the plane its tangent plane
+# turns from (inferred).
+# Fillet2 (#14) and Fillet4 (#27) stay out. The file's history states
+# from Fillet2 on are rebuilt now (mitcad#3992: their vertex blends,
+# stored without a surface, built from their edges), and Fillet2's edges
+# read (its radius's holders come before its groups of an edge and of
+# six faces with their edges); both fillets then fail in the geometry
+# kernel's rounding, on the file's own state bodies too, and come in as
+# the stored bodies until mitcad#4024 makes them parametric.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26
+inferred: #10,#15
+out of the test: two of its items fall back until mitcad#4024

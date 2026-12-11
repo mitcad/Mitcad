@@ -633,3 +633,5 @@ pub use document::{BodyTimeline, ClonedBody};
 // What the component that holds a joint's picks allows: a linked holder,
 // Flexible placements between it and the active component (mitcad#4005).
 pub use document::{FlexRoute, HolderReach, linked_owner};
+// Copy and Paste of bodies between designs (mitcad#4094).
+pub use document::{CopiedBodies, CopiedBody, PastedBodies};

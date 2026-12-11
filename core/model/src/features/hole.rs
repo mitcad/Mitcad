@@ -2382,6 +2382,8 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                 flat_ends: thread.flat_ends(),
                 fade: fade_out,
                 undercut: undercut_cut,
+                // (A tapped hole's crests and roots are flat, mitcad#4160.)
+                rounding: 0.0,
             };
             let recessed = spec.undercut.is_some();
             let cut = ctx

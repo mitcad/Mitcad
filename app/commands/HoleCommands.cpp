@@ -704,6 +704,31 @@ void insertClearance(const CommandState& state, QJsonObject& def) {
   }
 }
 
+// A modelled Whitworth thread's rounded crests and roots (mitcad#4160,
+// mitcad#4186; the thread's `rounded`): the Thread panel's check, shown
+// with Modeled for a Whitworth size (BSW, BSF, G) only. The model rounds
+// no other standard's; a custom thread is a standard of its own, and a
+// Whitworth size has no starts and no taper in the panel. The model
+// refuses a rounded thread with extra clearance, and a new modelled
+// thread's clearances start at the printed fits (0.1 mm, not zero): while
+// the box is checked, the Extra clearance inputs are hidden and left out
+// of the definition (kept in the panel for when it is cleared again).
+const QString kRounded = QStringLiteral("rounded");
+
+bool roundedOffered(const CommandState& state) {
+  return state.checked(QStringLiteral("modeled")) && !customThread(state) &&
+         state.choice(QStringLiteral("standard")) == QStringLiteral("whitworth");
+}
+
+// Whether the thread is built with rounded crests and roots.
+bool roundsThread(const CommandState& state) { return roundedOffered(state) && state.checked(kRounded); }
+
+InputDef roundedInput() {
+  return checkInput(kRounded, QObject::tr("Rounded Crests and Roots"), false)
+      .withTooltip(QObject::tr("Round the crests and roots as the Whitworth profile does; without extra clearance"))
+      .withVisible(roundedOffered);
+}
+
 // Fills the clearance inputs from a thread's definition (`thread`) in a
 // feature.
 void loadClearance(const QJsonObject& thread, const QJsonObject& feature, CommandState& state,
@@ -2635,8 +2660,11 @@ CommandDef threadCommand(const CommandContext& context) {
       checkInput(QStringLiteral("modeled"), QObject::tr("Modeled"), false)
           .withTooltip(QObject::tr("Cut the thread into the geometry; otherwise only listed")),
       startsInput(nullptr),
+      // A Whitworth thread's rounded crests and roots (mitcad#4186).
+      roundedInput(),
   };
-  def.inputs += clearanceInputs([](const CommandState& s) { return s.checked(QStringLiteral("modeled")); });
+  def.inputs += clearanceInputs(
+      [](const CommandState& s) { return s.checked(QStringLiteral("modeled")) && !roundsThread(s); });
   for (InputDef& input : def.inputs) {
     if (input.id == kRadialClearance || input.id == kFlankClearance) {
       input.withPrintedFit(QStringLiteral("thread"));
@@ -2717,7 +2745,10 @@ CommandDef threadCommand(const CommandContext& context) {
         result.def.insert(kStarts, state.expression(kStarts));
       }
     }
-    if (state.checked(QStringLiteral("modeled"))) {
+    // Rounded crests and roots, without extra clearance (mitcad#4186).
+    if (roundsThread(state)) {
+      result.def.insert(kRounded, true);
+    } else if (state.checked(QStringLiteral("modeled"))) {
       insertClearance(state, result.def);
     }
     if (!state.checked(QStringLiteral("full_length"))) {
@@ -2750,6 +2781,8 @@ CommandDef threadCommand(const CommandContext& context) {
                     thread.value(QStringLiteral("right_handed")).toBool(true) ? QStringLiteral("right") : QStringLiteral("left"));
     state.setChecked(QStringLiteral("modeled"), feature.value(QStringLiteral("modeled")).toBool());
     loadClearance(feature, feature, state, context);
+    // An imported or JSON-made rounded thread stays rounded (mitcad#4186).
+    state.setChecked(kRounded, feature.value(kRounded).toBool());
     const bool partial = feature.contains(QStringLiteral("length"));
     state.setChecked(QStringLiteral("full_length"), !partial);
     loadValue(state, QStringLiteral("length"), feature.value(QStringLiteral("length")), feature, context);

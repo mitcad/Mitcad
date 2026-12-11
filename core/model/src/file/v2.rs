@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{FORMAT, FileError, SINGLE_VERSION, VERSION, has_references, legacy_name};
-use crate::appearance::{Appearance, BASE_COLOR, ImageData, share_images, slot_name};
+use crate::appearance::{Appearance, BASE_COLOR, ImageData, Texture, share_images, slot_name};
 use crate::assembly::{
     Assembly, ComponentDef, ExternalLink, Occurrence, ROOT_NAME, from_rows_straightened,
     matrix_rows, saved_placement,
@@ -245,6 +245,10 @@ struct FileOut<'a> {
     // there are any.
     #[serde(skip_serializing_if = "Option::is_none")]
     name_formulas: Option<Value>,
+    // The texture sets fetched for library appearances (mitcad#4092), when
+    // there are any; their images are in `images`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    library_textures: Vec<LibraryTextureFile>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -540,7 +544,8 @@ pub(super) fn save_with_conversation(
     preview: Option<&super::DesignPreview>,
     conversation: Option<&Value>,
 ) -> String {
-    let (appearances, images) = appearances_out(&state.appearances);
+    let (appearances, library_textures, images) =
+        appearances_out(&state.appearances, &state.library_looks);
     let parameters = &state.parameters;
     let context = parameters.context();
     let assembly = &state.assembly;
@@ -802,6 +807,7 @@ pub(super) fn save_with_conversation(
         sketch_angle_trim: state.sketch_angle_trim,
         assembly_positions: &state.assembly_positions,
         name_formulas: state.name_formulas.to_json(),
+        library_textures,
         statistics,
         preview,
         conversation,
@@ -858,15 +864,33 @@ struct ImageIn {
     data: ImageData,
 }
 
-/// The appearances as the file keeps them, and the file's `images`: as
-/// before mitcad#313 (each embedded image in its texture's `data`, no
-/// `images`) unless an image of a map other than the base colour is
-/// embedded or one image is embedded more than once; then each image is
-/// kept once in `images`, in the order of first use, and the textures
-/// refer to it by its digest (`image`).
-fn appearances_out(appearances: &[Appearance]) -> (Cow<'_, [Appearance]>, Vec<ImageOut>) {
+/// A texture set fetched for a library appearance (mitcad#4092) as the
+/// file keeps it: the library's id and the texture, its images by digest
+/// in `images`.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LibraryTextureFile {
+    appearance: String,
+    texture: Texture,
+}
+
+/// The appearances as the file keeps them, the sets fetched for library
+/// appearances (mitcad#4092) and the file's `images`: as before
+/// mitcad#313 (each embedded image in its texture's `data`, no `images`)
+/// unless an image of a map other than the base colour is embedded, one
+/// image is embedded more than once or a library appearance has a set;
+/// then each image is kept once in `images`, in the order of first use,
+/// and the textures refer to it by its digest (`image`).
+fn appearances_out<'a>(
+    appearances: &'a [Appearance],
+    library_looks: &[Appearance],
+) -> (
+    Cow<'a, [Appearance]>,
+    Vec<LibraryTextureFile>,
+    Vec<ImageOut>,
+) {
     let mut uses: HashMap<&str, usize> = HashMap::new();
-    let mut maps = false;
+    let mut maps = !library_looks.is_empty();
     for texture in appearances.iter().filter_map(|a| a.texture.as_ref()) {
         for (map, data) in texture.images() {
             *uses.entry(data.sha256()).or_default() += 1;
@@ -874,12 +898,25 @@ fn appearances_out(appearances: &[Appearance]) -> (Cow<'_, [Appearance]>, Vec<Im
         }
     }
     if !maps && uses.values().all(|n| *n == 1) {
-        return (Cow::Borrowed(appearances), Vec::new());
+        return (Cow::Borrowed(appearances), Vec::new(), Vec::new());
     }
     let mut images: Vec<ImageOut> = Vec::new();
     let mut listed = HashSet::new();
     let mut out = appearances.to_vec();
-    for texture in out.iter_mut().filter_map(|a| a.texture.as_mut()) {
+    let mut library_textures: Vec<LibraryTextureFile> = library_looks
+        .iter()
+        .filter_map(|a| {
+            Some(LibraryTextureFile {
+                appearance: a.id.clone(),
+                texture: a.texture.clone()?,
+            })
+        })
+        .collect();
+    let textures = out
+        .iter_mut()
+        .filter_map(|a| a.texture.as_mut())
+        .chain(library_textures.iter_mut().map(|l| &mut l.texture));
+    for texture in textures {
         for slot in texture.slots_mut() {
             if let Some(data) = slot.data.take() {
                 let sha256 = data.sha256().to_owned();
@@ -893,7 +930,50 @@ fn appearances_out(appearances: &[Appearance]) -> (Cow<'_, [Appearance]>, Vec<Im
             }
         }
     }
-    (Cow::Owned(out), images)
+    (Cow::Owned(out), library_textures, images)
+}
+
+/// A texture set fetched for a library appearance (mitcad#4092), read: the
+/// library's look with the texture, its images taken from the file's
+/// `images`; None for an id this version's library does not have (a newer
+/// version's look), which shows nothing of it.
+fn library_texture_in(
+    i: usize,
+    value: Value,
+    images: &HashMap<String, ImageData>,
+) -> Result<Option<Appearance>, FileError> {
+    let LibraryTextureFile {
+        appearance,
+        mut texture,
+    } = serde_json::from_value(value).map_err(|e| schema(format!("library_textures[{i}]: {e}")))?;
+    for slot in texture.slots_mut() {
+        let what = slot_name(slot.map);
+        let digest = slot.image.take().ok_or_else(|| {
+            invalid(format!(
+                "library_textures[{i}]: {what}: the image is not embedded"
+            ))
+        })?;
+        if slot.data.is_some() {
+            return Err(schema(format!(
+                "library_textures[{i}]: {what}: both `data` and `image`"
+            )));
+        }
+        *slot.data = Some(images.get(&digest).cloned().ok_or_else(|| {
+            invalid(format!(
+                "library_textures[{i}]: {what}: image {digest} is not in `images`"
+            ))
+        })?);
+    }
+    let Some(library) = crate::appearance::library_appearance(&appearance) else {
+        return Ok(None);
+    };
+    let look = Appearance {
+        texture: Some(texture),
+        ..library.clone()
+    };
+    look.check()
+        .map_err(|e| invalid(format!("library_textures[{i}]: {e}")))?;
+    Ok(Some(look))
 }
 
 /// The file's `images` by digest, each checked: a PNG or JPEG file of at
@@ -1184,7 +1264,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 68] = [
+const TOP_FIELDS: [&str; 69] = [
     "format",
     "version",
     "units",
@@ -1297,6 +1377,8 @@ const TOP_FIELDS: [&str; 68] = [
     "assembly_positions",
     // The text formulas of component and body names (mitcad#3861).
     "name_formulas",
+    // The texture sets fetched for library appearances (mitcad#4092).
+    "library_textures",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1683,9 +1765,30 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         .enumerate()
         .map(|(i, a)| appearance_in(i, a, &images))
         .collect::<Result<Vec<_>, FileError>>()?;
+    // The sets fetched for library appearances (mitcad#4092), each id once.
+    let mut library_looks: Vec<Appearance> = Vec::new();
+    for (i, value) in array(&mut top, "library_textures", false)?
+        .into_iter()
+        .enumerate()
+    {
+        let Some(look) = library_texture_in(i, value, &images)? else {
+            continue;
+        };
+        if library_looks.iter().any(|l| l.id == look.id) {
+            return Err(invalid(format!(
+                "library_textures[{i}]: {} is listed more than once",
+                look.id
+            )));
+        }
+        library_looks.push(look);
+    }
     // One copy of each image, also of one embedded twice in an older file.
     let mut shared = HashMap::new();
-    for texture in appearances.iter_mut().filter_map(|a| a.texture.as_mut()) {
+    for texture in appearances
+        .iter_mut()
+        .chain(library_looks.iter_mut())
+        .filter_map(|a| a.texture.as_mut())
+    {
         share_images(texture, &mut shared);
     }
     let render = match top.remove("render") {
@@ -2789,6 +2892,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         }
     }
     state.appearances = appearances;
+    state.library_looks = library_looks;
     // Materials (mitcad#640): each id once; components' defaults of
     // components the file has, by materials it knows.
     for (i, material) in materials.iter().enumerate() {

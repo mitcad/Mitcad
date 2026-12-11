@@ -1031,6 +1031,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("offset_curve"), QStringLiteral("offset-curve")},
       // Composite Curve (mitcad#3866).
       {QStringLiteral("composite_curve"), QStringLiteral("composite-curve")},
+      // Curve Through Points (mitcad#4130).
+      {QStringLiteral("curve_through_points"), QStringLiteral("curve-through-points")},
       {QStringLiteral("reference_faces"), QStringLiteral("link")},
       {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},

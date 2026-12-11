@@ -34,6 +34,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ElCLib.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GeomAPI_ExtremaCurveCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
@@ -52,6 +53,7 @@
 #include <NCollection_HArray1.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <ShapeAnalysis_Curve.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -428,12 +430,18 @@ TopoDS_Face plane_face(const gp_Pln& plane, const TopoDS_Shape& around) {
   return BRepBuilderAPI_MakeFace(plane, -size, size, -size, size).Face();
 }
 
+// The order of a filling's constraint along an edge. The filling hands its
+// GeomAbs_Shape on as the plate's order, 0 (G0), 1 (G1) or 2 (G2)
+// (BRepFill_CurveConstraint refuses anything over 2 with "The continuity
+// is not G0 G1 or G2"), so G2 is the enumerator of value 2, GeomAbs_C1,
+// not GeomAbs_G2 (3): every G2 edge of a boundary loop was refused so
+// (mitcad#4146).
 GeomAbs_Shape order_of(Continuity continuity) {
   switch (continuity) {
   case Continuity::G1:
     return GeomAbs_G1;
   case Continuity::G2:
-    return GeomAbs_G2;
+    return GeomAbs_C1;
   case Continuity::G0:
     break;
   }
@@ -577,9 +585,331 @@ void check_guided(const TopoDS_Face& face, const std::vector<GuideEdge>& guides,
   }
 }
 
+// --- A loop of the edges of several bodies (mitcad#4146, GitHub #1393)
+
+// The ends of chains of edges of separate bodies (surfaces trimmed and
+// swept on their own, not stitched) close the loop where they lie this
+// close: Stitch's default tolerance and the import's geometric tolerance
+// (mitcad#224).
+constexpr double kChainsJoin = 0.01; // mm
+
+// The most the fill's approximation may turn the plate's normal along a
+// tangent (G1 or G2) boundary (mitcad#4214): the fill's tangency is checked
+// to 0.005 rad, the plate's own accounts for the rest.
+constexpr double kKeptTangency = 0.002; // rad
+
+// Refuses a loop whose boundary `from` (0-based) ends at `at` with nothing
+// nearer than `near_point` on boundary `to`: in words for a person, both
+// places painted, the boundaries (1-based) and the gap for agents.
+[[noreturn]] void throw_gap(std::size_t from, const gp_Pnt& at, std::size_t to, const gp_Pnt& near_point) {
+  throw std::invalid_argument(placed_error(
+      "boundary surface: the loop does not close: there is a gap between two of its boundary edges",
+      "boundary surface: the loop does not close: boundary " + std::to_string(from + 1) + " ends " +
+          gap_text(at.Distance(near_point)) + " from boundary " + std::to_string(to + 1) + ", more than " +
+          gap_text(kChainsJoin),
+      {point_place(at), point_place(near_point)}));
+}
+
+// An edge of a boundary in the loop's order, and the body's edge it is (or
+// is a piece of; -1 for a sketch curve's).
+struct LoopEdge {
+  TopoDS_Edge edge;
+  int index = -1;
+};
+
+// The edge's parameter at `fraction` (0 to 1) of its range, counted the
+// way the boundary runs along it.
+double parameter_at(const TopoDS_Edge& edge, double fraction) {
+  double first = 0.0;
+  double last = 0.0;
+  BRep_Tool::Range(edge, first, last);
+  return edge.Orientation() == TopAbs_REVERSED ? last - fraction * (last - first) : first + fraction * (last - first);
+}
+
+// A place along a boundary's edges: k + f is the fraction f of its k-th
+// edge (0-based) from where the boundary enters it; 0 its start, the
+// number of edges its end.
+gp_Pnt point_at(const std::vector<LoopEdge>& edges, double place) {
+  const std::size_t k = std::min(static_cast<std::size_t>(std::max(place, 0.0)), edges.size() - 1);
+  const TopoDS_Edge& edge = edges[k].edge;
+  return BRepAdaptor_Curve(edge).Value(parameter_at(edge, std::clamp(place - static_cast<double>(k), 0.0, 1.0)));
+}
+
+// The place on the boundary's edges nearest to `p` and its distance. The
+// projection onto a line falls back to the whole line when the nearest
+// point is an end of the edge (ShapeAnalysis_Curve::ProjectAct), so a point
+// on the line past the edge would read 0 away: the parameter is kept to
+// the edge (its nearer end) and the distance measured to that point (mitcad#4146:
+// two edges in line, the end of another boundary on the second).
+std::pair<double, double> nearest_place(const std::vector<LoopEdge>& edges, const gp_Pnt& p) {
+  double best = std::numeric_limits<double>::infinity();
+  double place = 0.0;
+  const ShapeAnalysis_Curve analysis;
+  for (std::size_t k = 0; k < edges.size(); ++k) {
+    const BRepAdaptor_Curve curve(edges[k].edge);
+    gp_Pnt nearest;
+    double t = 0.0;
+    analysis.Project(curve, p, Precision::Confusion(), nearest, t, false);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    if (curve.IsPeriodic()) {
+      t = ElCLib::InPeriod(t, first, first + curve.Period());
+    }
+    const double low = std::min(first, last);
+    const double high = std::max(first, last);
+    if (t < low || t > high) {
+      // Off the edge: its nearer end.
+      t = p.Distance(curve.Value(low)) <= p.Distance(curve.Value(high)) ? low : high;
+    }
+    const double d = p.Distance(curve.Value(t));
+    if (d < best) {
+      const double along = last > first ? (t - first) / (last - first) : 0.0;
+      best = d;
+      place = static_cast<double>(k) +
+              std::clamp(edges[k].edge.Orientation() == TopAbs_REVERSED ? 1.0 - along : along, 0.0, 1.0);
+    }
+  }
+  return {best, place};
+}
+
+// The piece of the edge between the fractions `from` and `to` of it (the
+// way the boundary runs along it, from < to), with the edge's curves (on
+// its faces too) and orientation; the edge's own vertex at an end that is
+// the edge's, a new one at a cut.
+TopoDS_Edge edge_piece(const TopoDS_Edge& edge, double from, double to) {
+  double first = 0.0;
+  double last = 0.0;
+  BRep_Tool::Range(edge, first, last);
+  double a = parameter_at(edge, from);
+  double b = parameter_at(edge, to);
+  if (a > b) {
+    std::swap(a, b);
+  }
+  // In the edge's own coordinates, without its location and orientation.
+  TopoDS_Edge bare = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+  bare.Location(TopLoc_Location());
+  TopoDS_Vertex start;
+  TopoDS_Vertex end;
+  TopExp::Vertices(bare, start, end);
+  const BRepAdaptor_Curve curve(bare);
+  BRep_Builder builder;
+  const double tolerance = BRep_Tool::Tolerance(edge);
+  const auto vertex_at = [&](double t, const TopoDS_Vertex& own, double own_t) {
+    if (!own.IsNull() && std::abs(t - own_t) <= Precision::PConfusion()) {
+      return own;
+    }
+    TopoDS_Vertex made;
+    builder.MakeVertex(made, curve.Value(t), tolerance);
+    return made;
+  };
+  TopoDS_Edge piece = TopoDS::Edge(bare.EmptyCopied());
+  builder.Add(piece, vertex_at(a, start, first).Oriented(TopAbs_FORWARD));
+  builder.Add(piece, vertex_at(b, end, last).Oriented(TopAbs_REVERSED));
+  builder.Range(piece, a, b);
+  piece.Location(edge.Location());
+  piece.Orientation(edge.Orientation());
+  return piece;
+}
+
+// A loop with two chains of edges or more whose chains end on others
+// rather than at their ends (mitcad#4146, GitHub #1393: separate surfaces
+// round a hole lie edge on edge, so the hole's side is a part of a longer
+// edge that runs on along a neighbour; Stitch splits such edges where the
+// others meet them, the loop has to too). As a loop of sketch curves
+// (curve_loop.rs, mitcad#3212): an end of a boundary that lies on another
+// boundary within kChainsJoin, not at its end, cuts that boundary there,
+// and each boundary keeps its part between its two joins (its ends that
+// meet other ends or lie on others, and the places others end on it); the
+// parts beyond, which lead away from the loop, are left out. A boundary
+// with fewer joins ends with nothing near: a gap, refused in words; one
+// with more could close the loop more than one way, refused too. Nothing
+// changes where no boundary ends on another (join_chains_of_bodies then
+// checks the ends); a closed boundary leaves the loop to the filling.
+// `wires` and `edges` are each boundary's, made again for a part.
+void cut_at_joins(std::vector<TopoDS_Wire>& wires, std::vector<std::vector<LoopEdge>>& edges) {
+  struct End {
+    std::size_t boundary;
+    double place;
+    gp_Pnt point;
+  };
+  std::vector<End> ends;
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    if (edges[i].empty()) {
+      continue;
+    }
+    if (!wires[i].IsNull() && BRep_Tool::IsClosed(wires[i])) {
+      return;
+    }
+    const double count = static_cast<double>(edges[i].size());
+    ends.push_back({i, 0.0, point_at(edges[i], 0.0)});
+    ends.push_back({i, count, point_at(edges[i], count)});
+  }
+  std::vector<std::vector<double>> joins(edges.size());
+  bool cut = false;
+  for (const End& end : ends) {
+    const bool joined = std::any_of(ends.begin(), ends.end(), [&](const End& other) {
+      return other.boundary != end.boundary && other.point.Distance(end.point) <= kChainsJoin;
+    });
+    if (joined) {
+      joins[end.boundary].push_back(end.place);
+      continue;
+    }
+    // On another boundary, which it cuts there.
+    double best = std::numeric_limits<double>::infinity();
+    std::size_t on = edges.size();
+    double at = 0.0;
+    for (std::size_t j = 0; j < edges.size(); ++j) {
+      if (j == end.boundary || edges[j].empty()) {
+        continue;
+      }
+      const auto [d, place] = nearest_place(edges[j], end.point);
+      if (d < best) {
+        best = d;
+        on = j;
+        at = place;
+      }
+    }
+    if (on < edges.size() && best <= kChainsJoin) {
+      joins[end.boundary].push_back(end.place);
+      joins[on].push_back(at);
+      cut = true;
+    }
+  }
+  if (!cut) {
+    return;
+  }
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    if (edges[i].empty()) {
+      continue;
+    }
+    std::vector<double>& places = joins[i];
+    std::sort(places.begin(), places.end());
+    places.erase(std::unique(places.begin(), places.end(), [](double a, double b) { return b - a <= 1.0e-9; }),
+                 places.end());
+    const double count = static_cast<double>(edges[i].size());
+    if (places.size() < 2) {
+      // An end that meets nothing: the nearest place of another boundary.
+      const double free_place = !places.empty() && places.front() <= 1.0e-9 ? count : 0.0;
+      const gp_Pnt free_point = point_at(edges[i], free_place);
+      double best = std::numeric_limits<double>::infinity();
+      std::size_t to = i;
+      gp_Pnt near_point = free_point;
+      for (std::size_t j = 0; j < edges.size(); ++j) {
+        if (j == i || edges[j].empty()) {
+          continue;
+        }
+        const auto [d, place] = nearest_place(edges[j], free_point);
+        if (d < best) {
+          best = d;
+          to = j;
+          near_point = point_at(edges[j], place);
+        }
+      }
+      throw_gap(i, free_point, to, near_point);
+    }
+    if (places.size() > 2) {
+      std::vector<ErrorPlace> painted;
+      for (const double place : places) {
+        painted.push_back(point_place(point_at(edges[i], place)));
+      }
+      throw std::invalid_argument(placed_error(
+          "boundary surface: the loop could close more than one way: more than two boundary edges meet one of them",
+          "boundary surface: boundary " + std::to_string(i + 1) + " is met at " + std::to_string(places.size()) +
+              " places; a loop meets each boundary at two",
+          painted));
+    }
+    const double from = places[0];
+    const double to = places[1];
+    if (from <= 1.0e-9 && to >= count - 1.0e-9) {
+      continue; // the whole boundary
+    }
+    std::vector<LoopEdge> kept;
+    BRep_Builder builder;
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    for (std::size_t k = 0; k < edges[i].size(); ++k) {
+      const double low = std::max(from - static_cast<double>(k), 0.0);
+      const double high = std::min(to - static_cast<double>(k), 1.0);
+      if (high - low <= 1.0e-9) {
+        continue;
+      }
+      const LoopEdge& edge = edges[i][k];
+      const TopoDS_Edge piece = low <= 1.0e-9 && high >= 1.0 - 1.0e-9 ? edge.edge : edge_piece(edge.edge, low, high);
+      kept.push_back({piece, edge.index});
+      builder.Add(wire, piece);
+    }
+    edges[i] = kept;
+    wires[i] = wire;
+  }
+}
+
+// A loop with two chains of edges or more, each the edges of a working
+// copy of its body: the filling joins two chains only where their ends lie
+// within both end vertices' tolerances, and the copies of two bodies share
+// no vertex. Each end of a chain (or of a chain of sketch curves among
+// them) is joined to the nearest end of another chain within kChainsJoin,
+// the two vertices' tolerances raised to their distance, so that the loop
+// closes and the face's edges share their corners; an end that has none
+// that near is a gap, refused in words with both ends painted (agents read
+// the boundaries, 1-based in the loop's order, and the gap). `wires` holds
+// each boundary's wire; a closed one leaves the loop to the filling.
+void join_chains_of_bodies(const std::vector<TopoDS_Wire>& wires) {
+  struct End {
+    std::size_t wire;
+    TopoDS_Vertex vertex;
+    gp_Pnt point;
+  };
+  std::vector<End> ends;
+  for (std::size_t i = 0; i < wires.size(); ++i) {
+    if (wires[i].IsNull()) {
+      continue;
+    }
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(wires[i], first, last);
+    if (first.IsNull() || last.IsNull() || first.IsSame(last) || BRep_Tool::IsClosed(wires[i])) {
+      return;
+    }
+    ends.push_back({i, first, BRep_Tool::Pnt(first)});
+    ends.push_back({i, last, BRep_Tool::Pnt(last)});
+  }
+  BRep_Builder builder;
+  for (const End& end : ends) {
+    const End* nearest = nullptr;
+    double best = std::numeric_limits<double>::infinity();
+    for (const End& other : ends) {
+      const double d = end.point.Distance(other.point);
+      if (other.wire != end.wire && d < best) {
+        best = d;
+        nearest = &other;
+      }
+    }
+    if (nearest == nullptr) {
+      return;
+    }
+    if (best > kChainsJoin) {
+      throw_gap(end.wire, end.point, nearest->wire, nearest->point);
+    }
+    const double tolerance = best + Precision::Confusion();
+    for (const TopoDS_Vertex& vertex : {end.vertex, nearest->vertex}) {
+      if (BRep_Tool::Tolerance(vertex) < tolerance) {
+        builder.UpdateVertex(vertex, tolerance);
+      }
+    }
+  }
+}
+
 ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop,
               const std::vector<BoundaryCurve>& guides) {
   BRepOffsetAPI_MakeFilling filling(3, 15, 2, false, 1.0e-5, 1.0e-4, 1.0e-2, 0.1, 8, 9);
+  // The plate is approximated by at most 9 patches of degree 8, checked for
+  // distance only; near a sharp turn of a tangent boundary (two tangent
+  // chains meeting in line and bending opposite ways, mitcad#4214) that
+  // turned the plate's normal by up to 0.05 rad within a patch of the joint.
+  // Port patch 4214: where the approximation turns it by more than
+  // kKeptTangency along a G1 or G2 boundary, it is made again with patches
+  // cut there; a fill that keeps its tangency is approximated as before.
+  filling.SetApproxG1Tolerance(kKeptTangency);
   std::vector<Chain> chains; // their copies stay while the filling runs
   chains.reserve(loop.size());
   // The chains of sketch curves' wires, null for the other boundaries.
@@ -590,32 +920,56 @@ ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop
     }
   }
   join_within_model_tolerance(wires);
+  // The chains of edges, each of a working copy of its body (`chain_at`:
+  // the boundary's chain); with two or more (of several bodies, mitcad#4146)
+  // their ends are joined, a gap refused.
+  std::vector<std::size_t> chain_at(loop.size(), 0);
+  std::vector<TopoDS_Wire> all_wires = wires;
+  // Each boundary's edges in order, a chain's with the body's edge each is
+  // (or is a piece of).
+  std::vector<std::vector<LoopEdge>> loop_edges(loop.size());
+  for (std::size_t i = 0; i < loop.size(); ++i) {
+    if (loop[i].kind == BoundaryCurve::Kind::Edges) {
+      chains.push_back(chain_of(loop[i].edges, loop[i].continuity != Continuity::G0, "boundary surface"));
+      chain_at[i] = chains.size() - 1;
+      all_wires[i] = chains.back().wire;
+      for (const TopoDS_Edge& edge : wire_edges(chains.back().wire)) {
+        loop_edges[i].push_back({edge, chains.back().body->edge_index(edge)});
+      }
+    } else if (loop[i].kind == BoundaryCurve::Kind::Curves) {
+      for (const TopoDS_Edge& edge : wire_edges(wires[i])) {
+        loop_edges[i].push_back({edge, -1});
+      }
+    }
+  }
+  if (chains.size() > 1) {
+    cut_at_joins(all_wires, loop_edges);
+    join_chains_of_bodies(all_wires);
+  }
   for (std::size_t i = 0; i < loop.size(); ++i) {
     const BoundaryCurve& curve = loop[i];
     switch (curve.kind) {
     case BoundaryCurve::Kind::Point:
       throw std::invalid_argument("boundary surface: a boundary loop is made of curves, not points");
     case BoundaryCurve::Kind::Curves: {
-      const TopoDS_Wire& wire = wires[i];
-      const TopoDS_Face support = plane_face(curve.plane, wire);
-      for (const TopoDS_Edge& edge : wire_edges(wire)) {
+      const TopoDS_Face support = plane_face(curve.plane, all_wires[i]);
+      for (const LoopEdge& edge : loop_edges[i]) {
         if (curve.continuity == Continuity::G0) {
-          filling.Add(edge, GeomAbs_C0, true);
+          filling.Add(edge.edge, GeomAbs_C0, true);
         } else {
-          filling.Add(edge, support, order_of(curve.continuity), true);
+          filling.Add(edge.edge, support, order_of(curve.continuity), true);
         }
       }
       break;
     }
     case BoundaryCurve::Kind::Edges: {
-      chains.push_back(chain_of(curve.edges, curve.continuity != Continuity::G0, "boundary surface"));
-      const Chain& chain = chains.back();
-      for (const TopoDS_Edge& edge : wire_edges(chain.wire)) {
+      const Chain& chain = chains.at(chain_at[i]);
+      for (const LoopEdge& edge : loop_edges[i]) {
         if (curve.continuity == Continuity::G0) {
-          filling.Add(edge, GeomAbs_C0, true);
+          filling.Add(edge.edge, GeomAbs_C0, true);
         } else {
-          const int e = chain.body->edge_index(edge);
-          filling.Add(edge, chain.body->face(chain.face_of.at(e)), order_of(curve.continuity), true);
+          // A piece of an edge keeps the edge's curves on its faces.
+          filling.Add(edge.edge, chain.body->face(chain.face_of.at(edge.index)), order_of(curve.continuity), true);
         }
       }
       break;

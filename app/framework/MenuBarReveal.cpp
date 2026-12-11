@@ -6,11 +6,13 @@
 #include <QAction>
 #include <QApplication>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLayout>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMouseEvent>
 #include <QProxyStyle>
 #include <QSet>
 #include <QSettings>
@@ -99,12 +101,28 @@ QStringList menuEntries(const QMenu& menu) {
 }
 
 void activateFirstEntry(QMenu& menu) {
+  QAction* first = nullptr;
   for (QAction* action : menu.actions()) {
     if (!action->isSeparator() && action->isVisible() && action->isEnabled()) {
-      menu.setActiveAction(action);
-      return;
+      first = action;
+      break;
     }
   }
+  if (first == nullptr || menu.activeAction() == first) {
+    return;
+  }
+  if (!menu.isVisible()) {
+    menu.setActiveAction(first); // marked only: nothing opens while hidden
+    return;
+  }
+  // QMenu::setActiveAction opens the entry's submenu at once in a shown
+  // menu (Alt alone would show File beside the ☰ menu, mitcad#4101); the
+  // Down key highlights the first entry and leaves its submenu closed.
+  if (menu.activeAction() != nullptr) {
+    menu.setActiveAction(nullptr);
+  }
+  QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+  QCoreApplication::sendEvent(&menu, &down);
 }
 
 namespace {
@@ -162,14 +180,47 @@ MenuBarButton::MenuBarButton(QMenuBar* bar, int iconSize, QWidget* parent) : QTo
 
 bool MenuBarButton::wanted() { return MenuBarSettings::offered() && !MenuBarSettings::loadShown(); }
 
+void MenuBarButton::closeMenus() {
+  // The innermost open submenu first, then its menu: a popup never outlives
+  // the one it opened from (on native Wayland a popup's parent must stay
+  // until the popup is gone).
+  QList<QMenu*> open;
+  for (QMenu* menu = m_menu; menu != nullptr && menu->isVisible();) {
+    open.prepend(menu);
+    QAction* active = menu->activeAction();
+    QMenu* next = active != nullptr ? active->menu() : nullptr;
+    menu = next != nullptr && next->isVisible() ? next : nullptr;
+  }
+  for (QMenu* menu : std::as_const(open)) {
+    menu->hide();
+  }
+}
+
 void MenuBarButton::openMenu(QMenu* submenu) {
   m_keysSubmenu.clear();
+  // Open already: closed and opened again rather than moved while shown
+  // (QMenu::popup on a shown menu moves it, and with it the popup the
+  // window system shows).
+  if (m_menu->isVisible()) {
+    closeMenus();
+  }
   m_menu->popup(mapToGlobal(QPoint(0, height()))); // filled as it shows (fillMenu)
   QAction* target = submenu != nullptr ? submenu->menuAction() : nullptr;
   if (target == nullptr || !m_menu->actions().contains(target)) {
     activateFirstEntry(*m_menu);
     return;
   }
+  // The submenu opens now, in the same turn as its menu, on every platform
+  // (mitcad#4208). A popup that takes the keys asks the window system for
+  // its grab with the key that opened it (Alt+E's E), which only counts
+  // while that key is the last one and the window it went to still has the
+  // keyboard. Opened a turn later, on native Wayland the compositor has
+  // given the keyboard to the ☰ menu and seen E and Alt released by then:
+  // it refuses the submenu's grab and closes the submenu at once (GNOME's
+  // protocol trace: the grab with E's serial after the keyboard entered
+  // the menu, answered by popup_done). In the same turn the menu's grab
+  // comes first and the submenu's, on it, second, which the compositor
+  // takes.
   m_menu->setActiveAction(target);
   // Opened beside it as the arrow key opens it, its first entry active.
   QKeyEvent open(QEvent::KeyPress, layoutDirection() == Qt::RightToLeft ? Qt::Key_Left : Qt::Key_Right,
@@ -499,8 +550,11 @@ bool MenuBarReveal::eventFilter(QObject* watched, QEvent* event) {
     }
     if (key->key() == Qt::Key_Alt) {
       // A key event goes to the focus widget and then its parents: each
-      // delivery comes here, the same press.
-      m_altAlone = (key->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier;
+      // delivery comes here, the same press. Not alone while a mouse
+      // button is held (a drag that Alt makes free, mitcad#4101) or while
+      // a popup is open (the menu Alt closes).
+      m_altAlone = (key->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier &&
+                   QGuiApplication::mouseButtons() == Qt::NoButton && QApplication::activePopupWidget() == nullptr;
     } else if (key->key() != Qt::Key_Shift && key->key() != Qt::Key_Control && key->key() != Qt::Key_Meta) {
       m_altAlone = false;
       // A key elsewhere (Esc in the view) may end the bar's use.
@@ -573,7 +627,8 @@ bool MenuBarReveal::eventFilter(QObject* watched, QEvent* event) {
     if (key->isAutoRepeat() || key->key() != Qt::Key_Alt) {
       break;
     }
-    if (m_altAlone) {
+    // Released while a mouse button is still held: the drag's.
+    if (m_altAlone && QGuiApplication::mouseButtons() == Qt::NoButton) {
       m_altAlone = false;
       QMenuBar* bar = activeBar();
       const Opener opener = bar != nullptr ? m_openers.value(bar) : Opener();
@@ -620,6 +675,16 @@ bool MenuBarReveal::eventFilter(QObject* watched, QEvent* event) {
     // Alt with the mouse (an orbit, a click) is no way to the menus.
     m_altAlone = false;
     scheduleConceal();
+    break;
+  case QEvent::MouseMove:
+    // A drag with Alt held (a sketch point placed freely, mitcad#4101),
+    // also where the press came before Alt.
+    if (m_altAlone) {
+      const auto* mouse = static_cast<const QMouseEvent*>(event);
+      if (mouse->buttons() != Qt::NoButton && mouse->modifiers().testFlag(Qt::AltModifier)) {
+        m_altAlone = false;
+      }
+    }
     break;
   case QEvent::FocusOut:
   case QEvent::Leave:

@@ -7,8 +7,8 @@
 //! parameter or an expression; parameter changes, edits, Undo and Redo,
 //! and saving and opening again keep it; commands with a distance that is
 //! no length above zero, a corner listed twice, another field or a corner
-//! type that sets no corner back are refused with the document unchanged;
-//! a vertex that is no corner of the feature fails it in words. The
+//! type that sets no corner back are refused with the document unchanged,
+//! and so is a vertex that is no corner of the feature (mitcad#4000). The
 //! geometry is `geometry.fillet_setback_distances` and
 //! `cli.fillet_setback_distances`.
 
@@ -253,25 +253,18 @@ fn setbacks_refused_leave_the_document_unchanged() {
     }
 
     // A vertex where the fillet sets no corner back (the block's corner at
-    // the other end of the edge along its sides): the fillet fails, and
-    // Undo takes the edit back.
+    // the other end of the edge along its sides): refused by the geometry,
+    // nothing changed either (mitcad#4000).
     let other = vertex.replace(":end(", ":start(");
     assert_ne!(other, vertex);
     let foreign = c.fillet(json!([{"vertex": other, "distance": 4.0}]));
-    run(
+    let error = run(
         &mut b.doc,
         json!({"cmd": "edit_feature", "uid": uid, "def": foreign}),
     )
-    .unwrap();
-    assert!(
-        matches!(
-            b.doc.status(uid.parse().unwrap()),
-            Some(FeatureStatus::Failed(_))
-        ),
-        "{:?}",
-        b.doc.status(uid.parse().unwrap())
-    );
-    run(&mut b.doc, json!({"cmd": "undo"})).unwrap();
+    .unwrap_err();
+    assert!(error.contains("no corner is set back"), "{error}");
+    assert_eq!(b.doc.to_json(), saved);
     assert_eq!(b.doc.status(uid.parse().unwrap()), Some(&FeatureStatus::Ok));
     assert_eq!(b.history(b.body), history);
 }

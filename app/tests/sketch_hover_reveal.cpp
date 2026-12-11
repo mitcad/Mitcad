@@ -3,7 +3,11 @@
 // pointer rests on it (mitcad#3205, GitHub mitcad/Mitcad#782): those that
 // refer to it, a relation shared with another curve or point included, and
 // its Fix symbol when it is fixed; nothing of an unrelated one and nothing
-// for an id the sketch lacks. And Hide/Show Constraints and Dimensions in
+// for an id the sketch lacks. A curve also shows those of its own end,
+// center and apex points (mitcad#4297, GitHub mitcad/Mitcad#1457: a line
+// whose end is held on a circle and vertically level with the origin), but
+// not the origin's other relations, a spline's inner control points' or an
+// axis line's origin. And Hide/Show Constraints and Dimensions in
 // all four starting combinations of Show dimensions and Show constraints.
 // And the step list's reveal of a hidden constraint (mitcad#3647, GitHub
 // mitcad/Mitcad#1241): a step of one constraint or a constraint's row
@@ -102,15 +106,17 @@ SketchModel sketch() {
 void curves() {
   const SketchModel model = sketch();
   // A curve: its own constraints and dimensions, the parallel it shares
-  // with c6 among them; nothing of c6's own or of the points.
+  // with c6 among them, and the distance from its end p1 (mitcad#4297);
+  // nothing of c6's own or of the other points.
   const QSet<QString> c3 = relatedAnnotations(model, QStringLiteral("c3"));
-  CHECK(c3 == ids({"k11", "k12", "k15"}));
+  CHECK(c3 == ids({"k11", "k12", "k15", "k16"}));
   CHECK(relatedConstraintIds(model, QStringLiteral("c3"), c3) == listOf({"k11", "k12"}));
-  CHECK(relatedDimensionIds(model, c3) == listOf({"k15"}));
-  // The other side of the shared parallel, with its own coincidence.
+  CHECK(relatedDimensionIds(model, c3) == listOf({"k15", "k16"}));
+  // The other side of the shared parallel, with its own coincidence and
+  // the level relation of its end p4.
   const QSet<QString> c6 = relatedAnnotations(model, QStringLiteral("c6"));
-  CHECK(c6 == ids({"k12", "k13", "k17"}));
-  CHECK(relatedConstraintIds(model, QStringLiteral("c6"), c6) == listOf({"k12", "k13"}));
+  CHECK(c6 == ids({"k12", "k13", "k14", "k17"}));
+  CHECK(relatedConstraintIds(model, QStringLiteral("c6"), c6) == listOf({"k12", "k13", "k14"}));
   CHECK(relatedDimensionIds(model, c6) == listOf({"k17"}));
   // A fixed curve: its Fix symbol by its own id, nothing else.
   const QSet<QString> c10 = relatedAnnotations(model, QStringLiteral("c10"));
@@ -127,7 +133,8 @@ void points() {
   CHECK(p7 == ids({"p7", "k13", "k14", "k16"}));
   CHECK(relatedConstraintIds(model, QStringLiteral("p7"), p7) == listOf({"fix", "k13", "k14"}));
   CHECK(relatedDimensionIds(model, p7) == listOf({"k16"}));
-  // A line's end: what refers to the point itself, not its line's.
+  // A line's end: what refers to the point itself, not its line's (a point
+  // reveals only its own, mitcad#4297 unchanged).
   const QSet<QString> p1 = relatedAnnotations(model, QStringLiteral("p1"));
   CHECK(p1 == ids({"k16"}));
   CHECK(relatedConstraintIds(model, QStringLiteral("p1"), p1).isEmpty());
@@ -139,6 +146,103 @@ void points() {
   CHECK(relatedAnnotations(model, QStringLiteral("k12")).isEmpty());
   CHECK(relatedAnnotations(model, QStringLiteral("c99")).isEmpty());
   CHECK(relatedAnnotations(model, QString()).isEmpty());
+}
+
+CurveData curveOf(const char* id, const char* type) {
+  CurveData c;
+  c.id = QString::fromLatin1(id);
+  c.type = QString::fromLatin1(type);
+  return c;
+}
+
+// The reported case (mitcad#4297, GitHub mitcad/Mitcad#1457) and its
+// neighbours: the origin p1 (fixed at [0, 0]), the circle c3 about it, the
+// line c6 from p4, held on c3 (k7) and level with the origin vertically
+// (k8), to the fixed point p5, Horizontal (k9) with its length (k10); the
+// circle c12 about p11, held on c6 (k13); the spline c18 through p14 to
+// p17, its inner control point p15 on c3 (k19) and its end p17 on c6
+// (k20); the x axis line c22 from the origin to p21 (k23: c6 parallel to
+// it); the conic c27 from p24 to p25 with its apex p26 on c3 (k28) and the
+// distance from p24 to p11 (k29).
+SketchModel endsSketch() {
+  SketchModel model;
+  PointData origin = point("p1", true);
+  PointData axisEnd = point("p21", true);
+  axisEnd.at = V2{100.0, 0.0};
+  axisEnd.axis = QStringLiteral("x");
+  model.points = {origin,      point("p4"),  point("p5", true), point("p11"), point("p14"), point("p15"),
+                  point("p16"), point("p17"), axisEnd,          point("p24"), point("p25"), point("p26")};
+  model.points[1].at = V2{0.0, 30.0};
+  model.points[2].at = V2{20.0, 30.0};
+  CurveData c3 = curveOf("c3", "circle");
+  c3.center = QStringLiteral("p1");
+  CurveData c12 = curveOf("c12", "circle");
+  c12.center = QStringLiteral("p11");
+  CurveData c18 = curveOf("c18", "spline");
+  c18.start = QStringLiteral("p14");
+  c18.end = QStringLiteral("p17");
+  c18.points = listOf({"p14", "p15", "p16", "p17"});
+  CurveData c22 = line("c22", "p1", "p21", true);
+  c22.axis = QStringLiteral("x");
+  c22.construction = true;
+  CurveData c27 = curveOf("c27", "conic");
+  c27.start = QStringLiteral("p24");
+  c27.end = QStringLiteral("p25");
+  c27.apex = QStringLiteral("p26");
+  model.curves = {c3, line("c6", "p4", "p5"), c12, c18, c22, c27};
+  model.constraints = {constraint("k7", "coincident", {"p4", "c3"}),
+                       constraint("k8", "vertical_points", {"p1", "p4"}),
+                       constraint("k9", "horizontal", {"c6"}),
+                       constraint("k13", "coincident", {"p11", "c6"}),
+                       constraint("k19", "coincident", {"p15", "c3"}),
+                       constraint("k20", "coincident", {"p17", "c6"}),
+                       constraint("k23", "parallel", {"c6", "c22"}),
+                       constraint("k28", "coincident", {"p26", "c3"})};
+  model.dimensions = {dimension("k10", "length", {"c6"}), dimension("k29", "distance", {"p24", "p11"})};
+  return model;
+}
+
+void curveEnds() {
+  const SketchModel model = endsSketch();
+  // The reported line: the Coincident on the circle and the Vertical with
+  // the origin at its end, its own Horizontal and length as before, and
+  // what refers to it (the circle's center on it, the spline's end on it,
+  // the parallel with the axis); not its fixed end's Fix symbol.
+  const QSet<QString> c6 = relatedAnnotations(model, QStringLiteral("c6"));
+  CHECK(c6 == ids({"k7", "k8", "k9", "k13", "k20", "k23", "k10"}));
+  CHECK(relatedConstraintIds(model, QStringLiteral("c6"), c6) == listOf({"k7", "k8", "k9", "k13", "k20", "k23"}));
+  CHECK(relatedDimensionIds(model, c6) == listOf({"k10"}));
+  CHECK(!c6.contains(QStringLiteral("p5")));
+  // Its end point alone: the same two constraints, nothing of the line.
+  const QSet<QString> p4 = relatedAnnotations(model, QStringLiteral("p4"));
+  CHECK(p4 == ids({"k7", "k8"}));
+  CHECK(relatedConstraintIds(model, QStringLiteral("p4"), p4) == listOf({"k7", "k8"}));
+  CHECK(relatedDimensionIds(model, p4).isEmpty());
+  // The fixed end p5: its Fix symbol only, as a point.
+  CHECK(relatedAnnotations(model, QStringLiteral("p5")) == ids({"p5"}));
+  // A circle: the Coincident on its center and the distance from it.
+  const QSet<QString> c12 = relatedAnnotations(model, QStringLiteral("c12"));
+  CHECK(c12 == ids({"k13", "k29"}));
+  CHECK(relatedConstraintIds(model, QStringLiteral("c12"), c12) == listOf({"k13"}));
+  CHECK(relatedDimensionIds(model, c12) == listOf({"k29"}));
+  // A circle about the origin: what holds points on it, not the origin's
+  // relations with other curves (the Vertical of c6's end).
+  CHECK(relatedAnnotations(model, QStringLiteral("c3")) == ids({"k7", "k19", "k28"}));
+  // The origin itself, as a point: its own Vertical (no Fix symbol is
+  // drawn for it, but the id is listed as for any fixed point).
+  CHECK(relatedAnnotations(model, QStringLiteral("p1")) == ids({"p1", "k8"}));
+  // A spline: what is on its end, not on its inner control point.
+  const QSet<QString> c18 = relatedAnnotations(model, QStringLiteral("c18"));
+  CHECK(c18 == ids({"k20"}));
+  CHECK(!c18.contains(QStringLiteral("k19")));
+  // The x axis line: what refers to it (and its Fix), nothing of the
+  // origin it starts at.
+  CHECK(relatedAnnotations(model, QStringLiteral("c22")) == ids({"c22", "k23"}));
+  // A conic: its apex's Coincident and the distance from its start.
+  const QSet<QString> c27 = relatedAnnotations(model, QStringLiteral("c27"));
+  CHECK(c27 == ids({"k28", "k29"}));
+  CHECK(relatedConstraintIds(model, QStringLiteral("c27"), c27) == listOf({"k28"}));
+  CHECK(relatedDimensionIds(model, c27) == listOf({"k29"}));
 }
 
 void toggle() {
@@ -229,6 +333,7 @@ int sketchHoverRevealTests() {
   failures = 0;
   curves();
   points();
+  curveEnds();
   toggle();
   stepTargets();
   stepSources();

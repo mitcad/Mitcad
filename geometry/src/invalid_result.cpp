@@ -4,6 +4,8 @@
 #include "invalid_result.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -367,6 +369,37 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
     cause.places.push_back(point_place(*at));
   }
   return cause;
+}
+
+double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Shape>& operands, double fuzzy) {
+  if (result.IsNull()) {
+    return 0.0;
+  }
+  const double largest = BRep_Tool::MaxTolerance(result, TopAbs_VERTEX);
+  if (largest <= kWidenedTolerance) {
+    return 0.0;
+  }
+  double smallest = std::numeric_limits<double>::infinity();
+  double operand_tolerance = 0.0;
+  for (const TopoDS_Shape& operand : operands) {
+    if (operand.IsNull()) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(operand, box, false);
+    if (box.IsVoid()) {
+      continue;
+    }
+    smallest = std::min(smallest, std::sqrt(box.SquareExtent()));
+    operand_tolerance = std::max({operand_tolerance, BRep_Tool::MaxTolerance(operand, TopAbs_VERTEX),
+                                  BRep_Tool::MaxTolerance(operand, TopAbs_EDGE)});
+  }
+  if (!std::isfinite(smallest)) {
+    return 0.0;
+  }
+  const double limit =
+      std::max({kStretchedShare * smallest, kWidenedTolerance, 10.0 * operand_tolerance, 10.0 * fuzzy});
+  return largest > limit ? largest : 0.0;
 }
 
 } // namespace mitcad::geometry::detail

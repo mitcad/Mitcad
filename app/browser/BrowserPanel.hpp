@@ -605,6 +605,13 @@ public:
   void setLinkedRows(std::function<LinkedRowControl(const QString& component)> rows) {
     m_linkedRows = std::move(rows);
   }
+  // What a sketch lies on (mitcad#4296, sketchPlaneText), asked when a
+  // sketch row's tooltip shows (not for every row as the tree is made): a
+  // line after its constraint state, logged as "Browser sketch plane
+  // <path>: On: …".
+  void setSketchPlaneText(std::function<SketchPlaneText(const QString& sketch)> text) {
+    m_sketchPlaneText = std::move(text);
+  }
   // Closes an open rename editor without renaming; false when none is open.
   bool cancelEditing();
   // Rename's fx on a component's or a body's row (mitcad#3861): ends the
@@ -968,6 +975,7 @@ private:
   QHash<QString, AnalysisNote> m_analysisNotes;   // by analysis name
   QHash<QString, QJsonObject> m_analysisRows;     // the rows' analyses, by name
   QHash<QString, QString> m_loggedAnalysisNotes;  // the notes last logged, by path
+  QHash<QString, QString> m_loggedAnalysisErrors; // the model's reasons last logged, by name (mitcad#4158)
   // Logs the rows whose names have a colour role, by role, with the colour
   // it gives on the rows' palette now (mitcad#1104), when it changed:
   // "Browser row colours: dark, hidden #d0d4da: Root/Bodies/Body1, Root/Origin".
@@ -1150,6 +1158,12 @@ private:
   std::function<int()> m_availableHeight; // setAvailableHeight
   std::function<bool(const QString&)> m_presentationRenamer; // setPresentationRenamer
   std::function<LinkedRowControl(const QString&)> m_linkedRows; // setLinkedRows (mitcad#3617)
+  std::function<SketchPlaneText(const QString&)> m_sketchPlaneText; // setSketchPlaneText (mitcad#4296)
+  QString m_loggedSketchPlane;
+  // A row's tooltip `own` as shown (BrowserTree): a sketch row's with what
+  // the sketch lies on (mitcad#4296), rich text in the warning colour when
+  // its plane or face is gone; any other row's as it is.
+  QString rowTip(const QTreeWidgetItem* item, const QString& own);
   // A component row's linked control (setLinkedRows) set on its item, and
   // the controls last logged, by path.
   void markLinkedControl(QTreeWidgetItem* item, const QString& component);

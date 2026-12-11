@@ -2050,9 +2050,11 @@ namespace {
 
 // Subgroups shown by another name than their key, which stays in the
 // layout and the user's layer (a "/" would split a place's path): the
-// sketch's References is Project / Include (mitcad#1975).
+// sketch's References is Project / Intersect (mitcad#1975, its caption
+// since mitcad#4055: its commands project and intersect, none brings 3D
+// geometry in as it is).
 const std::pair<const char*, const char*> kSubgroupCaptions[] = {
-    {"References", QT_TRANSLATE_NOOP("RibbonName", "Project / Include")}};
+    {"References", QT_TRANSLATE_NOOP("RibbonName", "Project / Intersect")}};
 
 // Tabs shown by another name than their key: the Make workspace's tabs
 // (the owner, 18.11.2026) are keyed MAKE_PRINT, MAKE_LASER and MAKE_CNC,

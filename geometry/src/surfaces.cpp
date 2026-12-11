@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -76,6 +77,11 @@ constexpr double kCurveGap = 1.0e-2;
 // one edge gives.
 constexpr double kBoundaryStep = 0.25;
 constexpr int kMostBoundaryPoints = 4000;
+// The most a patch's approximation may turn its plate's normal along a G1
+// or G2 edge (radians, mitcad#4222), as Boundary Surface's fill
+// (surface_fills.cpp): its plate is solved to 0.01 rad and kept tangent far
+// closer.
+constexpr double kPatchKeptTangency = 0.002;
 
 // Sewing can rebuild a shared edge with a tolerance from sampled pcurve
 // deviations. Measure the new seam against both output faces and carry a
@@ -106,6 +112,65 @@ void update_sewn_edge_tolerances(const BRepBuilderAPI_Sewing& sewing, const Topo
       BRepLib::UpdateTolerances(edge, false);
     }
   }
+}
+
+// The refusal of a stitch whose sewing joined no two of its bodies while
+// one of them is closed (mitcad#4246): the text of the model's
+// KernelError::STITCH_NOTHING_SEWN, which the application translates.
+constexpr const char* kNothingSewn = "the bodies share no open edges to sew; to join solids use Combine";
+
+// Whether the shape is closed: it has faces, and each of them lies in a
+// closed shell (a solid's, or a closed surface), so it has no open edge the
+// sewing could join to another body. Surface bodies with open edges are not
+// closed: several of them that meet nowhere still make one body of their
+// pieces, as a design may gather them before a later stitch sews them to
+// other faces (mitcad#4246, the reported design).
+bool is_closed(const TopoDS_Shape& shape) {
+  if (!TopExp_Explorer(shape, TopAbs_FACE).More() || TopExp_Explorer(shape, TopAbs_FACE, TopAbs_SHELL).More()) {
+    return false;
+  }
+  for (TopExp_Explorer shell(shape, TopAbs_SHELL); shell.More(); shell.Next()) {
+    if (!BRep_Tool::IsClosed(shell.Current())) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether the sewing joined faces of two different inputs (copies of the
+// `count` inputs, sewn into `sewn`): a shell of the sewn shape holds faces
+// of two of them. A solid has no open edges, so solids that touch or
+// overlap come out as shells of one input each. A face of the result whose
+// input is not known counts as joined, so that only a certain case is
+// refused.
+bool joins_inputs(const BRepBuilderAPI_Sewing& sewing, const detail::InputCopy& copy, std::size_t count,
+                  const TopoDS_Shape& sewn) {
+  NCollection_IndexedDataMap<TopoDS_Shape, std::size_t, TopTools_ShapeMapHasher> input_of;
+  for (std::size_t i = 0; i < count; ++i) {
+    for (TopExp_Explorer it(copy.shape(i), TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Shape& face = it.Current();
+      const TopoDS_Shape image = sewing.IsModifiedSubShape(face) ? sewing.ModifiedSubShape(face) : face;
+      for (TopExp_Explorer part(image, TopAbs_FACE); part.More(); part.Next()) {
+        if (!input_of.Contains(part.Current())) {
+          input_of.Add(part.Current(), i);
+        }
+      }
+    }
+  }
+  for (TopExp_Explorer shell(sewn, TopAbs_SHELL); shell.More(); shell.Next()) {
+    std::optional<std::size_t> first;
+    for (TopExp_Explorer it(shell.Current(), TopAbs_FACE); it.More(); it.Next()) {
+      if (!input_of.Contains(it.Current())) {
+        return true;
+      }
+      const std::size_t input = input_of.FindFromKey(it.Current());
+      if (first && *first != input) {
+        return true;
+      }
+      first = input;
+    }
+  }
+  return false;
 }
 
 // A shell of one face.
@@ -247,12 +312,19 @@ void sample_edge(const TopoDS_Edge& edge, std::vector<gp_Pnt>& points) {
   }
 }
 
+// The order of a patch's constraint along an edge (the loop's continuity
+// and each edge's own). The filling hands its GeomAbs_Shape on as the
+// plate's order, 0 (G0), 1 (G1) or 2 (G2) (BRepFill_CurveConstraint
+// refuses anything over 2 with "The continuity is not G0 G1 or G2"), so G2
+// is the enumerator of value 2, GeomAbs_C1, not GeomAbs_G2 (3): every
+// patch with a G2 edge was refused so (mitcad#4172, as Boundary Surface's
+// in mitcad#4146).
 GeomAbs_Shape order_of(Continuity continuity) {
   switch (continuity) {
   case Continuity::G1:
     return GeomAbs_G1;
   case Continuity::G2:
-    return GeomAbs_G2;
+    return GeomAbs_C1;
   case Continuity::G0:
     break;
   }
@@ -1070,6 +1142,15 @@ ShapePtr patch_loop(const std::string& feature, const Shape& body, const PatchLo
     if (face.IsNull()) {
       const detail::EdgeFaces edge_faces(*copy);
       BRepOffsetAPI_MakeFilling filling(3, 15, 2, false, 1.0e-5, 1.0e-4, 1.0e-2, 0.1, 8, 9);
+      // The plate is approximated by at most 9 patches of degree 8, checked
+      // for distance only: next to a sharp turn of a G1 or G2 edge chain
+      // (two tangent edges meeting in line and bending opposite ways) that
+      // turned the normal by up to 0.02 rad within a patch of the joint.
+      // Port patch 4214: where it turns the plate's normal along such an
+      // edge by more than kPatchKeptTangency, it is made again with patches
+      // cut there; a patch that keeps its tangency is as before
+      // (mitcad#4222, as Boundary Surface's fill, mitcad#4214).
+      filling.SetApproxG1Tolerance(kPatchKeptTangency);
       for (std::size_t i = 0; i < edges.size(); ++i) {
         const TopoDS_Edge& edge = copy->edge(edges[i]);
         if (orders[i] == Continuity::G0) {
@@ -1133,6 +1214,14 @@ ShapePtr stitch(const std::vector<const Shape*>& shapes, double tolerance) {
       throw std::runtime_error("the faces could not be sewn");
     }
     update_sewn_edge_tolerances(sewing, sewn);
+    // Several bodies none of which was sewn to another, one of them closed
+    // (a solid, which has no open edges), would come out as a solid taken
+    // for one body with pieces it does not touch (mitcad#4246): refused.
+    // Surface bodies alone are gathered into one body as before.
+    if (inputs.size() > 1 && std::any_of(inputs.begin(), inputs.end(), is_closed) &&
+        !joins_inputs(sewing, copy, inputs.size(), sewn)) {
+      throw std::invalid_argument(kNothingSewn);
+    }
     // Closed shells become solids; open shells and loose faces stay.
     BRep_Builder builder;
     TopoDS_Compound all;

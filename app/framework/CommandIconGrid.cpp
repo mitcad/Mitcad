@@ -8,6 +8,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QScrollBar>
 #include <QStyle>
 #include <QStyleOptionFocusRect>
@@ -21,13 +22,14 @@ namespace {
 
 constexpr int kIdRole = Qt::UserRole;
 constexpr int kRunnableRole = Qt::UserRole + 1;
-// The icon (24 px, "11. Icons") and 8 px around it ("8. Spacing").
+// The icon (24 px, "11. Icons") and 4 px above and below it ("8. Spacing"):
+// two rows of room stay small (mitcad#4104).
 constexpr int kIconSize = 24;
-constexpr int kIconPadding = 8;
+constexpr int kIconPadding = 4;
 
-// An icon centred in its cell over the view's own hover, selection and
-// focus marks; grayed when its command cannot run now, so that it still
-// takes the keys, the menu and a drag.
+// An icon centred in its cell over the view's own hover and the focus
+// frame; grayed when its command cannot run now, so that it still takes the
+// keys, the menu and a drag.
 class IconDelegate : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
@@ -39,6 +41,12 @@ public:
     QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
     panel.text.clear();
     panel.icon = QIcon();
+    // No selection mark (mitcad#4104): in the icon mode the style paints the
+    // selection over the text's place under the icon, which without a text
+    // is a thin bar that says nothing. The current icon shows as the focus
+    // frame around its cell below; a hover fills the whole cell.
+    panel.state &= ~QStyle::State_Selected;
+    panel.showDecorationSelected = true;
     style->drawPrimitive(QStyle::PE_PanelItemViewItem, &panel, painter, widget);
     const bool runnable = index.data(kRunnableRole).toBool();
     const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
@@ -108,6 +116,30 @@ void CommandIconGrid::setEntries(const std::vector<Entry>& entries) {
   if (again != nullptr) {
     setCurrentItem(again);
   }
+  // Empty, its line says how it fills (drawn by paintEvent).
+  setAccessibleDescription(entries.empty() ? m_placeholder : QString());
+  viewport()->update();
+}
+
+void CommandIconGrid::setPlaceholder(const QString& text) {
+  m_placeholder = text;
+  if (count() == 0) {
+    setAccessibleDescription(text);
+  }
+  viewport()->update();
+}
+
+void CommandIconGrid::paintEvent(QPaintEvent* event) {
+  QListWidget::paintEvent(event);
+  if (count() > 0 || m_placeholder.isEmpty()) {
+    return;
+  }
+  // "An empty list says how to fill it" (docs/ui-conventions.md, chapter 6):
+  // the placeholder text color at the view's top left.
+  QPainter painter(viewport());
+  painter.setPen(palette().color(QPalette::PlaceholderText));
+  const QRect area = viewport()->rect().adjusted(2 * kIconPadding, kIconPadding, -2 * kIconPadding, -kIconPadding);
+  painter.drawText(area, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_placeholder);
 }
 
 QStringList CommandIconGrid::ids() const {
@@ -127,7 +159,9 @@ void CommandIconGrid::fitWidth(int width) {
   const int bar = scrolls ? style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this) : 0;
   const int cellWidth = std::max(cellHeight(), (width - 2 * frame - bar) / search::kGridColumns);
   setGridSize(QSize(cellWidth, cellHeight()));
-  setFixedSize(width, search::gridRowsShown(count()) * cellHeight() + 2 * frame);
+  // Always the room of two rows (mitcad#4104): the window keeps its size
+  // as icons come and go, and an empty grid shows its placeholder there.
+  setFixedSize(width, search::kGridRowsShown * cellHeight() + 2 * frame);
   verticalScrollBar()->setSingleStep(cellHeight());
   doItemsLayout();
 }

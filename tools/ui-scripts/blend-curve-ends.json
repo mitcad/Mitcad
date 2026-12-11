@@ -7,5 +7,19 @@
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [0, 0], "length": 20, "width": 10, "height": 10, "operation": "new_body"}},
   {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0"}},
-  {"cmd": "activate_component", "component": "Root"}
+  {"cmd": "activate_component", "component": "Root"},
+  {"comment": "Two simple surfaces apart (mitcad#4096): Sketch1 (F3) on XY, a line from (0, -30) to (20, -30), and Extrude1 (F4), a surface 10 up, one face from x 0 to 20 at y = -30, all its edges open; Sketch2 (F5) and Extrude2 (F6) the same from x = 40 to 60."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [0, -30], "end": [20, -30]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 10}}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F4.b0", "faces": 1}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F5", "start": [40, -30], "end": [60, -30]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F5", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 10}}},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F6.b0", "faces": 1}},
+  {"comment": "Sketch3 (F7) on XZ, empty, after the surfaces (mitcad#4138): the Sketch tab's Blend Curve takes their open edges, projected into it."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"expect": {"feature": "F7", "status": "ok"}}
 ]

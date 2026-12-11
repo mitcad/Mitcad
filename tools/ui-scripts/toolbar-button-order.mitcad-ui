@@ -65,7 +65,7 @@ sleep 300
 # The group's menu as the default has it.
 mark
 click-logged '^Ribbon SKETCH/CREATE at '
-expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Include \| Sketch Dimension$'
+expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Intersect \| Sketch Dimension$'
 key Escape
 wait-idle
 

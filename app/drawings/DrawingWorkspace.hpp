@@ -194,6 +194,11 @@ public:
   // review copies; off by default and when the application starts.
   void setIncludeViewWarnings(bool on);
   bool includeViewWarnings() const { return m_includeViewWarnings; }
+  // Snap to Grid, the open drawing's setting (mitcad#4137): views placed or
+  // dragged snap their place to the sheet's grid, annotations to their
+  // view's grid; set on the drawing (`edit_drawing`, one undo step).
+  bool snapGrid() const { return m_snapGrid; }
+  void setSnapGrid(bool on);
   // File › Print (mitcad#1089): the drawing's sheets (a cut sheet's one) as
   // SVG files in `folder`, as its export writes them, without a status
   // message; empty with the model's reason in `error` when they could not be
@@ -304,6 +309,9 @@ signals:
   // design (`source`, its link's path), its drawing (`D2`), the sheet
   // and the view there, to be opened with the view selected.
   void linkedSourceOpened(const QString& source, const QString& drawing, int sheet, int view);
+  // The open drawing's Snap to Grid, on or off (mitcad#4137): the ribbon's
+  // entry shows it checked.
+  void snapGridChanged(bool on);
 
 protected:
   bool event(QEvent* event) override;
@@ -593,7 +601,15 @@ private:
   // The selected annotations that take a color set to it, or to Auto
   // (empty), as one undo step (mitcad#3188).
   void colorSelection(const QString& color);
-  void selectionMoved(QPointF delta);
+  void selectionMoved(QPointF delta, int grabbedView, int grabbedAnnotation);
+  // Snap to Grid (mitcad#4137): the command whose snap several selected
+  // items dragged together take, that of the one the drag was started on
+  // moved by `delta`; empty when they go as dragged (an annotation whose
+  // view moves with the selection: it keeps its place on its view's grid).
+  QJsonObject selectionSnapCommand(int grabbedView, int grabbedAnnotation, QPointF delta) const;
+  // Several selected items being dragged while Snap to Grid is on: where
+  // they snap, asked as snapRequested asks.
+  void selectionSnapRequested(int grabbedView, int grabbedAnnotation, QPointF delta, bool freely);
   void fillSelectionPanel();
   // The sheet's preview of what is placed after an annotation tool's
   // picks: their points as the model found them.
@@ -603,6 +619,9 @@ private:
   // the click or the drag would run, asked at once and then at most every
   // 30 ms while the pointer moves; shown on the sheet with its hint.
   void snapRequested(int annotation, QPointF point, bool freely);
+  // A view dragged alone while Snap to Grid is on (mitcad#4137): where its
+  // place snaps, asked as snapRequested asks.
+  void viewSnapRequested(int view, QPointF delta, bool freely);
   void snapNow();
   // The `drawing_snap` answer for a command; false when it was not asked
   // (no such command, the model computing) or failed.
@@ -775,6 +794,7 @@ private:
   QJsonArray m_toolPicks;
   QJsonArray m_pickItems;
   QVector<QPointF> m_pickPoints; // where the model found them, sheet mm
+  QVector<QPointF> m_pickClicks; // where they were clicked, sheet mm (mitcad#4109)
   int m_pickView = 0;
   qsizetype m_firstPickItems = 0; // the first pick's marks in m_pickItems (keepOrigin)
   // The pick list (openPickList, mitcad#3190): the list, its rows'
@@ -807,6 +827,14 @@ private:
   QPointF m_snapPoint;
   bool m_snapFree = false;
   QString m_loggedSnap;
+  // Snap to Grid (mitcad#4137): the drawing's switch and step, and the view
+  // dragged alone whose snap is asked next (0: an annotation's or a place).
+  bool m_snapGrid = false;
+  double m_gridStep = 5.0;
+  int m_snapView = 0;
+  // Several selected items dragged together: the snap asked is that of
+  // the one under the pointer, shown for all of them.
+  bool m_snapSelection = false;
   // The points a Line's or an Arc's clicks snapped to with the model's
   // picks there, the last few (mitcad#3323): what its points refer to.
   QVector<SnappedPoint> m_snapped;
@@ -822,6 +850,9 @@ private:
   QToolButton* m_sheetButton = nullptr;
   QToolButton* m_export = nullptr;
   QToolButton* m_addRevision = nullptr;
+  // Snap to Grid on the bar without the ribbon (mitcad#4137).
+  QToolButton* m_snapGridButton = nullptr;
+  int m_snapGridLogged = -1; // its state last logged (mitcad#4276); -1: none
   // The bar's first row and the window's commands on it (addBarAction).
   QHBoxLayout* m_barRow = nullptr;
   QList<QToolButton*> m_barActions;

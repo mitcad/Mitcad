@@ -392,8 +392,12 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
             CombineOperation::Join => {
                 let mut all = vec![&target];
                 all.extend(tools.iter());
-                // (Within the document's join tolerance, mitcad#397.)
-                let mut joined = ctx.unite(&all).map_err(error)?;
+                // (Within the document's join tolerance, mitcad#397.) A
+                // union that lost bodies fails naming them (mitcad#4219).
+                let mut joined = match ctx.unite(&all) {
+                    Ok(joined) => joined,
+                    Err(e) => return Err(self.join_failure(ctx, target_uid, &e)),
+                };
                 if material {
                     require_solid(kernel, &joined, || {
                         format!("the join of {count} bodies gave an empty result")
@@ -609,6 +613,121 @@ impl CombineDef {
         let mut output = scope.apply(ctx, discovery, tool)?;
         self.consume_tools(&mut output.changes);
         Ok(output)
+    }
+
+    /// The error of a Join whose union failed (mitcad#4219). Where the
+    /// geometry kernel lists the bodies the union lost
+    /// ([`crate::kernel::KernelError::union_lost_inputs`]: the target
+    /// first, then the tools in their order), the message names them and
+    /// what they could not be joined to as the browser names them, and
+    /// says what to do: move the body a little, or join it in a Combine of
+    /// its own when it is one of several tools. Its places are the points
+    /// inside the lost bodies the kernel gave; its detail names the bodies
+    /// by their ids and keeps the kernel's. Any other failure is the
+    /// kernel's as it was.
+    fn join_failure<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        target: BodyUid,
+        error: &crate::kernel::KernelError,
+    ) -> String {
+        let text = error.to_string();
+        let order: Vec<BodyUid> = std::iter::once(target)
+            .chain(self.tools.iter().map(|tool| tool.body))
+            .collect();
+        let mut lost: Vec<BodyUid> = Vec::new();
+        for i in crate::kernel::KernelError::union_lost_inputs(&text) {
+            if let Some(body) = order.get(i)
+                && !lost.contains(body)
+            {
+                lost.push(*body);
+            }
+        }
+        if lost.is_empty() {
+            return text;
+        }
+        let kernel = crate::notice::FeatureError::from_text(&text);
+        let target_lost = lost.contains(&target);
+        let tool_name = |body: BodyUid| {
+            ctx.body_label(body)
+                .unwrap_or_else(|| "a tool body".to_owned())
+        };
+        let target_name = || {
+            ctx.body_label(target)
+                .unwrap_or_else(|| "the target body".to_owned())
+        };
+        let lost_names: Vec<String> = lost
+            .iter()
+            .map(|body| {
+                if *body == target {
+                    target_name()
+                } else {
+                    tool_name(*body)
+                }
+            })
+            .collect();
+        let kept_tools: Vec<BodyUid> = self
+            .tools
+            .iter()
+            .map(|tool| tool.body)
+            .filter(|body| !lost.contains(body))
+            .fold(Vec::new(), |mut kept, body| {
+                if !kept.contains(&body) {
+                    kept.push(body);
+                }
+                kept
+            });
+        let other = if !target_lost {
+            target_name()
+        } else if let [tool] = kept_tools.as_slice() {
+            tool_name(*tool)
+        } else {
+            "the tool bodies".to_owned()
+        };
+        let lost_list = name_list(&lost_names);
+        let several_tools = self.tools.len() > 1 && !target_lost;
+        let message = if lost.len() > 1 {
+            format!(
+                "{lost_list} could not be joined to {other}: the joined body would leave them out, as can happen where their faces touch or lie exactly on each other; move them by a small amount or join them in a separate Combine"
+            )
+        } else if several_tools {
+            format!(
+                "{lost_list} could not be joined to {other}: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount or join it in a separate Combine"
+            )
+        } else {
+            format!(
+                "{lost_list} could not be joined to {other}: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount"
+            )
+        };
+        let ids: Vec<String> = lost.iter().map(ToString::to_string).collect();
+        let reason = if kernel.detail.is_empty() {
+            kernel.message.clone()
+        } else {
+            kernel.detail.clone()
+        };
+        let detail = format!(
+            "the union of target {target} and tools {} lost {}: {reason}",
+            self.tools
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            ids.join(", ")
+        );
+        let mut failure = crate::notice::FeatureError::new(message).with_detail(detail);
+        for place in kernel.places {
+            failure = failure.at(place);
+        }
+        failure.text()
+    }
+}
+
+/// Names as a person reads a list of them: "A", "A and B", "A, B and C".
+fn name_list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 

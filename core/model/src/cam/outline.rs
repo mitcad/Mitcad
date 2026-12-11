@@ -525,6 +525,10 @@ pub struct Chain {
     /// All ends within [`JOIN`] of that height: the outline is level with
     /// the work plane.
     pub level: bool,
+    /// The work Z at each vertex of `contour`, in order (a sloped chain's
+    /// heights for a 2D Chamfer along it, mitcad#4157); none when two of
+    /// its segments meet in plan at heights more than [`JOIN`] apart.
+    pub heights: Vec<f64>,
 }
 
 /// Takes the segment that starts (or, reversed, ends) at `at`: the one
@@ -598,15 +602,35 @@ pub fn chains(segs: Vec<Seg>) -> Vec<Chain> {
             .iter()
             .map(|s| Vertex::new(s.a[0], s.a[1], s.bulge))
             .collect();
+        let mut heights: Vec<f64> = chain.iter().map(|s| s.a[2]).collect();
         if !closed && let Some(last) = chain.back() {
             vertices.push(Vertex::line(last.b[0], last.b[1]));
+            heights.push(last.b[2]);
+        }
+        // Segments that meet in plan at different heights: no heights.
+        let steps = chain
+            .iter()
+            .zip(
+                chain
+                    .iter()
+                    .skip(1)
+                    .chain(closed.then(|| chain.front()).flatten()),
+            )
+            .any(|(s, next)| (s.b[2] - next.a[2]).abs() > JOIN);
+        if steps {
+            heights.clear();
         }
         let contour = if closed {
             Contour::closed(vertices)
         } else {
             Contour::open(vertices)
         };
-        out.push(Chain { contour, z, level });
+        out.push(Chain {
+            contour,
+            z,
+            level,
+            heights,
+        });
     }
     out
 }

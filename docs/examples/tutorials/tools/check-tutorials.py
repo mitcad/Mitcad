@@ -24,7 +24,8 @@ TUTORIAL_MANIFEST = "tutorial.json"
 MAX_MANIFEST_BYTES = 4 << 20
 MAX_FILES = 2000
 MAX_TUTORIAL_BYTES = 100 << 20
-MAX_REPOSITORY_BYTES = 200 << 20
+# A library's limit (MAX_LIBRARY_SIZE, 500 MB since mitcad#4270).
+MAX_REPOSITORY_BYTES = 500 << 20
 # A byte order mark before a manifest's JSON is allowed.
 BOM = chr(0xFEFF)
 

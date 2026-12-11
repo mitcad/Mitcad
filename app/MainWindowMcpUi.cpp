@@ -60,6 +60,8 @@
 #include "tutorials/TutorialGuide.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/MessageBand.hpp"
+#include "framework/MessageLog.hpp"
 #include "framework/ResultCache.hpp"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/EndpointLimits.hpp"
@@ -483,6 +485,9 @@ QJsonObject MainWindow::mcpUiState() {
       {QStringLiteral("hint_is_error"), m_mode != Mode::PickPlane && m_statusLevel == NoticeLevel::Error},
       {QStringLiteral("hint_level"),
        m_mode == Mode::PickPlane ? QStringLiteral("hint") : noticeLevelName(m_statusLevel)},
+      // What the message band shows (mitcad#4286): an error stays there
+      // while a later message replaces the status line above.
+      {QStringLiteral("message_band"), mcpMessageBand()},
       {QStringLiteral("agents"), m_mcpAgents},
       {QStringLiteral("agent_clients"), QJsonArray::fromStringList(m_mcpAgentNames)},
       {QStringLiteral("editable"), mcpBlockedReason(true).isEmpty()},
@@ -581,6 +586,39 @@ QJsonObject MainWindow::mcpUiState() {
                            {QStringLiteral("chrome"), chromeStyle() == ChromeStyle::Floating ? QStringLiteral("floating")
                                                                                              : QStringLiteral("docked")}});
   return state;
+}
+
+QJsonValue MainWindow::mcpMessageBand() const {
+  if (m_messages == nullptr) {
+    return QJsonValue();
+  }
+  const MessageLog& log = m_messages->log();
+  const MessageLog::Shown shown = log.shown();
+  const MessageEntry* entry = shown == MessageLog::Shown::Full ? log.full() : log.stub();
+  if (entry == nullptr) {
+    return QJsonValue();
+  }
+  QJsonObject band{
+      {QStringLiteral("shown"), shown == MessageLog::Shown::Full ? QStringLiteral("full") : QStringLiteral("stub")},
+      {QStringLiteral("text"), entry->text},
+      {QStringLiteral("level"), noticeLevelName(entry->level)},
+      // As ui_log's lines' time: milliseconds since 1970.
+      {QStringLiteral("time"), entry->time.toMSecsSinceEpoch()}};
+  if (entry->level == NoticeLevel::Error && !entry->subject.isEmpty()) {
+    band.insert(QStringLiteral("subject"), entry->subject);
+  }
+  return band;
+}
+
+QJsonObject MainWindow::mcpCloseMessage() {
+  const MessageEntry* full = m_messages != nullptr ? m_messages->log().full() : nullptr;
+  const bool closing = full != nullptr;
+  if (closing) {
+    qInfo().noquote() << QStringLiteral("Message band closed by an agent: %1 %2")
+                             .arg(noticeLevelName(full->level), full->text);
+    m_messages->close(); // as the band's close button: the stub, or nothing
+  }
+  return {{QStringLiteral("closed"), closing}, {QStringLiteral("message_band"), mcpMessageBand()}};
 }
 
 QJsonObject MainWindow::mcpLog(const QJsonObject& arguments) const {

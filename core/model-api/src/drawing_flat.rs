@@ -31,6 +31,7 @@ use super::drawings::Shown;
 use super::prelude::*;
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
+use mitcad_model::features::sheet::TEAR_CLEARANCE;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
@@ -39,7 +40,7 @@ use mitcad_model::sheet::flat::{FlatFailure, FlatPattern};
 use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::compose::{self, ViewNote};
 use mitcad_model_drawing::def::{Drawing, DrawingSheet, Subject, ViewDirection, ViewKind};
-use mitcad_model_drawing::{Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewSpec};
+use mitcad_model_drawing::{P2, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewSpec};
 use mitcad_vec3::{cross, unit_div as unit};
 
 /// A body's Flat Pattern as it is evaluated.
@@ -131,6 +132,11 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
         notes: bool,
         units: Units,
     ) -> Result<(Vec<ViewEdge>, Vec<ViewNote>), String>;
+
+    /// A Flat Pattern view's Tears (mitcad#4188): each slit's one cut line
+    /// in the view's coordinates, from the middle of its mouth to the middle
+    /// of its bottom (none for a body shown folded).
+    fn tear_lines(&self, s: &Shown, spec: &ViewSpec) -> Result<Vec<[P2; 2]>, String>;
 
     /// The unit a sheet's notes are written in, under its drawing's
     /// standard.
@@ -377,6 +383,28 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         Ok((edges, written))
     }
 
+    fn tear_lines(&self, s: &Shown, spec: &ViewSpec) -> Result<Vec<[P2; 2]>, String> {
+        if !s.flat {
+            return Ok(Vec::new());
+        }
+        let pattern = self.flat_pattern_of(s.body)?;
+        let Ok(pattern) = &*pattern else {
+            return Ok(Vec::new());
+        };
+        let frame = &pattern.frame;
+        let at = |p: [f64; 2]| {
+            let local: Vec3 = std::array::from_fn(|i| {
+                frame.origin[i] + p[0] * frame.x_axis[i] + p[1] * frame.y_axis[i]
+            });
+            spec.project(s.transform.apply_point(local))
+        };
+        Ok(pattern
+            .tears
+            .iter()
+            .map(|tear| [at(tear.start), at(tear.end)])
+            .collect())
+    }
+
     fn notes_units(&self, drawing: &Drawing, sheet: &DrawingSheet) -> Units {
         sheet
             .units
@@ -429,6 +457,145 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             "down": lines.iter().filter(|l| !l.up).count(),
             "bend_notes": notes,
             "bend_lines": entries,
+            // Its Tears' cut lines on the sheet (mitcad#4188), each slit
+            // one line from its mouth to its bottom.
+            "tears": self.tear_lines(s, spec).unwrap_or_default().iter().map(|[a, b]| {
+                json!({
+                    "line": [map.at(*a), map.at(*b)],
+                    "length": (b[0] - a[0]).hypot(b[1] - a[1]),
+                })
+            }).collect::<Vec<_>>(),
         })
     }
 }
+
+/// How far (view mm) a projected edge may lie outside a Tear's slit and
+/// still be an edge of its notch (mitcad#4188): the kernel's projection of
+/// the blank's straight edges is exact to well within it, and the slit is
+/// [`TEAR_CLEARANCE`] wide.
+const NOTCH_NEAR: f64 = 1e-6;
+
+/// A Tear's slit in a view: from the middle of its mouth (`at`) along
+/// `way` (a unit vector) to the middle of its bottom, `length` on.
+struct Slot {
+    at: P2,
+    way: P2,
+    length: f64,
+}
+
+impl Slot {
+    fn of([a, b]: [P2; 2]) -> Option<Slot> {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let length = d[0].hypot(d[1]);
+        (length > 0.0).then(|| Slot {
+            at: a,
+            way: [d[0] / length, d[1] / length],
+            length,
+        })
+    }
+
+    /// How far along the slit from its mouth and how far across it a
+    /// point lies.
+    fn local(&self, p: P2) -> (f64, f64) {
+        let d = [p[0] - self.at[0], p[1] - self.at[1]];
+        (
+            d[0] * self.way[0] + d[1] * self.way[1],
+            self.way[0] * d[1] - self.way[1] * d[0],
+        )
+    }
+
+    fn across(&self, n: f64) -> bool {
+        n.abs() <= TEAR_CLEARANCE / 2.0 + NOTCH_NEAR
+    }
+
+    fn inside(&self, p: P2) -> bool {
+        let (t, n) = self.local(p);
+        self.across(n) && t >= -NOTCH_NEAR && t <= self.length + NOTCH_NEAR
+    }
+
+    /// An edge without what lies in the slit: an edge all inside it (its
+    /// bottom, the shorter side) goes; a side that runs on past the mouth
+    /// keeps the part outside.
+    fn without(&self, edge: ViewEdge) -> Vec<ViewEdge> {
+        let ViewCurve::Line(a, b) = edge.curve else {
+            let points = match &edge.curve {
+                ViewCurve::Arc {
+                    center,
+                    radius,
+                    start,
+                    end,
+                } => [*start, (start + end) / 2.0, *end]
+                    .iter()
+                    .map(|t| [center[0] + radius * t.cos(), center[1] + radius * t.sin()])
+                    .collect(),
+                ViewCurve::Polyline(points) => points.clone(),
+                ViewCurve::Spline(spline) => spline.points.clone(),
+                ViewCurve::Line(..) => Vec::new(),
+            };
+            if !points.is_empty() && points.iter().all(|p| self.inside(*p)) {
+                return Vec::new();
+            }
+            return vec![edge];
+        };
+        if self.inside(a) && self.inside(b) {
+            return Vec::new();
+        }
+        let ((ta, na), (tb, nb)) = (self.local(a), self.local(b));
+        if !self.across(na) || !self.across(nb) || (tb - ta).abs() <= NOTCH_NEAR {
+            return vec![edge];
+        }
+        // Along the slit, past its mouth or its bottom: the parts outside.
+        let point = |t: f64| {
+            let f = (t - ta) / (tb - ta);
+            [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+        };
+        let (lo, hi) = (ta.min(tb), ta.max(tb));
+        let mut out = Vec::new();
+        for (from, to) in [(lo, hi.min(0.0)), (lo.max(self.length), hi)] {
+            if to - from > NOTCH_NEAR {
+                let (p, q) = if ta <= tb { (from, to) } else { (to, from) };
+                out.push(ViewEdge {
+                    curve: ViewCurve::Line(point(p), point(q)),
+                    ..edge.clone()
+                });
+            }
+        }
+        out
+    }
+}
+
+/// A Flat Pattern view's edges with its Tears' notches (mitcad#4188)
+/// drawn as the cut sheet and the DXF draw them: the edges of each slit
+/// (its two sides and its bottom, which the developed blank has as the
+/// body has them) left out, and one line from the middle of its mouth to
+/// the middle of its bottom in their place. `source` is the blank's index
+/// among the shapes projected; edges of other shapes are kept.
+pub(super) fn with_tears(edges: Vec<ViewEdge>, tears: &[[P2; 2]], source: usize) -> Vec<ViewEdge> {
+    if tears.is_empty() {
+        return edges;
+    }
+    let slots: Vec<Slot> = tears.iter().filter_map(|t| Slot::of(*t)).collect();
+    let mut out = Vec::with_capacity(edges.len() + tears.len());
+    for edge in edges {
+        if edge.source.is_some_and(|k| k != source) {
+            out.push(edge);
+            continue;
+        }
+        let mut pieces = vec![edge];
+        for slot in &slots {
+            pieces = pieces.into_iter().flat_map(|e| slot.without(e)).collect();
+        }
+        out.extend(pieces);
+    }
+    out.extend(tears.iter().map(|&[a, b]| ViewEdge {
+        visible: true,
+        kind: ViewEdgeKind::Sharp,
+        curve: ViewCurve::Line(a, b),
+        source: Some(source),
+    }));
+    out
+}
+
+#[cfg(test)]
+#[path = "drawing_flat_tests.rs"]
+mod tests;

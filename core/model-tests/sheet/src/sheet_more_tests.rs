@@ -4,6 +4,7 @@
 //! bent geometry is checked with OCCT by the CLI fixtures `sheet_contour`,
 //! `sheet_convert` and `sheet_perforate`.
 
+use mitcad_model::features::sheet_convert::SheetCountersinks;
 use mitcad_model::features::sheet_folded::SheetMiter;
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, FeatureUid};
@@ -245,4 +246,51 @@ fn conversion_with_rips_refuses_a_rip_twice_a_bend_as_a_rip_and_a_negative_gap()
     // body stays an ordinary solid.
     assert!(matches!(doc.status(uid), Some(FeatureStatus::Failed(_))));
     assert!(doc.body_shape(body).is_some());
+}
+
+#[test]
+fn conversion_keeps_the_diameter_its_countersinks_are_developed_at() {
+    // mitcad#4088: `countersinks`, none (the smallest diameter) unless
+    // given, kept as given and written back.
+    let mut doc = Document::new(MockKernel::default());
+    let rules = doc.add_feature(&def(rules()), None).unwrap().uid;
+    let block = doc
+        .add_feature(
+            &def(
+                json!({"type":"box","plane":"xy","corner":[0,0],"length":60,"width":40,
+                "height":2,"operation":"new_body"}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let body = BodyUid::new(block, 0);
+    let convert = |extra: Value| {
+        let mut d = json!({"type":"sheet_convert","rules":rules,"body":body,
+            "face":format!("{block}:bottom")});
+        for (key, value) in extra.as_object().unwrap() {
+            d[key] = value.clone();
+        }
+        def(d)
+    };
+    let plain = doc.add_feature(&convert(json!({})), None).unwrap().uid;
+    let FeatureDef::SheetConvert(d) = &doc.feature(plain).unwrap().def else {
+        panic!("a conversion");
+    };
+    assert_eq!(d.countersinks, None);
+    let largest = doc
+        .add_feature(&convert(json!({"countersinks":"largest"})), None)
+        .unwrap()
+        .uid;
+    let saved = doc.feature(largest).unwrap().def.clone();
+    let FeatureDef::SheetConvert(d) = &saved else {
+        panic!("a conversion");
+    };
+    assert_eq!(d.countersinks, Some(SheetCountersinks::Largest));
+    let params = doc.parameters();
+    let named = saved
+        .map_params(&mut |_, id| Ok::<_, ()>(params.name(*id)))
+        .unwrap();
+    let written = serde_json::to_value(&named).unwrap();
+    assert_eq!(written["countersinks"], json!("largest"));
 }

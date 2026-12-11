@@ -231,6 +231,47 @@ what was done (`tidied`, `messages`):
   each wire then starting at its longest edge, and taken when that is
   valid *(verified: three bodies of another format's stored parts, now
   valid with their stored face counts, mitcad#2929)*.
+- **Faces round a closed surface split by their seam**: a face on a
+  cylinder, cone, sphere or torus whose loops run round it and that has no
+  seam edge gets its seam from ShapeFix, through a vertex of those loops
+  (two at one angle where there are, else the one of least angle), and is
+  cut along that whole line of constant angle: where a loop crossed it
+  again (a rim's notch whose side ran along it), a sliver of the face
+  became a face of its own. When healing gives more faces than were built,
+  the faces it split are built again with their loops cut at a clear angle
+  (one whose line, and its neighbours a degree either side, cross each
+  loop running round once and the others not at all; the middle of the
+  widest range of them), the new vertices put first by turning a copy of
+  the surface about its axis, and that is taken when it keeps the faces
+  built and is valid *(verified: five bodies of another format's stored
+  parts, now valid with their stored face counts, mitcad#2929)*. A band
+  between two such loops on a cylinder or a cone gets its seam from the
+  builder instead: a segment of the surface's straight line at the angle,
+  from the cut on one loop to the cut on the other, used both ways in one
+  wire (its curves on the face at the angle 0 and at the period), so that
+  healing has none to add. Only that segment need be clear: two crossings
+  of the line next to each other along the axis, one on each loop, the
+  face between them, at the angle and a degree either side. Healing's
+  seam runs along the whole line, and a shank between two threads (each a
+  helix winding twelve times round) was cut into a piece per turn; where
+  two old vertices sat at one angle, healing preferred them to the cut
+  vertices, a rounding apart in angle. The loops are sampled by how far
+  they turn round the axis, so that a helix's angles unwrap *(verified:
+  three bodies of another format's stored parts, now valid with their
+  stored face counts, mitcad#2929)*.
+- **Caps on B-spline surfaces**: a face that ends at a single point (a
+  loop of one vertex) gets a degenerated edge there where a side of its
+  B-spline surface's parameters is that one point (a dome's or a spindle's
+  tip), along that whole side, as at a cone's apex or a sphere's pole; it
+  was left without one before ("not at a cone apex or a pole"). When
+  healing then splits such a cap (its surface periodic the other way, the
+  seam put along a line two of its edges ran along: a sliver of no width
+  became a face), it is built again with its seam from the builder: the
+  surface's own line at a clear value of the closed parameter (crossing
+  the loop once, and so do the values a degree either side), from a cut on
+  the loop to the tip, the tip's edge and the line back, one wire
+  *(verified: four such faces of another format's stored part, now valid
+  with its stored face count, mitcad#2929)*.
 
 ## The result segment
 

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Boundary Surface's Network through Blend Curves (mitcad#3909, GitHub
+# mitcad/Mitcad#1346; app/COMMANDS.md "Network curves of curve features"),
+# on boundary-network-blend-curves.json (two 3D sketch lines 40 mm apart,
+# BlendCurve1 (F3) and BlendCurve2 (F4) between their ends):
+#   1. Boundary Surface, Type Network: the two lines clicked into Curves One
+#      Way, the two blends clicked in the view into Crossing Curves, one
+#      entry each in click order; the preview builds; OK adds
+#      BoundarySurface1 (F5) whose crossing curves are the blends, F3 then
+#      F4.
+#   2. BoundarySurface1 reopened from the timeline: the blends loaded back,
+#      the preview again; OK keeps them in their order.
+#   3. BlendCurve1 changed to Curvature at both ends: the blend and the
+#      surface through it are made again, nothing fails.
+# Run by tools/ui-boundary-network-blend-curves-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Curve F3 at ' 30
+expect-ever '^Curve F4 at ' 30
+
+# 1. The lines one way, the blends crossing them.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input mode at '
+key Home Down Return
+wait-log 'Boundary Surface: Type = Network' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input u at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F1/c3 at '
+wait-log '^Boundary Surface Curves One Way: 1 ' 20
+wait-idle 30
+mark
+click-logged '^Sketch entity F2/c3 at '
+wait-log '^Boundary Surface Curves One Way: 2 ' 20
+wait-idle 30
+click-logged '^Panel Boundary Surface input v at '
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Boundary Surface Crossing Curves: 1 feature' 20
+wait-idle 30
+mark
+click-logged '^Curve F4 at '
+wait-log '^Boundary Surface Crossing Curves: 2 features' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface through 2 by 2 curves$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.v.0.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.v.1.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+
+# 2. Reopened: the blends back in their order.
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+wait-log '^Editing F5 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.v.0.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.v.1.feature' '^F4$'
+
+# 3. An upstream blend changed: the surface follows it.
+mark
+model-command '{"cmd":"edit_feature","uid":"F3","def":{"type":"blend_curve","first":{"curve":{"sketch":"F1","curve":"c4"},"end":"end","continuity":"curvature"},"second":{"curve":{"sketch":"F2","curve":"c4"},"end":"end","continuity":"curvature"}}}'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.first.continuity' '^curvature$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

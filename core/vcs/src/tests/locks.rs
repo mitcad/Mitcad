@@ -1720,3 +1720,72 @@ fn a_lock_mitcad_writes_always_fits() {
     // The newest answers stay.
     assert!(again.answers.contains_key(&ids[79]));
 }
+
+#[test]
+fn a_shared_source_handed_over_with_pending_edits_refuses_the_former_holders_save() {
+    // mitcad#4278: Edit in Place holds the shared source's lock; a request
+    // it does not answer hands the lock over and keeps the pending edits
+    // in the holder's window. Their save checks the lock again as the
+    // application's source save does (lock_take, then lock_status without
+    // the network): held by the requester, so the save is refused, and the
+    // source gets no version of the former holder's.
+    let Some(p) = pair("lock-4278-handed-over") else {
+        return;
+    };
+    let versions = |repo: &ProjectRepo| {
+        git(
+            repo.root(),
+            &["rev-list", "--count", "HEAD", "--", "part.mitcad"],
+        )
+        .unwrap()
+        .trim()
+        .to_owned()
+    };
+    let taken = take(&p.a, SA, AUTHOR);
+    assert_eq!(taken["outcome"], "taken", "{taken}");
+    let asked = ok(
+        &p.b,
+        json!({"cmd": "lock_request", "path": part(&p.b), "session": SB, "author": OTHER}),
+    );
+    assert_eq!(asked["outcome"], "requested", "{asked}");
+    let polled = poll(&p.a, SA);
+    assert_eq!(polled["receipts"], json!(["part.mitcad"]), "{polled}");
+    let handed = ok(
+        &p.a,
+        json!({"cmd": "lock_hand_over", "path": part(&p.a), "session": SA}),
+    );
+    assert_eq!(handed["outcome"], "handed_over", "{handed}");
+    let granted = poll(&p.b, SB);
+    assert_eq!(granted["locks"][0]["mine"], true, "{granted}");
+    let mine = take(&p.b, SB, OTHER);
+    assert_eq!(mine["outcome"], "refreshed", "{mine}");
+    let before = versions(&p.a);
+    let source = std::fs::read(part(&p.a)).unwrap();
+
+    // The former holder's save: refused, the requester named.
+    let held = take(&p.a, SA, AUTHOR);
+    assert_eq!(held["outcome"], "held", "{held}");
+    assert_eq!(held["lock"]["mine"], false, "{held}");
+    assert_eq!(held["lock"]["same_owner"], false, "{held}");
+    assert_eq!(held["lock"]["owner"]["name"], "Other Tester", "{held}");
+    let seen = status(&p.a, SA);
+    assert_eq!(seen["lock"]["mine"], false, "{seen}");
+    let text =
+        p.a.command_text(
+            &json!({"cmd": "lock_take", "path": part(&p.a), "session": SA, "author": AUTHOR})
+                .to_string(),
+        )
+        .unwrap();
+    assert!(
+        text.contains("part.mitcad is being edited by Other Tester"),
+        "{text}"
+    );
+    // Nothing written or recorded; the requester's lock stays.
+    assert_eq!(versions(&p.a), before);
+    assert_eq!(std::fs::read(part(&p.a)).unwrap(), source);
+    let again = status(&p.b, SB);
+    assert_eq!(again["lock"]["mine"], true, "{again}");
+    for repository in [&p.remote, p.a.root(), p.b.root()] {
+        fsck(repository);
+    }
+}

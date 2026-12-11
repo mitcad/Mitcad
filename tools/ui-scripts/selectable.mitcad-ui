@@ -12,8 +12,9 @@
 #      space around Tower takes nothing of it.
 #   3. Editing Trace: Shift, which widens the sketch's filter to faces,
 #      takes Plate's face under Tower, nothing of Tower.
-#   4. Upper's row, Selectable off: Project and Intersect skip Upper's line
-#      and still take Lower's.
+#   4. Upper's row, Selectable off: Project with Options… and Intersect
+#      with Options… (mitcad#4128) skip Upper's line and still take
+#      Lower's.
 #   5. Upper and Tower selectable again from their rows: Project takes
 #      Upper's line again, Shift takes Tower's face again; after Finish
 #      Sketch a click on Tower selects it.
@@ -95,7 +96,8 @@ expect-no-log '^Selected: .*of F3[.]b0'
 key Escape
 wait-idle
 
-# 4. Upper's Selectable off: Project and Intersect take Lower's line only.
+# 4. Upper's Selectable off: Project with Options… and Intersect with
+#    Options… take Lower's line only.
 mark
 context-menu-logged '^Browser Root/Sketches/Upper at ' 'Selectable'
 wait-log '^Selectable Root/Sketches/Upper: off$'
@@ -123,18 +125,18 @@ key Escape
 wait-log '^Command Project with Options… cancelled'
 wait-idle
 mark
-command sketch.intersect
-wait-log '^Command Intersect started' 10
+command sketch.intersect_with_options
+wait-log '^Command Intersect with Options… started' 10
 wait-idle
 sketch-click 0 70
 wait-idle
 sleep 300
-expect-no-log '^Intersect Geometry: [1-9]'
+expect-no-log '^Intersect with Options… Geometry: [1-9]'
 sketch-click 0 -70
-wait-log '^Intersect Geometry: 1 ' 10
+wait-log '^Intersect with Options… Geometry: 1 ' 10
 wait-idle
 key Escape
-wait-log '^Command Intersect cancelled'
+wait-log '^Command Intersect with Options… cancelled'
 wait-idle
 
 # 5. Selectable again from the rows: the normal filters apply again.

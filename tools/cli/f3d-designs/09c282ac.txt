@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# A clip with two barbed legs 3 wide (26 items, mitcad#4029, the
+# fifteenth link of the fillet and chamfer fallback chain): each leg's
+# tip is rounded with 2 at its outer corner (#5), then with 2 at its
+# inner corner (#6). The second ball rolls over the tip's strip and the
+# first rounding onto the barb's slanted side, both consumed; the first
+# rounding reaches 3.7 from the edge, past the contact of 2, and the
+# dressup refused the kernel's right body as taking away a face out of
+# its reach (mitcad#1953's check), a wrong route's body coming in. A face
+# under the dressup's own new faces is kept now. Every item parametric;
+# Extrude5's (#24) direction inferred from the history, as before.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25
+inferred: #24
+volume tolerance: 1e-4

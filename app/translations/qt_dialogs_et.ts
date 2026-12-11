@@ -352,4 +352,97 @@ Kontrolli, kas faili nimi on õige.</translation>
             <translation>Faili või kausta pole olemas</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Teave: %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Peida %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Peida teised</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Sätted…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Välju: %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Teenused</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Kuva kõik</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Teave</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Teave Qt kohta</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Konfiguratsioon</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Kopeeri</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Lõika</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Välju</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Valikud</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Kleebi</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Eelistus</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Lõpeta</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Vali kõik</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Säte</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Seadistus</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Ära salvesta</translation>
+        </message>
+    </context>
 </TS>

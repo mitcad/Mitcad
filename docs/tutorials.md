@@ -86,7 +86,7 @@ The card shows only the optional fields a tutorial gives.
 A tutorial with a wrong manifest is left out of the list, and the log
 says why. The paths stay inside the tutorial's folder. Symbolic links and
 submodules are refused. One tutorial has at most 2000 files and 100 MB.
-A tutorials repository is fetched as a library is, at most 200 MB.
+A tutorials repository is fetched as a library is, at most 500 MB.
 
 ## Pages
 
@@ -1234,7 +1234,7 @@ installed folder, updated by Sources › Update when the service has a
 newer version and removed when the service no longer serves it (hidden
 or deleted; the note under the cards says so). The core's commands are `tutorial_courses`,
 `tutorial_course_install` and `tutorial_courses_update`
-([commands.md](../core/model-api/src/commands.md#mitcad-cloud-tutorial-courses-mitcad2401)).
+([commands.md](../core/model-api/src/commands-2.md#mitcad-cloud-tutorial-courses-mitcad2401)).
 
 An example, a sketch and an extrude, is in
 [docs/examples/tutorials](examples/tutorials/): a tutorials repository's

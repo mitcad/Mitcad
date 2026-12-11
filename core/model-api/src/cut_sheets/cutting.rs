@@ -194,7 +194,7 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
                 "A component has no outline to cut.",
                 vec![id],
             )),
-            Ok(_) => {
+            Ok(view) => {
                 if s.off_sheet {
                     problems.push(problem(
                         "A component reaches past the edge of the sheet: move it onto the sheet or make the material larger.",
@@ -208,9 +208,18 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
                         vec![id],
                     ));
                 }
-                if s.marks.iter().any(|m| m.kind == MarkKind::Cut) {
+                // A Tear's slit (mitcad#4188) is one cut line, as a kerf
+                // bend's are: none has a width for the torch's kerf.
+                let cuts = s.marks.iter().filter(|m| m.kind == MarkKind::Cut).count();
+                if cuts > view.tears {
                     problems.push(problem(
                         "A component has a kerf bend's slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead.",
+                        vec![id],
+                    ));
+                }
+                if view.tears > 0 {
+                    problems.push(problem(
+                        "A component has a Tear bend relief's slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.",
                         vec![id],
                     ));
                 }

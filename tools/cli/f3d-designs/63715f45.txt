@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A threaded pipe fitting with a nut and a seal ring (16 items,
+# mitcad#4160, the fifteenth link of the other chain): two G 1 threads
+# (#4, #9) whose crests and roots the file rounds as a Whitworth
+# profile does, on faces it sizes to the thread's diameter first. Both
+# fell back: the threads came in with flat crests and roots, a chamfer's
+# cone 0.22 mm long past one thread's end left its grooves running out,
+# and the face's sizing moved the cones at its ends too. The thread's
+# `rounded` profile, the end found by a probe a twentieth of a pitch
+# past it and a sizing of the face alone bring both in. Every item
+# parametric but the canvas (#0) and the occurrences (#1, #7, #11),
+# which build nothing. The threads' faces are split every turn (116
+# faces against the file's 38), the stored bodies' volumes within 2e-5.
+parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15
+volume tolerance: 1e-4

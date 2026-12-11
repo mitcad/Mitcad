@@ -14,13 +14,14 @@ key Return
 expect-log '^Command search chose view.fit$'
 wait-idle
 
+# macOS uses the localized Settings window, other platforms use Preferences.
 command tools.preferences
-focus-dialog '^Sainroghanna$'
+focus-dialog '^(Sainroghanna|Socruithe)$'
 qt-choice preferencesLanguage 'Gaeilge'
 expect-widget-property preferencesLanguage currentText 'Gaeilge'
 expect-widget-whole preferencesLanguage
 key ${MITCAD_TEST_PREFERENCES_DONE}
-expect-dialog-gone '^Sainroghanna$'
+expect-dialog-gone '^(Sainroghanna|Socruithe)$'
 focus-main
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'

@@ -65,6 +65,11 @@ pub struct RegionCurve {
     /// profile segment on it is made of the pieces, so that its faces
     /// follow them. Empty for an ordinary curve.
     pub parts: Vec<Curve2>,
+    /// How many of the pieces make each profile edge, in order (a text's
+    /// stored edges, mitcad#2930): a segment over all the pieces of one is
+    /// one curve of them ([`crate::text::edge_curve`]), one face. Empty: an
+    /// edge per piece.
+    pub edges: Vec<usize>,
 }
 
 impl RegionCurve {
@@ -73,7 +78,32 @@ impl RegionCurve {
             uid: uid.into(),
             curve,
             parts: Vec::new(),
+            edges: Vec::new(),
         }
+    }
+
+    /// The edge of [`RegionCurve::edges`] that starts at piece `k` (of the
+    /// pieces, modulo their count): its piece count and its curve.
+    fn edge_at(&self, k: usize) -> Option<(usize, Curve2)> {
+        let m = self.parts.len();
+        if self.edges.iter().sum::<usize>() != m || m == 0 {
+            return None;
+        }
+        let k = k % m;
+        let mut first = 0;
+        for &n in &self.edges {
+            if first == k {
+                return (n > 1)
+                    .then(|| super::text::edge_curve(&self.parts[k..k + n]))
+                    .flatten()
+                    .map(|c| (n, c));
+            }
+            first += n;
+            if first > k {
+                return None;
+            }
+        }
+        None
     }
 
     /// The profile geometry of the piece `[t0, t1]` (for a closed curve
@@ -94,6 +124,15 @@ impl RegionCurve {
             if t - k > 1.0 - eps {
                 k += 1.0;
             }
+            // A whole edge of several pieces: one curve of them.
+            if (t - k).abs() <= eps
+                && let Some((n, edge)) = self.edge_at(k as usize)
+                && k + n as f64 <= t1 + eps
+            {
+                out.push(edge.whole());
+                t = k + n as f64;
+                continue;
+            }
             let end = (k + 1.0).min(t1);
             let part = &self.parts[(k as usize) % m];
             let (a, b) = ((t - k).max(0.0), (end - k).min(1.0));
@@ -113,8 +152,10 @@ impl RegionCurve {
     pub fn whole(&self) -> Vec<SegmentGeometry> {
         if self.parts.is_empty() {
             vec![self.curve.whole()]
-        } else {
+        } else if self.edges.is_empty() {
             self.parts.iter().map(Curve2::whole).collect()
+        } else {
+            self.geometry(0.0, self.parts.len() as f64)
         }
     }
 }

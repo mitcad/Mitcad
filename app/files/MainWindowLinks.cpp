@@ -37,6 +37,7 @@
 #include "../framework/MessageBand.hpp"
 #include "BoardInsert.hpp"
 #include "FileDialogs.hpp"
+#include "LinkLines.hpp"
 #include "LinkWatcher.hpp"
 #include "LinkedFiles.hpp"
 #include "LinkedSource.hpp"
@@ -45,13 +46,6 @@ namespace mitcad {
 namespace {
 
 QString fileName(const QString& path) { return QFileInfo(path).fileName(); }
-
-// A line of `update_links` or `update_link` about a file that was not
-// taken (not followed, not read, not a design): a warning; the others
-// (taken, up to date) are information.
-bool linkProblem(const QString& line) {
-  return !line.contains(QStringLiteral(" is updated from ")) && !line.contains(QStringLiteral(" is up to date"));
-}
 
 } // namespace
 
@@ -516,13 +510,22 @@ void MainWindow::chooseLinkedParts(const QString& component) {
 }
 
 void MainWindow::showLinkMessages(const QJsonArray& messages) {
-  for (const QJsonValue& value : messages) {
-    // Its words; the agents' detail after them stays in the log
-    // (mitcad#3920).
-    const QString line = userText(value.toString());
-    if (!line.isEmpty()) {
-      showStatus(line, linkProblem(line) ? NoticeLevel::Warning : NoticeLevel::Information);
-    }
+  // Its words; the agents' detail after them stays in the log
+  // (mitcad#3920).
+  for (const LinkLine& line : linkLines(messages)) {
+    showStatus(line.text, line.level);
+  }
+}
+
+void MainWindow::noteLinkMessages(const QString& command, const QJsonObject& result) {
+  // As Update Link shows its lines (mitcad#4253): what Edit Options or a
+  // parameter edit lost in a design linked with its options, a warning in
+  // the message area and its history each.
+  for (const LinkLine& line : commandLinkLines(result)) {
+    showStatus(line.text, line.level);
+    // "Link line (set_parameter): slide:1: its own value of Joint1 is
+    // dropped, …", for UI tests.
+    qInfo().noquote() << QStringLiteral("Link line (%1): %2").arg(command, line.text);
   }
 }
 

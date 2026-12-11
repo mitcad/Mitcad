@@ -83,3 +83,6 @@ mod measure_click_3551_tests;
 mod curvature_comb_3702_tests;
 // Symmetry Check kept in the document and its query (mitcad#3867).
 mod symmetry_check_tests;
+// The sketch's section snaps: each body's section kept and a read the next
+// edit cancels continued by the next one (mitcad#4098).
+mod section_read_4098_tests;

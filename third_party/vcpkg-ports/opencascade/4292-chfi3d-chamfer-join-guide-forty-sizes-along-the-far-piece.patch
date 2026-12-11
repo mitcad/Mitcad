@@ -1,0 +1,52 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The guide of a chamfer's join over a notch (ChFi3d_Builder::
+JoinOverNarrowFaceFrom, port patches 2970 and 3426) taken forty sizes
+along the far end's piece at most, also where no end is carried across a
+seam (mitcad#4292).
+
+A chamfer's join walks along a guide made of the spine before the notch,
+the line over the notch and the far end's spine along that end's piece, 49
+samples whatever the piece's length. Port patch 3739 limited that last part
+to forty sizes past the notch for an end carried across a closed side's
+seam: the far piece may run on round the whole loop, its samples then lie
+tens of millimetres apart, the guide strays from the chamfer's sections and
+the walk drags. With the notch away from the seam the far piece was taken
+whole: the top loop of a 1 mm spline plate (the outline of p2979, 1000 mm
+across) with a notch of 0.24 on its outline far from the closing point,
+chamfered 0.4 across and 0.2 down, took 90 s in OCCT's DRAW (the same
+plate without the notch 8 ms, the notched loop rounded 0.28 in 0.1 s).
+
+Now the limit holds for every chamfer's join: the joined piece is cut half
+a size past the notch's far side and the far piece trimmed there, so the
+walk never needs more than a few sizes beyond the notch. The same chamfer
+takes 33 to 76 ms, one valid solid as before, at the seam the plate's
+chamfer.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4292.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index 31520357..7e47d2e1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -2236,11 +2236,12 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+       const double wA    = aFirst ? spA->FirstParameter(1) : spA->LastParameter(spA->NbEdges());
+       const double wB    = bFirst ? spB->FirstParameter(1) : spB->LastParameter(spB->NbEdges());
+       const double wBfar0 = bFirst ? FdB->LastSpineParam() : FdB->FirstSpineParam();
+-      // (Across a carried end's seam, mitcad#3739: up to forty sizes along B's
+-      // piece, which may run round the whole loop; its spine's samples so far
+-      // apart, the guide strays from the sections and the walk drags.)
++      // (Up to forty sizes along B's piece, which may run round the whole
++      // loop; its spine's samples so far apart, the guide strays from the
++      // sections and the walk drags: mitcad#3739 across a carried end's
++      // seam, mitcad#4292 with the notch away from the seam too.)
+       const double wBfar =
+-        SNw.IsNull() || std::abs(wBfar0 - wB) <= 40. * R ? wBfar0 : wB + (wBfar0 > wB ? 40. : -40.) * R;
++        std::abs(wBfar0 - wB) <= 40. * R ? wBfar0 : wB + (wBfar0 > wB ? 40. : -40.) * R;
+       if (std::abs(wA - W0) <= 10. * tolesp || std::abs(wBfar - wB) <= 10. * tolesp)
+       {
+         return false;

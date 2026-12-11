@@ -8,12 +8,15 @@
 # mitcad/Mitcad#1322 and #1325) through the real UI, on a design that
 # mitcad-cli makes: a 40 x 40 x 20 mm box (F1, body F1.b0), a plane 20 mm
 # up (F2) and on it a sketch (F3) with a 20 x 10 mm rectangle over the box.
-#   1. Extrude (E, F3's rectangle): Distance typed 10 mm, its arrow
-#      dragged up and released: the Distance field takes the keyboard with
-#      its whole text selected, so typing 12 mm replaces it and previews.
+#   1. Extrude (E, F3's rectangle): Distance typed 10 mm into its field
+#      clicked in the panel (the typing stays in the panel, mitcad#4142),
+#      its arrow dragged up and released: the Distance field takes the
+#      keyboard, and typing 12 mm with no click opens the value editor at
+#      the arrow (mitcad#4142) with 12 mm, which Enter keeps and previews.
 #      Start set to Offset, the Offset arrow dragged: the Offset field takes
-#      it ("Extrude Offset: 4 = 4 mm" after typing 4). Direction Two Sides,
-#      the second arrow dragged: Distance 2's field takes it.
+#      it ("Extrude Offset: 4 = 4 mm" after typing 4 at the arrow).
+#      Direction Two Sides, the second arrow dragged: Distance 2's field
+#      takes it.
 #   2. A click on the Distance arrow without a drag opens the value editor
 #      over the 3D View with Distance's text; the panel's Distance label is
 #      highlighted while it is open. 14 mm and Enter: kept, previewed, the
@@ -25,14 +28,24 @@
 #      less: a longer arrow reaches up under the Floating layout's toolbar
 #      card, where a click on it opens a toolbar menu instead.
 #   3. Fillet on the box's top front edge: its Radius (a row of the Sets
-#      list, sets.0.radius) dragged: the row's field takes the keyboard.
+#      list, sets.0.radius) dragged: the row's field takes the keyboard,
+#      3 mm typed goes to the editor at the arrow.
 #   4. Revolve of F3's rectangle about the Y axis: the Angle ring dragged:
-#      Angle's field takes the keyboard; the ring clicked: the editor opens
-#      with the angle, 45 and Enter keep 45°.
-#   5. With every recompute held back (MITCAD_TEST_RECOMPUTE_DELAY_MS),
+#      Angle's field takes the keyboard, 60 typed opens the editor at the
+#      ring and Enter keeps 60°; the ring clicked: the editor opens with
+#      the angle, 45 and Enter keep 45°.
+#   5. Typing with no click (mitcad#4142, GitHub #1371): Fillet's Radius
+#      has the keyboard once its edge is picked, a click on a second edge
+#      still picks it and opens nothing, 4 typed opens the editor at the
+#      Radius arrow; Extrude opened with the rectangle taken, 25 typed
+#      opens the editor at the Distance arrow, Enter gives Distance 25 mm
+#      and its preview and does not finish the command, the field it gives
+#      the keyboard back types 8 mm in the panel, Enter there is OK.
+#   6. With every recompute held back (MITCAD_TEST_RECOMPUTE_DELAY_MS),
 #      the Distance arrow dragged and released while its last value still
 #      waits for the model: the field takes the keyboard once that value is
-#      in it, and typing then replaces the dragged value.
+#      in it, and typing then opens the editor with the typed value, which
+#      replaces the dragged one.
 # In the Floating and the Docked layout. The other handles and cases
 # (Surface Extrude, Revolve's Angle 2, Free Move, Edit Form, signed and
 # zero distances, a modal dialog, disabled, hidden and folded fields, the
@@ -83,6 +96,28 @@ typed_into() {
   echo "ok   typing replaced the $1 field's text: $2"
 }
 
+# typed_at_handle command key text value-line closed: types the text with no
+# click first into the panel field that has the keyboard by itself (after
+# the picks, as the panel opens, after a drag); its first key opens the
+# value editor at the input's arrow or ring (mitcad#4142), which takes the
+# rest, and the panel's field types none of it. The value-line (if any) is
+# what the session logs for the typed value; Enter then closes the editor
+# with the text `closed` and gives the panel's field the keyboard.
+typed_at_handle() {
+  ui_mark
+  xdotool type --delay 40 -- "$3"
+  ui_sync
+  ui_expect_new "Value box $1 $2 opened by typing: ${3:0:1}" "$1 $2: typing opened the value editor at its handle"
+  ui_expect_new "Value box $1 $2 placed " "$1 $2: the editor placed in the 3D View"
+  ui_expect_new "Panel $1 label $2 highlighted: " "$1 $2: its label highlighted"
+  [ -n "$4" ] && ui_expect_new "$4" "$1 $2: $3 typed in the editor" 30
+  no_new "Panel field $2: " "$1 $2: the panel's field typed nothing"
+  ui_step "Enter"                          ui_key Return
+  ui_expect_new "Value box $1 $2 closed: $5" "$1 $2: Enter kept $5"
+  ui_expect_new "Panel $1 label $2 unhighlighted: " "$1 $2: the label plain again"
+  ui_expect_new "Value box $1 $2: its panel field has the keyboard" "$1 $2: its panel field has the keyboard again"
+}
+
 # released command key dx dy: drags the handle of input `key` by dx, dy
 # pixels and checks that its panel field takes the keyboard.
 released() {
@@ -119,14 +154,14 @@ handles() {
   ui_expect_new "Extrude Profiles: 1 profile" "F3's rectangle taken"
   ui_step "distance 10"                    ui_type_in "Panel Extrude input distance" "10"
   ui_expect_new "Preview Extrude: ok" "10 mm previewed" 30
+  # A field clicked in the panel keeps its typing there (mitcad#4142).
+  no_new "Value box Extrude distance opened" "the clicked Distance field typed in the panel"
   ui_expect_log "Manipulator Extrude distance at " "the distance's arrow" > /dev/null
   ui_wait_idle
   ui_focus_main
   released Extrude distance 0 -60
   ui_wait_idle
-  ui_mark
-  typed_into distance "12 mm"
-  ui_expect_new "Extrude Distance: 12 mm = 12 mm" "12 mm typed after the drag"
+  typed_at_handle Extrude distance "12 mm" "Extrude Distance: 12 mm = 12 mm" "12 mm"
   ui_expect_new "Preview Extrude: ok" "12 mm previewed" 30
   ui_wait_idle
 
@@ -136,9 +171,7 @@ handles() {
   ui_focus_main
   released Extrude start_offset 0 -30
   ui_wait_idle
-  ui_mark
-  typed_into start_offset "4"
-  ui_expect_new "Extrude Offset: 4 = 4 mm" "4 typed into Offset after its drag"
+  typed_at_handle Extrude start_offset "4" "Extrude Offset: 4 = 4 mm" "4 mm"
   ui_wait_idle
 
   ui_step "Two Sides"                      ui_choose "Panel Extrude input direction" 1
@@ -147,9 +180,7 @@ handles() {
   ui_focus_main
   released Extrude distance2 0 40
   ui_wait_idle
-  ui_mark
-  typed_into distance2 "6 mm"
-  ui_expect_new "Extrude Distance 2: 6 mm = 6 mm" "6 mm typed into Distance 2 after its drag"
+  typed_at_handle Extrude distance2 "6 mm" "Extrude Distance 2: 6 mm = 6 mm" "6 mm"
   ui_expect_new "Preview Extrude: ok" "6 mm previewed" 30
   ui_wait_idle
 
@@ -231,8 +262,7 @@ handles() {
   ui_focus_main
   released Fillet sets.0.radius 0 -25
   ui_wait_idle
-  ui_mark
-  typed_into sets.0.radius "3 mm"
+  typed_at_handle Fillet sets.0.radius "3 mm" "" "3 mm"
   ui_expect_new "Preview Fillet: ok" "3 mm previewed" 30
   ui_wait_idle
   ui_focus_main
@@ -255,6 +285,10 @@ handles() {
   ui_focus_main
   released Revolve angle 30 30
   ui_wait_idle
+  # The ring's field given the keyboard by the drag: typing opens the
+  # editor at the ring (mitcad#4142).
+  typed_at_handle Revolve angle "60" "" "60°"
+  ui_wait_idle
   ui_focus_main
   editor Revolve angle
   ui_mark
@@ -268,6 +302,65 @@ handles() {
   ui_mark
   ui_step "cancel (Esc)"                   ui_key Escape
   ui_expect_new "Command Revolve cancelled" "Revolve cancelled"
+  ui_wait_idle
+
+  echo "--- 5. Typing with no click opens the value editor at the handle (mitcad#4142, GitHub #1371)"
+  ui_focus_main
+  ui_mark
+  ui_step "fillet (F)"                     ui_key f
+  ui_step "pick the top front edge"        ui_click_pick "edge F1.b0/$TOP_FRONT"
+  ui_expect_new "Fillet Edges: 1 edge" "the edge picked"
+  ui_expect_new "Manipulator Fillet sets.0.radius at " "Radius has an arrow"
+  ui_expect_new "Preview Fillet: ok" "previewed" 30
+  ui_wait_idle
+  ui_focus_main
+  # The Radius field has the keyboard once the edge is in; a click in the
+  # 3D View before any typing still picks.
+  ui_mark
+  ui_step "pick the top right edge"        ui_click_pick "edge F1.b0/E{F1:side1|F1:top}"
+  ui_expect_new "Fillet Edges: 2 edges" "a click in the view before typing picks"
+  no_new "Value box Fillet " "the click opened no value editor"
+  ui_expect_new "Preview Fillet: ok" "both edges previewed" 30
+  ui_wait_idle
+  ui_focus_main
+  # 4, not 2: the editor opens on the default 2 mm, and the same value
+  # would give no new preview.
+  typed_at_handle Fillet sets.0.radius "4" "" "4 mm"
+  ui_expect_new "Preview Fillet: ok" "4 mm previewed" 30
+  no_new "Added fillet" "Enter in the editor did not finish Fillet"
+  ui_wait_idle
+  ui_focus_main
+  ui_mark
+  ui_step "cancel (Esc)"                   ui_key Escape
+  ui_expect_new "Command Fillet cancelled" "Fillet cancelled"
+  ui_wait_idle
+
+  ui_mark
+  ui_step "extrude (E)"                    ui_key e
+  ui_expect_new "Extrude Profiles: 1 profile" "F3's rectangle taken"
+  ui_expect_new "Panel Extrude: first value field (distance) focused; focus widget the field" \
+    "Distance has the keyboard as Extrude opens"
+  ui_expect_new "Manipulator Extrude distance at " "the Distance arrow"
+  # Distance starts at 0 mm: nothing to preview until a value comes.
+  ui_expect_new "Preview Extrude: not built: " "no preview before a distance" 30
+  ui_wait_idle
+  ui_focus_main
+  typed_at_handle Extrude distance "25" "Extrude Distance: 25 = 25 mm" "25 mm"
+  ui_expect_new "Preview Extrude: ok" "25 mm previewed" 30
+  no_new "Added extrude" "Enter in the editor did not finish Extrude"
+  ui_wait_idle
+  # The field the editor gave the keyboard back to types in the panel; Enter
+  # there is OK.
+  ui_mark
+  typed_into distance "8 mm"
+  no_new "Value box Extrude distance opened" "the field after the editor typed in the panel"
+  ui_expect_new "Extrude Distance: 8 mm = 8 mm" "8 mm typed in the panel"
+  ui_expect_new "Preview Extrude: ok" "8 mm previewed" 30
+  ui_wait_idle
+  ui_mark
+  ui_step "OK (Enter)"                     ui_key Return
+  ui_expect_new "Added extrude" "OK added the extrusion" 30
+  ui_expect_new ", distance 8" "the typed 8 mm"
   ui_stop_app
 }
 
@@ -287,9 +380,7 @@ delayed() {
   ui_focus_main
   released Extrude distance 0 -60
   ui_wait_idle
-  ui_mark
-  typed_into distance "22 mm"
-  ui_expect_new "Extrude Distance: 22 mm = 22 mm" "22 mm typed after the slow drag"
+  typed_at_handle Extrude distance "22 mm" "Extrude Distance: 22 mm = 22 mm" "22 mm"
   ui_expect_new "Preview Extrude: ok" "22 mm previewed" 30
   ui_wait_idle
   ui_mark

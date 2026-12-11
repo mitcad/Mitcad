@@ -717,6 +717,74 @@ def content(data, background=BACKGROUND, threshold=12, inset=2):
             "dark": dark, "bright": bright, "luma": lumas}
 
 
+# A part framed by a standard view (mitcad#4275) spans at least this share
+# of the picture's width or height. `mitcad-cli render --view iso` fits the
+# bodies' bounding sphere (diameter D, at most sqrt(3) times the box's
+# longest side a) into a picture 1.05 D high and wide; the part reaches
+# both ends of its box along a, which the isometric view draws at least
+# 0.707 a wide (along X or Y) or 0.816 a high (along Z): at least
+# 0.707 / (1.05 sqrt(3)) = 0.39 of the picture. A long, thin part (a belt,
+# a shaft) spans as much along its length as a compact one; a part drawn
+# smaller is framed with something far beyond it (the castor of
+# mitcad#4275, framed by its spline surfaces' control points half a metre
+# away, spanned 0.09).
+FRAMED_EXTENT = 0.3
+
+
+def _span(counts, total, trim):
+    """The number of places from the first to the last of `counts` (pixels
+    per column or row) once `trim` of the `total` pixels is left out at
+    each end."""
+    skip = int(trim * total)
+    seen, first, last = 0, None, None
+    for at, n in enumerate(counts):
+        seen += n
+        if first is None and seen > skip:
+            first = at
+        if last is None and seen >= total - skip:
+            last = at
+    return last - first + 1
+
+
+def drawn_extent(data, threshold=12, trim=0.01):
+    """Where a rendered preview shows its part, as a dict: `share` (of the
+    picture's pixels that differ from the background), and `width_share`
+    and `height_share` (the share of the picture's width and height that
+    those pixels span, `trim` of them left out at each side: the
+    renderer's noise leaves a stray pixel or two far from the part). The
+    background may change from row to row (the 3D view's light gradient
+    of `mitcad-cli render`, top to bottom); a row's is its first pixel's,
+    as a view fitted to the part keeps a margin at the picture's sides."""
+    width, height, rows = read_png(data)
+    columns, lines = [0] * width, [0] * height
+    for y, row in enumerate(rows):
+        background = row[0:3]
+        for x in range(width):
+            pixel = row[4 * x:4 * x + 3]
+            if max(abs(pixel[c] - background[c]) for c in range(3)) > threshold:
+                columns[x] += 1
+                lines[y] += 1
+    count = sum(columns)
+    if count == 0:
+        return {"share": 0.0, "width_share": 0.0, "height_share": 0.0}
+    return {"share": count / float(width * height), "width_share": _span(columns, count, trim) / float(width),
+            "height_share": _span(lines, count, trim) / float(height)}
+
+
+def framing_problem(data):
+    """Why a part's preview rendered in a standard view (iso) is framed
+    wrongly, or None: the part drawn so small that the view framed far
+    more than the part (FRAMED_EXTENT), or nothing drawn."""
+    shown = drawn_extent(data)
+    extent = max(shown["width_share"], shown["height_share"])
+    if shown["share"] == 0.0:
+        return "the picture shows nothing of the part"
+    if extent < FRAMED_EXTENT:
+        return (f"the part spans only {extent:.0%} of the picture and covers {shown['share']:.1%} of it: the view "
+                "frames far more than the part")
+    return None
+
+
 # ---------------------------------------------------------------------
 # The render step
 

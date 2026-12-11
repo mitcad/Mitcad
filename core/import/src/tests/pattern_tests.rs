@@ -36,9 +36,12 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -51,6 +54,7 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -1361,9 +1365,12 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -1376,6 +1383,7 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -1557,9 +1565,12 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -1572,6 +1583,7 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -1876,9 +1888,12 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged,
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -1891,6 +1906,7 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -2125,9 +2141,12 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        pasted_from_elsewhere: Default::default(),
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
+        past_states: false,
+        cut_both_sides: false,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -2140,6 +2159,7 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         defer_guesses: false,
         own_state: None,
         untranslated: None,
+        missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
         deadline: None,
@@ -2203,4 +2223,55 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         marked[0].defs[0]["objects"],
         json!({"type": "features", "features": [extrude.to_string(), fillet.to_string()]})
     );
+}
+
+/// mitcad#4080: a pattern or mirror whose objects leave out the fillets and
+/// chamfers the file selected with them (inferred) looks on for a closer
+/// definition after an approximate match, so that the file's own selection,
+/// which repeats the roundings, is tried too; the file's selection as read,
+/// a history guess and other features do not.
+#[test]
+fn patterns_of_inferred_objects_look_for_a_closer_definition() {
+    let candidate = |kind: &str, provenance: InputProvenance, guess: bool| {
+        let mut c = Candidate::new(json!({"type": kind}));
+        c.input_provenance = provenance;
+        c.guess = guess;
+        c
+    };
+    for kind in [
+        "circular_pattern",
+        "rectangular_pattern",
+        "path_pattern",
+        "mirror",
+    ] {
+        assert!(
+            inferred_copies(&candidate(kind, InputProvenance::Inferred, false)),
+            "{kind}"
+        );
+        assert!(!inferred_copies(&candidate(
+            kind,
+            InputProvenance::Read,
+            false
+        )));
+        assert!(!inferred_copies(&candidate(
+            kind,
+            InputProvenance::Unknown,
+            false
+        )));
+        assert!(!inferred_copies(&candidate(
+            kind,
+            InputProvenance::Inferred,
+            true
+        )));
+    }
+    assert!(!inferred_copies(&candidate(
+        "fillet",
+        InputProvenance::Inferred,
+        false
+    )));
+    assert!(!inferred_copies(&candidate(
+        "extrude",
+        InputProvenance::Inferred,
+        false
+    )));
 }

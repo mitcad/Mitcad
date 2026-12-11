@@ -29,3 +29,9 @@ mod texture_map_tests;
 mod property_forms_tests;
 // A texture's tint that multiplies its base colour image (mitcad#3712).
 mod texture_tint_3712_tests;
+// A texture's images set one by one, a displacement map with its amount
+// (mitcad#4093).
+mod texture_maps_4093_tests;
+// Texture sets fetched for library appearances, embedded in the design
+// (mitcad#4092).
+mod library_textures_4092_tests;

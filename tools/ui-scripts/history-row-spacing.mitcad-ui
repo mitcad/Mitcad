@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# History list row spacing (mitcad#4121, GitHub mitcad/Mitcad#1384) in the
+# layout the runner starts (Floating or Docked), on
+# tools/ui-scripts/timeline-history-list.json (Sketch1, Base, Plane1, the
+# group Posts of Post and Cap; the marker at the end):
+#   1. Preferences › Display › Timeline: History list; the rows at
+#      Standard, the default, and the Browser at its own Standard.
+#   2. History list row spacing: Compact. Saved, the rows lower than at
+#      Standard, still in timeline order; the Browser's spacing unchanged.
+#   3. At Compact, the marker dragged to between Plane1 and the group, then
+#      a few pixels at a time up to Sketch1: it visits the boundaries one
+#      row at a time, in order, never back.
+#   4. Comfortable: the rows higher than at Standard.
+#   5. Compact again, kept for the restart
+#      (history-row-spacing-restart.mitcad-ui).
+# Run by tools/ui-history-row-spacing-test.sh, which compares the heights
+# with the restarted run's.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+
+# 1. The History list, at Standard.
+expect-ever '^Timeline Cap at ' 30
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property historyRowSpacing currentIndex 1
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+expect-setting timeline/presentation list
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Cap$'
+wait-log '^History list row spacing standard: rows [0-9]+ px high$'
+wait-idle
+sleep 300
+capture standard '^History list row spacing standard: rows ([0-9]+) px high$'
+expect-ever '^Browser row spacing standard: rows [0-9]+ px high$'
+
+# 2. Compact: lower rows, the Browser as it was.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice historyRowSpacing 'Compact'
+key Return
+wait-log '^Preferences: history list row spacing compact$'
+focus-main
+expect-setting timeline/historyRowSpacing compact
+wait-log '^History list row spacing compact: rows [0-9]+ px high$'
+wait-idle
+sleep 300
+capture compact '^History list row spacing compact: rows ([0-9]+) px high$'
+expect-less ${compact} ${standard}
+expect-no-log '^Preferences: browser row spacing '
+expect-no-log '^Browser row spacing (compact|comfortable): '
+capture sketchY '^History row Sketch1 at -?[0-9]+,(-?[0-9]+)$'
+capture baseY '^History row Base at -?[0-9]+,(-?[0-9]+)$'
+capture planeY '^History row Plane1 at -?[0-9]+,(-?[0-9]+)$'
+capture groupY '^History group Posts at -?[0-9]+,(-?[0-9]+)$'
+capture capY '^History row Cap at -?[0-9]+,(-?[0-9]+)$'
+expect-less ${sketchY} ${baseY}
+expect-less ${baseY} ${planeY}
+expect-less ${planeY} ${groupY}
+expect-less ${groupY} ${capY}
+
+# 3. The marker at Compact: between Plane1 and the group, then stepped up
+# to Sketch1 one boundary at a time.
+mark
+drag-logged '^History marker at ' '^History row Plane1 at '
+wait-log '^Marker at 3 of 5$'
+wait-idle
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Plane1$'
+sleep 300
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Sketch1 at ' 0 3
+wait-log '^Marker at 1 of 5$'
+wait-idle
+expect-log '^History marker dragged to 2$'
+expect-log '^History marker dragged to 1$'
+expect-no-log '^History marker dragged to [03-5]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
+unset-env MITCAD_TEST_DRAG_STEPS
+sleep 300
+
+# 4. Comfortable: higher rows.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice historyRowSpacing 'Comfortable'
+key Return
+wait-log '^Preferences: history list row spacing comfortable$'
+focus-main
+expect-setting timeline/historyRowSpacing comfortable
+wait-log '^History list row spacing comfortable: rows [0-9]+ px high$'
+wait-idle
+capture comfortable '^History list row spacing comfortable: rows ([0-9]+) px high$'
+expect-less ${standard} ${comfortable}
+expect-no-log '^Browser row spacing (compact|comfortable): '
+
+# 5. Compact again, for the restart.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice historyRowSpacing 'Compact'
+key Return
+wait-log '^Preferences: history list row spacing compact$'
+focus-main
+expect-setting timeline/historyRowSpacing compact
+wait-log '^History list row spacing compact: rows [0-9]+ px high$'
+wait-idle

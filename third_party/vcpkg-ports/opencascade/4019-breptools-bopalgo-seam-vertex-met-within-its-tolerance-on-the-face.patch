@@ -1,0 +1,257 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepTools_WireExplorer and BOPAlgo_WireSplitter: the points where a wire's
+edges meet a vertex on a face's seam are one point when they lie within
+the vertex's tolerance on the face at that point (mitcad#4019).
+
+The case: a turned part (a spline profile revolved, its seam turned away
+from the cut), an axial hole of 2 through its tip, the hole's rim (two
+edges, split at the hole's seam and at the revolved face's seam) rounded
+with 1, then a radial hole of 1.5 cut through the wall 27 mm below the
+tip. The rounding's contact edges on the revolved face meet each other at
+the face's seam vertex 2e-5 of the angle past the seam (u = -2e-5 and
+2 pi - 2e-5 against the seam's 0 and 2 pi): at the contact's radius of
+2.4 that is 5e-5 mm, within the vertex's tolerance (1e-4 mm), and the
+body is valid (BRepCheck measures the gap on the face at the point). The
+cut gave nothing ("the cut leaves nothing of a body that the tool does
+not enclose"); with a fuzzy value of 1e-5 to 1e-3 too.
+
+Both steps compared the two points with the surface's resolution: twice
+UResolution(tolerance) in u. A surface of revolution's resolution
+(GeomAdaptor_SurfaceOfRevolution::UResolution) is Precision::Parametric
+of the tolerance, as if every point lay 100 of the tolerance's units from
+the axis: 2e-6 for 1e-4, against the 4e-5 the tolerance spans in u at
+radius 2.4.
+
+1. BRepTools_WireExplorer, choosing the next edge at a vertex several
+   edges leave (the seam's other side and the contact's next piece),
+   took neither: it stopped, IntTools_FClass2d found the wire not walked
+   through and left it a hole (myIsHole stays true), and the boolean's
+   face builder dropped the split revolved face's outer piece as a hole
+   without a growth. The patch: where no edge leaves within the wire's
+   room in u and v at the vertex, a second search with the vertex's own
+   room there: twice the vertex's tolerance over the surface's speed along
+   u or v at the vertex's point where that is larger (as the explorer
+   already does for a cone); not along a direction the surface does not
+   move in there (a pole). Where the first search finds an edge, nothing
+   changes (the search takes the smallest angle first, so a wider room
+   at once could choose another edge where the wire's room had found
+   one).
+2. BOPAlgo_WireSplitter's Path, on a walk that came back to the seam
+   vertex at the contact's end (-2e-5) after leaving it along the seam
+   (0), did not close the loop there and found no way on: the face's
+   edges were left unused. The patch: where Path finds no way on from a
+   vertex on a closed edge (where it returned, leaving the walk's edges
+   out), the loop closes at the latest visit of that vertex whose point
+   lies within the vertex's tolerance of the point it came to, measured
+   on the face there the same way (IsSameLocally). Where Path found a way
+   on or closed a loop before, nothing changes: a repaired copy of the
+   body (ShapeFix adds edges of 5e-5 mm across the gap) is split as before.
+
+With both, the cut is one valid solid of 15 faces taking the hole's
+5.5 mm3 out; either alone still gives nothing.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4019.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+index 15e5a29d..fe917ab6 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+@@ -24,6 +24,7 @@
+ #include <GeomAdaptor_Surface.hxx>
+ #include <gp_Dir2d.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Vec.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <IntRes2d_Domain.hxx>
+ #include <IntRes2d_IntersectionPoint.hxx>
+@@ -95,6 +96,11 @@ static double Tolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aG
+ static double UTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+ static double VTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+ 
++static bool IsSameLocally(const TopoDS_Vertex&       aV,
++                          const BRepAdaptor_Surface& aGAS,
++                          const gp_Pnt2d&            aP1,
++                          const gp_Pnt2d&            aP2);
++
+ static void RefineTangentAngles(const TopoDS_Face&                                   myFace,
+                                 NCollection_IndexedDataMap<TopoDS_Shape,
+                                                            NCollection_List<BOPAlgo_EdgeInfo>,
+@@ -770,6 +776,44 @@ void Path(const BRepAdaptor_Surface&                           aGAS,
+     //
+     if (!pEdgeInfo)
+     {
++      // (mitcad#4019) No way on from a vertex on a closed edge: the loop
++      // closes at the latest visit of the vertex whose point lies within the
++      // vertex's tolerance of the point it came to on the face there
++      // (IsSameLocally), where the check above, in the surface's resolution,
++      // took them for two points. A surface of revolution's resolution
++      // takes every point as 100 of the tolerance's units from its axis: a
++      // fillet's contact edges on a turned part's tip, meeting at the face's
++      // seam vertex 2e-5 of the angle past the seam (5e-5 mm at radius
++      // 2.4, within the vertex's tolerance of 1e-4 mm), came back to the
++      // vertex there; the loop did not close and the face's edges were left
++      // unused.
++      if (bIsClosed && !bHasCopies)
++      {
++        NCollection_List<TopoDS_Shape> aBuf;
++        bool                           bHasEdge = false;
++        for (i = aLS.Length(); i > 0; --i)
++        {
++          const TopoDS_Edge& aEPrev = TopoDS::Edge(aLS(i));
++          aBuf.Append(aEPrev);
++          bHasEdge = bHasEdge || !BRep_Tool::Degenerated(aEPrev);
++          if (!bHasEdge || !aVertVa(i).IsSame(aVb))
++          {
++            continue;
++          }
++          const gp_Pnt2d& aPaPrev = aCoordVa(i);
++          if (aPaPrev.SquareDistance(aPb) >= aTol2D2 || !IsSameLocally(aVb, aGAS, aPaPrev, aPb))
++          {
++            continue;
++          }
++          if (aBuf.Extent() != 2 || !aBuf.First().IsSame(aBuf.Last()))
++          {
++            TopoDS_Wire aW;
++            BOPAlgo_WireSplitter::MakeWire(aBuf, aW);
++            aCB.ChangeLoops().Append(aW);
++          }
++          break;
++        }
++      }
+       // no way to go . (Error)
+       return;
+     }
+@@ -1086,6 +1130,38 @@ double VTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS)
+ 
+ //=================================================================================================
+ 
++// (mitcad#4019) Whether two points of a vertex in the face's parameters lie
++// within the vertex's tolerance of each other on the face at the second
++// one: in u and in v, twice the tolerance over the surface's speed along u
++// or v there, or the surface's resolution where that is larger (and along
++// a direction the surface does not move in there, a pole, only the
++// resolution).
++bool IsSameLocally(const TopoDS_Vertex&       aV,
++                   const BRepAdaptor_Surface& aGAS,
++                   const gp_Pnt2d&            aP1,
++                   const gp_Pnt2d&            aP2)
++{
++  const double aTolV3D = BRep_Tool::Tolerance(aV);
++  double       aTolU   = aGAS.UResolution(aTolV3D);
++  double       aTolV   = aGAS.VResolution(aTolV3D);
++  gp_Pnt       aP;
++  gp_Vec       aD1U, aD1V;
++  aGAS.D1(aP2.X(), aP2.Y(), aP, aD1U, aD1V);
++  const double aSpeedU = aD1U.Magnitude();
++  const double aSpeedV = aD1V.Magnitude();
++  if (aSpeedU > aTolV3D)
++  {
++    aTolU = std::max(aTolU, aTolV3D / aSpeedU);
++  }
++  if (aSpeedV > aTolV3D)
++  {
++    aTolV = std::max(aTolV, aTolV3D / aSpeedV);
++  }
++  return std::abs(aP1.X() - aP2.X()) <= 2. * aTolU && std::abs(aP1.Y() - aP2.Y()) <= 2. * aTolV;
++}
++
++//=================================================================================================
++
+ void RefineAngles(const TopoDS_Face&                                   myFace,
+                   NCollection_IndexedDataMap<TopoDS_Shape,
+                                              NCollection_List<BOPAlgo_EdgeInfo>,
+diff --git a/src/ModelingData/TKBRep/BRepTools/BRepTools_WireExplorer.cxx b/src/ModelingData/TKBRep/BRepTools/BRepTools_WireExplorer.cxx
+index 4335c1f9..e29f59df 100644
+--- a/src/ModelingData/TKBRep/BRepTools/BRepTools_WireExplorer.cxx
++++ b/src/ModelingData/TKBRep/BRepTools/BRepTools_WireExplorer.cxx
+@@ -22,6 +22,7 @@
+ #include <Geom_Surface.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Vec.hxx>
+ #include <Precision.hxx>
+ #include <Standard_NoSuchObject.hxx>
+ #include <TopExp.hxx>
+@@ -561,6 +562,39 @@ void BRepTools_WireExplorer::Next()
+         return;
+       }
+ 
++      // (mitcad#4019) Where no edge leaves within the wire's room in u and v
++      // at the vertex, a second search with the vertex's own room there:
++      // twice the vertex's tolerance over the surface's speed along u or v at
++      // the vertex's point, where that is larger (a surface of revolution's
++      // resolution takes every point as 100 of the tolerance's units from
++      // its axis, as the explorer already corrects for a cone). Not along a
++      // direction the surface does not move in there (a pole). Where the
++      // first search finds an edge, nothing changes.
++      double aLocalTolU = myTolU;
++      double aLocalTolV = myTolV;
++      {
++        const double aTolVertex = BRep_Tool::Tolerance(myVertex);
++        TopLoc_Location                  aLoc;
++        const occ::handle<Geom_Surface>& aSurf = BRep_Tool::Surface(myFace, aLoc);
++        if (!aSurf.IsNull() && aTolVertex > 0.)
++        {
++          gp_Pnt aP;
++          gp_Vec aD1U, aD1V;
++          aSurf->D1(PRef.X(), PRef.Y(), aP, aD1U, aD1V);
++          const double aSpeedU = aD1U.Magnitude();
++          const double aSpeedV = aD1V.Magnitude();
++          if (aSpeedU > aTolVertex)
++          {
++            aLocalTolU = std::max(aLocalTolU, 2. * aTolVertex / aSpeedU);
++          }
++          if (aSpeedV > aTolVertex)
++          {
++            aLocalTolV = std::max(aLocalTolV, 2. * aTolVertex / aSpeedV);
++          }
++        }
++      }
++      const bool isWiderLocally = aLocalTolU > myTolU || aLocalTolV > myTolV;
++
+       // Search the list of edges looking for the edge having hearest
+       // 2D point of connected vertex to current one and smallest angle.
+       // First process all degenerated edges, then - all others.
+@@ -571,6 +605,22 @@ void BRepTools_WireExplorer::Next()
+       double                                   dmin          = RealLast();
+       double                                   dfMinAngle = 3.0 * M_PI, dfCurAngle = 3.0 * M_PI;
+ 
++      for (int aPass = 0; aPass < 2 && kMin == 0; ++aPass)
++      {
++      if (aPass == 1)
++      {
++        if (!isWiderLocally)
++        {
++          break;
++        }
++        k             = 1;
++        isDegenerated = true;
++        dmin          = RealLast();
++        dfMinAngle    = 3.0 * M_PI;
++        dfCurAngle    = 3.0 * M_PI;
++      }
++      const double aTolU = aPass == 0 ? myTolU : aLocalTolU;
++      const double aTolV = aPass == 0 ? myTolV : aLocalTolV;
+       for (iDone = 0; iDone < 2; iDone++)
+       {
+         it.Initialize(l);
+@@ -653,7 +703,7 @@ void BRepTools_WireExplorer::Next()
+               {
+                 d = 0.;
+               }
+-              if (std::abs(aPEb.X() - PRef.X()) < myTolU && std::abs(aPEb.Y() - PRef.Y()) < myTolV)
++              if (std::abs(aPEb.X() - PRef.X()) < aTolU && std::abs(aPEb.Y() - PRef.Y()) < aTolV)
+               {
+                 if (d <= dmin)
+                 {
+@@ -679,6 +729,7 @@ void BRepTools_WireExplorer::Next()
+           break;
+         }
+       } // for iDone
++      } // for aPass
+ 
+       if (kMin == 0)
+       {

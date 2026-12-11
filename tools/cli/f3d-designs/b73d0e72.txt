@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# A knob revolved about its axis (19 items, mitcad#3689, the first link
+# of the fallback chain): a counterbore leaves the top a ring 0.5 wide
+# whose outer edge is a sharp edge to a strip of a chamfer, an earlier
+# rounding of 10 going on from the strip tangentially. The ring's inner
+# rim rounded with 1 (#10) ran over the ring and the strip onto that
+# rounding (41.75 mm³ taken away, the file 3.2757) and fell back; the
+# ball rolls on the ring's outer edge now (port patch 3689), as the
+# file's does. Every item parametric, the replay the stored bodies.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18
+volume tolerance: 1e-4

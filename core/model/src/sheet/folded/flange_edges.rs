@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! A flange on several connected straight edges, its walls mitred where the
-//! edges meet (mitcad#1872, GitHub mitcad/Mitcad#337; commands.md, "A flange
-//! on several edges").
+//! A flange on several straight edges, its walls mitred where the edges
+//! meet (mitcad#1872, GitHub mitcad/Mitcad#337; commands.md, "A flange on
+//! several edges"). Edges that meet none of the others (mitcad#4051) make
+//! groups of their own: each chain, loop or lone edge gets its walls, their
+//! free ends as a single flange's, in the one feature.
 //!
 //! Each edge gets one bend and one wall, as a single flange does (bend and
 //! wall slot `k` for the `k`-th edge, curves `100 k` on). Where two edges
@@ -500,8 +502,16 @@ fn closest(p: V3, d: V3, q: V3, f: V3) -> Option<V3> {
 /// The corners of the flange's edges, each given by its two ends (by the
 /// edge's start and end, [`End`]): each pair of ends that meet, or that
 /// face each other across a recorded corner gap (mitcad#2098). Each end
-/// meets at most one other, and the edges make one chain or loop.
-fn corners(state: &SheetState, thickness: f64, ends: &[EdgeEnds]) -> Result<Vec<Corner>, String> {
+/// meets at most one other; more refuse the set in words, with the walls of
+/// `edges` that meet there and the corner as its places. Edges that meet
+/// none of the others are not refused (mitcad#4051): each chain, loop or
+/// lone edge gets walls of its own, its free ends as a single flange's.
+fn corners(
+    state: &SheetState,
+    thickness: f64,
+    ends: &[EdgeEnds],
+    edges: &[&BoundaryRef],
+) -> Result<Vec<Corner>, String> {
     let mut found = Vec::new();
     for i in 0..ends.len() {
         for j in i + 1..ends.len() {
@@ -528,38 +538,58 @@ fn corners(state: &SheetState, thickness: f64, ends: &[EdgeEnds]) -> Result<Vec<
             used[*edge][end.index()] += 1;
         }
     }
-    if used.iter().flatten().any(|n| *n > 1) {
-        return Err(
-            "More than two of the flange's edges meet at one corner; a flange's edges make one \
-             chain, each corner joining two of them."
-                .into(),
-        );
-    }
-    if ends.len() > 1 {
-        // One chain or loop: every edge reached from the first.
-        let mut reached = vec![false; ends.len()];
-        reached[0] = true;
-        let mut grew = true;
-        while grew {
-            grew = false;
-            for c in &found {
-                let [a, b] = c.edges;
-                if reached[a] != reached[b] {
-                    reached[a] = true;
-                    reached[b] = true;
-                    grew = true;
+    let crowded = used.iter().enumerate().find_map(|(edge, counts)| {
+        [End::Start, End::End]
+            .into_iter()
+            .find(|end| counts[end.index()] > 1)
+            .map(|end| (edge, end))
+    });
+    if let Some((edge, end)) = crowded {
+        // The edges whose ends meet there, and the corner.
+        let mut at: Vec<usize> = vec![edge];
+        for c in &found {
+            for (k, side) in [(0, 1), (1, 0)] {
+                if c.edges[k] == edge && c.ends[k] == end && !at.contains(&c.edges[side]) {
+                    at.push(c.edges[side]);
                 }
             }
         }
-        if reached.contains(&false) {
-            return Err(
-                "The flange's edges must be connected at their ends, at a common corner or across \
-                 the side of a bend between their faces; one of them meets none of the others."
-                    .into(),
-            );
-        }
+        let mut places: Vec<NoticePlace> = at
+            .iter()
+            .filter_map(|k| edges.get(*k).copied())
+            .map(edge_place)
+            .collect();
+        places.push(NoticePlace::point(ends[edge].points[end.index()]));
+        return Err(at_corner(
+            "More than two of the flange's edges meet at one corner; at a corner two walls meet, \
+             so leave out the edges that would make a third.",
+            &places,
+        ));
     }
     Ok(found)
+}
+
+/// Whether the edges make several groups that meet none of each other
+/// (mitcad#4051): chains, loops or lone edges, each with walls of its own.
+fn apart(count: usize, found: &[Corner]) -> bool {
+    if count < 2 {
+        return false;
+    }
+    let mut reached = vec![false; count];
+    reached[0] = true;
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for c in found {
+            let [a, b] = c.edges;
+            if reached[a] != reached[b] {
+                reached[a] = true;
+                reached[b] = true;
+                grew = true;
+            }
+        }
+    }
+    reached.contains(&false)
 }
 
 /// Where the corner `c` of the edges `ends` is: the middle of their two
@@ -591,7 +621,8 @@ pub(crate) fn edge_corners(
         .iter()
         .map(|edge| EdgeEnds::of(state, edge))
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(corners(state, thickness, &ends)?
+    let refs: Vec<&BoundaryRef> = edges.iter().collect();
+    Ok(corners(state, thickness, &ends, &refs)?
         .into_iter()
         .map(|c| (c.edges, corner_point(&ends, &c)))
         .collect())
@@ -2256,7 +2287,7 @@ fn mitred<K: Kernel>(
             e: g.e,
         })
         .collect();
-    let found = corners(&state, thickness, &ends_of)?;
+    let found = corners(&state, thickness, &ends_of, &edges)?;
     for c in &d.corner_miters {
         let [a, b] = c.edges.map(|e| e as usize);
         if !found.iter().any(|f| f.edges == [a, b] || f.edges == [b, a]) {
@@ -2501,8 +2532,15 @@ fn mitred<K: Kernel>(
     // A flange on one edge without a Corner Gap of its own came here for a
     // wall beside its end (mitcad#2445): the Flange panel shows it no
     // Corner Gap, so its refusal says what it does show.
+    // Edges in several groups that meet none of each other (mitcad#4051):
+    // walls of two groups that run into each other are no corner a Corner
+    // Gap opens.
     let advice = if d.boundaries.is_empty() && d.corner_gap.is_none() {
         WALL_CLEARS
+    } else if apart(edges.len(), &found) {
+        ". Edges that do not meet at a corner get walls of their own, which must clear each \
+         other: change the flange's angle, length or position, or put those edges in flanges of \
+         their own; where walls meet at a corner, a larger Corner Gap opens it."
     } else {
         ". Make the Corner Gap larger, or change the flange's angle, length or position so that \
          its walls clear each other at the corners."

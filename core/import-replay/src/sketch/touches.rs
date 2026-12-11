@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: MIT
+//! Touches of an imported sketch's curves that the file's numbers hold and
+//! none of its constraints does (mitcad#4168).
+//!
+//! A sketch's sizes can put a circle on a line, or a curve's end on another
+//! curve, without a constraint that says so: the file's numbers keep the
+//! touch to their last digits, and the sketch's regions part there (a
+//! circle touching a line from one side parts the area beside it into the
+//! part above the touch and the part below). A solve that moves the points
+//! by micrometres, within the import's geometric tolerance (mitcad#224;
+//! a line tangent to an arc by a double root, which the solver meets only
+//! to a few micrometres), lifts the circle off the line, and the two
+//! regions become one: the bodies made of them have other faces. A line
+//! that ends where it touches an arc's circle, at the arc's end, without a
+//! tangency that says so (its sizes hold it 2 mm off a line tangent to a
+//! concentric circle), is the double root itself: a solve leaves it
+//! crossing the arc, closing a region the file's sketch has not. Where
+//! such a solve changes the file's regions, the import solves the sketch
+//! again with the touches it lost held: a tangency for a circle or an arc
+//! that touches a line or another circle or arc where both are (their ends
+//! included), a coincidence for a curve's end on another curve between its
+//! ends.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use mitcad_model::EntityUid;
+use mitcad_model::sketch::geometry::Curve2;
+use serde_json::{Value, json};
+
+use crate::snap;
+
+/// How near (mm) two curves of the file's numbers lie for them to touch:
+/// the smallest tolerance of the sketch's regions (`sketch/src/regions.rs`,
+/// `FLOOR`), so that a touch held here is one the file's regions have.
+pub(crate) const TOUCH: f64 = 1e-6;
+
+/// How far (mm) from a curve's end a touch must lie to be between its
+/// ends: a touch at an end is a join, which the file holds with its own
+/// constraints where it means one.
+const FROM_END: f64 = 1e-4;
+
+/// The constraints that hold the touches of `entities` (the file's
+/// numbers) that no constraint of `constraints` holds, numbered from
+/// `first` (`k<first>`, `k<first + 1>`…): tangencies of circles and arcs
+/// with lines and with each other where both curves are, then
+/// coincidences of the curves' ends with other curves between theirs.
+/// Construction curves bound no region and are left out.
+pub(crate) fn implied(entities: &[Value], constraints: &[Value], first: usize) -> Vec<Value> {
+    let at: HashMap<&str, [f64; 2]> = entities
+        .iter()
+        .filter(|e| e["type"] == "point")
+        .filter_map(|e| {
+            let a = e["at"].as_array()?;
+            Some((
+                e["id"].as_str()?,
+                [a.first()?.as_f64()?, a.get(1)?.as_f64()?],
+            ))
+        })
+        .collect();
+    let point = |id: &Value| id.as_str().and_then(|id| at.get(id).copied());
+    let curves: Vec<(&str, &Value, Curve2)> = entities
+        .iter()
+        .filter(|e| e["type"] != "point" && e["construction"] != json!(true))
+        .filter_map(|e| {
+            let curve = snap::curve_of(e, &point, None)?;
+            matches!(
+                curve,
+                Curve2::Line { .. } | Curve2::Circle { .. } | Curve2::Arc { .. }
+            )
+            .then_some((e["id"].as_str()?, e, curve))
+        })
+        .collect();
+    // The pairs of entities a constraint already names together.
+    let mut tied: BTreeSet<(String, String)> = BTreeSet::new();
+    for c in constraints {
+        let mut names = Vec::new();
+        names_in(c, &mut names);
+        for a in &names {
+            for b in &names {
+                if a != b {
+                    tied.insert((a.clone(), b.clone()));
+                }
+            }
+        }
+    }
+    let is_tied = |a: &str, b: &str| tied.contains(&(a.to_owned(), b.to_owned()));
+    let mut out = Vec::new();
+    for (i, (a, _, ca)) in curves.iter().enumerate() {
+        for (b, _, cb) in &curves[i + 1..] {
+            if is_tied(a, b) {
+                continue;
+            }
+            // Anywhere on both, ends included: a line that ends where it
+            // touches an arc's circle, at the arc's end, is a smooth join
+            // the file's numbers hold to a double root (mitcad#4168: the
+            // line 2 mm off a line tangent to a circle of 10, ending on the
+            // concentric arc of 8, which a solve left crossing that arc).
+            if let Some(touch) = tangent_touch(ca, cb)
+                && on_curve(ca, touch)
+                && on_curve(cb, touch)
+            {
+                out.push(json!({"type": "tangent", "a": a, "b": b}));
+            }
+        }
+    }
+    // A point that ends several curves is held on another curve once.
+    let mut on: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for (a, e, ca) in &curves {
+        let ends: Vec<&str> = ["start", "end"]
+            .iter()
+            .filter_map(|k| e[*k].as_str())
+            .collect();
+        for p in ends {
+            let Some(q) = at.get(p).copied() else {
+                continue;
+            };
+            for (b, f, cb) in &curves {
+                if a == b
+                    || on.contains(&(p, *b))
+                    || is_tied(p, b)
+                    || ["start", "end", "center"].iter().any(|k| f[*k] == p)
+                {
+                    continue;
+                }
+                let (_, off) = cb.closest(q);
+                if off <= TOUCH && between_ends(cb, q) && !joined(ca, cb, q) {
+                    on.insert((p, b));
+                    out.push(json!({"type": "coincident", "point": p, "entity": b}));
+                }
+            }
+        }
+    }
+    for (k, c) in out.iter_mut().enumerate() {
+        c["id"] = json!(format!("k{}", first + k));
+    }
+    out
+}
+
+/// How far apart (mm) the curves or the point and curve a touch of
+/// [`implied`] names lie in a solved sketch (`curves` and `points` by
+/// entity number): the distance between a line and a circle's nearest
+/// point, between two circles where they come nearest, or of the point
+/// from the curve. None where the solve lacks one of them.
+pub(crate) fn gap(
+    touch: &Value,
+    curves: &BTreeMap<EntityUid, Curve2>,
+    points: &BTreeMap<EntityUid, [f64; 2]>,
+) -> Option<f64> {
+    let number = |key: &str, prefix: char| -> Option<EntityUid> {
+        Some(EntityUid(
+            touch[key].as_str()?.strip_prefix(prefix)?.parse().ok()?,
+        ))
+    };
+    if touch["type"] == "coincident" {
+        let p = points.get(&number("point", 'p')?)?;
+        return Some(curves.get(&number("entity", 'c')?)?.closest(*p).1);
+    }
+    let (a, b) = (
+        curves.get(&number("a", 'c')?)?,
+        curves.get(&number("b", 'c')?)?,
+    );
+    tangent_gap(a, b)
+}
+
+/// The touches of `touches` that a solve no longer holds: farther apart
+/// than [`TOUCH`] in its `curves` and `points` (those it lacks too).
+pub(crate) fn lost(
+    touches: &[Value],
+    curves: &BTreeMap<EntityUid, Curve2>,
+    points: &BTreeMap<EntityUid, [f64; 2]>,
+) -> Vec<Value> {
+    touches
+        .iter()
+        .filter(|t| gap(t, curves, points).is_none_or(|g| g > TOUCH))
+        .cloned()
+        .collect()
+}
+
+/// How far a circle or arc lies from being tangent to a line (taken whole)
+/// or to another circle or arc, outside or inside it, mm.
+fn tangent_gap(a: &Curve2, b: &Curve2) -> Option<f64> {
+    let round = |c: &Curve2| match c {
+        Curve2::Circle { center, radius, .. } | Curve2::Arc { center, radius, .. } => {
+            Some((*center, *radius))
+        }
+        _ => None,
+    };
+    match (a, b) {
+        (Curve2::Line { a: p, b: q }, other) | (other, Curve2::Line { a: p, b: q }) => {
+            let (c, r) = round(other)?;
+            let d = [q[0] - p[0], q[1] - p[1]];
+            let len = d[0].hypot(d[1]);
+            (len > 0.0).then(|| {
+                let off = ((c[0] - p[0]) * d[1] - (c[1] - p[1]) * d[0]).abs() / len;
+                (off - r).abs()
+            })
+        }
+        _ => {
+            let ((c1, r1), (c2, r2)) = (round(a)?, round(b)?);
+            let d = (c2[0] - c1[0]).hypot(c2[1] - c1[1]);
+            Some((d - (r1 + r2)).abs().min((d - (r1 - r2).abs()).abs()))
+        }
+    }
+}
+
+/// The entity ids (`p…`, `c…`) a constraint names.
+fn names_in(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s)
+            if s.len() > 1
+                && (s.starts_with('p') || s.starts_with('c'))
+                && s[1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            out.push(s.clone())
+        }
+        Value::Array(a) => a.iter().for_each(|x| names_in(x, out)),
+        Value::Object(m) => m
+            .iter()
+            .filter(|(k, _)| k.as_str() != "id" && k.as_str() != "type")
+            .for_each(|(_, x)| names_in(x, out)),
+        _ => {}
+    }
+}
+
+/// Where two curves touch tangentially within [`TOUCH`]: a circle or arc
+/// and a line (the line taken whole), or two circles or arcs, outside or
+/// inside one another. None for two lines and for curves that cross or
+/// lie apart.
+fn tangent_touch(a: &Curve2, b: &Curve2) -> Option<[f64; 2]> {
+    let round = |c: &Curve2| match c {
+        Curve2::Circle { center, radius, .. } | Curve2::Arc { center, radius, .. } => {
+            Some((*center, *radius))
+        }
+        _ => None,
+    };
+    match (a, b) {
+        (Curve2::Line { a: p, b: q }, other) | (other, Curve2::Line { a: p, b: q }) => {
+            let (c, r) = round(other)?;
+            let d = [q[0] - p[0], q[1] - p[1]];
+            let len = d[0].hypot(d[1]);
+            if len <= FROM_END {
+                return None;
+            }
+            let u = [d[0] / len, d[1] / len];
+            let s = (c[0] - p[0]) * u[0] + (c[1] - p[1]) * u[1];
+            let foot = [p[0] + s * u[0], p[1] + s * u[1]];
+            let off = (c[0] - foot[0]).hypot(c[1] - foot[1]);
+            ((off - r).abs() <= TOUCH).then_some(foot)
+        }
+        _ => {
+            let ((c1, r1), (c2, r2)) = (round(a)?, round(b)?);
+            let v = [c2[0] - c1[0], c2[1] - c1[1]];
+            let d = v[0].hypot(v[1]);
+            if d <= FROM_END {
+                return None;
+            }
+            let u = [v[0] / d, v[1] / d];
+            if (d - (r1 + r2)).abs() <= TOUCH {
+                Some([c1[0] + r1 * u[0], c1[1] + r1 * u[1]])
+            } else if (d - (r1 - r2).abs()).abs() <= TOUCH {
+                // Inside: the touch lies on the larger one's side away
+                // from the smaller's centre (seen from the larger's).
+                let (c, r, s) = if r1 >= r2 {
+                    (c1, r1, 1.0)
+                } else {
+                    (c2, r2, -1.0)
+                };
+                Some([c[0] + s * r * u[0], c[1] + s * r * u[1]])
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Whether `p` lies on `curve` within the import's geometric tolerance
+/// (0.01 mm, mitcad#224), its ends included (not on a line's extension
+/// past its ends, nor on an arc's circle past them). A tangent point of a
+/// double root moves by the square root of the numbers' error: a line
+/// 2e-7 mm off tangent to a circle of 8 touches it 4 µm past its end.
+fn on_curve(curve: &Curve2, p: [f64; 2]) -> bool {
+    curve.closest(p).1 <= crate::refs::geometric_tolerance()
+}
+
+/// Whether `p` (on or by `curve`) lies between the curve's ends, at least
+/// [`FROM_END`] from each: always on a circle.
+fn between_ends(curve: &Curve2, p: [f64; 2]) -> bool {
+    let Some((s, e)) = curve.ends() else {
+        return true;
+    };
+    let (t, _) = curve.closest(p);
+    let at = curve.point(t);
+    (at[0] - s[0]).hypot(at[1] - s[1]) > FROM_END && (at[0] - e[0]).hypot(at[1] - e[1]) > FROM_END
+}
+
+/// Whether the end `q` of `a` is also where `b` is tangent to it, so that
+/// the end already lies on `b` through a tangency between them (the
+/// tangency pass holds it) — false for a curve that ends on another
+/// across it.
+fn joined(a: &Curve2, b: &Curve2, q: [f64; 2]) -> bool {
+    tangent_touch(a, b).is_some_and(|t| (t[0] - q[0]).hypot(t[1] - q[1]) <= FROM_END)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn point(id: &str, at: [f64; 2]) -> Value {
+        json!({"id": id, "type": "point", "at": at})
+    }
+
+    /// A circle of radius 2 whose sizes put it on the line x = 21.5 from
+    /// the left (centre 19.5): a tangency is implied; a circle 1e-3 off is
+    /// not touching and gets none.
+    #[test]
+    fn a_circle_on_a_line_is_held_tangent() {
+        let entities = |cx: f64| {
+            vec![
+                point("p1", [21.5, 0.0]),
+                point("p2", [21.5, 10.0]),
+                point("p3", [cx, 5.0]),
+                json!({"id": "c4", "type": "line", "start": "p1", "end": "p2"}),
+                json!({"id": "c5", "type": "circle", "center": "p3", "radius": 2.0}),
+            ]
+        };
+        let found = implied(&entities(19.5), &[], 7);
+        assert_eq!(
+            found,
+            vec![json!({"type": "tangent", "a": "c4", "b": "c5", "id": "k7"})]
+        );
+        assert!(implied(&entities(19.5 - 1e-3), &[], 7).is_empty());
+        // Already tangent in the file's constraints: nothing to add.
+        let held = [json!({"id": "k1", "type": "tangent", "a": "c5", "b": "c4"})];
+        assert!(implied(&entities(19.5), &held, 7).is_empty());
+    }
+
+    /// A circle touching the line's infinite extension past its end, and a
+    /// construction circle on it: neither is a touch of the regions.
+    #[test]
+    fn touches_past_the_ends_and_of_construction_curves_are_left_out() {
+        let entities = vec![
+            point("p1", [21.5, 0.0]),
+            point("p2", [21.5, 10.0]),
+            point("p3", [19.5, 15.0]),
+            point("p6", [19.5, 5.0]),
+            json!({"id": "c4", "type": "line", "start": "p1", "end": "p2"}),
+            json!({"id": "c5", "type": "circle", "center": "p3", "radius": 2.0}),
+            json!({"id": "c7", "type": "circle", "center": "p6", "radius": 2.0,
+                   "construction": true}),
+        ];
+        assert!(implied(&entities, &[], 1).is_empty());
+    }
+
+    /// A line ending on another line between its ends (a T), no constraint
+    /// holding it: a coincidence is implied; the shared corner of two lines
+    /// is a join and gets none.
+    #[test]
+    fn an_end_on_a_curve_is_held_coincident() {
+        let entities = vec![
+            point("p1", [0.0, 0.0]),
+            point("p2", [10.0, 0.0]),
+            point("p3", [4.0, 0.0]),
+            point("p4", [4.0, 6.0]),
+            json!({"id": "c5", "type": "line", "start": "p1", "end": "p2"}),
+            json!({"id": "c6", "type": "line", "start": "p3", "end": "p4"}),
+            json!({"id": "c7", "type": "line", "start": "p2", "end": "p4"}),
+        ];
+        assert_eq!(
+            implied(&entities, &[], 3),
+            vec![json!({"type": "coincident", "point": "p3", "entity": "c5", "id": "k3"})]
+        );
+        let held = [json!({"id": "k1", "type": "coincident", "point": "p3", "entity": "c5"})];
+        assert!(implied(&entities, &held, 3).is_empty());
+    }
+
+    /// Two circles touching from outside and an arc inside a circle,
+    /// touching it between the arc's ends.
+    #[test]
+    fn circles_and_arcs_touching_are_held_tangent() {
+        let entities = vec![
+            point("p1", [0.0, 0.0]),
+            point("p2", [5.0, 0.0]),
+            point("p3", [0.0, 1.0]),
+            point("p4", [-3.0, 1.0]),
+            point("p5", [3.0, 1.0]),
+            json!({"id": "c6", "type": "circle", "center": "p1", "radius": 4.0}),
+            json!({"id": "c7", "type": "circle", "center": "p2", "radius": 1.0}),
+            // Centre (0, 1), radius 3, the upper half: it touches the
+            // circle of radius 4 at (0, 4).
+            json!({"id": "c8", "type": "arc", "center": "p3", "start": "p5", "end": "p4"}),
+        ];
+        let found = implied(&entities, &[], 1);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.contains(&json!({"type": "tangent", "a": "c6", "b": "c7", "id": "k1"})));
+        assert!(found.contains(&json!({"type": "tangent", "a": "c6", "b": "c8", "id": "k2"})));
+    }
+
+    /// mitcad#4168: a line that ends on an arc's end where it touches the
+    /// arc's circle (a smooth join no constraint holds, 2e-7 mm off in the
+    /// file's numbers) is held tangent; a line that meets an arc's end at
+    /// a corner, or whose touch lies past the arc's end, is not.
+    #[test]
+    fn a_smooth_join_without_a_constraint_is_held_tangent() {
+        let entities = |y: f64| {
+            vec![
+                point("p1", [0.0, 0.0]),
+                point("p2", [8.0, 0.0]),
+                point("p3", [0.0, 8.0]),
+                point("p4", [-10.0, y]),
+                // The quarter arc of radius 8 from (8, 0) to (0, 8).
+                json!({"id": "c5", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}),
+                json!({"id": "c6", "type": "line", "start": "p4", "end": "p3"}),
+            ]
+        };
+        assert_eq!(
+            implied(&entities(8.0 + 2e-7), &[], 4),
+            vec![json!({"type": "tangent", "a": "c5", "b": "c6", "id": "k4"})]
+        );
+        // A corner: the line comes in from below.
+        assert!(implied(&entities(2.0), &[], 4).is_empty());
+        // Touching the circle past the arc's end (at (0, -8)).
+        let past = vec![
+            point("p1", [0.0, 0.0]),
+            point("p2", [8.0, 0.0]),
+            point("p3", [0.0, 8.0]),
+            point("p4", [-10.0, -8.0]),
+            point("p7", [10.0, -8.0]),
+            json!({"id": "c5", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}),
+            json!({"id": "c6", "type": "line", "start": "p4", "end": "p7"}),
+        ];
+        assert!(implied(&past, &[], 4).is_empty());
+    }
+}

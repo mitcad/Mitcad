@@ -70,7 +70,10 @@ QString choiceIcon(const ToolOption& option, const QString& value);
 // unused by the tools since mitcad#725 (a base view's Shows option says
 // what it shows) and kept for the order of the brace initialisers. Model
 // Items (mitcad#1406), which picks nothing, gets the ids of the views
-// selected on the sheet as `picks` (none: all the sheet's).
+// selected on the sheet as `picks` (none: all the sheet's). `clicks`:
+// where each of the picks was clicked on the sheet (mm), in their order
+// (mitcad#4109: a leader's arrow goes to the outline of a round face seen
+// from the side that was clicked, `picked_at`).
 struct ToolPicks {
   int view = 0;
   QVector<QPointF> points;
@@ -78,6 +81,7 @@ struct ToolPicks {
   QJsonObject subject;
   QJsonArray picks;
   QJsonObject camera;
+  QVector<QPointF> clicks;
 };
 
 // A click on a view that snapped to a point of the model (mitcad#3323):
@@ -346,7 +350,8 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
 // its `line_offset`; empty: 10). "replace" (mitcad#1292) is a dimension's
 // text in place of its value and tolerance (empty: `null`, the measured
 // value again). "angle" (45 or 135) and "spacing" (mm) are a hatch's
-// (mitcad#3323).
+// (mitcad#3323). "finish_rotation" (mitcad#4170) is a surface finish's turn
+// in degrees, sent within its `finish` (empty: Auto, square to its edge).
 QJsonObject annotationEdit(const QString& drawing, int annotation, const QString& field, const QString& value,
                            const QJsonObject& finish = QJsonObject());
 
@@ -361,7 +366,9 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // Drawing Settings (mitcad#3466): "center_pattern" ("auto" or empty: none,
 // else a pattern of patternChoices), "center_reach" (-100 to 100 mm) and
 // "letter_gap" (0 to 100 mm; empty: none), "sections_along_line" and
-// "drag_box" ("true", "false"); empty for a value the field cannot take.
+// "drag_box" ("true", "false"); its grid (mitcad#4137): "grid" (0.1 to 100
+// mm; empty: none) and "snap_grid" ("true", "false"); empty for a value the
+// field cannot take.
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
 
 // The widths and the patterns a line or an arc drawn outside the model

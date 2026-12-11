@@ -243,7 +243,7 @@ void flattened_steps(const TopoDS_Face& face, double distance) {
     }
     std::optional<detail::OffsetArea> found;
     try {
-      found.emplace(detail::offset_area(flat, distance, "splits"));
+      found.emplace(detail::offset_area(flat, distance, "splits", "face"));
     } catch (const std::exception& error) {
       std::printf("    offset_area: %s\n", error.what());
       return;

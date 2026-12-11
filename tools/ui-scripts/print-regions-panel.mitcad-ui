@@ -95,10 +95,15 @@ expect-model-text '{"query":"mesh_stats","body":"${split}.b0"}' closed '^true$'
 expect-model-text '{"query":"mesh_stats","body":"${split}.b1"}' closed '^true$'
 expect-model-text '{"query":"mesh_stats","body":"${split}.b2"}' closed '^true$'
 # No fourth piece: six bodies in all (the hidden cube, the two small
-# boxes, the three pieces). A body that is not there is not asked of
-# mesh_stats, which refuses it.
+# boxes, the three pieces).
 expect-model-text '{"query":"bodies"}' 5.uid '^F[0-9]+[.]b[0-9]+$'
 expect-model-text '{"query":"bodies"}' 6.uid '^null$'
+# mesh_stats refuses a body that is not there: the step reads the refusal
+# as an error value in words, and the app goes on (mitcad#4144).
+expect-model-text '{"query":"mesh_stats","body":"${split}.b3"}' error.message '[a-z]'
+expect-model-text '{"query":"mesh_stats","body":"${split}.b3"}' closed '^null$'
+expect-log '^Query mesh_stats refused: '
+expect-model-text '{"query":"mesh_stats","body":"${split}.b0"}' closed '^true$'
 capture-model-number band '{"query":"mesh_stats","body":"${split}.b0"}' volume
 expect-near ${band} 2000 0.001 0.5
 expect-model-text '{"query":"bodies"}' 'name=cube.visible' '^false$'

@@ -553,7 +553,14 @@ pub(crate) fn contour_flange<K: Kernel>(
         corner_shape: None,
     };
     if section.steps.len() == 1 {
-        super::bends::flange(&flange, ctx)
+        let built = super::bends::flange(&flange, ctx);
+        // Its sizes in the view (mitcad#4052): the offsets and the relief;
+        // the line's angle and length are the sketch's dimensions.
+        if let Some(sizes) = ctx.flange_sizes.as_mut() {
+            sizes.angle = None;
+            sizes.length = None;
+        }
+        built
     } else if several {
         // Every line's wall and bend mitred at each corner (mitcad#3380).
         super::flange_edges::flange_edges_section(&flange, ctx, section.steps)

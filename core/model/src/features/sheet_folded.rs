@@ -306,9 +306,11 @@ pub struct SheetFlangeDef<P = ParamId> {
     pub profile: Option<FeatureUid>,
     /// Further straight boundaries after `boundary` (mitcad#1872): one
     /// wall on each, all of the flange's angle, length, position and
-    /// radius. The edges are connected at their ends (at a common vertex,
-    /// or across the side of a bend between their faces); where two of
-    /// them meet, their walls are mitred ([`SheetMiter`]).
+    /// radius. Edges connected at their ends (at a common vertex, or
+    /// across the side of a bend between their faces) make chains or
+    /// loops, and where two of them meet their walls are mitred
+    /// ([`SheetMiter`]); an edge that meets none of the others gets a wall
+    /// with free ends (mitcad#4051).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub boundaries: Vec<BoundaryRef>,
     /// The gap between the walls at a corner of a flange on several edges

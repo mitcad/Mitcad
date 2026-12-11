@@ -25,6 +25,7 @@
 
 #include "Dialogs.hpp"
 #include "GlassCard.hpp"
+#include "LengthUnits.hpp"
 #include "Theme.hpp"
 
 namespace mitcad {
@@ -565,10 +566,13 @@ void ResultRows::menu(const QString& key, const QString& value, const QPoint& gl
   if (execMenu(&menu, global) != copy || self.isNull()) {
     return;
   }
+  // The design's unit only (mitcad#4288): Measure's other unit is shown,
+  // not copied.
+  const QString copied = withoutOtherUnit(value);
   if (QClipboard* clipboard = QGuiApplication::clipboard()) {
-    clipboard->setText(value);
+    clipboard->setText(copied);
   }
-  qDebug().noquote() << QStringLiteral("Panel %1 result copied %2: %3").arg(m_command, key, value);
+  qDebug().noquote() << QStringLiteral("Panel %1 result copied %2: %3").arg(m_command, key, copied);
 }
 
 QStringList ResultRows::places() const {

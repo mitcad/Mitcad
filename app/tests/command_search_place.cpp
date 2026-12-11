@@ -6,7 +6,8 @@
 // place on a screen that was disconnected moved onto the design window's
 // screen; a place larger than the screen left made smaller to fit. The
 // handle's move per window system (mitcad#3921): the compositor's own move
-// on Wayland.
+// on Wayland. The popup's width and its list's columns (mitcad#4112): the
+// width dragged within the screen, the name before the place.
 #include "UnitTests.hpp"
 #include "framework/CommandSearchPlace.hpp"
 
@@ -122,6 +123,58 @@ void moveRouteTests() {
   CHECK(commandSearchPlacesItself(wayland, false));
 }
 
+// The popup's width dragged at its right edge (mitcad#4112): never below
+// the least width, its right edge within the screen it is on.
+void widthTests() {
+  using mitcad::fitCommandSearchWidth;
+  using mitcad::kCommandSearchDefaultWidth;
+  using mitcad::kCommandSearchMinWidth;
+  CHECK(kCommandSearchDefaultWidth == 520);
+  CHECK(fitCommandSearchWidth(kCommandSearchDefaultWidth, 700, primary) == 520);
+  CHECK(fitCommandSearchWidth(640, 700, primary) == 640);
+  // Narrowed below the least width: the least width.
+  CHECK(fitCommandSearchWidth(100, 700, primary) == kCommandSearchMinWidth);
+  // Widened past the screen's right edge: up to that edge.
+  CHECK(fitCommandSearchWidth(5000, 700, primary) == 1220);
+  CHECK(fitCommandSearchWidth(5000, 2000, second) == 2480);
+  // Too close to the right edge for the least width: the least width (the
+  // popup is then moved into the screen).
+  CHECK(fitCommandSearchWidth(800, 1800, primary) == kCommandSearchMinWidth);
+  // A left edge left of the screen counts from the screen's left.
+  CHECK(fitCommandSearchWidth(800, -40, primary) == 800);
+  // A screen narrower than the least width: its width.
+  CHECK(fitCommandSearchWidth(520, 0, QRect(0, 0, 300, 600)) == 300);
+  // No screen known: only the least width.
+  CHECK(fitCommandSearchWidth(900, 0, QRect()) == 900);
+  CHECK(fitCommandSearchWidth(100, 0, QRect()) == kCommandSearchMinWidth);
+}
+
+// The result list's columns (mitcad#4112, GitHub mitcad/Mitcad#1433): the
+// name gets its width before the place, the shortcut stays whole.
+void columnTests() {
+  using mitcad::commandSearchColumns;
+  // The reported case: a list about 490 px wide, the widest name 160 px, a
+  // place line of three tabs about 400 px: the name whole, the place in the
+  // 290 px left (elided), the shortcut whole.
+  auto columns = commandSearchColumns(490, 160, 40);
+  CHECK(columns.name == 160);
+  CHECK(columns.shortcut == 40);
+  CHECK(columns.place == 290);
+  // Everything fits: the place has the rest of the row.
+  columns = commandSearchColumns(490, 120, 0);
+  CHECK(columns.name == 120 && columns.place == 370 && columns.shortcut == 0);
+  // A name alone wider than the room beside the shortcut: cut there, no
+  // room for the place.
+  columns = commandSearchColumns(300, 400, 60);
+  CHECK(columns.shortcut == 60 && columns.name == 240 && columns.place == 0);
+  // Less room than the shortcut: the shortcut takes all of it.
+  columns = commandSearchColumns(30, 150, 40);
+  CHECK(columns.shortcut == 30 && columns.name == 0 && columns.place == 0);
+  // No room or no rows: nothing below zero.
+  columns = commandSearchColumns(-5, -1, -1);
+  CHECK(columns.shortcut == 0 && columns.name == 0 && columns.place == 0);
+}
+
 } // namespace
 
 int commandSearchPlaceTests() {
@@ -129,6 +182,8 @@ int commandSearchPlaceTests() {
   screenTests();
   fitTests();
   moveRouteTests();
+  widthTests();
+  columnTests();
   return failures;
 }
 MITCAD_UNIT_TEST(commandSearchPlaceTests);

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# The Home button's menu (mitcad#4119): a right-click on the house beside
+# the orientation cube opens the cube's menu, with Set Current View as
+# Home, on the demo block, the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1). Run by tools/ui-home-menu-test.sh in
+# the Floating and the Docked layout:
+#   1. The front view, zoomed in; a right-click on the house logs the
+#      cube's menu entries and no menu of the view's own; Set Current View
+#      as Home there saves it.
+#   2. A turn of the view, then a left-click on the house: the saved view
+#      again (direction, zoom and place).
+#   3. Tab from the view gives the house the keyboard; Shift+F10 opens the
+#      same menu; its Reset Home, then the house gives another view.
+#   4. A right-click on the cube itself still opens its menu, not as the
+#      house's.
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+expect-ever '^View home at [0-9]+,[0-9]+$' 30
+expect-ever '^Orientation cube front at ' 30
+
+# 1. The front view, zoomed in, set as Home from the house's menu.
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]' 30
+wheel 55 50 4
+wait-idle
+capture-view-orientation saved_direction
+capture-view-height saved_height
+capture-view-target saved_target
+mark
+pointer-logged move '^View home at ' none
+pointer-logged press '^View home at ' right
+pointer-logged release '^View home at ' right
+wait-log '^Home button menu: right-click$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
+popup 'Set Current View as Home'
+wait-log '^Saved named view Home$'
+wait-idle
+# Only the cube's menu opened: no menu of the view beneath the house.
+expect-no-log '^Context menu: (?!Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$)'
+expect-no-log '^View home$'
+expect-view-orientation ${saved_direction} unchanged
+expect-view-zoom ${saved_height} unchanged
+expect-view-pan ${saved_target} unchanged
+
+# 2. A turn, then a left-click on the house: the saved view.
+mark
+command view.iso
+wait-idle
+expect-view-orientation ${saved_direction} changed
+mark
+click-logged '^View home at '
+wait-log '^View home$'
+wait-idle
+expect-no-log '^Home button menu: '
+expect-view-orientation ${saved_direction} unchanged
+expect-view-zoom ${saved_height} unchanged
+expect-view-pan ${saved_target} unchanged
+
+# 3. The keyboard: Tab from the view to the house, Shift+F10.
+focus-widget modelView
+key Tab
+expect-widget-property viewHome focus true
+mark
+key shift+F10
+wait-log '^Home button menu: keyboard$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+popup 'Reset Home'
+wait-idle
+expect-no-log '^View home$'
+mark
+click-logged '^View home at '
+wait-log '^View home$'
+wait-idle
+expect-view-orientation ${saved_direction} changed
+
+# 4. The cube's own right-click menu, as before.
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+popup 'Fit'
+wait-idle
+expect-no-log '^Home button menu: '
+expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

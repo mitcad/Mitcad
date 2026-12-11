@@ -67,6 +67,10 @@ pub(super) struct AddLinkedViewCommand {
     /// This design's folder; left out, the folder it was read from.
     #[serde(default)]
     base: Option<String>,
+    /// Its place on the sheet's grid while the drawing's Snap to Grid is
+    /// on (mitcad#4137), as a dragged linked view's.
+    #[serde(default)]
+    on_grid: bool,
 }
 
 /// The groups a linked view's own drawing draws that are not of the view:
@@ -442,6 +446,12 @@ pub(super) fn add_linked_view<K: Kernel>(
     };
     let center = b.center();
     linked.place = [middle[0] - center[0], middle[1] - center[1]];
+    // Snap to Grid (mitcad#4137): its place on the sheet's grid.
+    if c.on_grid
+        && let Some(step) = old.defaults.snapping_grid()
+    {
+        linked.place = mitcad_model_drawing::grid::on_grid(linked.place, [0.0, 0.0], step);
+    }
     let mut changed = old.clone();
     changed.sheets[si].linked.push(linked);
     changed.check().map_err(ApiError)?;
@@ -588,6 +598,14 @@ mod tests {
         assert_eq!(c.sheet, 1);
         assert_eq!(c.source_view, 3);
         assert_eq!(c.at, Some([100.0, 80.0]));
+        assert!(!c.on_grid);
+        // Snap to Grid (mitcad#4137): its place on the sheet's grid.
+        let c: AddLinkedViewCommand = serde_json::from_value(json!({
+            "drawing": "D1", "source": "part.mitcad", "source_drawing": "D2",
+            "source_view": 3, "on_grid": true
+        }))
+        .unwrap();
+        assert!(c.on_grid);
         let error = serde_json::from_value::<AddLinkedViewCommand>(json!({
             "drawing": "D1", "source": "part.mitcad", "source_drawing": "D2", "source_view": 3,
             "frame": "component"

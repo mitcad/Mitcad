@@ -58,11 +58,13 @@ pub enum LoftSectionDef {
     Face { body: BodyUid, face: FaceName },
     /// A point at the start or the end: the origin, a construction point, a
     /// vertex, a sketch point (`{"sketch": "F3", "point": "p5"}`) or a
-    /// fixed point.
+    /// fixed point. Beside profiles and faces, or in a surface loft beside
+    /// curves and chains of edges (mitcad#4290).
     Point { point: GeomRef },
     /// Curves of a sketch making one chain, open or closed (mitcad#455):
-    /// only in a surface loft whose sections are all curves. Rails guide
-    /// closed chains (mitcad#3051).
+    /// only in a surface loft whose sections are all curves, or points as
+    /// its first or last section (mitcad#4290). Rails guide closed chains
+    /// (mitcad#3051).
     Curves {
         sketch: FeatureUid,
         #[serde(with = "super::path::curves_serde")]
@@ -74,7 +76,8 @@ pub enum LoftSectionDef {
     /// A loose chain of a body's or surface body's edges (mitcad#2377):
     /// named edges joined end to end, open or closed, that need not be a
     /// whole face's boundary. A curve section, as `Curves`: only in a
-    /// surface loft whose sections are all curves or edges.
+    /// surface loft whose sections are all curves or edges, points first
+    /// or last (mitcad#4290).
     Edges {
         body: BodyUid,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -577,8 +580,17 @@ impl FeatureInfo for LoftDef {
             if !self.surface {
                 return Err("only a surface loft has sections of curves".to_owned());
             }
-            if !self.sections.iter().all(LoftSectionDef::is_curves) {
-                return Err("a loft of curve sections has only curve sections".to_owned());
+            // A point beside them as the first or last section
+            // (mitcad#4290): checked with the other points below.
+            if !self
+                .sections
+                .iter()
+                .all(|section| section.is_curves() || section.is_point())
+            {
+                return Err(
+                    "a loft of curve sections has only curve sections, and points first or last"
+                        .to_owned(),
+                );
             }
             // End conditions, since mitcad#2345; rails, since mitcad#3051;
             // a center line not.
@@ -1135,15 +1147,23 @@ impl LoftDef {
     /// A surface loft through sections of curves (mitcad#455): each
     /// section's curves one chain, lofted by the kernel's `loft_sheet`;
     /// with end conditions (mitcad#2345) or rails (mitcad#3051) by its
-    /// `loft`, the chains as sections, a planar sketch's with its plane.
+    /// `loft`, the chains as sections, a planar sketch's with its plane. A
+    /// point as the first or last section (mitcad#4290) goes to the kernel's
+    /// `loft` too, as a point section: the sheet ends in it.
     fn curve_loft<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
     ) -> Result<FeatureOutput<K::Shape>, String> {
         let mut sections = Vec::new();
         let mut normals = Vec::new();
+        // The point sections by their index (mitcad#4290).
+        let mut points: Vec<(usize, [f64; 3])> = Vec::new();
         for (i, section) in self.sections.iter().enumerate() {
             let at = |e: String| format!("section {}: {e}", i + 1);
+            if let LoftSectionDef::Point { point } = section {
+                points.push((i, ctx.point(point).map_err(at)?));
+                continue;
+            }
             // A chain of a body's edges (mitcad#2377): its curves joined in
             // order as a path's, named after the edges, free edges after
             // the faces they bound (mitcad#2395); no plane of its own.
@@ -1189,7 +1209,7 @@ impl LoftDef {
         // Rails (mitcad#3051): the kernel's loft, which splits the chains
         // where the rails meet them and bends the surface through them.
         let rails = self.resolve_rails(ctx)?;
-        if !conditioned && rails.is_empty() {
+        if !conditioned && rails.is_empty() && points.is_empty() {
             let sheet = ctx
                 .kernel
                 .loft_sheet(
@@ -1204,16 +1224,23 @@ impl LoftDef {
         }
         let ends = self.ends(ctx)?;
         let faces = self.perpendicular_faces(ctx)?;
-        let spec = LoftSpec {
-            feature: ctx.uid,
-            sections: sections
-                .iter()
-                .zip(&normals)
-                .map(|(chain, normal)| LoftSection::Chain {
+        // The chains in order, a point where the definition has one
+        // (mitcad#4290).
+        let mut chains = sections.iter().zip(&normals);
+        let mut lofted = Vec::with_capacity(self.sections.len());
+        for i in 0..self.sections.len() {
+            if let Some((_, point)) = points.iter().find(|(at, _)| *at == i) {
+                lofted.push(LoftSection::Point(*point));
+            } else if let Some((chain, normal)) = chains.next() {
+                lofted.push(LoftSection::Chain {
                     curves: chain,
                     normal: *normal,
-                })
-                .collect(),
+                });
+            }
+        }
+        let spec = LoftSpec {
+            feature: ctx.uid,
+            sections: lofted,
             ruled: self.ruled,
             closed: self.closed,
             solid: false,

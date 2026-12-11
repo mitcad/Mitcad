@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Recent Commands' layout and size (R, mitcad#4104, GitHub
+# mitcad/Mitcad#1413) on recent-commands.json, with settings of the test's
+# own that hold one pinned command (Chamfer) and ten recent ones; in one
+# layout:
+#   1. R opens with the header as a panel's title row (the handle, the
+#      title, Keep visible, Close), Pinned (Chamfer), Recent (the ten, the
+#      newest first) and the list of recent rows under the field; the
+#      window is exactly as high as its sections and no heading is taller
+#      than its text (the window's sizeCheck).
+#   2. "ext" typed: the size is unchanged; cleared again: still exactly as
+#      high as its sections, the recent rows back under the field.
+#   3. Keep visible on: the same; a text typed and cleared in the kept
+#      window: the same.
+#   4. Keep visible off: the same; Close closes it.
+# The window's own properties are read after focus-main while it is kept
+# visible: the steps then look for it in the design window.
+# Run by tools/ui-recent-commands-layout-test.sh (Linux), once in the
+# Floating and once in the Docked layout.
+expect-ever 'View area'
+wait-idle
+
+# 1. R with one pin and ten recent commands.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch pinnedCommands 'solid.chamfer'
+expect-widget-property commandSearch recentGridCommands 'solid.extrude,solid.fillet,solid.revolve,solid.hole,sketch.create,view.fit,view.home,solid.parameters,solid.material,view.look_at'
+expect-widget-property commandSearchHandle visible true
+expect-widget-property commandSearchTitle visible true
+expect-widget-property commandSearchKeepVisible visible true
+expect-widget-property commandSearchClose visible true
+expect-widget-property recentCommandsPinned visible true
+expect-widget-property recentCommandsRecent visible true
+expect-widget-property commandSearchResults visible true
+expect-widget-property commandSearchNote visible false
+expect-command-search '' solid.extrude
+expect-widget-property commandSearch sizeCheck ok
+
+# 2. A text typed and cleared.
+type ext
+expect-command-search ext solid.extrude
+expect-widget-property commandSearchResults visible true
+expect-widget-property commandSearch sizeCheck ok
+key ctrl+a
+key Backspace
+expect-widget-property commandSearchInput text ''
+expect-widget-property commandSearchResults visible true
+expect-command-search '' solid.extrude
+expect-widget-property commandSearch sizeCheck ok
+
+# 3. Keep visible on, a text typed and cleared there.
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: on$'
+focus-main
+wait-idle
+expect-widget-property commandSearch keptVisible true
+expect-widget-property commandSearch sizeCheck ok
+focus-widget commandSearchInput
+type fil
+expect-command-search fil solid.fillet
+focus-main
+wait-idle
+expect-widget-property commandSearch sizeCheck ok
+focus-widget commandSearchInput
+key ctrl+a
+key Backspace
+expect-widget-property commandSearchInput text ''
+focus-main
+wait-idle
+expect-widget-property commandSearch sizeCheck ok
+
+# 4. Keep visible off; Close closes it.
+focus-widget commandSearchInput
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: off$'
+focus-main
+wait-idle
+expect-widget-property commandSearch keptVisible false
+focus-widget commandSearchInput
+expect-widget-property commandSearch sizeCheck ok
+mark
+invoke-widget commandSearchClose click
+wait-log '^Recent commands closed by its Close button$'
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

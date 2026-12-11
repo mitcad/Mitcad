@@ -704,6 +704,8 @@ pub(crate) fn attach_mount(
             frame_override: None,
         },
         b: plan.target.clone(),
+        x_offset: None,
+        y_offset: None,
         offset: nonzero(&plan.offset),
         angle: nonzero(&plan.rotate),
         flip: true,

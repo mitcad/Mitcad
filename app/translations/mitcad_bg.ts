@@ -1263,6 +1263,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Две точки</translation>
     </message>
     <message>
+        <source>Points on Faces</source>
+        <translation>Точки върху стените</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Неподвижно</translation>
     </message>
@@ -1679,6 +1683,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Приблизително</translation>
     </message>
     <message>
+        <source>Smallest Diameter</source>
+        <translation>Най-малък диаметър</translation>
+    </message>
+    <message>
+        <source>Largest Diameter</source>
+        <translation>Най-голям диаметър</translation>
+    </message>
+    <message>
         <source>Profiles</source>
         <translation>Профили</translation>
     </message>
@@ -1879,6 +1891,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Побиране в обхвата</translation>
     </message>
     <message>
+        <source>Position</source>
+        <translation>Позиция</translation>
+    </message>
+    <message>
         <source>As Shown</source>
         <translation>Както е показано</translation>
     </message>
@@ -1901,6 +1917,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Evenly Spaced</source>
         <translation>На равни разстояния</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Съвпадение</translation>
     </message>
     <message>
         <source>Whole Image</source>
@@ -5485,14 +5505,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Грапавост на повърхнината</translation>
     </message>
     <message>
-        <source>Puts a surface finish symbol on a face</source>
-        <translation>Поставя символ за грапавост върху стена</translation>
-    </message>
-    <message>
-        <source>Click the edge of the face the symbol stands on</source>
-        <translation>Щракнете върху ръба на стената, към която се отнася символът</translation>
-    </message>
-    <message>
         <source>Surface</source>
         <translation>Повърхнина</translation>
     </message>
@@ -5747,6 +5759,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Straight</source>
         <translation>Право</translation>
+    </message>
+    <message>
+        <source>Puts a surface finish symbol on a face or on the sheet</source>
+        <translation>Поставя символ за грапавост на повърхнината върху стена или върху листа</translation>
+    </message>
+    <message>
+        <source>Click the edge of the face the symbol stands on, or the sheet for a general symbol</source>
+        <translation>Щракнете върху ръба на стената, върху която стои символът, или върху листа за общ символ</translation>
     </message>
     <message>
         <source>Sketched</source>
@@ -6004,10 +6024,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Auto</source>
         <translation>Автоматично</translation>
-    </message>
-    <message>
-        <source>An isometric view shows no hidden edges</source>
-        <translation>В изометричен изглед скритите ръбове не се показват</translation>
     </message>
     <message>
         <source>A section view shows no hidden edges</source>
@@ -6767,12 +6783,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Импортира без този файл: екземплярите му остават празен компонент</translation>
     </message>
     <message>
-        <source>Assemblies (*.iam)</source>
-        <translation>Сглобени единици (*.iam)</translation>
+        <source>Assemblies (%1)</source>
+        <translation>Сглобени единици (%1)</translation>
     </message>
     <message>
-        <source>Parts (*.ipt)</source>
-        <translation>Детайли (*.ipt)</translation>
+        <source>Parts (%1)</source>
+        <translation>Детайли (%1)</translation>
     </message>
     <message>
         <source>Find %1</source>
@@ -8804,6 +8820,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Дължина (mm)</translation>
     </message>
     <message>
+        <source>Length (%1)</source>
+        <translation>Дължина (%1)</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>Край A</translation>
     </message>
@@ -8996,10 +9016,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ширина %1</translation>
     </message>
     <message>
-        <source>%1; %2 mm thick; %3 m</source>
-        <translation>%1; дебелина %2 mm; %3 m</translation>
-    </message>
-    <message>
         <source>Bill of Materials</source>
         <translation>Спецификация</translation>
     </message>
@@ -9028,6 +9044,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Маса (kg)</translation>
     </message>
     <message>
+        <source>Mass (%1)</source>
+        <translation>Маса (%1)</translation>
+    </message>
+    <message>
         <source>Item</source>
         <translation>Позиция</translation>
     </message>
@@ -9038,6 +9058,82 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Ref</source>
         <translation>Референция</translation>
+    </message>
+    <message>
+        <source>Mass Each (%1)</source>
+        <translation>Маса на брой (%1)</translation>
+    </message>
+    <message>
+        <source>Actual (%1)</source>
+        <translation>Действителен размер (%1)</translation>
+    </message>
+    <message>
+        <source>Running Feet (ft)</source>
+        <translation>Линейни футове (ft)</translation>
+    </message>
+    <message>
+        <source>Volume (board feet)</source>
+        <translation>Обем (дъскови футове)</translation>
+    </message>
+    <message>
+        <source>Cover Width (%1)</source>
+        <translation>Покривна ширина (%1)</translation>
+    </message>
+    <message>
+        <source>Area Covered (ft²)</source>
+        <translation>Покрита площ (ft²)</translation>
+    </message>
+    <message>
+        <source>Stock Length (%1)</source>
+        <translation>Дължина на заготовката (%1)</translation>
+    </message>
+    <message>
+        <source>Pieces (%1, in cutting order; | between stock pieces)</source>
+        <translation>Детайли (%1, в реда на рязане; | разделя заготовките)</translation>
+    </message>
+    <message>
+        <source>Offcut (%1)</source>
+        <translation>Остатък (%1)</translation>
+    </message>
+    <message>
+        <source>Too Long for the Stock (%1)</source>
+        <translation>Прекалено дълго за заготовката (%1)</translation>
+    </message>
+    <message>
+        <source>Stock Lengths (%1)</source>
+        <translation>Дължини на заготовките (%1)</translation>
+    </message>
+    <message>
+        <source>Width (%1)</source>
+        <translation>Ширина (%1)</translation>
+    </message>
+    <message>
+        <source>Height (%1)</source>
+        <translation>Височина (%1)</translation>
+    </message>
+    <message>
+        <source>Thickness (%1)</source>
+        <translation>Дебелина (%1)</translation>
+    </message>
+    <message>
+        <source>Area (in²)</source>
+        <translation>Площ (in²)</translation>
+    </message>
+    <message>
+        <source>Size Before Banding (%1)</source>
+        <translation>Размер преди кантиране (%1)</translation>
+    </message>
+    <message>
+        <source>Area (ft²)</source>
+        <translation>Площ (ft²)</translation>
+    </message>
+    <message>
+        <source>Volume (ft³)</source>
+        <translation>Обем (ft³)</translation>
+    </message>
+    <message>
+        <source>%1; %2 thick; %3</source>
+        <translation>%1; дебелина %2; %3</translation>
     </message>
     <message>
         <source>Sheet Parts</source>
@@ -9052,8 +9148,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ширина на разгъвката (mm)</translation>
     </message>
     <message>
+        <source>Flat Width (%1)</source>
+        <translation>Ширина на разгъвката (%1)</translation>
+    </message>
+    <message>
         <source>Flat Height (mm)</source>
         <translation>Височина на разгъвката (mm)</translation>
+    </message>
+    <message>
+        <source>Flat Height (%1)</source>
+        <translation>Височина на разгъвката (%1)</translation>
     </message>
     <message>
         <source>Bends</source>
@@ -9092,8 +9196,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Размер (mm)</translation>
     </message>
     <message>
+        <source>Size (%1)</source>
+        <translation>Размер (%1)</translation>
+    </message>
+    <message>
         <source>Volume (mm³)</source>
         <translation>Обем (mm³)</translation>
+    </message>
+    <message>
+        <source>Volume (in³)</source>
+        <translation>Обем (in³)</translation>
     </message>
     <message>
         <source>Process</source>
@@ -12926,6 +13038,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>На определено място по траекторията</translation>
     </message>
     <message>
+        <source>Point at Body Center of Mass</source>
+        <translation>Точка в центъра на масата на тялото</translation>
+    </message>
+    <message>
+        <source>At the center of mass of a solid body, its density taken as even throughout</source>
+        <translation>В центъра на масата на плътно тяло, като плътността се приема за еднаква навсякъде</translation>
+    </message>
+    <message>
         <source>Length %1 and %2</source>
         <translation>Дължина %1 и %2</translation>
     </message>
@@ -12940,6 +13060,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Distance %1</source>
         <translation>Разстояние %1</translation>
+    </message>
+    <message>
+        <source>A solid body, of this component or another</source>
+        <translation>Плътно тяло от този или от друг компонент</translation>
     </message>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
@@ -15858,6 +15982,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Допълнителна хлабина по всяка страна на профила, измерена перпендикулярно на нея</translation>
     </message>
     <message>
+        <source>Rounded Crests and Roots</source>
+        <translation>Закръглени върхове и основи</translation>
+    </message>
+    <message>
+        <source>Round the crests and roots as the Whitworth profile does; without extra clearance</source>
+        <translation>Закръгля върховете и основите като профила на Уитуърт; без допълнителна хлабина</translation>
+    </message>
+    <message>
         <source>Chamfer Ends</source>
         <translation>Фаски в краищата</translation>
     </message>
@@ -16640,6 +16772,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Δx %1, Δy %2, Δz %3 %4</source>
         <translation>Δx %1, Δy %2, Δz %3 %4</translation>
+    </message>
+    <message>
+        <source>Outer</source>
+        <translation>Външна</translation>
+    </message>
+    <message>
+        <source>The length of the face&apos;s outer boundary alone</source>
+        <translation>Дължината само на външната граница на стената</translation>
+    </message>
+    <message>
+        <source>Inner</source>
+        <translation>Вътрешна</translation>
+    </message>
+    <message>
+        <source>The boundaries of all the face&apos;s holes added together</source>
+        <translation>Границите на всички отвори в стената, събрани заедно</translation>
+    </message>
+    <message>
+        <source>Point %1: on %2</source>
+        <translation>Точка %1: върху %2</translation>
+    </message>
+    <message>
+        <source>Where the face was clicked is not known: click the face again.</source>
+        <translation>Не е известно къде е щракнато върху стената: щракнете отново върху нея.</translation>
+    </message>
+    <message>
+        <source>Point on %1</source>
+        <translation>Точка върху %1</translation>
     </message>
     <message>
         <source>&lt;b&gt;Axis distance: %1&lt;/b&gt;</source>
@@ -17695,6 +17855,22 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An edge or axis of origin B&apos;s component that its Z axis points along</source>
         <translation>Ръб или ос на компонента на начало B, по които се насочва оста му Z</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>Отместване по X</translation>
+    </message>
+    <message>
+        <source>Along the joint&apos;s X axis as Angle turns it</source>
+        <translation>По оста X на ставата, след завъртане с Ъгъл</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Отместване по Y</translation>
+    </message>
+    <message>
+        <source>Along the joint&apos;s Y axis as Angle turns it</source>
+        <translation>По оста Y на ставата, след завъртане с Ъгъл</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -21583,12 +21759,80 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Как се срещат двете стени в този ъгъл вместо зададеното скосяване на фланеца</translation>
     </message>
     <message>
+        <source>Curve Through Points</source>
+        <translation>Крива през точки</translation>
+    </message>
+    <message>
+        <source>A spline or a straight path with corner radii through points picked in order</source>
+        <translation>Сплайн или права траектория със закръглени ъгли през точки, избрани по ред</translation>
+    </message>
+    <message>
+        <source>Spline: smooth through every point; Straight: straight between them, corners rounded</source>
+        <translation>Сплайн: плавно през всяка точка; Право: прави отсечки между точките, ъглите закръглени</translation>
+    </message>
+    <message>
+        <source>Construction points, sketch points and vertices, in the order the curve runs through them</source>
+        <translation>Помощни точки, точки от скица и върхове, по реда, в който кривата минава през тях</translation>
+    </message>
+    <message>
+        <source>How the spline leaves its first point: free, or perpendicular or tangent to a plane or face</source>
+        <translation>Как сплайнът тръгва от първата си точка: свободно, перпендикулярно или допирателно към равнина или стена</translation>
+    </message>
+    <message>
+        <source>Start Support</source>
+        <translation>Опора в началото</translation>
+    </message>
+    <message>
+        <source>The plane or face the start is perpendicular or tangent to</source>
+        <translation>Равнината или стената, към която началото е перпендикулярно или допирателно</translation>
+    </message>
+    <message>
+        <source>How the spline reaches its last point: free, or perpendicular or tangent to a plane or face</source>
+        <translation>Как сплайнът достига последната си точка: свободно, перпендикулярно или допирателно към равнина или стена</translation>
+    </message>
+    <message>
+        <source>End Support</source>
+        <translation>Опора в края</translation>
+    </message>
+    <message>
+        <source>The plane or face the end is perpendicular or tangent to</source>
+        <translation>Равнината или стената, към която краят е перпендикулярен или допирателен</translation>
+    </message>
+    <message>
+        <source>Corner Radii</source>
+        <translation>Радиуси на ъглите</translation>
+    </message>
+    <message>
+        <source>The arc rounding this corner; 0 leaves it sharp</source>
+        <translation>Дъгата, която закръглява този ъгъл; при 0 той остава остър</translation>
+    </message>
+    <message>
         <source>Add Corner</source>
         <translation>Добавяне на ъгъл</translation>
     </message>
     <message>
         <source>Corner %1</source>
         <translation>Ъгъл %1</translation>
+    </message>
+    <message>
+        <source>A row for each inner point, in order: corner 1 is at the second point</source>
+        <translation>Ред за всяка вътрешна точка, по ред: ъгъл 1 е във втората точка</translation>
+    </message>
+    <message>
+        <source>Pick two points or more, in the order the curve runs through them.</source>
+        <translation>Изберете две или повече точки по реда, в който кривата минава през тях.</translation>
+    </message>
+    <message>
+        <source>The radius at point %1 is not a length.</source>
+        <translation>Радиусът в точка %1 не е дължина.</translation>
+    </message>
+    <message>
+        <source>Pick the plane or face the start is perpendicular or tangent to.</source>
+        <translation>Изберете равнината или стената, към която началото е перпендикулярно или допирателно.</translation>
+    </message>
+    <message>
+        <source>Pick the plane or face the end is perpendicular or tangent to.</source>
+        <translation>Изберете равнината или стената, към която краят е перпендикулярен или допирателен.</translation>
     </message>
     <message>
         <source>Corners whose walls meet otherwise than the flange&apos;s Miter says</source>
@@ -21915,10 +22159,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Стена, огъната нагоре по прав ръб на листа</translation>
     </message>
     <message>
-        <source>Straight edges or side faces of the sheet; edges connected at their ends meet mitered</source>
-        <translation>Прави ръбове или странични стени на листа. Ръбовете с общи краища се срещат със скосяване</translation>
-    </message>
-    <message>
         <source>Angle From</source>
         <translation>Отправна равнина за ъгъла</translation>
     </message>
@@ -22047,8 +22287,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Хлабина между две стени при срещата им. 0, когато се допират само по линия</translation>
     </message>
     <message>
-        <source>Select a straight edge of a flat face of the sheet.</source>
-        <translation>Изберете прав ръб на равнинна стена на листа.</translation>
+        <source>The edge is curved; a flange goes on straight edges.</source>
+        <translation>Ръбът е крив; фланец се поставя на прави ръбове.</translation>
+    </message>
+    <message>
+        <source>The edge runs through the sheet&apos;s thickness at a corner; pick an edge along the side of a flat face, or the side face.</source>
+        <translation>Ръбът минава през дебелината на листа в ъгъл; изберете ръб по страната на плоска стена или страничната стена.</translation>
+    </message>
+    <message>
+        <source>The edge lies on a bend; pick an edge along the side of a flat face of the sheet.</source>
+        <translation>Ръбът лежи върху огъвка; изберете ръб по страната на плоска стена на листа.</translation>
+    </message>
+    <message>
+        <source>The edge is not along the outer side of a flat face of the sheet; pick such an edge, or the side face.</source>
+        <translation>Ръбът не е по външната страна на плоска стена на листа; изберете такъв ръб или страничната стена.</translation>
+    </message>
+    <message>
+        <source>Edge %1: %2</source>
+        <translation>Ръб %1: %2</translation>
+    </message>
+    <message>
+        <source>Straight edges or side faces of the sheet; touching edges meet mitered, others get separate walls</source>
+        <translation>Прави ръбове или странични стени на листа; допиращите се ръбове се срещат на скос, останалите получават отделни стени</translation>
     </message>
     <message>
         <source>Select edges of one sheet for one flange.</source>
@@ -22165,6 +22425,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>Хлабина между две стени при разрез или в шева на затворена извита стена</translation>
+    </message>
+    <message>
+        <source>Countersinks</source>
+        <translation>Конусни зенковки</translation>
+    </message>
+    <message>
+        <source>The diameter a countersunk hole through the sheet is cut at</source>
+        <translation>Диаметърът, с който през ламарината се изрязва отвор с конусно зенкероване</translation>
     </message>
     <message>
         <source>New Rules: rules of its own, made with the sheet; or rules the design has</source>
@@ -23635,10 +23903,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Сечение</translation>
     </message>
     <message>
-        <source>Where the sketch plane cuts bodies, faces, edges, curves, planes and axes</source>
-        <translation>Сечението на равнината на скицата с тела, стени, ръбове, криви, равнини и оси</translation>
-    </message>
-    <message>
         <source>The curves follow the design when it changes</source>
         <translation>Кривите следват промените на модела</translation>
     </message>
@@ -23775,6 +24039,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Проектира избраните елементи заедно с визуализация, връзка с източника на проекцията и други опции</translation>
     </message>
     <message>
+        <source>Each picked body, face, edge, curve, plane or axis is intersected at once</source>
+        <translation>Всяко избрано тяло, стена, ръб, крива, равнина или ос се пресича веднага</translation>
+    </message>
+    <message>
+        <source>Intersect with Options…</source>
+        <translation>Сечение с опции…</translation>
+    </message>
+    <message>
+        <source>Intersects the picks together, previewed, with Projection Link and Position</source>
+        <translation>Пресича избраното заедно, с предварителен преглед, с връзка на проекцията и позиция</translation>
+    </message>
+    <message>
         <source>Turns off, or on again, whether projected geometry follows its source</source>
         <translation>Изключва или включва отново проследяването на източника от проектираната геометрия</translation>
     </message>
@@ -23835,8 +24111,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Затворената крива няма край за свързване. Изберете линия, дъга или отворен сплайн.</translation>
     </message>
     <message>
-        <source>Pick the curve near the end to join</source>
-        <translation>Изберете кривата близо до края за свързване</translation>
+        <source>Pick a curve or a model edge near the end to join</source>
+        <translation>Изберете крива или ръб на модела близо до края, който ще се свърже</translation>
     </message>
     <message>
         <source>Curve 1</source>
@@ -24291,12 +24567,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Текстът е празен.</translation>
     </message>
     <message>
+        <source>%1 (Auto)</source>
+        <translation>%1 (автоматично)</translation>
+    </message>
+    <message>
+        <source>Deviation %1 of tolerance %2; control points: %3</source>
+        <translation>Отклонение %1 от допуск %2; контролни точки: %3</translation>
+    </message>
+    <message>
+        <source>Tolerance %1</source>
+        <translation>Допуск %1</translation>
+    </message>
+    <message>
+        <source>Curve %1: deviation %2; control points: %3</source>
+        <translation>Крива %1: отклонение %2; контролни точки: %3</translation>
+    </message>
+    <message>
         <source>Convert to Curve…</source>
         <translation>Преобразуване в крива…</translation>
     </message>
     <message>
-        <source>Replaces joined lines, or a line and an arc or spline, with one smooth curve</source>
-        <translation>Заменя свързани линии или линия и дъга или сплайн с една плавна крива</translation>
+        <source>Replaces joined lines, arcs and splines with one smooth curve</source>
+        <translation>Заменя свързани отсечки, дъги и сплайни с една гладка крива</translation>
     </message>
     <message>
         <source>Convert to Curve takes lines, arcs and open splines.</source>
@@ -24315,12 +24607,68 @@ Check the internet connection and open the tutorial again.</source>
         <translation>5% от медианната дължина на частите</translation>
     </message>
     <message>
+        <source>Maximum Control Points</source>
+        <translation>Максимум контролни точки</translation>
+    </message>
+    <message>
+        <source>The most control points the curve may have, 4 to 60</source>
+        <translation>Най-много контролни точки, които кривата може да има, от 4 до 60</translation>
+    </message>
+    <message>
+        <source>What the pieces need, plus three</source>
+        <translation>Колкото са нужни на частите, плюс три</translation>
+    </message>
+    <message>
+        <source>Keep Originals</source>
+        <translation>Запазване на оригиналите</translation>
+    </message>
+    <message>
+        <source>Keep the pieces as construction geometry, with their constraints and dimensions</source>
+        <translation>Запазва частите като помощна геометрия, с техните ограничения и размери</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners</source>
+        <translation>Запазване на острите ъгли</translation>
+    </message>
+    <message>
+        <source>Where the path turns by more than Corner Angle, end one curve and start another</source>
+        <translation>Където пътят завива с повече от Ъгъл при чупка, една крива завършва и започва друга</translation>
+    </message>
+    <message>
+        <source>A join that turns by more than this stays a corner</source>
+        <translation>Съединение, което завива с повече от това, остава ъгъл</translation>
+    </message>
+    <message>
+        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
+        <translation>Допирателно запазва посоката на крайните части; Автоматично – където част е допирателна към друга геометрия</translation>
+    </message>
+    <message>
+        <source>Show Curvature</source>
+        <translation>Показване на кривината</translation>
+    </message>
+    <message>
+        <source>Draw the Curvature Comb of the previewed curve</source>
+        <translation>Чертае гребена на кривината на кривата в предварителния преглед</translation>
+    </message>
+    <message>
         <source>Pick the joined pieces of one path, two or more.</source>
         <translation>Изберете поне две свързани части от една траектория.</translation>
     </message>
     <message>
         <source>The tolerance must be greater than 0.</source>
         <translation>Допускът трябва да е над 0.</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60.</source>
+        <translation>Максимумът контролни точки трябва да е цяло число от 4 до 60.</translation>
+    </message>
+    <message>
+        <source>The corner angle must be from 0 to 180 degrees.</source>
+        <translation>Ъгълът при чупка трябва да е от 0 до 180 градуса.</translation>
+    </message>
+    <message>
+        <source>Ends applies to an open path whose pieces share their end points.</source>
+        <translation>Краища важи за отворен път, чиито части споделят крайните си точки.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -25241,10 +25589,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>„Обединяване“ създава една стена от плавно свързаните криви на сечението. „Запазване“ създава по една стена на крива</translation>
     </message>
     <message>
-        <source>Select sketch curves and edges as sections, or profiles, faces and points; not both kinds.</source>
-        <translation>Изберете сечения от един вид: криви от скица и ръбове или профили, стени и точки.</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>Целият отвор</translation>
     </message>
@@ -25601,6 +25945,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Съшива прехода към двете тела, като резултатът остава в първото</translation>
     </message>
     <message>
+        <source>Pick an edge or a face of one of the loop&apos;s chains in each Own Continuity row.</source>
+        <translation>Изберете ръб или стена на една от веригите на контура във всеки ред Собствена непрекъснатост.</translation>
+    </message>
+    <message>
+        <source>Give each chain its own continuity in one row only.</source>
+        <translation>Задайте на всяка верига собствена непрекъснатост само в един ред.</translation>
+    </message>
+    <message>
         <source>Boundary Surface</source>
         <translation>Гранична повърхнина</translation>
     </message>
@@ -25645,14 +25997,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Гранични ръбове</translation>
     </message>
     <message>
-        <source>Edges of one body round the loop, open edges of a surface body too</source>
-        <translation>Ръбове от едно тяло по контура, включително отворените ръбове на повърхнинно тяло</translation>
-    </message>
-    <message>
-        <source>Faces of a surface body: their open edges close the loop</source>
-        <translation>Стени на повърхнинно тяло, чиито отворени ръбове затварят контура</translation>
-    </message>
-    <message>
         <source>Edge Continuity</source>
         <translation>Непрекъснатост по ръба</translation>
     </message>
@@ -25661,16 +26005,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Криви в едната посока</translation>
     </message>
     <message>
-        <source>Two or more sketch curves or edges, the surface lofted through them in order</source>
-        <translation>Поне две криви от скица или ръбове, през които повърхнината минава последователно</translation>
+        <source>Two or more sketch curves, edges or curve features, the surface lofted through them in order</source>
+        <translation>Две или повече криви от скици, ръбове или криви от операции; повърхнината минава през тях по ред</translation>
+    </message>
+    <message>
+        <source>None, or two or more sketch curves, edges or curve features crossing every curve one way</source>
+        <translation>Няма или две и повече криви от скици, ръбове или криви от операции, които пресичат всяка крива в една посока</translation>
     </message>
     <message>
         <source>Crossing Curves</source>
         <translation>Напречни криви</translation>
     </message>
     <message>
-        <source>None, or two or more sketch curves or edges crossing every curve one way</source>
-        <translation>Без избор или поне две криви от скица или ръбове, които пресичат всяка крива от едното направление</translation>
+        <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
+        <translation>Изберете като сечения криви от скица и ръбове или профили и стени, но не и двата вида. Точка може да е първа или последна и в двата случая.</translation>
+    </message>
+    <message>
+        <source>Edges round the loop, of one body or several, open edges of surface bodies too</source>
+        <translation>Ръбове около контура, от едно или няколко тела, включително отворените ръбове на повърхностни тела</translation>
+    </message>
+    <message>
+        <source>Faces of surface bodies: their open edges close the loop</source>
+        <translation>Стени на повърхностни тела: техните отворени ръбове затварят контура</translation>
+    </message>
+    <message>
+        <source>How the surface meets the faces beside the edges, unless Own Continuity gives a chain another</source>
+        <translation>Как повърхността се свързва със стените до ръбовете, освен ако Собствена непрекъснатост не задава на веригата друго</translation>
+    </message>
+    <message>
+        <source>Own Continuity</source>
+        <translation>Собствена непрекъснатост</translation>
+    </message>
+    <message>
+        <source>An edge or a face of the body whose chain this row is for</source>
+        <translation>Ръб или стена на тялото, за чиято верига е този ред</translation>
+    </message>
+    <message>
+        <source>How the surface meets the faces beside this chain</source>
+        <translation>Как повърхността се свързва със стените до тази верига</translation>
+    </message>
+    <message>
+        <source>Add Chain</source>
+        <translation>Добавяне на верига</translation>
+    </message>
+    <message>
+        <source>Chain %1</source>
+        <translation>Верига %1</translation>
+    </message>
+    <message>
+        <source>Chains of edges that meet the surface otherwise than Edge Continuity says</source>
+        <translation>Вериги от ръбове, които се свързват с повърхността по различен начин от този в Непрекъснатост по ръба</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -25797,8 +26181,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Изтегля профили по траектория, по желание с водеща крива или повърхнина</translation>
     </message>
     <message>
-        <source>Profiles of one sketch, or sketch curves that close, of one sketch or several</source>
-        <translation>Профили от една скица или криви, образуващи затворен контур, от една или няколко скици</translation>
+        <source>Profiles of one sketch, or sketch curves that close; points at the path&apos;s ends make tips</source>
+        <translation>Профили от една скица или криви от скица, които се затварят; точки в краищата на траекторията образуват върхове</translation>
     </message>
     <message>
         <source>Guide Rail</source>
@@ -25851,6 +26235,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Run the path the other way</source>
         <translation>Обръща посоката на траекторията</translation>
+    </message>
+    <message>
+        <source>Select a profile beside the points: a point is a profile only at an end of the path.</source>
+        <translation>Изберете профил до точките: точката е профил само в край на траекторията.</translation>
     </message>
     <message>
         <source>End Condition</source>
@@ -26285,6 +26673,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Въведете формулата %1(t).</translation>
     </message>
     <message>
+        <source>Pick the curve, edge or point the start meets.</source>
+        <translation>Изберете кривата, ръба или точката, която началото среща.</translation>
+    </message>
+    <message>
+        <source>Pick the curve, edge or point the end meets.</source>
+        <translation>Изберете кривата, ръба или точката, която краят среща.</translation>
+    </message>
+    <message>
+        <source>A point has no direction: pick a curve or an edge for a Tangent or Curvature start.</source>
+        <translation>Точката няма посока: изберете крива или ръб за допирателно начало или начало с кривина.</translation>
+    </message>
+    <message>
+        <source>A point has no direction: pick a curve or an edge for a Tangent or Curvature end.</source>
+        <translation>Точката няма посока: изберете крива или ръб за допирателен край или край с кривина.</translation>
+    </message>
+    <message>
         <source>Curve on Face</source>
         <translation>Крива върху стена</translation>
     </message>
@@ -26302,6 +26706,46 @@ Check the internet connection and open the tutorial again.</source>
             <numerusform>1 стена, %n точка</numerusform>
             <numerusform>1 стена, %n точки</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
+        <translation>Как началото среща друга крива: в нейния край, по нея или и с нейната кривина</translation>
+    </message>
+    <message>
+        <source>How the end meets another curve: at its end, along it, or with its curvature too</source>
+        <translation>Как краят среща друга крива: в нейния край, по нея или и с нейната кривина</translation>
+    </message>
+    <message>
+        <source>Start Target</source>
+        <translation>Цел на началото</translation>
+    </message>
+    <message>
+        <source>End Target</source>
+        <translation>Цел на края</translation>
+    </message>
+    <message>
+        <source>The curve or edge the start meets at its nearer end, or a point it lies on</source>
+        <translation>Кривата или ръбът, които началото среща в по-близкия си край, или точка, върху която лежи</translation>
+    </message>
+    <message>
+        <source>The curve or edge the end meets at its nearer end, or a point it lies on</source>
+        <translation>Кривата или ръбът, които краят среща в по-близкия си край, или точка, върху която лежи</translation>
+    </message>
+    <message>
+        <source>Flip Start</source>
+        <translation>Обръщане на началото</translation>
+    </message>
+    <message>
+        <source>Flip End</source>
+        <translation>Обръщане на края</translation>
+    </message>
+    <message>
+        <source>Leave the other curve the other way at the start</source>
+        <translation>Оставяне на другата крива в обратна посока в началото</translation>
+    </message>
+    <message>
+        <source>Arrive the other way at the end</source>
+        <translation>Пристигане от обратната посока в края</translation>
     </message>
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
@@ -27857,6 +28301,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Да се вмъкне ли %1 като свързан компонент, който следва файла, или като копие за редактиране тук?</translation>
     </message>
     <message>
+        <source>The copy of %1 in the project is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>Копието на %1 в проекта е свързано в една от предварителните му настройки. Промените по копието се получават чрез „Обновяване на връзката“.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the project is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>Копието на %1 в проекта е свързано в един от редовете на конфигурацията му. Промените по копието се получават чрез „Обновяване на връзката“.</translation>
+    </message>
+    <message>
         <source>&amp;Linked</source>
         <translation>&amp;Свързано</translation>
     </message>
@@ -27877,12 +28329,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Видимите тела на модела или скиците и помощната геометрия на модел без тела</translation>
     </message>
     <message>
-        <source>Only the occurrences and bodies you tick</source>
-        <translation>Само отбелязаните екземпляри и тела</translation>
+        <source>Only the occurrences and bodies you tick, linked or copied with their features</source>
+        <translation>Само екземплярите и телата, които маркирате, свързани или копирани с техните операции</translation>
     </message>
     <message>
         <source>The design and its history become a component of this design</source>
         <translation>Моделът и хронологията му стават компонент на този модел</translation>
+    </message>
+    <message>
+        <source>What comes in:</source>
+        <translation>Какво се вмъква:</translation>
     </message>
     <message>
         <source>The preset the design is linked in</source>
@@ -27979,10 +28435,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Insert as a &amp;Copy</source>
         <translation>Вмъкване като &amp;копие</translation>
-    </message>
-    <message>
-        <source>Link only the occurrences and bodies you tick of the copy</source>
-        <translation>Свързва само отбелязаните екземпляри и тела на копието</translation>
     </message>
     <message>
         <source>Import STEP Assembly</source>
@@ -28100,6 +28552,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Импортира сглобената единица със запазване на направения избор</translation>
     </message>
     <message>
+        <source>%1 part files: %2 imported, %3 missing, %4 failed</source>
+        <translation>Файлове на детайли: %1 (импортирани: %2, липсващи: %3, неуспешни: %4)</translation>
+    </message>
+    <message>
+        <source>%1 valid, %2 not valid, %3 not built</source>
+        <translation>Валидни: %1, невалидни: %2, неизградени: %3</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>%1 тела с формите, записани от FreeCAD (хронологията не е импортирана).</translation>
     </message>
@@ -28170,6 +28630,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (drawing %2)&lt;br&gt;%3 bodies (%4 solids, %5 meshes), %6 components.&lt;br&gt;Entities taken: %7.&lt;br&gt;Left out: %8.&lt;br&gt;Units: %9.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (чертеж %2)&lt;br&gt;%3 тела (%4 обемни тела, %5 мрежи), %6 компонента.&lt;br&gt;Включени обекти: %7.&lt;br&gt;Пропуснати: %8.&lt;br&gt;Мерни единици: %9.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (сглобена единица, %2)&lt;br&gt;%3; подсглобени единици: %4, позиционирани екземпляри: %5.&lt;br&gt;Проверено спрямо файла: телата на %6 от %7 детайла лежат в ограничителните кутии, които той записва за тях.&lt;br&gt;Само телата на детайлите: хронологията на операциите им не се импортира.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (детайл, %2, конфигурация %3)&lt;br&gt;Тела, записани във файла: %4, една базова операция: %5.&lt;br&gt;Само телата: хронологията на операциите на детайла не се импортира.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -33218,8 +33686,8 @@ Kept together, the components get: %2</source>
         <translation>Споделяне</translation>
     </message>
     <message>
-        <source>Project / Include</source>
-        <translation>Проектиране / Включване</translation>
+        <source>Project / Intersect</source>
+        <translation>Проектиране / Сечение</translation>
     </message>
 </context>
 <context>
@@ -33271,6 +33739,62 @@ Kept together, the components get: %2</source>
     <message>
         <source>Body</source>
         <translation>Тяло</translation>
+    </message>
+    <message>
+        <source> in %1</source>
+        <translation> в %1</translation>
+    </message>
+    <message>
+        <source>a curved face that is gone</source>
+        <translation>извита стена, която вече не съществува</translation>
+    </message>
+    <message>
+        <source>a face that is gone</source>
+        <translation>стена, която вече не съществува</translation>
+    </message>
+    <message>
+        <source>a curved face of %1</source>
+        <translation>извита стена от %1</translation>
+    </message>
+    <message>
+        <source>a face of %1</source>
+        <translation>стена от %1</translation>
+    </message>
+    <message>
+        <source>%1 plane of Origin</source>
+        <translation>равнина %1 от началото на координатите</translation>
+    </message>
+    <message>
+        <source>%1 plane of %2&apos;s Origin</source>
+        <translation>равнина %1 от началото на координатите на %2</translation>
+    </message>
+    <message>
+        <source>a plane that is gone</source>
+        <translation>равнина, която вече не съществува</translation>
+    </message>
+    <message>
+        <source>offset %1</source>
+        <translation>отместване %1</translation>
+    </message>
+    <message>
+        <source>x %1</source>
+        <translation>x %1</translation>
+    </message>
+    <message>
+        <source>y %1</source>
+        <translation>y %1</translation>
+    </message>
+    <message>
+        <source>angle %1</source>
+        <translation>ъгъл %1</translation>
+    </message>
+    <message>
+        <source>flipped</source>
+        <translation>обърнато</translation>
+    </message>
+    <message>
+        <source>On: %1</source>
+        <translation>Върху: %1</translation>
     </message>
     <message>
         <source>Length</source>
@@ -35411,22 +35935,27 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>BACK</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ОТЗАД</translation>
     </message>
     <message>
         <source>LEFT</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ОТЛЯВО</translation>
     </message>
     <message>
         <source>RIGHT</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ОТДЯСНО</translation>
     </message>
     <message>
         <source>TOP</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ОТГОРЕ</translation>
     </message>
     <message>
         <source>BOTTOM</source>
+        <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>ОТДОЛУ</translation>
     </message>
 </context>
@@ -36228,8 +36757,16 @@ Kept together, the components get: %2</source>
         <translation>X</translation>
     </message>
     <message>
+        <source>X Offset</source>
+        <translation>Отместване по X</translation>
+    </message>
+    <message>
         <source>Y</source>
         <translation>Y</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Отместване по Y</translation>
     </message>
     <message>
         <source>Z</source>
@@ -36987,6 +37524,61 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::AmbientCgTextureSource</name>
+    <message>
+        <source>Textures from &lt;a href=&quot;https://ambientcg.com&quot;&gt;ambientCG&lt;/a&gt;: CC0 textures, free for any use.</source>
+        <translation>Текстури от &lt;a href=&quot;https://ambientcg.com&quot;&gt;ambientCG&lt;/a&gt;: текстури CC0, свободни за всякакво ползване.</translation>
+    </message>
+    <message>
+        <source>ambientCG could not be reached (%1). Check the internet connection.</source>
+        <translation>ambientCG не може да бъде достигнат (%1). Проверете интернет връзката.</translation>
+    </message>
+    <message>
+        <source>no answer</source>
+        <translation>няма отговор</translation>
+    </message>
+    <message>
+        <source>ambientCG did not answer in time. Try again later.</source>
+        <translation>ambientCG не отговори навреме. Опитайте отново по-късно.</translation>
+    </message>
+    <message>
+        <source>ambientCG answered with an error (HTTP %1). Try again later.</source>
+        <translation>ambientCG отговори с грешка (HTTP %1). Опитайте отново по-късно.</translation>
+    </message>
+    <message>
+        <source>ambientCG sent more data than expected.</source>
+        <translation>ambientCG изпрати повече данни от очакваното.</translation>
+    </message>
+    <message>
+        <source>ambientCG has no texture %1 in %2.</source>
+        <translation>ambientCG няма текстура %1 в %2.</translation>
+    </message>
+    <message>
+        <source>There is no folder for the texture cache.</source>
+        <translation>Няма папка за кеша на текстурите.</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>%1 не може да се запише: %2</translation>
+    </message>
+    <message>
+        <source>ambientCG&apos;s textures cannot be unpacked here.</source>
+        <translation>Текстурите на ambientCG не могат да се разархивират тук.</translation>
+    </message>
+    <message>
+        <source>The %1 image of ambientCG&apos;s %2 could not be unpacked: %3</source>
+        <translation>Изображението %1 на %2 от ambientCG не можа да се разархивира: %3</translation>
+    </message>
+    <message>
+        <source>The %1 image of ambientCG&apos;s %2 is larger than a design embeds (%3).</source>
+        <translation>Изображението %1 на %2 от ambientCG е по-голямо от допустимото за вграждане в модел (%3).</translation>
+    </message>
+    <message>
+        <source>ambientCG sent no base color image of %1.</source>
+        <translation>ambientCG не изпрати изображение на основния цвят на %1.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::AnnotationsWindow</name>
     <message>
         <source>Annotations</source>
@@ -37262,28 +37854,64 @@ Kept together, the components get: %2</source>
         <translation>Текстура</translation>
     </message>
     <message>
-        <source>No image</source>
-        <translation>Няма изображение</translation>
-    </message>
-    <message>
         <source>A PNG or JPEG image for the base color, relative to the design&apos;s folder or absolute</source>
         <translation>PNG или JPEG изображение за основния цвят. Пътят може да е спрямо папката на модела или абсолютен.</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Нормали</translation>
+    </message>
+    <message>
+        <source>A normal map: the surface&apos;s small dents and bumps, green up</source>
+        <translation>Карта на нормалите: малките вдлъбнатини и издатини на повърхността, зеленото сочи нагоре</translation>
+    </message>
+    <message>
+        <source>A gray image of the roughness: black a mirror finish, white fully matt</source>
+        <translation>Сиво изображение на грапавостта: черното е огледално гладко, бялото е напълно матово</translation>
+    </message>
+    <message>
+        <source>A gray image of the metalness: black a non-metal, white a metal</source>
+        <translation>Сиво изображение на металността: черното е неметал, бялото е метал</translation>
+    </message>
+    <message>
+        <source>Ambient occlusion</source>
+        <translation>Околно засенчване</translation>
+    </message>
+    <message>
+        <source>A gray image that darkens the base color in creases and gaps</source>
+        <translation>Сиво изображение, което затъмнява основния цвят в гънките и пролуките</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Изместване</translation>
+    </message>
+    <message>
+        <source>A gray height image: the rendered view shows white raised over black</source>
+        <translation>Сиво изображение на височините: в рендирания изглед бялото е издигнато над черното</translation>
     </message>
     <message>
         <source>Choose…</source>
         <translation>Избор…</translation>
     </message>
     <message>
+        <source>Choose the image file</source>
+        <translation>Изберете файла с изображението</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <source>No texture: the base color only</source>
-        <translation>Без текстура: показва се само основният цвят</translation>
+        <source>Remove this image; the other images stay</source>
+        <translation>Премахва това изображение. Другите изображения остават</translation>
     </message>
     <message>
-        <source>Image</source>
-        <translation>Изображение</translation>
+        <source>How far the displacement image&apos;s white stands above its black</source>
+        <translation>Колко високо бялото на изображението за изместване стои над черното</translation>
+    </message>
+    <message>
+        <source>Displacement amount</source>
+        <translation>Големина на изместването</translation>
     </message>
     <message>
         <source>How wide one repeat of the image is on the body</source>
@@ -37336,6 +37964,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>The design file keeps a copy of the image, so it goes with the design</source>
         <translation>Файлът на модела пази копие на изображението, така че то се пренася заедно с модела</translation>
+    </message>
+    <message>
+        <source>Fetch Texture</source>
+        <translation>Изтегляне на текстура</translation>
+    </message>
+    <message>
+        <source>Fetch the texture from the internet and add it to the design</source>
+        <translation>Изтегля текстурата от интернет и я добавя към модела</translation>
     </message>
     <message>
         <source>New</source>
@@ -37475,12 +38111,36 @@ Kept together, the components get: %2</source>
         <translation>Копие %2 на %1</translation>
     </message>
     <message>
-        <source>No texture: choose a PNG or JPEG image for the base color.</source>
-        <translation>Няма текстура. Изберете PNG или JPEG изображение за основния цвят.</translation>
+        <source>Fetching the texture from %1 (%2)…</source>
+        <translation>Изтегляне на текстурата от %1 (%2)…</translation>
+    </message>
+    <message>
+        <source>The views show the color of the appearance until the texture arrives.</source>
+        <translation>Изгледите показват цвета на визията, докато текстурата пристигне.</translation>
+    </message>
+    <message>
+        <source>Texture from %1 not fetched: %2</source>
+        <translation>Текстурата от %1 не е изтеглена: %2</translation>
+    </message>
+    <message>
+        <source>Texture from %1 not fetched (%2)</source>
+        <translation>Текстурата от %1 не е изтеглена (%2)</translation>
+    </message>
+    <message>
+        <source>The design does not have the texture of this appearance; the views show its color.</source>
+        <translation>Моделът няма текстурата на тази визия; изгледите показват нейния цвят.</translation>
+    </message>
+    <message>
+        <source>No texture: choose a PNG or JPEG image for the base color or another map.</source>
+        <translation>Няма текстура: изберете изображение PNG или JPEG за основния цвят или за друга карта.</translation>
     </message>
     <message>
         <source>The texture is not drawn: %1. The rendered view shows the base color.</source>
         <translation>Текстурата не се показва: %1. Рендерираният изглед показва основния цвят.</translation>
+    </message>
+    <message>
+        <source>No base color image: the rendered view draws the other images over the base color.</source>
+        <translation>Няма изображение за основния цвят: рендираният изглед рисува другите изображения върху основния цвят.</translation>
     </message>
     <message>
         <source>The images are built into MitCad. </source>
@@ -37497,14 +38157,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>The shaded view draws the image; the rendered view draws the whole set.</source>
         <translation>Засенченият изглед показва изображението, а рендерираният изглед показва целия набор.</translation>
-    </message>
-    <message>
-        <source>Maps: base color, %1%2.</source>
-        <translation>Карти: основен цвят, %1%2.</translation>
-    </message>
-    <message>
-        <source> (embedded)</source>
-        <translation> (вградено)</translation>
     </message>
     <message>
         <source>From %1: %2%3.</source>
@@ -38083,6 +38735,22 @@ Kept together, the components get: %2</source>
     <message>
         <source>Paste %1</source>
         <translation>Поставяне на %1</translation>
+    </message>
+    <message>
+        <source>Could not copy: %1</source>
+        <translation>Не може да се копира: %1</translation>
+    </message>
+    <message>
+        <source>Copied 1 body: Paste puts it into this design or another open design.</source>
+        <translation>Копирано е 1 тяло: „Поставяне“ го вмъква в този модел или в друг отворен модел.</translation>
+    </message>
+    <message>
+        <source>Copied %1 bodies: Paste puts them into this design or another open design.</source>
+        <translation>Копирани тела: %1. „Поставяне“ ги вмъква в този модел или в друг отворен модел.</translation>
+    </message>
+    <message>
+        <source>Paste %1 Bodies</source>
+        <translation>Поставяне на тела: %1</translation>
     </message>
     <message>
         <source>Open</source>
@@ -39824,6 +40492,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Section Analysis</source>
         <translation>Анализ на разреза</translation>
+    </message>
+    <message>
+        <source>%1: something it uses is not there at the timeline marker</source>
+        <translation>%1: нещо, което използва, липсва при маркера в хронологията</translation>
     </message>
     <message>
         <source>%1 uses %2 in %3</source>
@@ -43926,6 +44598,10 @@ Click: %2</source>
         <translation>Закачени команди</translation>
     </message>
     <message>
+        <source>No pinned commands yet. Right-click a command to pin it here.</source>
+        <translation>Все още няма закачени команди. Щракнете с десния бутон върху команда, за да я закачите тук.</translation>
+    </message>
+    <message>
         <source>Recent</source>
         <translation>Последни</translation>
     </message>
@@ -43950,6 +44626,10 @@ Click: %2</source>
         <translation>Последни команди</translation>
     </message>
     <message>
+        <source>No recent commands yet. The commands you start are listed here.</source>
+        <translation>Все още няма скорошни команди. Командите, които стартирате, са изброени тук.</translation>
+    </message>
+    <message>
         <source>Move Recent Commands</source>
         <translation>Преместване на „Последни команди“</translation>
     </message>
@@ -43964,6 +44644,22 @@ Click: %2</source>
     <message>
         <source>Keep Recent Commands open while you work in the design</source>
         <translation>Оставя „Последни команди“ отворено, докато работите в модела</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Затваряне</translation>
+    </message>
+    <message>
+        <source>Close Recent Commands</source>
+        <translation>Затваряне на скорошните команди</translation>
+    </message>
+    <message>
+        <source>Command Search width</source>
+        <translation>Ширина на търсенето на команди</translation>
+    </message>
+    <message>
+        <source>Drag to change the width. Double-click for the default width.</source>
+        <translation>Плъзнете, за да промените ширината. Щракнете двукратно за ширината по подразбиране.</translation>
     </message>
     <message>
         <source>Unpin from Recent Commands</source>
@@ -48017,6 +48713,33 @@ Fetch them?</source>
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryTextures</name>
+    <message>
+        <source>MitCad has no texture source %1.</source>
+        <translation>MitCad няма източник на текстури %1.</translation>
+    </message>
+    <message>
+        <source>Fetching the texture of %1 from %2 (%3)…</source>
+        <translation>Изтегляне на текстурата на %1 от %2 (%3)…</translation>
+    </message>
+    <message>
+        <source>no images came</source>
+        <translation>не са пристигнали изображения</translation>
+    </message>
+    <message>
+        <source>The texture of %1 was not fetched: %2</source>
+        <translation>Текстурата на %1 не е изтеглена: %2</translation>
+    </message>
+    <message>
+        <source>The texture of %1 could not be added to the design: %2</source>
+        <translation>Текстурата на %1 не можа да се добави към модела: %2</translation>
+    </message>
+    <message>
+        <source>%1 shows its texture from %2.</source>
+        <translation>%1 показва текстурата си от %2.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LinkPreferencesBox</name>
     <message>
         <source>Links</source>
@@ -49564,6 +50287,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Записът е отменен.</translation>
     </message>
     <message>
+        <source>Newer versions of the project are on the server: Sync Now takes them, then save %1 again. The pending edits are still open.</source>
+        <translation>На сървъра има по-нови версии на проекта: Синхронизирай сега ги взема, след това запишете %1 отново. Незавършените редакции остават отворени.</translation>
+    </message>
+    <message>
         <source>Could not verify the current version and edit lock of %1.</source>
         <translation>Текущата версия и заключването за редактиране на %1 не можаха да се проверят.</translation>
     </message>
@@ -49998,6 +50725,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Показва избрания екземпляр на компонента заедно с видимите му тела и вложените компоненти</translation>
     </message>
     <message>
+        <source>Paste</source>
+        <translation>Поставяне</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>Още</translation>
     </message>
@@ -50132,6 +50863,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Create Selection Set</source>
         <translation>Създаване на набор за избор</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копиране</translation>
     </message>
     <message>
         <source>Find in Browser</source>
@@ -50771,24 +51506,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Експорт на стена като DXF…</translation>
     </message>
     <message>
-        <source>Writes the body&apos;s outline seen along the selected planar face as DXF</source>
-        <translation>Записва като DXF контура на тялото, гледан по нормалата към избраната плоска стена</translation>
+        <source>Writes a flat face&apos;s outline, or a round face laid flat, as DXF</source>
+        <translation>Записва като DXF очертанието на плоска стена или на кръгла стена, разгъната в равнина</translation>
+    </message>
+    <message>
+        <source>A flat face: the body&apos;s outline along it; a cylinder or cone: the face laid flat</source>
+        <translation>Плоска стена: очертанието на тялото по посока на стената; цилиндър или конус: разгънатата стена</translation>
+    </message>
+    <message>
+        <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Тази стена е извита в две посоки и не може да се разгъне: изберете плоска, цилиндрична или конична стена на тяло.</translation>
+    </message>
+    <message>
+        <source>This face is curved, but not as a cylinder or a cone is, so it cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Тази стена е извита, но не като цилиндър или конус, затова не може да се разгъне: изберете плоска, цилиндрична или конична стена на тяло.</translation>
+    </message>
+    <message>
+        <source>Pick a flat, cylindrical or conical face of a body.</source>
+        <translation>Изберете плоска, цилиндрична или конична стена на тяло.</translation>
+    </message>
+    <message>
+        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it, a cylindrical or conical face is laid flat at its own size.</source>
+        <translation>Изберете стена на тяло: плоската стена записва очертанието на тялото, гледано по посока на стената, а цилиндричната или коничната стена се разгъва в собствения ѝ размер.</translation>
     </message>
     <message>
         <source>Export</source>
         <translation>Експорт</translation>
-    </message>
-    <message>
-        <source>The planar face whose body&apos;s outline is written, seen along the face</source>
-        <translation>Плоската стена, по чиято нормала се гледа тялото при запис на контура му</translation>
-    </message>
-    <message>
-        <source>Pick a planar face of a body.</source>
-        <translation>Изберете плоска стена на тяло.</translation>
-    </message>
-    <message>
-        <source>Pick a planar face of a body: its outline seen along the face is written as DXF.</source>
-        <translation>Изберете плоска стена на тяло. Контурът на тялото, гледан по нормалата към стената, се записва като DXF.</translation>
     </message>
     <message>
         <source>Nest Flat Patterns…</source>
@@ -50822,6 +51565,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 %1</source>
         <translation>Изнасянето е неуспешно:
 %1</translation>
+    </message>
+    <message>
+        <source>Exported the face of %1 laid flat to %2 (in %3).</source>
+        <translation>Стената на %1, разгъната, е изнесена в %2 (в %3).</translation>
     </message>
     <message>
         <source>Exported the outline of %1 to %2 (in %3).</source>
@@ -55122,6 +55869,14 @@ Name:</source>
         <translation>Записва означенията за остарели изгледи в експортираните файлове</translation>
     </message>
     <message>
+        <source>Snap to Grid</source>
+        <translation>Прихващане към решетката</translation>
+    </message>
+    <message>
+        <source>Views snap to the sheet&apos;s grid, annotations to their view&apos;s grid; Alt places freely</source>
+        <translation>Изгледите се прихващат към мрежата на листа, а анотациите — към мрежата на своя изглед; Alt поставя свободно</translation>
+    </message>
+    <message>
         <source>Add Components…</source>
         <translation>Добавяне на компоненти…</translation>
     </message>
@@ -56580,16 +57335,16 @@ Choose its file to repair the projections?</source>
         <translation>Намиране на %1</translation>
     </message>
     <message>
-        <source>Assemblies (*.iam)</source>
-        <translation>Сглобени единици (*.iam)</translation>
-    </message>
-    <message>
-        <source>Parts (*.ipt)</source>
-        <translation>Детайли (*.ipt)</translation>
-    </message>
-    <message>
         <source>&amp;Use</source>
         <translation>&amp;Използване</translation>
+    </message>
+    <message>
+        <source>Assemblies (%1)</source>
+        <translation>Сглобени единици (%1)</translation>
+    </message>
+    <message>
+        <source>Parts (%1)</source>
+        <translation>Детайли (%1)</translation>
     </message>
     <message>
         <source>%1 is filled from %2, which has another name than the missing file.</source>
@@ -57337,6 +58092,10 @@ Inserts the saved design.</source>
     <message>
         <source>Save Component as Design</source>
         <translation>Запис на компонент като модел</translation>
+    </message>
+    <message>
+        <source>Could not save the component as a design: it is no longer in the design.</source>
+        <translation>Компонентът не можа да бъде запазен като модел: вече не е в модела.</translation>
     </message>
     <message>
         <source>Could not save %1 as a design: %2</source>
@@ -58278,6 +59037,14 @@ Delete all the same? Those changes are lost.</source>
         <source>Make %1 Flexible</source>
         <translation>Направи %1 гъвкав</translation>
     </message>
+    <message>
+        <source>Texture from the Internet</source>
+        <translation>Текстура от интернет</translation>
+    </message>
+    <message>
+        <source>%1 has a high-resolution texture at %2 on the internet (%3 to download). MitCad keeps it on this computer and in the design. Fetch it? This allows texture sources on the internet; Preferences, Textures changes this later.</source>
+        <translation>%1 има текстура с висока резолюция %2 в интернет (%3 за изтегляне). MitCad я съхранява на този компютър и в модела. Да се изтегли ли? Така се разрешават източници на текстури в интернет; по-късно това може да се промени в Настройки, Текстури.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -59024,6 +59791,22 @@ Delete all the same? Those changes are lost.</source>
         <translation>Хронология (%1)</translation>
     </message>
     <message>
+        <source>Also show in inches</source>
+        <translation>Показване и в инчове</translation>
+    </message>
+    <message>
+        <source>Also show in millimeters</source>
+        <translation>Показване и в милиметри</translation>
+    </message>
+    <message>
+        <source>Every length, area and volume also in inches, in the panel and in the view</source>
+        <translation>Всяка дължина, площ и обем и в инчове, в панела и в изгледа</translation>
+    </message>
+    <message>
+        <source>Every length, area and volume also in millimeters, in the panel and in the view</source>
+        <translation>Всяка дължина, площ и обем и в милиметри, в панела и в изгледа</translation>
+    </message>
+    <message>
         <source>Copy All</source>
         <translation>Копиране на всичко</translation>
     </message>
@@ -59480,6 +60263,14 @@ Click for this session&apos;s messages.</source>
         <translation>Определя как мишката и тъчпадът преместват, завъртат и мащабират изгледа. Изберете готово разпределение или „По избор“</translation>
     </message>
     <message>
+        <source>Middle click accepts</source>
+        <translation>Щракване със средния бутон потвърждава</translation>
+    </message>
+    <message>
+        <source>A still middle click in the 3D view is OK in a command and Enter in a sketch tool</source>
+        <translation>Щракване със средния бутон без движение в 3D изгледа е OK в команда и Enter в инструмент за скициране</translation>
+    </message>
+    <message>
         <source>Mouse mapping:</source>
         <translation>Разпределение на бутоните на мишката:</translation>
     </message>
@@ -59890,8 +60681,8 @@ Click for this session&apos;s messages.</source>
 <context>
     <name>mitcad::OcctViewer</name>
     <message>
-        <source>Home: the home view of the whole design</source>
-        <translation>Начален изглед: показва целия модел</translation>
+        <source>Home: the home view of the whole design; right-click to set the current view as Home</source>
+        <translation>Начален изглед: началният изглед на целия модел; щракнете с десния бутон, за да зададете текущия изглед като начален</translation>
     </message>
     <message>
         <source>Turn to the face above</source>
@@ -69972,8 +70763,16 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Дебелина на линията за избраните и осветените ръбове и криви</translation>
     </message>
     <message>
+        <source>The fill of selected faces and bodies; the selection color until you choose one</source>
+        <translation>Запълването на избраните стени и тела; цветът на избора, докато не изберете друг</translation>
+    </message>
+    <message>
         <source>Selection Color</source>
         <translation>Цвят на избора</translation>
+    </message>
+    <message>
+        <source>Selected Face Color</source>
+        <translation>Цвят на избраната стена</translation>
     </message>
     <message>
         <source>The color of the faces, edges and sketch curves under the pointer in the view</source>
@@ -70078,6 +70877,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Body edge width:</source>
         <translation>Дебелина на ръбовете на телата:</translation>
+    </message>
+    <message>
+        <source>Selected face color:</source>
+        <translation>Цвят на избраната стена:</translation>
     </message>
     <message>
         <source>Automatic (the best GPU, else the CPU)</source>
@@ -70234,6 +71037,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Browser row spacing:</source>
         <translation>Разстояние между редовете в моделното дърво:</translation>
+    </message>
+    <message>
+        <source>Compact: more History list rows in sight; Comfortable: roomier rows</source>
+        <translation>Компактно: повече редове от Списъка с операции на екрана; Просторно: по-свободни редове</translation>
+    </message>
+    <message>
+        <source>History list row spacing:</source>
+        <translation>Разстояние между редовете в Списъка с операции:</translation>
     </message>
     <message>
         <source>Docked</source>
@@ -70718,6 +71529,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Two-finger scroll on a recognized touchpad</source>
         <translation>Превъртане с два пръста на разпознат сензорен панел</translation>
+    </message>
+    <message>
+        <source>Middle click in a command or a sketch tool</source>
+        <translation>Щракване със средния бутон в команда или инструмент за скициране</translation>
+    </message>
+    <message>
+        <source>OK, as Enter; a double-click after it does nothing more</source>
+        <translation>OK, като Enter. Двукратно щракване след това не прави нищо повече</translation>
     </message>
     <message>
         <source>Left click</source>
@@ -72840,10 +73659,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Моделът няма заварки.</translation>
     </message>
     <message numerus="yes">
-        <source>%n weld(s): %1 mm long, %2 kg of filler</source>
+        <source>%n weld(s): %1 long, %2 of filler</source>
         <translation>
-            <numerusform>%n заварка: дължина %1 mm, %2 kg добавъчен материал</numerusform>
-            <numerusform>%n заварки: обща дължина %1 mm, %2 kg добавъчен материал</numerusform>
+            <numerusform>%n заварка: дължина %1, добавъчен материал %2</numerusform>
+            <numerusform>%n заварки: дължина %1, добавъчен материал %2</numerusform>
         </translation>
     </message>
     <message>
@@ -73692,6 +74511,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Добавя ред в таблицата на ревизиите на чертежа</translation>
     </message>
     <message>
+        <source>Snap to Grid</source>
+        <translation>Прихващане към решетката</translation>
+    </message>
+    <message>
+        <source>Views snap to the sheet&apos;s grid, annotations to their view&apos;s grid; Alt places freely</source>
+        <translation>Изгледите се прихващат към мрежата на листа, а анотациите — към мрежата на своя изглед; Alt поставя свободно</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Експорт…</translation>
     </message>
@@ -74033,6 +74860,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Show Dimension Drag Box</source>
         <translation>Рамка при плъзгане на размер</translation>
+    </message>
+    <message>
+        <source>The step of the grid that views and annotations snap to</source>
+        <translation>Стъпката на мрежата, към която се прихващат изгледите и анотациите</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -74569,6 +75400,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Requirement</source>
         <translation>Изискване</translation>
+    </message>
+    <message>
+        <source>A rotation is a number of degrees, at most 360 either way.</source>
+        <translation>Завъртането е число градуси, най-много 360 във всяка посока.</translation>
     </message>
     <message>
         <source>A weld&apos;s size, length, pitch or count is a number more than 0, not %1.</source>

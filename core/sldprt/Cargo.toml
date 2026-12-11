@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-sldprt"
+description = "Reader for .sldprt parts and .sldasm assemblies: the compound-file and record containers, configurations, the stored XT bodies, the component tree and its placements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_sldprt"
+
+[dependencies]
+# The older container is a compound file.
+mitcad-cfb = { path = "../cfb" }
+# The bodies are XT data, read and converted to the neutral B-rep model.
+mitcad-xt = { path = "../xt" }
+# The configuration list and the component tree are XML.
+roxmltree = "0.20.0"
+# Raw deflate and zlib streams (also written, for tests).
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
+# The stored bodies' faces (holes' centres) in the neutral B-rep model
+# (mitcad#2930).
+mitcad-asm = { path = "../asm" }
+# The feature history is written as the import's dump IR (JSON, mitcad#2930).
+serde_json = { workspace = true }

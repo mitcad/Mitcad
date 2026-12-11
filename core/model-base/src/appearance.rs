@@ -6,8 +6,9 @@
 //! texture for the base colour (mitcad#53: an image file, or the image
 //! embedded in the design file, projected onto the body) and, with it, the
 //! other maps of a physically based texture set: normal, roughness,
-//! metalness and occlusion (mitcad#313), and where the set came from
-//! (`source`). The shaded view colours a body with the appearance's
+//! metalness and occlusion (mitcad#313) and a displacement (height) map
+//! (mitcad#4093; any of them also without the base colour image), and
+//! where the set came from (`source`). The shaded view colours a body with the appearance's
 //! display colour, its base colour; the rendered view
 //! (`docs/rendering.md`) uses all parameters and the texture.
 //!
@@ -26,13 +27,23 @@
 //! image files shipped once beside the programs and read when the library
 //! is first used (mitcad#2218), laid along each face's grain (mitcad#2186,
 //! [`wood_textures`], [`Projection::Grain`], [`grain_axes`]).
+//!
+//! Most looks also name a CC0 texture set on the internet
+//! ([`online_texture`], mitcad#4092), which the application fetches when
+//! the look is set and the design then embeds for that look
+//! (`embed_library_texture`).
 
 mod grain;
+mod online_textures;
 mod wood_textures;
 
 pub use grain::{
     ALONG as GRAIN_ALONG, SQUARE as GRAIN_SQUARE, grain_axes, grain_axes_along, grain_key,
     grain_offset, grain_point,
+};
+pub use online_textures::{
+    LICENSE as ONLINE_TEXTURE_LICENSE, OnlineSource, OnlineTexture,
+    RESOLUTION as ONLINE_TEXTURE_RESOLUTION, online_texture, online_textures,
 };
 pub use wood_textures::{SOURCE as BUILT_IN_TEXTURE_SOURCE, textured_ids};
 
@@ -101,6 +112,10 @@ pub struct Appearance {
 pub struct Texture {
     /// The image file, relative to the design file's folder or absolute.
     /// With `data`, the name of the file the image was embedded from.
+    /// Empty (and left out of the file) when the set has no base colour
+    /// image, only other maps (mitcad#4093: an occlusion or displacement
+    /// image alone); older versions refuse such a texture.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
     /// How large one repeat of the image is on the body (width, height), in
     /// mm.
@@ -140,6 +155,13 @@ pub struct Texture {
     pub metalness: Option<TextureMap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occlusion: Option<TextureMap>,
+    /// A grey height map (mitcad#4093): white stands the map's `amount`
+    /// (mm, [`TextureMap::displacement_amount`]) above black. The rendered
+    /// view shades it as a bump of the surface, the mesh stays as it is;
+    /// the shaded view and the exports leave it out. Written only when
+    /// set, which older versions refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub displacement: Option<TextureMap>,
     /// Where the set came from (mitcad#313).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<TextureSource>,
@@ -172,6 +194,7 @@ impl Default for Texture {
             roughness: None,
             metalness: None,
             occlusion: None,
+            displacement: None,
             source: None,
             tint: None,
         }
@@ -179,8 +202,22 @@ impl Default for Texture {
 }
 
 /// The maps of a texture set besides the base colour, in the order they
-/// are listed and saved.
-pub const MAPS: [&str; 4] = ["normal", "roughness", "metalness", "occlusion"];
+/// are listed and saved (the displacement map last, mitcad#4093).
+pub const MAPS: [&str; 5] = [
+    "normal",
+    "roughness",
+    "metalness",
+    "occlusion",
+    "displacement",
+];
+
+/// The height of a displacement map's white over its black when the map
+/// gives no `amount` (mitcad#4093), in mm.
+pub const DEFAULT_DISPLACEMENT_AMOUNT: f64 = 0.5;
+
+/// The largest displacement amount (mitcad#4093), in mm: a relief, not a
+/// shape.
+pub const MAX_DISPLACEMENT_AMOUNT: f64 = 100.0;
 
 /// The base colour's name among the maps (the `appearance_image` query's
 /// `map`).
@@ -229,6 +266,19 @@ pub struct TextureMap {
     /// refuse; the glTF import sets it only when it is not 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub factor: Option<f64>,
+    /// How far the displacement map's white stands above its black, in mm
+    /// (mitcad#4093), 0 to [`MAX_DISPLACEMENT_AMOUNT`]; none:
+    /// [`DEFAULT_DISPLACEMENT_AMOUNT`]. The displacement map only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+}
+
+impl TextureMap {
+    /// The displacement map's amount (mitcad#4093): its own, else
+    /// [`DEFAULT_DISPLACEMENT_AMOUNT`].
+    pub fn displacement_amount(&self) -> f64 {
+        self.amount.unwrap_or(DEFAULT_DISPLACEMENT_AMOUNT)
+    }
 }
 
 /// A colour channel of an image (a map's [`TextureMap::channel`]).
@@ -326,18 +376,32 @@ impl Texture {
             "roughness" => self.roughness.as_ref(),
             "metalness" => self.metalness.as_ref(),
             "occlusion" => self.occlusion.as_ref(),
+            "displacement" => self.displacement.as_ref(),
             _ => None,
         }
     }
 
+    /// Whether the set has a base colour image (mitcad#4093: a set may
+    /// have only other maps): a path, or an embedded image.
+    pub fn has_base_image(&self) -> bool {
+        !self.path.is_empty()
+            || self.data.is_some()
+            || self.embedded
+            || self.image_sha256.is_some()
+            || self.image.is_some()
+    }
+
     /// Every image of the set: its map name, its path and its embedded
-    /// image, the base colour first, then the maps there are in the order
-    /// of [`MAPS`].
+    /// image, the base colour first (when the set has one), then the maps
+    /// there are in the order of [`MAPS`].
     pub fn slots(&self) -> impl Iterator<Item = (&'static str, &str, Option<&ImageData>)> {
-        std::iter::once((BASE_COLOR, self.path.as_str(), self.data.as_ref())).chain(
-            MAPS.iter()
-                .filter_map(|m| self.map(m).map(|t| (*m, t.path.as_str(), t.data.as_ref()))),
-        )
+        self.has_base_image()
+            .then_some((BASE_COLOR, self.path.as_str(), self.data.as_ref()))
+            .into_iter()
+            .chain(
+                MAPS.iter()
+                    .filter_map(|m| self.map(m).map(|t| (*m, t.path.as_str(), t.data.as_ref()))),
+            )
     }
 
     /// The embedded image of the base colour (`base_color`) or a map.
@@ -355,22 +419,26 @@ impl Texture {
         self.slots().filter_map(|(m, _, d)| Some((m, d?)))
     }
 
-    /// Every image of the set, the base colour first, then the maps there
-    /// are in the order of [`MAPS`].
+    /// Every image of the set, the base colour first (when the set has
+    /// one), then the maps there are in the order of [`MAPS`].
     pub fn slots_mut(&mut self) -> Vec<ImageSlot<'_>> {
-        let mut slots = vec![ImageSlot {
-            map: BASE_COLOR,
-            path: &mut self.path,
-            data: &mut self.data,
-            embedded: &mut self.embedded,
-            image_sha256: &mut self.image_sha256,
-            image: &mut self.image,
-        }];
+        let mut slots = Vec::new();
+        if self.has_base_image() {
+            slots.push(ImageSlot {
+                map: BASE_COLOR,
+                path: &mut self.path,
+                data: &mut self.data,
+                embedded: &mut self.embedded,
+                image_sha256: &mut self.image_sha256,
+                image: &mut self.image,
+            });
+        }
         for (map, texture) in [
             ("normal", &mut self.normal),
             ("roughness", &mut self.roughness),
             ("metalness", &mut self.metalness),
             ("occlusion", &mut self.occlusion),
+            ("displacement", &mut self.displacement),
         ] {
             if let Some(t) = texture.as_mut() {
                 slots.push(ImageSlot {
@@ -397,6 +465,15 @@ impl Texture {
         if !self.rotation.is_finite() {
             return Err("texture: the rotation must be a finite angle".to_owned());
         }
+        // A set with no image at all is no texture (mitcad#4093: the base
+        // colour image may be left out when another map has one).
+        if self.slots().next().is_none() {
+            return Err(
+                "texture: it has no image: give the base color or another map an \
+                        image, or remove the texture"
+                    .to_owned(),
+            );
+        }
         for (map, path, data) in self.slots() {
             let what = slot_name(map);
             if path.trim().is_empty() {
@@ -406,6 +483,22 @@ impl Texture {
                 data.bytes().map_err(|e| format!("{what}: {e}"))?;
             }
         }
+        // The displacement map's amount (mitcad#4093), the displacement
+        // map only.
+        for map in MAPS {
+            let Some(amount) = self.map(map).and_then(|t| t.amount) else {
+                continue;
+            };
+            let what = slot_name(map);
+            if map != "displacement" {
+                return Err(format!("{what}: only the displacement map takes an amount"));
+            }
+            if !(0.0..=MAX_DISPLACEMENT_AMOUNT).contains(&amount) {
+                return Err(format!(
+                    "{what}: the amount must be from 0 to {MAX_DISPLACEMENT_AMOUNT} mm, got {amount}"
+                ));
+            }
+        }
         // The maps' factors (mitcad#1874): grey values scaled, roughness
         // and metalness only.
         for (map, texture) in [
@@ -413,6 +506,7 @@ impl Texture {
             ("roughness", &self.roughness),
             ("metalness", &self.metalness),
             ("occlusion", &self.occlusion),
+            ("displacement", &self.displacement),
         ] {
             let Some(factor) = texture.as_ref().and_then(|t| t.factor) else {
                 continue;

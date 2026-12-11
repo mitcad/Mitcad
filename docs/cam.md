@@ -718,7 +718,8 @@ stock, the fixtures and the keep-out zones along the toolpath
 
 All operations work in the work coordinates, Z up, from planar outlines
 (`Contour`: vertices with bulges, lines and arcs; `Region`: an outline
-with islands). Heights: `top` and `bottom` of the cut, `step_down`
+with islands); 2D Chamfer also along a sloped edge chain, an outline with
+a height at each vertex (below). Heights: `top` and `bottom` of the cut, `step_down`
 (passes of equal depth, at most the step, the last exactly at the bottom;
 a depth within the position tolerance, 0.000001 mm, over a whole number
 of steps is that many passes, not one more, mitcad#3011), `clearance` (rapids between
@@ -793,6 +794,70 @@ it); the step down must fit the flutes and the depth the stick-out.
   below the chamfer. ...") with the place. It has no Bottom, Stepdown,
   Stock to Leave or ramp entry: it comes down beside the edge at the
   plunge feed.
+
+  **Along a sloped edge chain** (mitcad#4157): picked edges that chain
+  into an outline whose height varies along it (a wall's top edge up a
+  ramp, a line and an ellipse rising from Z14 to Z20) are chamfered too,
+  each such chain on its own after the level outlines; Contour and the
+  other operations still refuse edges that are not level with the work
+  plane, and edges that meet in plan at different heights are refused
+  ("Edges of the operation meet at different heights: ..."). The model
+  passes the chain's height at each of its vertices (`ChamferEdge`'s
+  `heights`, the height varying linearly along each segment, `top` the
+  highest), and finds its part side halfway along its longest segment at
+  that height. The tool's center runs beside the chain in plan as on a
+  level edge (Contour's offset, leads and extension), and its tip follows
+  the edge's height at the edge's point nearest it, less the chamfer's
+  depth there: the planar path's cut is lifted onto the slope as lines at
+  most 0.1 mm apart, straight runs joined again within 0.1 µm. Along a
+  slope the cone, coming from lower down the edge, sweeps wider across
+  the edge than its radius at the edge's height: with the edge rising
+  *s* per millimetre of plan and `k = s tan(a)`, the cones swept along a
+  straight edge reach `1 / sqrt(1 - k^2)` times their radius across it.
+  So the cone's radius at the edge is made `(rt + t tan(a) + w) sqrt(1 -
+  k^2)` and the tip that much higher, and the chamfer is *w* wide across
+  the edge on a face level across it (down the wall it is a few hundredths
+  shallower than on a level edge: about 0.97 *w* / tan(*a*) at a slope of
+  1 in 4 with a 90-degree tool). *k* is the edge's slope at each point
+  (the mean of the pieces beside it), so a chain that curves up to level
+  (the ellipse) gets the full depth where it levels out. An edge rising as
+  steeply as the cone's flank or more ("The edge rises as steeply as the
+  chamfer mill's cone or more: ...") or so steeply that the cone's radius
+  at the edge falls to the center's offset ("The edge rises too steeply
+  for so narrow a chamfer: ...") is refused with the place. The cone is
+  checked as on a level edge, at heights from below the chain's lowest
+  tip up through its highest point at most a quarter of the chamfer's
+  depth apart (at most 160 of them), up the shank as far as the tool
+  sticks out from the lowest tip, each tool position with its own tip's
+  height, the part's outlines looked at only near the path. What the
+  chamfer itself may take off is measured from the edge's point nearest
+  each point of the part: below that point's height as on a level edge
+  (the cone's reach widened by the slope); a face beside the edge rising
+  across it under the line of the cone's flank through the edge, within
+  twice the chamfer's width of the edge; and past an open chain's end,
+  not on its waste side, where the chamfer runs out (a wall going on
+  level past the chain's top: the cone at the end reaches along it as far
+  as `sqrt(r^2 - offset^2)`). "Not on its waste side" allows 15 degrees
+  toward it from the chain's way at its end: a chain's last piece may be
+  a chord of a curve read as points (the reported design's ellipse along a
+  rounding of radius 2 ends a few degrees off its own way, so the wall
+  going on straight past it looked 0.012 mm into the waste side 0.19 mm
+  past the end, more than the 0.01 mm tolerance), and a wall may go on
+  round a rounding past the end. Everything else is kept the cone's radius
+  (plus the Chamfer Clearance where it lies above the edge or on the waste
+  side) away, and the tip may not stand in material. Level outlines are
+  checked as before. The panel's arrow of a sloped chain stands at its
+  height halfway along its longest segment. Tests:
+  `core/cam/src/ops/chamfer_slope_tests.rs` (a rebuilt ramp: the tip
+  along the slope, the width the cone sweeps in the path and in the stock
+  simulation, the ramp as its own chamfer and the run-out past its end,
+  a wall, a rib, a block past the end and a floor refused, the steep
+  refusals, level and sloped edges together, the JSON),
+  `core/model-tests/cam/src/chamfer_2d_tests.rs` (a sloped chain through
+  the API on the mock kernel; the part above a sinking edge refused;
+  Contour still refusing it) and `cli.cam_sloped_chamfer_reported` (the
+  reporter's design of MitCad Cloud report #1463: the chain's 0.5 mm
+  toolpath and the simulation cutting the part only at the chamfer).
 - **Pocket (offset):** loops at equal offsets from the walls and
   islands, from the middle outwards, each cutting at most the stepover;
   the last loop is the wall's. A pocket that falls into parts (a waist
@@ -1080,6 +1145,11 @@ Machining, and a stepover an older design saved with them is not used.
   up are measured apart. The opening spiral after a plunge or a ramp is
   measured as the fronts are and made again, growing slower, while it is
   over the limit.
+
+Since 0.86.0 Adaptive clears with round rings and starts a pocket from
+its middle, on purpose: an Adaptive Clearing operation of a design saved
+by an older version posts different G-code once Generate has made its
+toolpath again. The other operations post as before.
 
 The Adaptive Clearing operation's further settings (GitHub #1110; each
 left out of the file when unset, so an older design cuts as before):

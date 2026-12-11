@@ -98,7 +98,7 @@ impl<K: Kernel> Evaluate<K> for SplitFaceDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
-        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction)?;
+        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape])?;
         let split = ctx
             .kernel
             .split_faces(ctx.uid, &shape, &faces, &tool.input(), self.extend)
@@ -116,7 +116,7 @@ impl<K: Kernel> Evaluate<K> for SplitFaceDef {
             return None;
         }
         let shape = ctx.surface_body(self.body).ok()?;
-        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction).ok()?;
+        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape]).ok()?;
         extended_tools(ctx.kernel, &[&shape], &[&tool], self.extend)
     }
 }

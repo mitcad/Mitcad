@@ -1216,7 +1216,11 @@ CommandDef extrudeCommand(const CommandContext& context) {
                         .withVisible([](const CommandState& s) {
                           return s.choice(QStringLiteral("direction")) == kSymmetric &&
                                  s.choice(QStringLiteral("extent")) == kDistance;
-                        }));
+                        })
+                        // A new extrusion starts at the Measurement of the
+                        // last new symmetric one's OK (mitcad#4294); an edit
+                        // loads its own.
+                        .withRemembered());
   def.inputs.append(flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
                         .withVisible(choiceIs(QStringLiteral("direction"), kOneSide)));
   def.inputs += sideInputs(QStringLiteral("2"), twoSides, QStringLiteral("2"));

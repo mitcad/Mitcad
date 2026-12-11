@@ -1,0 +1,346 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contact leaves its wall across the wall's edge
+with the face at the end, short of the end, is cut by that face over both
+of its last pieces, from where the contact left the wall, where the other
+contact ends on an edge that is no edge of that face (mitcad#4265).
+
+A keyhole-shaped body 3 high (a head of radius 3.5 with a hole of 1.5, a
+stem 2 wide) whose hole's and rim's bottom edges are bevelled with 1, the
+two bevels meeting on the circle of radius 2.5 at z = 0, the rim's bevel
+rounded into the rim with 2 and the top rounded with 1: the concave edges
+where each stem wall meets the head are rounded with 1, one chain a side
+(the wall with the bevel, the rim's rounding, the rim and the top's
+torus). At the bottom the chain ends at a vertex V of four faces: the
+wall, the rim's bevel, the hole's bevel and the bottom. The ball's contact
+on the wall leaves the wall across its bottom edge E (z = 0, convex) at
+y = -3.323, short of V at y = -2.291. The walk went on from there with
+that contact on the wall's plane (the piece before carried on, its point
+held where it left the wall) until the other contact crossed from the
+rim's rounding onto the bevel; the last piece, over the bevel, gave the
+wall's side up (ChFi3d_Purge, its point where the contact left the wall)
+and ended where its contact on the bevel reaches z = 0, on the ridge
+between the two bevels. ChFi3d_Builder::FindFace found no face holding
+both end points' edges (the ridge is no edge of the bottom), so the end
+went to PerformIntersectionAtEnd's walk round the vertex, which cut the
+last piece only, by the bottom, from the end up to the point where the
+contact left the wall, which lies on the piece before: the cut ended off
+the plane (an edge with a tolerance of 0.22 mm, the piece before's stretch
+below z = 0 left uncut, its edge with the last piece 0.44 mm, faces down
+to z = -0.29). The bodies stored in the .f3d files cut both pieces by the
+bottom's plane, the bottom growing up to the cut.
+
+- ChFi3d_EndFaceBeyondGivenUpSide: where FindFace finds no face, the face
+  at the end is the other face of E, where the last piece gave the side
+  up at the same point as the piece before left its face across E (an
+  edge holding V), and the last piece's other point lies on an edge and on
+  that face's surface. PerformIntersectionAtEnd, MoreSurfdata and
+  PerformMoreSurfdata take it, and the end goes to PerformMoreSurfdata
+  (0056, 0550): the last piece cut from its end to its section with the
+  piece before, that one from there to where the contact left the wall.
+- PerformMoreSurfdata, for such a face: the face's edge at V that goes on
+  in line from the other point's edge (the bottom's edge with the hole's
+  bevel, on the ridge's circle) is prolonged from V up to that point and
+  bounds the face and the edge's other face there, as
+  PerformIntersectionAtEnd's one intersection makes it: the bottom grows
+  up to the cut.
+- PerformMoreSurfdata, for such a face: the point where the contact left
+  the wall keeps the tolerance of the curves that end there (E, the piece
+  before's contact line on the wall, its cut by the face), not the one
+  the junction of the two pieces gave it to cover the gap to the last
+  piece's start on the wall's plane (the box of the two ends, 0.42 mm):
+  that stretch is cut away, and the vertex had that tolerance.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 5c5825d3..7c6b74e0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -14012,6 +14012,88 @@ static void ChFi3d_PCurveIntoVertexPeriod(occ::handle<Geom2d_Curve>& C,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndFaceBeyondGivenUpSide
++// purpose  : (mitcad#4265) The face at the end of a stripe whose last piece
++//            gave up one side (no face there, ChFi3d_Purge, its point where
++//            that side's contact left its face) after the piece before it
++//            left that face across an edge E holding the end vertex, at the
++//            same point: E's other face, where the last piece's other point
++//            lies on an edge and on that face's surface. The two pieces end
++//            on that face (PerformMoreSurfdata cuts both), where the other
++//            point's edge is no edge of it (FindFace finds no face holding
++//            both points' edges): a rounding along a wall whose contact
++//            leaves the wall across its bottom edge short of the end, the
++//            other contact reaching the bottom's plane on a ridge between
++//            two bevels that meet there.
++//=======================================================================
++static bool ChFi3d_EndFaceBeyondGivenUpSide(const TopOpeBRepDS_DataStructure& DStr,
++                                            const occ::handle<ChFiDS_Stripe>& theStripe,
++                                            const TopoDS_Vertex&              theVtx,
++                                            const ChFiDS_Map&                 theEFMap,
++                                            TopoDS_Face&                      theFace)
++{
++  int        aSens = 0;
++  const int  aNum  = ChFi3d_IndexOfSurfData(theVtx, theStripe, aSens);
++  const bool isFirst = aSens == 1;
++  const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = theStripe->SetOfSurfData()->Sequence();
++  const int aPrevNum = isFirst ? aNum + 1 : aNum - 1;
++  if (aNum < 1 || aNum > aSeq.Length() || aPrevNum < 1 || aPrevNum > aSeq.Length())
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_SurfData>& aLastSD = aSeq(aNum);
++  const occ::handle<ChFiDS_SurfData>& aPrevSD = aSeq(aPrevNum);
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_CommonPoint& aLast  = aLastSD->Vertex(isFirst, k);
++    const ChFiDS_CommonPoint& aOther = aLastSD->Vertex(isFirst, 3 - k);
++    const ChFiDS_CommonPoint& aPrev  = aPrevSD->Vertex(isFirst, k);
++    if (aLastSD->Index(k) != 0 || aPrevSD->Index(k) <= 0 || !aPrev.IsOnArc() || !aOther.IsOnArc()
++        || aLast.Point().Distance(aPrev.Point()) > 1.e-4 || !theEFMap.Contains(aPrev.Arc()))
++    {
++      continue;
++    }
++    bool aHolds = false;
++    for (TopExp_Explorer anExp(aPrev.Arc(), TopAbs_VERTEX); anExp.More() && !aHolds; anExp.Next())
++    {
++      aHolds = anExp.Current().IsSame(theVtx);
++    }
++    if (!aHolds)
++    {
++      continue;
++    }
++    const TopoDS_Shape& aLeft = DStr.Shape(aPrevSD->Index(k));
++    TopoDS_Face         aBeyond;
++    int                 aCount = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator anIt(theEFMap(aPrev.Arc())); anIt.More(); anIt.Next())
++    {
++      if (!anIt.Value().IsSame(aLeft))
++      {
++        aBeyond = TopoDS::Face(anIt.Value());
++        aCount++;
++      }
++    }
++    if (aCount != 1)
++    {
++      continue;
++    }
++    const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aBeyond);
++    if (aSurf.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnSurf aProj(aOther.Point(), aSurf);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > std::max(1.e-6, aOther.Tolerance()))
++    {
++      continue;
++    }
++    theFace = aBeyond;
++    return true;
++  }
++  return false;
++}
++
+ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+ {
+ 
+@@ -14183,7 +14265,7 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+   ChFiDS_CommonPoint&          CV1       = Fd->ChangeVertex(isfirst, 1);
+   ChFiDS_CommonPoint&          CV2       = Fd->ChangeVertex(isfirst, 2);
+   bool                         onecorner = false;
+-  if (FindFace(Vtx, CV1, CV2, face))
++  if (FindFace(Vtx, CV1, CV2, face) || ChFi3d_EndFaceBeyondGivenUpSide(DStr, stripe, Vtx, myEFMap, face))
+   {
+     if (!couture)
+     {
+@@ -17222,7 +17304,12 @@ void ChFi3d_Builder::PerformMoreSurfdata(const int Index)
+   TopoDS_Face               aFace;
+   TopoDS_Face               aNeighborFace;
+ 
+-  FindFace(aVtx, aCP1, aCP2, aFace);
++  bool isBeyondGivenUp = false;
++  if (!FindFace(aVtx, aCP1, aCP2, aFace))
++  {
++    // (mitcad#4265: the face beyond the side the last piece gave up.)
++    isBeyondGivenUp = ChFi3d_EndFaceBeyondGivenUpSide(DStr, aStripe, aVtx, myEFMap, aFace);
++  }
+   aSurfPrev = BRep_Tool::Surface(aFace);
+ 
+   if (aSens == 1)
+@@ -17786,6 +17873,49 @@ void ChFi3d_Builder::PerformMoreSurfdata(const int Index)
+       indCP2NotonArc = aStripe->IndexLastPointOnS1();
+     }
+   }
++  // (mitcad#4265) aFace cuts both surfdatas: the last one's stretch beyond
++  // aCP2onArc, where its start was joined to the previous one's point on
++  // the arc with a tolerance covering the gap between them (the box of the
++  // two ends), is cut away. The point keeps the tolerance of the curves
++  // that end there: the arc, the previous surfdata's contact line on the
++  // arc's face and its cut by aFace.
++  if (isBeyondGivenUp && isDoSecondSection && !aCP2onArc.IsVertex() && !aCint2.IsNull())
++  {
++    const int    aSideOn = is2ndCP1OnArc ? 1 : 2;
++    const gp_Pnt aPOn    = aCP2onArc.Point();
++    double       aGap    = 0.;
++    bool         isKnown = true;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      aGap = BRepAdaptor_Curve(aCP2onArc.Arc()).Value(aCP2onArc.ParameterOnArc()).Distance(aPOn);
++      const ChFiDS_FaceInterference& aFIOn   = aSurfData->Interference(aSideOn);
++      const occ::handle<Geom_Curve>& aLineOn = DStr.Curve(aFIOn.LineIndex()).Curve();
++      if (aLineOn.IsNull())
++      {
++        isKnown = false;
++      }
++      else
++      {
++        aGap = std::max(
++          aGap,
++          aLineOn->Value(isFirst ? aFIOn.FirstParameter() : aFIOn.LastParameter()).Distance(aPOn));
++      }
++      aGap = std::max(aGap,
++                      std::min(aCint2->Value(aCint2->FirstParameter()).Distance(aPOn),
++                               aCint2->Value(aCint2->LastParameter()).Distance(aPOn)));
++    }
++    catch (Standard_Failure const&)
++    {
++      isKnown = false;
++    }
++    TopOpeBRepDS_Point& aPtOn  = DStr.ChangePoint(indCP2onArc);
++    const double        aTolOn = std::max({tolapp3d, aTolex2, 1.01 * aGap});
++    if (isKnown && aTolOn < aPtOn.Tolerance())
++    {
++      aPtOn.Tolerance(aTolOn);
++    }
++  }
+ 
+   int    indPoint1;
+   int    indPoint2;
+@@ -18000,6 +18130,114 @@ void ChFi3d_Builder::PerformMoreSurfdata(const int Index)
+ 
+   anInterfc = ChFi3d_FilCurveInDS(indCurve, indaFace, aPCint11, anOrFace);
+   DStr.ChangeShapeInterferences(indaFace).Append(anInterfc);
++  if (isBeyondGivenUp)
++  {
++    // (mitcad#4265) aCP1onArc's edge is no edge of aFace: aFace's edge at
++    // the vertex that goes on from it in line, prolonged from the vertex up
++    // to aCP1onArc, bounds aFace and that edge's other face there, as
++    // PerformIntersectionAtEnd's one intersection makes it (its
++    // oneintersection1): aFace grows up to the cut.
++    TopoDS_Edge anOn;
++    for (NCollection_List<TopoDS_Shape>::Iterator anIt(myVEMap(aVtx)); anIt.More() && anOn.IsNull();
++         anIt.Next())
++    {
++      const TopoDS_Edge& anE = TopoDS::Edge(anIt.Value());
++      if (!anE.IsSame(aCP1onArc.Arc()) && !BRep_Tool::Degenerated(anE) && containE(aFace, anE)
++          && std::abs(ChFi3d_AngleEdge(aVtx, aCP1onArc.Arc(), anE) - M_PI) < 0.01)
++      {
++        anOn = anE;
++      }
++    }
++    TopoDS_Face anOther;
++    int         anOthers = 0;
++    if (!anOn.IsNull())
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator anIt(myEFMap(anOn)); anIt.More(); anIt.Next())
++      {
++        if (!anIt.Value().IsSame(aFace))
++        {
++          anOther = TopoDS::Face(anIt.Value());
++          anOthers++;
++        }
++      }
++    }
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve>   aOnCurve = anOn.IsNull() ? occ::handle<Geom_Curve>() : BRep_Tool::Curve(anOn, aF, aL);
++    occ::handle<Geom2d_Curve>       aOnFace, aOnOther;
++    if (anOthers == 1 && !aOnCurve.IsNull())
++    {
++      double aF2 = 0., aL2 = 0.;
++      aOnFace  = BRep_Tool::CurveOnSurface(anOn, aFace, aF2, aL2);
++      aOnOther = BRep_Tool::CurveOnSurface(anOn, anOther, aF2, aL2);
++    }
++    // (Run on along the edge's own curve, unbounded: a conic; its curves on
++    // the faces share its parameter.)
++    occ::handle<Geom_Curve> aBasis = aOnCurve;
++    if (occ::handle<Geom_TrimmedCurve> aTr = occ::down_cast<Geom_TrimmedCurve>(aBasis))
++    {
++      aBasis = aTr->BasisCurve();
++    }
++    if (!aOnFace.IsNull() && !aOnOther.IsNull() && !aBasis.IsNull()
++        && occ::down_cast<Geom_BoundedCurve>(aBasis).IsNull())
++    {
++      const gp_Pnt                aPV = BRep_Tool::Pnt(aVtx);
++      GeomAPI_ProjectPointOnCurve aProjV(aPV, aBasis);
++      GeomAPI_ProjectPointOnCurve aProjC(aCP1onArc.Point(), aBasis);
++      if (aProjV.NbPoints() > 0 && aProjC.NbPoints() > 0
++          && aProjC.LowerDistance() <= std::max(aTol3d, aCP1onArc.Tolerance()))
++      {
++        double aWV = aProjV.LowerDistanceParameter();
++        double aWC = aProjC.LowerDistanceParameter();
++        if (aBasis->IsPeriodic())
++        {
++          // (The parameter of the vertex within the edge's range, the
++          // crossing the short way from it.)
++          aWV = ElCLib::InPeriod(aWV, aF - 0.5 * aBasis->Period(), aF + 0.5 * aBasis->Period());
++          if (std::abs(aWV - aL) < std::abs(aWV - aF))
++          {
++            aWV = ElCLib::InPeriod(aWV, aL - 0.5 * aBasis->Period(), aL + 0.5 * aBasis->Period());
++          }
++          aWC = ElCLib::InPeriod(aWC, aWV - 0.5 * aBasis->Period(), aWV + 0.5 * aBasis->Period());
++        }
++        const bool   isVFirst = aWV < aWC;
++        const double aPar1    = std::min(aWV, aWC);
++        const double aPar2    = std::max(aWV, aWC);
++        if (aPar2 - aPar1 > Precision::PConfusion())
++        {
++          occ::handle<Geom_Curve> aCt     = new Geom_TrimmedCurve(aBasis, aPar1, aPar2);
++          const int               anIndV  = DStr.AddShape(aVtx);
++          const int               anIndp1 = isVFirst ? anIndV : indCP1onArc;
++          const int               anIndp2 = isVFirst ? indCP1onArc : anIndV;
++          TopOpeBRepDS_Curve      aTct(aCt, 10. * BRep_Tool::Tolerance(anOn));
++          const int               anIndCt = DStr.AddCurve(aTct);
++          DStr.ChangeCurveInterferences(anIndCt).Append(
++            ChFi3d_FilPointInDS(TopAbs_FORWARD, anIndCt, anIndp1, aPar1, isVFirst));
++          DStr.ChangeCurveInterferences(anIndCt).Append(
++            ChFi3d_FilPointInDS(TopAbs_REVERSED, anIndCt, anIndp2, aPar2, !isVFirst));
++          // (On aFace along the cut's way: the prolonged edge runs on from
++          // the cut's end at aCP1onArc.)
++          aCint1->D0(aCint1->FirstParameter(), aP1);
++          aCint1->D0(aCint1->LastParameter(), aP2);
++          aCt->D0(aCt->FirstParameter(), aP3);
++          aCt->D0(aCt->LastParameter(), aP4);
++          TopAbs_Orientation anOrCt = ChFi3d_ContinuesCurve(aP1, aP2, aP3, aP4) ? anOrFace : TopAbs::Reverse(anOrFace);
++          DStr.ChangeShapeInterferences(indaFace).Append(ChFi3d_FilCurveInDS(anIndCt, indaFace, aOnFace, anOrCt));
++          const int anIndOther = DStr.AddShape(anOther);
++          if (anOther.Orientation() == aFace.Orientation())
++          {
++            anOrCt = TopAbs::Reverse(anOrCt);
++          }
++          DStr.ChangeShapeInterferences(anIndOther).Append(
++            ChFi3d_FilCurveInDS(anIndCt, anIndOther, aOnOther, anOrCt));
++          if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++          {
++            std::fprintf(stderr, "fillet corner: the face at the end grows along its edge from the vertex, %.6f long\n",
++                         aPV.Distance(aCP1onArc.Point()));
++          }
++        }
++      }
++    }
++  }
+   // ---------------------------------------------------------------
+   // storage of aCline passing through aCP1onArc and aCP2NotonArc
+ 
+@@ -18173,7 +18411,8 @@ bool ChFi3d_Builder::MoreSurfdata(const int Index) const
+   bool        inters, oksurf;
+   nbsurf = stripe->SetOfSurfData()->Length();
+   // Fv is the face at end
+-  inters = FindFace(Vtx, CV1, CV2, Fv);
++  inters = FindFace(Vtx, CV1, CV2, Fv)
++           || ChFi3d_EndFaceBeyondGivenUpSide(myDS->DS(), stripe, Vtx, myEFMap, Fv);
+   if (sens == 1)
+   {
+     num1 = 1;

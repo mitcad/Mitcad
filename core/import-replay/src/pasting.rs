@@ -24,6 +24,16 @@
 //! taken out (mitcad#3318, `Importer::retire_cut_source` in `ops.rs`), so
 //! that the replay ends with the design's bodies by itself rather than by
 //! the stored bodies' last fallback.
+//!
+//! A cut whose bodies were cut from another design and pasted into this
+//! one (mitcad#4045) names bodies to cut that this design never had (or
+//! none); the
+//! history adds the body cut and the body pasted in the item's state, and
+//! the design keeps the body pasted alone. The bodies cut leave the states
+//! from the item's on (`Importer::retire_cut_from_elsewhere` in `ops.rs`)
+//! and the base feature of the bodies pasted, as the file stores them, is
+//! the item's translation, as for a derive of a design the file does not
+//! hold.
 
 use mitcad_dump::TimelineItem;
 use mitcad_model::BodyUid;

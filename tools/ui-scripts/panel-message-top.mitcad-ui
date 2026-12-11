@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: MIT
 # A failed preview's message opens at its first line (mitcad#1430), on
-# panel-message-top.json (a 20 mm cube: Sketch1 F1, Extrude1 F2), in a
-# window of 1280 x 800 and the layout the runner chose (Docked, Floating):
-# Extrude1 edited, made Symmetric, its distance -5 fails the preview (a
-# distance of 0 is only a hint, mitcad#2481), and the panel's error
-# box shows its text from the first line: "Panel Extrude message <w>x<h>,"
-# when it all fits, "... scrolling, at 0 of <n>," when it scrolls, never
-# scrolled down its text, also once the panel has settled. (The box had
-# opened scrolled in the Docked layout, its "Failed:" line cut off.)
+# panel-message-cut.json (a 20 mm cube 30 mm off the xz plane: Sketch1 F1,
+# Extrude1 F2; a slot cut into it from the xz plane, symmetric 40 mm:
+# Sketch2 F3, Extrude2 F4), in a window of 1280 x 800 and the layout the
+# runner chose (Docked, Floating): Extrude2 edited, its distance 10 reaches
+# no body and the model refuses the cut (a distance of 0 is only a hint,
+# mitcad#2481; a negative symmetric one goes both ways by its size,
+# mitcad#4090), and the panel's error box shows its text from the first
+# line: "Panel Extrude message <w>x<h>," when it all fits, "... scrolling,
+# at 0 of <n>," when it scrolls, never scrolled down its text, also once
+# the panel has settled. (The box had opened scrolled in the Docked
+# layout, its "Failed:" line cut off.)
 # Run by tools/ui-panel-message-top-test.sh (Linux) and
 # tools/ui-windows-panel-message-top-test.ps1 (Windows).
 expect-ever 'View area'
@@ -16,28 +19,23 @@ window-resize 1280 800
 command view.fit
 wait-idle
 
-# Extrude1 edited: its panel and its preview.
+# Extrude2 edited: its panel and its preview.
 mark
-dblclick-logged '^Timeline Extrude1 at '
-wait-log '^Editing F2 with Extrude' 20
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude' 20
 wait-log '^Panel Extrude input distance at ' 20
 wait-idle 30
 
-# Symmetric, then Distance -5: the model refuses the preview (a symmetric
-# distance must be greater than zero), its error in the panel's box. (A
-# distance of 0 only waits for a distance, as a hint, mitcad#2481.)
+# Distance 10: the symmetric cut reaches no body (the cube starts 30 mm
+# off the sketch plane), the model refuses the preview, its error in the
+# panel's box.
 mark
-qt-choice input_direction 'Symmetric'
-wait-log '^Extrude: Direction = Symmetric' 20
-wait-log '^Preview Extrude: ok' 30
-wait-idle 30
-mark
-type-in '^Panel Extrude input distance at ' -5
+type-in '^Panel Extrude input distance at ' 10
 wait-log '^Preview Extrude: failed' 30
 wait-log '^Panel Extrude message box: error: ' 10
 wait-log '^Panel Extrude message [0-9]+x[0-9]+(, | scrolling, at 0 of [0-9]+, )panel width ' 10
-# From the error shown on (typing "-5" relays out the panel at its "-",
-# which logs the message hidden as before, while there is none yet).
+# From the error shown on (typing relays out the panel, which may log the
+# message hidden as before, while there is none yet).
 mark
 wait-idle 30
 sleep 500

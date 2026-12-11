@@ -13,7 +13,9 @@
 //     view multiplies them by its device pixel ratio, so that a highlight
 //     looks as wide on a 200 % display as on a 100 % one.
 // Kept in the application's settings ("view/selectionColor": "#rrggbb",
-// "view/selectedLineWidth": "thin", "normal" or "thick"); a change goes to
+// "view/selectedLineWidth": "thin", "normal" or "thick"; Selected face
+// color, mitcad#4295, "view/selectedFaceColor": "#rrggbb", no key while it
+// follows Selection color); a change goes to
 // every open window at once (SelectionLookNotifier::changed,
 // MainWindow::applySelectionLook). Hover color (below, mitcad#3270) is
 // kept beside them and goes to the windows the same way.
@@ -40,18 +42,35 @@ QColor defaultSelectionColor();
 struct SelectionLook {
   QColor color = defaultSelectionColor();
   SelectedLineWidth width = SelectedLineWidth::Normal;
+  // Preferences › Display › Selected face color (mitcad#4295, GitHub
+  // mitcad/Mitcad#1452): the fill of the selected faces, features' faces,
+  // profiles, planes, bodies and components outside a command, so that a
+  // bright Selection color for edges does not wash out a selected face or
+  // body. Empty (no "view/selectedFaceColor" key, the default) follows
+  // Selection color. Their boundary lines, edges, curves and points keep
+  // Selection color.
+  std::optional<QColor> faceColor;
 
   bool operator==(const SelectionLook& other) const {
-    return color.rgb() == other.color.rgb() && width == other.width;
+    return color.rgb() == other.color.rgb() && width == other.width &&
+           faceColor.has_value() == other.faceColor.has_value() &&
+           (!faceColor || faceColor->rgb() == other.faceColor->rgb());
   }
   bool operator!=(const SelectionLook& other) const { return !(*this == other); }
 
+  // The colour selected faces and bodies are filled with: faceColor, or
+  // Selection color when there is none.
+  QColor faceFill() const { return faceColor ? *faceColor : color; }
+
   // The settings above; a colour that is not one, or an unknown width,
-  // is the default.
+  // is the default (for the face colour: none, Selection color's).
   static SelectionLook load(const QSettings& settings);
+  // Saves them; without a face colour its key is removed.
   void save(QSettings& settings) const;
   // "color #1f7aff, line width normal", for the log.
   QString describe() const;
+  // "faces #806000", or "faces = selection" without a colour of their own.
+  QString describeFaces() const;
 };
 
 QString selectedLineWidthId(SelectedLineWidth width);
@@ -71,6 +90,9 @@ SelectionLook savedSelectionLook();
 bool saveSelectionLook(const SelectionLook& look);
 // The colour the selection is drawn in: savedSelectionLook().color.
 QColor selectionColor();
+// The colour selected faces and bodies are filled with outside a command
+// (mitcad#4295): savedSelectionLook().faceFill().
+QColor selectedFaceColor();
 
 // Preferences › Display › Hover color (mitcad#3270, GitHub
 // mitcad/Mitcad#1100): the colour of what the pointer is over outside a

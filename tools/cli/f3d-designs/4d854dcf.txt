@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# An end piece (39 items, mitcad#4080, the thirteenth link of the
+# other chain). Six small parts of circles cut off by a line (0.5 mm
+# high) are joined with a taper leaning in by 0.3 degrees over 50 mm
+# (#25). The taper closes each part 47.75 mm up, and the file's
+# extrusion ends there in a point (103.090 mm³ added). It failed as a
+# taper closing the whole profile; such a profile now ends where it
+# closes. A circular pattern of an extrusion and its 0.5 mm rounding
+# (#37) was taken without the rounding, its result within the
+# tolerance (5.6e-4); a pattern whose objects are inferred now goes on
+# to the file's own selection, which comes within 5.3e-10. Every item
+# parametric and read.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38
+volume tolerance: 1e-4

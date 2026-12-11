@@ -274,7 +274,16 @@ struct BoundaryIndex {
       if (BRep_Tool::Surface(probe.face).IsNull()) {
         continue;
       }
-      BRepBndLib::Add(probe.face, probe.box);
+      // From the surface and the edges' curves, not a display mesh
+      // (mitcad#4310): the window meshes its bodies for display into their
+      // own faces, and a triangulation's box ends at its nodes, which OCCT
+      // widens by the deviation it measured over the triangles, zero on a
+      // plane. A plane's box then ends up to the display deviation inside
+      // a circular rim, and a point on the face just inside the rim missed
+      // both the probe here and, as a lower bound, nearest's measurement
+      // (1 µm instead of 0 in the window; mitcad-cli makes no display
+      // meshes).
+      BRepBndLib::Add(probe.face, probe.box, false);
       probe.box.Enlarge(kNearBoundary);
       switch (BRepAdaptor_Surface(probe.face, false).GetType()) {
       case GeomAbs_Plane:
@@ -964,6 +973,12 @@ AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name) {
       if (selected.count == 1 && selected.shape.ShapeType() == TopAbs_FACE) {
         result.has_boundary_length = true;
         result.boundary_length = analysis::boundary_length(selected.shape);
+        // A planar face's outline and holes apart (mitcad#4132).
+        if (const std::optional<analysis::BoundarySplit> split = analysis::boundary_split(selected.shape)) {
+          result.has_boundary_split = true;
+          result.outer_boundary_length = split->outer;
+          result.inner_boundary_length = split->inner;
+        }
       }
     } else if (selected.kind == "edge") {
       result.has_length = true;
@@ -1440,9 +1455,15 @@ rust::Vec<bool> analysis_points_inside(const geometry::Shape& shape, rust::Slice
     std::vector<bool> inside(count, false);
     for (TopExp_Explorer it(shape.occt(), TopAbs_SOLID); it.More(); it.Next()) {
       // One classifier per solid (its set-up is the expensive part), and
-      // points outside the solid's box are outside.
+      // points outside the solid's box are outside. The box from the
+      // surfaces and the edges' curves, not a display mesh (mitcad#4310):
+      // a mesh's box ends at its nodes, up to the display deviation inside
+      // a curved face, and a point just inside the face came out outside in
+      // the window but inside in mitcad-cli, which makes no display meshes.
+      // A face without a surface (a mesh body) still gives its
+      // triangulation's box.
       Bnd_Box box;
-      BRepBndLib::Add(it.Current(), box);
+      BRepBndLib::Add(it.Current(), box, false);
       std::vector<std::size_t> candidates;
       for (std::size_t i = 0; i < count; ++i) {
         if (!inside[i] && !box.IsOut(gp_Pnt(points[3 * i], points[3 * i + 1], points[3 * i + 2]))) {
@@ -1488,8 +1509,10 @@ rust::Vec<double> analysis_segment_crossings(const geometry::Shape& shape, rust:
     std::vector<std::pair<double, double>> found;
     for (TopExp_Explorer it(shape.occt(), TopAbs_FACE); it.More(); it.Next()) {
       const TopoDS_Face& face = TopoDS::Face(it.Current());
+      // From the surface and the edges' curves, not a display mesh (mitcad#4263):
+      // see analysis_segments_crossings.
       Bnd_Box box;
-      BRepBndLib::Add(face, box);
+      BRepBndLib::Add(face, box, false);
       if (box.IsOut(reach)) {
         continue;
       }
@@ -1557,8 +1580,17 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
     std::vector<std::vector<std::pair<double, double>>> found(count);
     for (TopExp_Explorer it(shape.occt(), TopAbs_FACE); it.More(); it.Next()) {
       const TopoDS_Face& face = TopoDS::Face(it.Current());
+      // The face's box from its surface and its edges' curves, not from a
+      // display mesh (mitcad#4263). A face the window has meshed for display
+      // holds that triangulation, and a triangulation's box ends at its nodes:
+      // on a flat face about the edges' chords, up to the display deflection
+      // inside a circular rim. Segments 1 µm inside the rim (the outline
+      // probes of Export Face as DXF and cut sheets) then missed the face,
+      // so the window wrote a ring's top without its outer loop, which
+      // mitcad-cli, whose bodies have no display meshes, kept. A face without
+      // a surface (a mesh body) still gives its triangulation's box.
       Bnd_Box box;
-      BRepBndLib::Add(face, box);
+      BRepBndLib::Add(face, box, false);
       std::optional<IntCurvesFace_Intersector> intersector;
       std::optional<BRepGProp_Face> oriented;
       for (std::size_t s = 0; s < count; ++s) {

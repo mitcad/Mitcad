@@ -149,3 +149,18 @@ mod link_part_rows_3958_tests;
 // Replace Component with a STEP, IGES or .kicad_pcb file: a STEP copy
 // moved in its file, a board whose file moved (mitcad#4113).
 mod replace_component_files_4113_tests;
+// Replace Component: the components inside a replaced board or linked
+// design keep their names and what joins to them (mitcad#4154).
+mod replace_component_inner_4154_tests;
+// Insert Component's row in every linked route: a design without
+// components in a row, the copy into the project in a row, Update Link
+// from the copy (mitcad#4254).
+mod insert_rows_4254_tests;
+// Presets and save targets with a shared source: holder operations on a
+// slide shared by two assemblies, machining one placement after the
+// Assembly preset allows it, Edit in Place on configured links refused,
+// Save Component as Design with a link bound to a parameter (mitcad#2781).
+mod save_targets_2781_tests;
+// A design without components linked in a row keeps its sketches: Insert
+// Component, Update Link, Edit Options and a bound value (mitcad#4271).
+mod insert_row_sketches_4271_tests;

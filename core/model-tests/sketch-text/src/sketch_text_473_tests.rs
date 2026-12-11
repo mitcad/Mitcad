@@ -726,6 +726,7 @@ fn code_boundaries_keep_islands_and_corner_contacts_apart() {
                 },
                 curve: mitcad_model::sketch::text::composite(&parts).unwrap(),
                 parts,
+                edges: Vec::new(),
             }
         })
         .collect();
@@ -770,6 +771,7 @@ fn code_boundaries_keep_islands_and_corner_contacts_apart() {
             },
             curve: mitcad_model::sketch::text::composite(&parts).unwrap(),
             parts,
+            edges: Vec::new(),
         }
     };
     let mut found: Vec<f64> = mitcad_model::sketch::regions::regions(&[mk(0, &a), mk(1, &b)])

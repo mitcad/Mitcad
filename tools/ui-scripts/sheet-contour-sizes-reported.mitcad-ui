@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# Contour Flange's sizes in the view and its Tear bend relief (mitcad#4052,
+# MitCad Cloud report #1507; app/COMMANDS.md "Tear bend relief and Contour
+# Flange's sizes in the view"), on the reported design: SheetContourFlange1
+# (F13), a section of two lines on the sheet's edge x = 0 with Offsets from
+# the Ends, Start Offset 35 and End Offset 50, on rules with a Round bend
+# relief 1 x 2.
+#   1. SheetContourFlange1 edited: Start Offset and End Offset show in the
+#      view with their values, on the edge (x = 0); no Angle or Length (the
+#      section's are its sketch's dimensions).
+#   2. Own Bend Relief: the relief's Width and Depth show with the panel's
+#      values.
+#   3. Relief Shape Tear: Relief Width and Relief Depth are hidden, the
+#      preview builds, and OK keeps the Tear (the model's `slit`).
+# Run by tools/ui-sheet-contour-sizes-reported-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. The contour flange edited: its offsets where they are measured.
+mark
+dblclick-logged '^Timeline SheetContourFlange1 at '
+wait-log '^Editing F13 with Contour Flange$'
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle
+wait-log '^Value box Contour Flange start at [0-9]+,[0-9]+: 35 mm$' 30
+wait-log '^Value box Contour Flange end at [0-9]+,[0-9]+: 50 mm$' 30
+capture x '^Handle world Contour Flange start: origin ([-0-9.]+),'
+expect-near ${x} 0 0 0.001
+capture x '^Handle world Contour Flange end: origin ([-0-9.]+),'
+expect-near ${x} 0 0 0.001
+expect-no-log '^Value box Contour Flange (angle|length) at '
+
+# 2. Own Bend Relief: the relief's sizes with the panel's values.
+mark
+click-logged '^Panel Contour Flange input custom_relief at '
+wait-log '^Preview Contour Flange: ok' 30
+wait-idle
+wait-log '^Value box Contour Flange relief_width at [0-9]+,[0-9]+: 1 mm$' 30
+wait-log '^Value box Contour Flange relief_depth at [0-9]+,[0-9]+: 2 mm$' 30
+
+# 3. Tear: no width or depth to give; it builds and is kept.
+mark
+qt-choice input_relief_type 'Tear'
+wait-log '^Preview Contour Flange: ok' 30
+wait-idle
+wait-log '^Panel Contour Flange input relief_width at [0-9]+,[0-9]+ [(]hidden[)]$' 30
+wait-log '^Panel Contour Flange input relief_depth at [0-9]+,[0-9]+ [(]hidden[)]$' 30
+mark
+click-logged '^Panel Contour Flange OK at '
+wait-log '^Edited F13' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.relief.type' '^slit$'

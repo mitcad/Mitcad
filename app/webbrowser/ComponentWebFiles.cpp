@@ -67,6 +67,7 @@ WebFileCheck checkWebFileName(const QString& fileName) {
   case FileKind::Solidcraft:
   case FileKind::Dwg:
   case FileKind::ThreeDm:
+  case FileKind::Sldprt:
     return {WebFileKind::Document, QString()};
   case FileKind::Drawing:
     return refused(Text::tr("MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).")

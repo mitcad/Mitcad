@@ -2544,10 +2544,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 hävdar %2 byte i en fil av %3</translation>
     </message>
     <message>
-        <source>%1 close on themselves with a curve among them</source>
-        <translation>%1 nära på sig själva med en kurva mellan dem</translation>
-    </message>
-    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 stänger en slinga, som URDF inte kan hålla (det håller ett träd): utelämnas</translation>
     </message>
@@ -3290,10 +3286,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has colours on its triangles but none of its own</source>
         <translation>%1 har färger på sina trianglar men inga egna</translation>
-    </message>
-    <message>
-        <source>%1 has curves besides lines: curves: %2, lines: %3</source>
-        <translation>%1 har kurvor förutom linjer: kurvor: %2, linjer: %3</translation>
     </message>
     <message>
         <source>%1 has dof %2</source>
@@ -12004,6 +11996,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: endast kvantiteter och tal har en enhet, inte %2</translation>
     </message>
     <message>
+        <source>%1: only the displacement map takes an amount</source>
+        <translation>%1: bara förskjutningskartan tar en mängd</translation>
+    </message>
+    <message>
         <source>%1: only the roughness and metalness maps take a factor</source>
         <translation>%1: endast grovheten och metallens kartor tar en faktor</translation>
     </message>
@@ -12154,6 +12150,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: the B-rep data ends early: %2</source>
         <translation>%1: B-rep data slutar tidigt: %2</translation>
+    </message>
+    <message>
+        <source>%1: the amount must be from 0 to %2 mm, got %3</source>
+        <translation>%1: mängden måste vara från 0 till %2 mm, fick %3</translation>
     </message>
     <message>
         <source>%1: the appearance %2 is not one of the material&apos;s others</source>
@@ -12492,8 +12492,196 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är inget MitCad-biblioteks- eller handledningsförråd (%2 eller %3 i dess rot)</translation>
     </message>
     <message>
+        <source>    (%1 more from the builder)
+</source>
+        <translation>    (%1 fler från byggaren)
+</translation>
+    </message>
+    <message>
+        <source>    not read: %1
+</source>
+        <translation>    inte läst: %1
+</translation>
+    </message>
+    <message>
+        <source>  boxes: %1 of %2 parts within their stored boxes
+</source>
+        <translation>  lådor: %1 av %2 delar inom sina lagrade lådor
+</translation>
+    </message>
+    <message>
+        <source>  feature history: %1; %2
+</source>
+        <translation>  funktionshistorik: %1; %2
+</translation>
+    </message>
+    <message>
+        <source>  feature history: not read (%1)
+</source>
+        <translation>  funktionshistorik: inte läst (%1)
+</translation>
+    </message>
+    <message>
+        <source>  mates%1: %2 read, %3 in %4 joints%5, %6 not mapped; frames on faces: %7 of %8 sides
+</source>
+        <translation>  parningsvillkor%1: %2 lästa, %3 i %4 leder%5, %6 utan motsvarighet; ramar på ytor: %7 av %8 sidor
+</translation>
+    </message>
+    <message>
+        <source> of opening %1</source>
+        <translation> för öppningen %1</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a curve of the sketch is a place [x, y] in sketch coordinates</source>
+        <translation>&quot;at%1&quot; för en kurva i skissen är en plats [x, y] i skissens koordinater</translation>
+    </message>
+    <message>
+        <source>&quot;at%1&quot; of a model edge is where it was picked, [x, y, z] in its component&apos;s coordinates</source>
+        <translation>&quot;at%1&quot; för en modellkant är där den valdes, [x, y, z] i dess komponents koordinater</translation>
+    </message>
+    <message>
+        <source>&quot;body&quot; is a body&apos;s uid like &quot;F2.b0&quot;</source>
+        <translation>&quot;body&quot; är uid för en kropp som &quot;F2.b0&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;curve%1&quot; is a model edge, which is projected into the sketch before the blend</source>
+        <translation>&quot;curve%1&quot; är en modellkant, som projiceras i skissen före övergången</translation>
+    </message>
+    <message>
+        <source>%1 %2: it names no body</source>
+        <translation>%1 %2: den namnger ingen kropp</translation>
+    </message>
+    <message>
+        <source>%1 appearances made, expected %2</source>
+        <translation>%1 utseenden skapade, %2 förväntades</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
+        <translation>%1 kunde inte förenas med %2: den förenade kroppen skulle utelämna den, vilket kan hända när deras ytor berör varandra eller ligger exakt på varandra; flytta den en liten bit</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount or join it in a separate Combine</source>
+        <translation>%1 kunde inte förenas med %2: den förenade kroppen skulle utelämna den, vilket kan hända när deras ytor berör varandra eller ligger exakt på varandra; flytta den en liten bit eller förena den i en separat Kombinera</translation>
+    </message>
+    <message>
+        <source>%1 could not be joined to %2: the joined body would leave them out, as can happen where their faces touch or lie exactly on each other; move them by a small amount or join them in a separate Combine</source>
+        <translation>%1 kunde inte förenas med %2: den förenade kroppen skulle utelämna dem, vilket kan hända när deras ytor berör varandra eller ligger exakt på varandra; flytta dem en liten bit eller förena dem i en separat Kombinera</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>%1 försänkta hål utbreds som runda hål med sin största diameter i arket: arkets hål skärs vinkelrätt mot det</translation>
+    </message>
+    <message>
+        <source>%1 countersunk holes are developed as round holes at their smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>%1 försänkta hål utbreds som runda hål med sin minsta diameter i arket: arkets hål skärs vinkelrätt mot det</translation>
+    </message>
+    <message>
+        <source>%1 distances or lengths between points off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 avstånd eller längder mellan punkter utanför skissens plan lagrade som filens avstånd i rymden</translation>
+    </message>
+    <message>
+        <source>%1 has no free edge where the end was picked</source>
+        <translation>%1 har ingen fri kant där slutet valdes</translation>
+    </message>
+    <message>
+        <source>%1 has no result before the sketch</source>
+        <translation>%1 har inget resultat före skissen</translation>
+    </message>
+    <message>
+        <source>%1 is a body of %2, not of %3</source>
+        <translation>%1 är en kropp i %2, inte i %3</translation>
+    </message>
+    <message>
+        <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
+        <translation>%1 är en öppen kant på en yta, som en 3D-skiss inte håller länkad (den håller namngivna kanter, hörn och skisselement ett i taget)</translation>
+    </message>
+    <message>
+        <source>%1 is no library appearance</source>
+        <translation>%1 är inget biblioteksutseende</translation>
+    </message>
+    <message>
+        <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>%1 är inte en modellkant: en övergångs ände är en kurva i skissen (&quot;c3&quot;) eller en kant, {&quot;body&quot;, &quot;edge&quot;} eller {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not one curve of the sketch or one edge of a body</source>
+        <translation>%1 är varken en kurva i skissen eller en kant på en kropp</translation>
+    </message>
+    <message>
+        <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
+        <translation>%1 objekt på arket sätts åt sidan som formningsoperationer: beslag som pressats in i det, eller funktioner som formats i det; arket och Utbredningen behåller hålet som var och en lämnar genom arket</translation>
+    </message>
+    <message>
+        <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
+        <translation>%1 åsidosatta objekt är sammansmälta med plåten utan spår av hålen de är monterade i: plåten och Utbredningen behåller sina borrningar, som kan vara mindre; skär där varje monteringshål med ett Hål med dess diameter</translation>
+    </message>
+    <message>
+        <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>kropparna för %1 av %2 delar ligger inte inom de lådor som sammanställningen lagrar för dem</translation>
+    </message>
+    <message>
+        <source>%1 of its curves were left out: their points do not agree</source>
+        <translation>%1 av kurvorna utelämnades: deras punkter stämmer inte överens</translation>
+    </message>
+    <message>
+        <source>%1 of its entities are not read (splines, ellipses, texts)</source>
+        <translation>%1 av entiteterna läses inte (splines, ellipser, texter)</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 on the plane the file stores</source>
+        <translation>%1 av de %2 i planet som filen lagrar</translation>
+    </message>
+    <message>
+        <source>%1 of the features it copies could not be told among %2 features</source>
+        <translation>%1 av de kopierade funktionerna kunde inte särskiljas bland %2 funktioner</translation>
+    </message>
+    <message>
+        <source>%1 offset dimensions to lines off the sketch&apos;s plane held as the file&apos;s distances in space</source>
+        <translation>%1 mått förskjutna till linjer utanför skissens plan behålls som filens avstånd i rummet</translation>
+    </message>
+    <message>
+        <source>%1 places where the file&apos;s sizes make curves touch held by added constraints (inferred from the file&apos;s geometry), so that its regions stay as the file has them</source>
+        <translation>%1 ställen där filens mått får kurvor att tangera varandra hållna av tillagda villkor (härledda ur filens geometri), så att dess områden förblir som i filen</translation>
+    </message>
+    <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 punkter där kurvor från tidigare skisser skär dess plan, som deras länkade sektioner (härledda från var de ligger)</translation>
+    </message>
+    <message>
+        <source>%1 sides were read, not two</source>
+        <translation>%1 sidor lästes, inte två</translation>
+    </message>
+    <message>
+        <source>%1: %2 bodies read</source>
+        <translation>%1: %2 kroppar lästa</translation>
+    </message>
+    <message>
+        <source>%1: %2; the other definitions: %3</source>
+        <translation>%1: %2; de andra definitionerna: %3</translation>
+    </message>
+    <message>
+        <source>%1: `image` is for design files only: send `data`, or `&quot;embedded&quot;: true` with `image_sha256`</source>
+        <translation>%1: `image` är endast för konstruktionsfiler: skicka `data`, eller `&quot;embedded&quot;: true` med `image_sha256`</translation>
+    </message>
+    <message>
+        <source>%1: a library appearance&apos;s texture is embedded in the design: send the image&apos;s `data`</source>
+        <translation>%1: ett biblioteksutseendes textur är inbäddad i konstruktionen: skicka bildens `data`</translation>
+    </message>
+    <message>
+        <source>%1: a part references no files</source>
+        <translation>%1: en del refererar inga filer</translation>
+    </message>
+    <message>
+        <source>%1: its component list names no assembly</source>
+        <translation>%1: komponentlistan namnger ingen sammanställning</translation>
+    </message>
+    <message>
+        <source>%1: its stored glyphs&apos; edges do not take each contour&apos;s pieces</source>
+        <translation>%1: de lagrade tecknens kanter motsvarar inte varje konturs stycken</translation>
+    </message>
+    <message>
+        <source>%1: reading configuration %2</source>
+        <translation>%1: läser konfiguration %2</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -13204,6 +13392,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1a yta loft genom sektioner med hål</translation>
     </message>
     <message>
+        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
+        <translation>%1en avsmalning av profiler på en yta som varken är cylindrisk eller konisk</translation>
+    </message>
+    <message>
         <source>%1bounding box %2 to %3, size %4 x %5 x %6 mm</source>
         <translation>%1bindningslåda %2 till %3, storlek %4 x %5 x %6 mm</translation>
     </message>
@@ -13230,6 +13422,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1the geometry kernel does not support %2</source>
         <translation>%1Geometrikärnan stöder inte %2</translation>
+    </message>
+    <message>
+        <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
+        <translation>%1skissens yta kan rullas ut platt, men dess raka linjer varken möts i en punkt eller löper sida vid sida</translation>
     </message>
     <message>
         <source>&apos; not found</source>
@@ -13568,6 +13764,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>: %1 skulle placera förekomsterna annorlunda i %2</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (partition) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (partition) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 1300243</source>
+        <translation>: TRANSMIT FILE created by modeller version 1300243</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE created by modeller version 2501213</translation>
+    </message>
+    <message>
         <source>: it is a key of the %1 set</source>
         <translation>: det är en nyckel av %1 set</translation>
     </message>
@@ -13756,6 +13964,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ett diagonalt hörn behöver en Corner Gap över 0; vid 0 skulle väggarna röra längs en linje.</translation>
     </message>
     <message>
+        <source>A Rectangular bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>En Rektangulär böjavlastning behöver en bredd och ett djup över 0. Ange en storlek, eller välj Reva för en avlastning som inte tar bort något material.</translation>
+    </message>
+    <message>
+        <source>A Round bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
+        <translation>En Rund böjavlastning behöver en bredd och ett djup över 0. Ange en storlek, eller välj Reva för en avlastning som inte tar bort något material.</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Ett Weld Gap hörn behöver en Corner Gap över 0; vid 0 skulle väggarna röra längs en linje.</translation>
     </message>
@@ -13860,6 +14076,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En kommentar är inte stängd.</translation>
     </message>
     <message>
+        <source>A component has a Tear bend relief&apos;s slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.</source>
+        <translation>En komponent har spåren i en böjavlastning av typen Reva, som en plasmabrännare inte kan skära: exportera i stället det skurna arket som DXF för laser, eller välj en Rektangulär eller Rund avlastning.</translation>
+    </message>
+    <message>
         <source>A component has a hole or notch narrower than the kerf: the torch cannot cut it to size. Make it wider or the kerf smaller.</source>
         <translation>En komponent har ett hål eller en skåra som är smalare än skäret: brännaren kan inte skära den till rätt storlek, gör det bredare eller minska skäret.</translation>
     </message>
@@ -13914,6 +14134,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>A corner of the contour flange names edges it does not have; a corner is two different edges of the flange.</source>
         <translation>Ett hörn av konturflänsen namnger kanter som den inte har; ett hörn är två olika kanter på flänsen.</translation>
+    </message>
+    <message>
+        <source>A corner relief is Rectangular, Round or Tear: the slit of a bend relief&apos;s Tear does not relieve a corner.</source>
+        <translation>En hörnavlastning är Rektangulär, Rund eller Reva: spalten i en böjavlastnings Reva avlastar inte ett hörn.</translation>
     </message>
     <message>
         <source>A corner where one wall runs past the other needs a Corner Gap above 0; walls that touch over a face cannot make one sound body.</source>
@@ -16188,6 +16412,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
 </translation>
     </message>
     <message>
+        <source>C&apos;Bore Depth</source>
+        <translation>C&apos;Bore Depth</translation>
+    </message>
+    <message>
+        <source>C&apos;Bore Dia.</source>
+        <translation>C&apos;Bore Dia.</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Angle</source>
+        <translation>C&apos;Sink Angle</translation>
+    </message>
+    <message>
+        <source>C&apos;Sink Dia.</source>
+        <translation>C&apos;Sink Dia.</translation>
+    </message>
+    <message>
         <source>C:/Program Files/KiCad</source>
         <translation>C:/Programfiler/KiCad</translation>
     </message>
@@ -16234,6 +16474,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>CRC-32 mismatch in %1</source>
         <translation>CRC-32 missmatchning i %1</translation>
+    </message>
+    <message>
+        <source>CW Edge-</source>
+        <translation>CW Edge-</translation>
+    </message>
+    <message>
+        <source>CW Face-</source>
+        <translation>CW Face-</translation>
     </message>
     <message>
         <source>Cabinet back thickness</source>
@@ -16762,10 +17010,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Konvertera till Kurva i %1</translation>
     </message>
     <message>
-        <source>Convert to Curve takes joined lines, or a line and an arc or open spline joined to it</source>
-        <translation>Konvertera till kurva tar sammankopplade linjer, eller en linje och en båge eller öppen spline som är ansluten till den</translation>
-    </message>
-    <message>
         <source>Convert to Features</source>
         <translation>Konvertera till Funktioner</translation>
     </message>
@@ -16796,6 +17040,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Cooling wall transition distance</source>
         <translation>Kylvägg övergångsavstånd</translation>
+    </message>
+    <message>
+        <source>Coordinate System</source>
+        <translation>Coordinate System</translation>
     </message>
     <message>
         <source>Copper bottom</source>
@@ -16856,6 +17104,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Cosine of an angle</source>
         <translation>Cosinus av en vinkel</translation>
+    </message>
+    <message>
+        <source>Cosmetic Thread</source>
+        <translation>Cosmetic Thread</translation>
     </message>
     <message>
         <source>Could not attach %1: reports take up to %2. Leave out the design zip or pick fewer files.</source>
@@ -17310,6 +17562,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Skrivbordsorganisatör</translation>
     </message>
     <message>
+        <source>Detail Folder</source>
+        <translation>Detail Folder</translation>
+    </message>
+    <message>
         <source>Detect floating vertical shells</source>
         <translation>Upptäck fristående lodräta väggar</translation>
     </message>
@@ -17378,6 +17634,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Framsida på låda</translation>
     </message>
     <message>
+        <source>Drill Angle</source>
+        <translation>Drill Angle</translation>
+    </message>
+    <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
     </message>
@@ -17408,6 +17668,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Edges of the operation are not level with the work plane.</source>
         <translation>Kanterna på operationen är inte i nivå med arbetsplanet.</translation>
+    </message>
+    <message>
+        <source>Edges of the operation meet at different heights: chamfer the edges of each height in an operation of their own.</source>
+        <translation>Operationens kanter möts på olika höjder: fasa kanterna på varje höjd i en egen operation.</translation>
     </message>
     <message>
         <source>Edit Appearance %1</source>
@@ -18264,6 +18528,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Från tar en ändyta eller en ändkant, inte båda</translation>
     </message>
     <message>
+        <source>Front Plane@</source>
+        <translation>Front Plane@</translation>
+    </message>
+    <message>
         <source>Full fan speed from layer</source>
         <translation>Full fläkthastighet från lager</translation>
     </message>
@@ -18432,6 +18700,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Gap fyllningshastighet</translation>
     </message>
     <message>
+        <source>Gaussian curvature %1 /mm² over %2 mm</source>
+        <translation>Gaussisk krökning %1 /mm² över %2 mm</translation>
+    </message>
+    <message>
         <source>Gear %1 on Shaft %2</source>
         <translation>Kugghjul %1 på axel %2</translation>
     </message>
@@ -18540,6 +18812,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Överlämning till underspindeln</translation>
     </message>
     <message>
+        <source>Head Clearance</source>
+        <translation>Head Clearance</translation>
+    </message>
+    <message>
         <source>Head Height</source>
         <translation>Huvudhöjd</translation>
     </message>
@@ -18646,6 +18922,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Hole Depth</source>
         <translation>Håldjup (mm)</translation>
+    </message>
+    <message>
+        <source>Hole Dia.</source>
+        <translation>Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Hole Thread</source>
+        <translation>Hole Thread</translation>
     </message>
     <message>
         <source>Hole coefficient 1</source>
@@ -18819,6 +19103,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <source>Imported %1 (%2 %3, view %4, from %5): %6 products in %7 components
 </source>
         <translation>Importerade %1 (%2 %3, vy %4, från %5): %6 produkter i %7 komponenter
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2): %3 part files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed
+</source>
+        <translation>Importerade %1 (%2): %3 delfiler (%4 importerade, %5 saknas, %6 misslyckades), %7 undersammanställningar, %8 instanser placerade
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (%2, configuration %3, from its %4): %5 bodies
+</source>
+        <translation>Importerade %1 (%2, konfiguration %3, källa: %4): %5 kroppar
 </translation>
     </message>
     <message>
@@ -20026,10 +20322,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Mer än en kontur av flänsens profil skiss vilar på böjlinjen; väggen är en sluten kontur.</translation>
     </message>
     <message>
-        <source>More than two of the flange&apos;s edges meet at one corner; a flange&apos;s edges make one chain, each corner joining two of them.</source>
-        <translation>Mer än två av flänsens kanter möts i ett hörn; en fläns kanter gör en kedja, varje hörn förenar två av dem.</translation>
-    </message>
-    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Flytta %1 parametrar till grupp %2</translation>
     </message>
@@ -20886,6 +21178,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Klistra in %1 objekt i %2</translation>
     </message>
     <message>
+        <source>Paste Body</source>
+        <translation>Klistra in kropp</translation>
+    </message>
+    <message>
         <source>Paste New %1</source>
         <translation>Klistra in ny %1</translation>
     </message>
@@ -21088,6 +21384,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Policy of %1</source>
         <translation>Politik av %1</translation>
+    </message>
+    <message>
+        <source>Poly Haven</source>
+        <translation>Poly Haven</translation>
+    </message>
+    <message>
+        <source>Poly Haven has no birch</source>
+        <translation>Poly Haven har ingen björk</translation>
+    </message>
+    <message>
+        <source>Poly Haven&apos;s pines are stained or coated</source>
+        <translation>Poly Havens tallar är betsade eller lackade</translation>
     </message>
     <message>
         <source>Pose Component moves components: pick a component, not a body</source>
@@ -21906,6 +22214,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Borttagen %1 trianglar som ligger på en annan</translation>
     </message>
     <message>
+        <source>Removed %1 triangles where the surface turned over onto its other side</source>
+        <translation>Tog bort %1 trianglar där ytan vände över till sin andra sida</translation>
+    </message>
+    <message>
         <source>Removed %1 triangles without area</source>
         <translation>Borttagen %1 trianglar utan område</translation>
     </message>
@@ -21920,6 +22232,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Removed 1 triangle lying on another</source>
         <translation>Borttagen 1 triangel som ligger på en annan</translation>
+    </message>
+    <message>
+        <source>Removed 1 triangle where the surface turned over onto its other side</source>
+        <translation>Tog bort 1 triangel där ytan vände över till sin andra sida</translation>
     </message>
     <message>
         <source>Removed 1 triangle without area</source>
@@ -22176,6 +22492,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Right Door</source>
         <translation>Höger dörr</translation>
+    </message>
+    <message>
+        <source>Right Plane@</source>
+        <translation>Right Plane@</translation>
     </message>
     <message>
         <source>Right Side</source>
@@ -23142,6 +23462,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Spiral vas i glas</translation>
     </message>
     <message>
+        <source>Split Line</source>
+        <translation>Split Line</translation>
+    </message>
+    <message>
         <source>Split at Point in %1</source>
         <translation>Split vid Point i %1</translation>
     </message>
@@ -23402,6 +23726,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Sync tar %1 nyare på %2</translation>
     </message>
     <message>
+        <source>Sólido importado</source>
+        <translation>Sólido importado</translation>
+    </message>
+    <message>
         <source>T-nut slots</source>
         <translation>Spår för T-mutter</translation>
     </message>
@@ -23434,6 +23762,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Tangent av en vinkel</translation>
     </message>
     <message>
+        <source>Tap Drill Depth</source>
+        <translation>Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Tap Drill Dia.</source>
+        <translation>Tap Drill Dia.</translation>
+    </message>
+    <message>
         <source>Taper Edges holds no edge: select the profile edges to lean, or set it to All Edges</source>
         <translation>Avsmalnande kanter håller ingen kant: Välj profilkanterna som ska luta, eller ange den till Alla kanter</translation>
     </message>
@@ -23456,10 +23792,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Taper angle</source>
         <translation>Avsmalnande vinkel</translation>
-    </message>
-    <message>
-        <source>Tear is no longer available for new bend reliefs. Choose Rectangular or Round.</source>
-        <translation>Rivning är inte längre tillgängligt för nya böjningsreliefer. Välj Rektangulär eller Rund.</translation>
     </message>
     <message>
         <source>Tensile strength</source>
@@ -24074,6 +24406,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>Kanten ligger mellan två ytor i nivå med arbetsplanet: plocka kanterna en efter en.</translation>
     </message>
     <message>
+        <source>The edge rises as steeply as the chamfer mill&apos;s cone or more: the cone would cut into the faces beside it. Use a chamfer mill with a smaller angle.</source>
+        <translation>Kanten stiger lika brant som fasfräsens kon eller brantare: konen skulle skära in i intilliggande ytor. Använd en fasfräs med mindre vinkel.</translation>
+    </message>
+    <message>
+        <source>The edge rises too steeply for so narrow a chamfer: make the chamfer wider or the tip offset smaller, or use a chamfer mill with a smaller angle.</source>
+        <translation>Kanten stiger för brant för en så smal fasning: gör fasningen bredare eller spetsens förskjutning mindre, eller använd en fasfräs med mindre vinkel.</translation>
+    </message>
+    <message>
         <source>The edge the flange&apos;s length runs to has no length.</source>
         <translation>Kanten som flänsens längd löper till har ingen längd.</translation>
     </message>
@@ -24140,6 +24480,22 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>Ytan kan inte rensas inom den maximala engagemanget, tillåt mer engagemang.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1.</source>
+        <translation>Ytan kan inte läggas platt: %1.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: %1. Export Face as DXF takes a flat face, or a cylindrical or conical face whose edges can be laid flat with it.</source>
+        <translation>Ytan kan inte läggas platt: %1. Exportera yta som DXF tar en plan yta, eller en cylindrisk eller konisk yta vars kanter kan läggas platt med den.</translation>
+    </message>
+    <message>
+        <source>The face cannot be laid flat: it has no outline.</source>
+        <translation>Ytan kan inte läggas platt: den har ingen kontur.</translation>
+    </message>
+    <message>
+        <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
+        <translation>Ytan är krökt i två riktningar, som en sfär eller en torus, så den kan inte läggas platt utan att sträckas: Exportera yta som DXF tar en plan, cylindrisk eller konisk yta.</translation>
     </message>
     <message>
         <source>The face or plane the flange&apos;s angle is measured from does not run along the flange&apos;s edge; pick one parallel to the edge.</source>
@@ -24246,10 +24602,6 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>Flänsens kanter inkluderar samma kant två gånger.</translation>
     </message>
     <message>
-        <source>The flange&apos;s edges must be connected at their ends, at a common corner or across the side of a bend between their faces; one of them meets none of the others.</source>
-        <translation>Flänsens kanter måste vara anslutna i sina ändar, vid ett gemensamt hörn eller över sidan av en böjning mellan deras ytor; en av dem möter ingen av de andra.</translation>
-    </message>
-    <message>
         <source>The flange&apos;s profile crosses the bend line; the wall&apos;s outline must stay on the wall&apos;s side of it.</source>
         <translation>Flänsens profil korsar böjlinjen, väggens konturer måste stanna på väggens sida av den.</translation>
     </message>
@@ -24324,6 +24676,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>The hand-over needs where the sub-spindle grips, how far it pulls the part back, a speed and a feed above zero.</source>
         <translation>Överlämningen kräver var underspindeln griper, hur långt den drar tillbaka delen, en hastighet och matning över noll.</translation>
+    </message>
+    <message>
+        <source>The heights along a sloped edge do not match its outline.</source>
+        <translation>Höjderna längs en sluttande kant stämmer inte med dess kontur.</translation>
     </message>
     <message>
         <source>The heights must be numbers.</source>
@@ -25998,10 +26354,6 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>Denna fjärrkontroll accepterar inte MitCad:s låsreferenser: %1</translation>
     </message>
     <message>
-        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular or Round to replace it.</source>
-        <translation>Välj Rektangulär eller Rund för att ersätta den sparade reliefen som skär ett rektangulärt spår.</translation>
-    </message>
-    <message>
         <source>This saved operation uses the stock bottom for Auto Bottom. Set Bottom explicitly or resolve it from the selection.</source>
         <translation>Den här sparade åtgärden använder standardbotten för Autobottom. Ställ in Botten explicit eller lös det från markeringen.</translation>
     </message>
@@ -26052,6 +26404,22 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>Three Distances needs one distance for each of the vertex&apos;s three edges</source>
         <translation>Tre avstånd behöver ett avstånd för var och en av vertexens tre kanter</translation>
+    </message>
+    <message>
+        <source>Thru Hole Depth</source>
+        <translation>Thru Hole Depth</translation>
+    </message>
+    <message>
+        <source>Thru Hole Dia.</source>
+        <translation>Thru Hole Dia.</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Depth</source>
+        <translation>Thru Tap Drill Depth</translation>
+    </message>
+    <message>
+        <source>Thru Tap Drill Dia.</source>
+        <translation>Thru Tap Drill Dia.</translation>
     </message>
     <message>
         <source>Tidying the repository</source>
@@ -26394,6 +26762,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>Top Offset</source>
         <translation>Toppförskjutning</translation>
+    </message>
+    <message>
+        <source>Top Plane@</source>
+        <translation>Top Plane@</translation>
     </message>
     <message>
         <source>Top and bottom shells</source>
@@ -26854,6 +27226,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>Vise jaw pads</source>
         <translation>Skruvkäftkuddar</translation>
+    </message>
+    <message>
+        <source>Vista lateral</source>
+        <translation>Vista lateral</translation>
     </message>
     <message>
         <source>Volume of the solids: %1 mm3
@@ -27348,10 +27724,6 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en %1 har ingen hals (en maskhjul har)</translation>
     </message>
     <message>
-        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
-        <translation>a %1 har ingen spets att glida längs kanten: en datumetikett triangel, en funktion kontroll ram pil och en anteckning eller ballong pil glid</translation>
-    </message>
-    <message>
         <source>a %1 hem with the parameters %2: not seen</source>
         <translation>en %1 hem med parametrarna %2: inte sett</translation>
     </message>
@@ -27418,6 +27790,18 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 making its mate takes no bore or hub (make the two one by one)</source>
         <translation>en %1 som gör sin mate tar ingen borrning eller nav (gör de två en efter en)</translation>
+    </message>
+    <message>
+        <source>a %1 mate has no joint counterpart yet</source>
+        <translation>ett parningsvillkor av typen %1 har ännu ingen motsvarande led</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point is not mapped</source>
+        <translation>ett parningsvillkor av typen %1 för en punkt har ingen motsvarighet</translation>
+    </message>
+    <message>
+        <source>a %1 mate of a point with this geometry is not mapped</source>
+        <translation>ett parningsvillkor av typen %1 för en punkt med denna geometri har ingen motsvarighet</translation>
     </message>
     <message>
         <source>a %1 needs a belt profile</source>
@@ -27556,6 +27940,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>a %1:s spiralvinkel måste vara större än noll (left_handed vänder den), fick %2</translation>
     </message>
     <message>
+        <source>a %1: not translated yet</source>
+        <translation>%1: översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a .3dm file of format version %1, which MitCad does not read</source>
         <translation>en .3dm-fil med formatversionen %1, som inte läses av MitCad</translation>
     </message>
@@ -27616,6 +28004,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en 3D-vyfil med animationer eller skins är inte sammanfogad</translation>
     </message>
     <message>
+        <source>a B-curve that is not in 3D</source>
+        <translation>en B-curve som inte är i 3D</translation>
+    </message>
+    <message>
+        <source>a B-curve without its data</source>
+        <translation>en B-curve utan sina data</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>en B-rep fil från MitCad Cloud är inte komplett zlib data</translation>
     </message>
@@ -27642,6 +28038,18 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a B-spline surface of %1 by %2 control points</source>
         <translation>en B-spline yta av %1 med %2 kontrollpunkter</translation>
+    </message>
+    <message>
+        <source>a B-surface of too many control points</source>
+        <translation>en B-surface med för många styrpunkter</translation>
+    </message>
+    <message>
+        <source>a B-surface that is not in 3D</source>
+        <translation>en B-surface som inte är i 3D</translation>
+    </message>
+    <message>
+        <source>a B-surface without its data</source>
+        <translation>en B-surface utan sina data</translation>
     </message>
     <message>
         <source>a BUILD part</source>
@@ -27710,6 +28118,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a MitCad project</source>
         <translation>ett MitCad-projekt</translation>
+    </message>
+    <message>
+        <source>a Move Face of other than the imported body&apos;s faces is not translated yet</source>
+        <translation>Flytta yta på andra ytor än den importerade kroppens översätts inte ännu</translation>
     </message>
     <message>
         <source>a MultiTransform of %1 transformations</source>
@@ -27914,6 +28326,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a and b are the same occurrence (%1)</source>
         <translation>a och b är samma förekomst (%1)</translation>
+    </message>
+    <message>
+        <source>a bad dimension</source>
+        <translation>ett felaktigt mått</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -28232,12 +28648,48 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en övergångsbuktning på %1 (MitCad stöder ned till -0,9)</translation>
     </message>
     <message>
+        <source>a blend curve joins curves of the sketch or edges of the model</source>
+        <translation>en övergångskurva förbinder kurvor i skissen eller kanter på modellen</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
         <translation>en blandningskurva ansluter ändar av skisskurvor eller modellkanter: välj en kurva i en skiss eller en 3D-skiss, eller en kant på en kropp</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>en blandning behöver en kedja av kanter i varje ände</translation>
+    </message>
+    <message>
+        <source>a blend of a kind the reader does not know</source>
+        <translation>en avrundning av ett slag som inläsaren inte känner till</translation>
+    </message>
+    <message>
+        <source>a blend of varying radius</source>
+        <translation>en avrundning med varierande radie</translation>
+    </message>
+    <message>
+        <source>a blend whose extent along its spine is unknown</source>
+        <translation>en avrundning vars utsträckning längs ledkurvan är okänd</translation>
+    </message>
+    <message>
+        <source>a blend without its spine</source>
+        <translation>en avrundning utan sin ledkurva</translation>
+    </message>
+    <message>
+        <source>a blend without its two supports</source>
+        <translation>en avrundning utan sina två stödytor</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s boundary surface</source>
+        <translation>en avrundnings randyta</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or a model edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
+        <translation>en övergångs ände är en kurva i skissen (&quot;c3&quot;) eller en modellkant, {&quot;body&quot;, &quot;edge&quot;} eller {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>a blend&apos;s support is missing</source>
+        <translation>en avrundnings stödyta saknas</translation>
     </message>
     <message>
         <source>a blob of %1 bytes</source>
@@ -28406,6 +28858,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a body cannot trim itself</source>
         <translation>en kropp kan inte trimma sig själv</translation>
+    </message>
+    <message>
+        <source>a body could not be copied: %1</source>
+        <translation>en kropp kunde inte kopieras: %1</translation>
     </message>
     <message>
         <source>a body could not be placed: %1</source>
@@ -28612,6 +29068,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kropp av en annan komponent</translation>
     </message>
     <message>
+        <source>a body of another part (&quot;%1&quot;), which the file names but does not keep: the history starts from it and cannot be replayed without that part</source>
+        <translation>en kropp från en annan del (&quot;%1&quot;) som filen namnger men inte innehåller: historiken börjar från den och kan inte spelas upp igen utan den delen</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>en kropp av församlingen det läser</translation>
     </message>
@@ -28628,8 +29088,24 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kropp delad av flera profiler</translation>
     </message>
     <message>
+        <source>a body stream cut short</source>
+        <translation>en avkortad kroppsström</translation>
+    </message>
+    <message>
+        <source>a body stream holding no transmit</source>
+        <translation>en kroppsström utan transmit-data</translation>
+    </message>
+    <message>
+        <source>a body stream without its length</source>
+        <translation>en kroppsström utan sin längd</translation>
+    </message>
+    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>en kropp denna referens tar hela behöver inga ytor eller kanter av det markerade också</translation>
+    </message>
+    <message>
+        <source>a body to copy is not in the design at the timeline marker</source>
+        <translation>en kropp som ska kopieras finns inte i konstruktionen vid tidslinjens markör</translation>
     </message>
     <message>
         <source>a body to cut is in no component</source>
@@ -28734,10 +29210,6 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a boundary curve has no curves</source>
         <translation>en gränskurva har inga kurvor</translation>
-    </message>
-    <message>
-        <source>a boundary curve is sketch curves, a body&apos;s edges or a point, one of them</source>
-        <translation>en gränskurva är skisskurvor, en kropps kanter eller en punkt, en av dem</translation>
     </message>
     <message>
         <source>a boundary loop is made of curves, not points</source>
@@ -29064,6 +29536,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en avfasning med `vertices` har inget `%1`</translation>
     </message>
     <message>
+        <source>a chamfer of two sizes is translated only where the stored bodies name their faces</source>
+        <translation>en avfasning med två mått översätts bara där de lagrade kropparna namnger dess ytor</translation>
+    </message>
+    <message>
         <source>a chamfer of type %1 is not translated</source>
         <translation>en fas av typ %1 översätts inte</translation>
     </message>
@@ -29098,6 +29574,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a check box is for a boolean, and this is %1</source>
         <translation>en kryssruta är för en boolesk, och detta är %1</translation>
+    </message>
+    <message>
+        <source>a chosen body is not in the design at the end of its timeline: untick it</source>
+        <translation>en vald kropp finns inte i konstruktionen i slutet av sin tidslinje: avmarkera den</translation>
+    </message>
+    <message>
+        <source>a chosen body is not made by the design&apos;s features: untick it</source>
+        <translation>en vald kropp skapas inte av konstruktionens funktioner: avmarkera den</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -29164,6 +29648,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en cirkel utan centrum</translation>
     </message>
     <message>
+        <source>a circle without its radius</source>
+        <translation>en cirkel utan sin radie</translation>
+    </message>
+    <message>
         <source>a circle without radius</source>
         <translation>en cirkel utan radie</translation>
     </message>
@@ -29208,6 +29696,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en clearance behöver solida verktygskroppar: en ytkropp kan inte växa</translation>
     </message>
     <message>
+        <source>a cliff-edge blend without its edge</source>
+        <translation>en klippkantsavrundning utan sin kant</translation>
+    </message>
+    <message>
         <source>a clockwise spindle</source>
         <translation>en medurs spindel</translation>
     </message>
@@ -29244,6 +29736,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en stängd yta öppnas vid sömmen för att ligga platt: hörnspalten där måste vara över 0</translation>
     </message>
     <message>
+        <source>a closed intersection of fewer than four distinct points</source>
+        <translation>en sluten skärningskurva med färre än fyra distinkta punkter</translation>
+    </message>
+    <message>
+        <source>a closed intersection of too many points</source>
+        <translation>en sluten skärningskurva med för många punkter</translation>
+    </message>
+    <message>
         <source>a closed loft has no center line or rails</source>
         <translation>ett slutet loft har ingen mittlinje eller skenor</translation>
     </message>
@@ -29258,10 +29758,6 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loop through %1</source>
         <translation>en sluten slinga genom %1</translation>
-    </message>
-    <message>
-        <source>a closed path converts only when it is three lines or more</source>
-        <translation>en sluten bana konverterar endast när den är tre linjer eller mer</translation>
     </message>
     <message>
         <source>a closed spline</source>
@@ -29316,6 +29812,18 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en tillfällighet behöver en punkt och en punkt eller kurva</translation>
     </message>
     <message>
+        <source>a coincident %1 of a curve on a face has no direction to flip</source>
+        <translation>ett sammanfallande %1 hos en kurva på en yta har ingen riktning att vända</translation>
+    </message>
+    <message>
+        <source>a coincident %1 of a curve on a face meets one curve&apos;s end or one point: give `curve` or `point`</source>
+        <translation>ett sammanfallande %1 hos en kurva på en yta möter en kurvas ände eller en punkt: ange `curve` eller `point`</translation>
+    </message>
+    <message>
+        <source>a coincident mate between a circle and an axis is not mapped</source>
+        <translation>ett sammanfallande parningsvillkor mellan en cirkel och en axel har ingen motsvarighet</translation>
+    </message>
+    <message>
         <source>a collapsed curve</source>
         <translation>en kollapsad kurva</translation>
     </message>
@@ -29356,6 +29864,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kommentar som inte är stängd</translation>
     </message>
     <message>
+        <source>a component could not be placed: %1</source>
+        <translation>en komponent kunde inte placeras: %1</translation>
+    </message>
+    <message>
         <source>a component id like &quot;C2&quot;</source>
         <translation>en komponent id som &quot;C2&quot;</translation>
     </message>
@@ -29364,12 +29876,24 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en komponent är redan namngiven %1</translation>
     </message>
     <message>
+        <source>a component kept inside the assembly (not in a file of its own) is left out</source>
+        <translation>en komponent som lagras inuti sammanställningen (inte i en egen fil) utelämnas</translation>
+    </message>
+    <message>
         <source>a component made together with an item before it</source>
         <translation>en komponent tillverkad tillsammans med ett föremål före den</translation>
     </message>
     <message>
+        <source>a component of its new one is the image of several mirrored ones</source>
+        <translation>en komponent i dess nya är avbilden av flera speglade komponenter</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>en komponent eller funktion som &quot;C5&quot; eller &quot;F12&quot;</translation>
+    </message>
+    <message>
+        <source>a component placed more than once in the design is ticked differently in its places; a copy has what is in it once for all of them: tick it alike in each place</source>
+        <translation>en komponent som placerats mer än en gång i konstruktionen är ikryssad olika på sina platser; en kopia har det som finns i den en gång för alla: kryssa i den lika på varje plats</translation>
     </message>
     <message>
         <source>a component placed nowhere</source>
@@ -29390,6 +29914,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a component the pattern repeats is not in the design at this point of the timeline</source>
         <translation>en komponent som mönstret upprepar är inte i designen vid denna tidpunkt på tidslinjen</translation>
+    </message>
+    <message>
+        <source>a component to copy is not in the design any more</source>
+        <translation>en komponent som ska kopieras finns inte längre i konstruktionen</translation>
     </message>
     <message>
         <source>a component would move: the part&apos;s features do not hold it where it is</source>
@@ -29440,6 +29968,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett sammansatt tågs växlar kommer i par, en drivande och en drivande växel per steg</translation>
     </message>
     <message>
+        <source>a compressed block is cut short</source>
+        <translation>ett komprimerat block är avkortat</translation>
+    </message>
+    <message>
+        <source>a compressed block is too large</source>
+        <translation>ett komprimerat block är för stort</translation>
+    </message>
+    <message>
         <source>a compressed buffer</source>
         <translation>en komprimerad buffert</translation>
     </message>
@@ -29472,8 +30008,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en koncentrisk cirkeldimension behöver två cirklar</translation>
     </message>
     <message>
+        <source>a concentric mate needs two axes or circles</source>
+        <translation>ett koncentriskt parningsvillkor kräver två axlar eller cirklar</translation>
+    </message>
+    <message>
         <source>a cone needs a radius greater than zero at its base or its top, got two zeros</source>
         <translation>en kon behöver en radie större än noll vid basen eller toppen, fick två nollor</translation>
+    </message>
+    <message>
+        <source>a cone of an invalid angle</source>
+        <translation>en kon med ogiltig vinkel</translation>
     </message>
     <message>
         <source>a cone of radius %1 at its narrow end and half angle %2 degrees</source>
@@ -29598,6 +30142,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a construction feature</source>
         <translation>en konstruktionsfunktion</translation>
+    </message>
+    <message>
+        <source>a construction plane</source>
+        <translation>ett konstruktionsplan</translation>
     </message>
     <message>
         <source>a construction plane is not projected: use Intersect for the line where it crosses the sketch&apos;s plane</source>
@@ -29736,6 +30284,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett koordinatsystem: inte gjort som en funktion (en skiss på det eller på ett av dess plan rör sig med dess offset uttryck, andra funktioner som använder den tar fast geometri)</translation>
     </message>
     <message>
+        <source>a copied body could not be read: copy the bodies again</source>
+        <translation>en kopierad kropp kunde inte läsas: kopiera kropparna igen</translation>
+    </message>
+    <message>
+        <source>a copied body has no shape data: copy the bodies again</source>
+        <translation>en kopierad kropp saknar formdata: kopiera kropparna igen</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>en kopierad kropp hittades inte</translation>
     </message>
@@ -29824,6 +30380,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett hörn av en linje och en annan typ av kurva kan inte fasas: Skissera Fasning fasar hörnen på två linjer</translation>
     </message>
     <message>
+        <source>a corner radius cannot be negative: give 0 for a sharp corner</source>
+        <translation>en hörnradie får inte vara negativ: ange 0 för ett skarpt hörn</translation>
+    </message>
+    <message>
+        <source>a corner radius must be a finite length</source>
+        <translation>en hörnradie måste vara en ändlig längd</translation>
+    </message>
+    <message>
         <source>a corner relief names exactly two bends</source>
         <translation>en hörn relief namnger exakt två böjningar</translation>
     </message>
@@ -29878,6 +30442,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a counter-clockwise spindle</source>
         <translation>en moturs spindel</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>ett försänkt hål utbreds som ett runt hål med sin största diameter i arket: arkets hål skärs vinkelrätt mot det</translation>
+    </message>
+    <message>
+        <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
+        <translation>ett försänkt hål utbreds som ett runt hål med sin minsta diameter i arket: arkets hål skärs vinkelrätt mot det</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -30060,6 +30632,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kurva av %1 som ligger i inget plan: Mitcad håller kurvor i plana skisser</translation>
     </message>
     <message>
+        <source>a curve of a kind the reader does not know</source>
+        <translation>en kurva av ett slag som inläsaren inte känner till</translation>
+    </message>
+    <message>
         <source>a curve of class %1</source>
         <translation>en kurva av klass %1</translation>
     </message>
@@ -30116,6 +30692,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kurva i profilen plockas mer än en gång</translation>
     </message>
     <message>
+        <source>a curve of the region %1 has no points to lay on the face</source>
+        <translation>en kurva i området %1 har inga punkter att lägga på ytan</translation>
+    </message>
+    <message>
+        <source>a curve of the region has no points to lay on the face</source>
+        <translation>en kurva i området har inga punkter att lägga på ytan</translation>
+    </message>
+    <message>
         <source>a curve of the section&apos;s outline</source>
         <translation>en kurva av sektionens konturer</translation>
     </message>
@@ -30164,6 +30748,18 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kurva som inte lästes</translation>
     </message>
     <message>
+        <source>a curve through fewer than two points</source>
+        <translation>en kurva genom färre än två punkter</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more</source>
+        <translation>en kurva genom punkter behöver två punkter eller fler</translation>
+    </message>
+    <message>
+        <source>a curve through points needs two points or more, got %1</source>
+        <translation>en kurva genom punkter behöver två punkter eller fler, fick %1</translation>
+    </message>
+    <message>
         <source>a curve uses a point, which the sketch does not have</source>
         <translation>en kurva använder en punkt, som skissen inte har</translation>
     </message>
@@ -30174,6 +30770,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve vanishes at this distance</source>
         <translation>en kurva försvinner vid detta avstånd</translation>
+    </message>
+    <message>
+        <source>a curve whose data is incomplete</source>
+        <translation>en kurva med ofullständiga data</translation>
+    </message>
+    <message>
+        <source>a curve whose points cannot be interpolated</source>
+        <translation>en kurva vars punkter inte kan interpoleras</translation>
     </message>
     <message>
         <source>a curve without geometry</source>
@@ -30776,6 +31380,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett avstånd mellan linjer som inte är parallella: det innehåller mitten av en linje, inte linjens avstånd (måttverktyget ger en vinkel för sådana linjer)</translation>
     </message>
     <message>
+        <source>a distance between two axes has no joint counterpart yet</source>
+        <translation>ett avstånd mellan två axlar har ännu ingen motsvarande led</translation>
+    </message>
+    <message>
         <source>a distance needs a direction</source>
         <translation>ett avstånd behöver en riktning</translation>
     </message>
@@ -30900,8 +31508,28 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en släppning: dess neutralplan hittades inte</translation>
     </message>
     <message>
+        <source>a drafted face does not show its angle on the stored bodies (a later feature changed it)</source>
+        <translation>en yta med släppning visar inte sin vinkel på de lagrade kropparna (en senare funktion ändrade den)</translation>
+    </message>
+    <message>
         <source>a drafted face has no fixed edge on it</source>
         <translation>en utdragen yta har ingen fast kant på den</translation>
+    </message>
+    <message>
+        <source>a drafted face has no inside point</source>
+        <translation>en yta med släppning har ingen inre punkt</translation>
+    </message>
+    <message>
+        <source>a drafted face is neither flat nor round: not translated yet</source>
+        <translation>en yta med släppning är varken plan eller rund: översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>a drafted face is parallel to the neutral plane</source>
+        <translation>en yta med släppning är parallell med neutralplanet</translation>
+    </message>
+    <message>
+        <source>a drafted face lies in the neutral plane</source>
+        <translation>en yta med släppning ligger i neutralplanet</translation>
     </message>
     <message>
         <source>a drag needs &quot;points&quot; or &quot;tangents&quot;</source>
@@ -30934,6 +31562,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a drawing saved with a password (its data is encrypted)</source>
         <translation>en ritning som sparats med ett lösenord (dess data är krypterad)</translation>
+    </message>
+    <message>
+        <source>a drawing&apos;s grid step is %1 to %2 mm</source>
+        <translation>en ritnings rutnätssteg är %1 till %2 mm</translation>
     </message>
     <message>
         <source>a drawing: not mapped</source>
@@ -31144,6 +31776,42 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en yta är uppdelat i %1 bitar som inte ligger i ett plan; skissen ligger på den största, %2 (Redefine Sketch Plane sätter den på en annan)</translation>
     </message>
     <message>
+        <source>a face it moves did not move by its distance along its normal: its motion is not read</source>
+        <translation>en yta som den flyttar flyttades inte sitt avstånd längs sin normal: rörelsen läses inte</translation>
+    </message>
+    <message>
+        <source>a face it moves is not one face of the imported body and one stored face</source>
+        <translation>en yta som den flyttar är inte en yta på den importerade kroppen och en lagrad yta</translation>
+    </message>
+    <message>
+        <source>a face it moves is not planar: not translated yet</source>
+        <translation>en yta som den flyttar är inte plan: översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>a face it moves turned: its motion is not read</source>
+        <translation>en yta som den flyttar vreds: rörelsen läses inte</translation>
+    </message>
+    <message>
+        <source>a face it offsets has no inside point</source>
+        <translation>en yta som den förskjuter har ingen inre punkt</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not decoded</source>
+        <translation>en yta som den förskjuter avkodades inte</translation>
+    </message>
+    <message>
+        <source>a face it offsets was not found</source>
+        <translation>en yta som den förskjuter hittades inte</translation>
+    </message>
+    <message>
+        <source>a face it works on is not on the stored bodies (a later feature changed it)</source>
+        <translation>en yta som den bearbetar finns inte på de lagrade kropparna (en senare funktion ändrade den)</translation>
+    </message>
+    <message>
+        <source>a face it works on is not planar: not translated yet</source>
+        <translation>en yta som den bearbetar är inte plan: översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>en yta förenat med en böjning: dess böjningsdel listar %1 objekt från ytan egen platta, inte avkodad ännu</translation>
     </message>
@@ -31222,6 +31890,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 (not a sketch) is not translated</source>
         <translation>en yta av %1 (inte en skiss) är inte översatt</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be laid flat: %2</source>
+        <translation>en yta på %1 kan inte läggas platt: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -31420,6 +32092,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en yta hittades inte i reprisen</translation>
     </message>
     <message>
+        <source>a face without a surface</source>
+        <translation>en yta utan ytgeometri</translation>
+    </message>
+    <message>
         <source>a face&apos;s boundary crosses itself</source>
         <translation>ett ansikts gräns korsar sig själv</translation>
     </message>
@@ -31608,6 +32284,14 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en funktion är inte ett objekt</translation>
     </message>
     <message>
+        <source>a feature it copies is not translated</source>
+        <translation>en funktion som den kopierar översätts inte</translation>
+    </message>
+    <message>
+        <source>a feature it copies was not found</source>
+        <translation>en funktion som den kopierar hittades inte</translation>
+    </message>
+    <message>
         <source>a feature of the design would fail with the part&apos;s features</source>
         <translation>en funktion i konstruktionen skulle misslyckas med delens egenskaper</translation>
     </message>
@@ -31634,6 +32318,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a field longer than 65535 bytes</source>
         <translation>ett fält som är längre än 65535 byte</translation>
+    </message>
+    <message>
+        <source>a field of an unknown type</source>
+        <translation>ett fält av okänd typ</translation>
     </message>
     <message>
         <source>a field out of range</source>
@@ -31710,6 +32398,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a fillet needs a corner: two lines, or a point where two lines meet</source>
         <translation>en avrundning kräver ett hörn: två linjer eller en punkt där två linjer möts</translation>
+    </message>
+    <message>
+        <source>a fillet of more than one radius is not translated yet</source>
+        <translation>en avrundning med mer än en radie översätts inte ännu</translation>
     </message>
     <message>
         <source>a fillet of two lines names both, &quot;a&quot; and &quot;b&quot;</source>
@@ -31964,6 +32656,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>längden på en platt fåll måste vara minst lika med böjningens ytterradie, %1 mm</translation>
     </message>
     <message>
+        <source>a flat spiral is not translated yet</source>
+        <translation>en plan spiral översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a flat-faced follower slides (on a slider)</source>
         <translation>en flat-faced följare glider (på en slider)</translation>
     </message>
@@ -32162,6 +32858,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a free curve&apos;s own name is not a name: %1</source>
         <translation>en fri kurvas eget namn är inte ett namn: %1</translation>
+    </message>
+    <message>
+        <source>a free edge of %1</source>
+        <translation>en fri kant på %1</translation>
     </message>
     <message>
         <source>a free edge of %1 bounds a face without a name</source>
@@ -32920,6 +33620,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en knockout tar en diameter, flikar, en flikbredd och ett spår</translation>
     </message>
     <message>
+        <source>a knot multiplicity is out of range</source>
+        <translation>en knutmultiplicitet ligger utanför giltigt intervall</translation>
+    </message>
+    <message>
         <source>a knot that did not go in</source>
         <translation>en knut som inte gick in</translation>
     </message>
@@ -33428,6 +34132,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett loft av kurvade sektioner har bara kurvade delar</translation>
     </message>
     <message>
+        <source>a loft of curve sections has only curve sections, and points first or last</source>
+        <translation>en loft av kurvsektioner har bara kurvsektioner, och punkter först eller sist</translation>
+    </message>
+    <message>
         <source>a loft section is one region; of the pieces of %1 the first is used</source>
         <translation>en loftsektion är en region; av bitarna på %1 används den första</translation>
     </message>
@@ -33510,6 +34218,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a louver this low does not open: make it higher than the sheet is thick</source>
         <translation>en lucka denna låga öppnar inte: göra det högre än arket är tjockt</translation>
+    </message>
+    <message>
+        <source>a machine-dependent binary form</source>
+        <translation>en maskinberoende binär form</translation>
     </message>
     <message>
         <source>a major or minor radius of an ellipse</source>
@@ -33836,6 +34548,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en spegelvänd svepning</translation>
     </message>
     <message>
+        <source>a missing surface</source>
+        <translation>en saknad ytgeometri</translation>
+    </message>
+    <message>
         <source>a miter is cut at the end that meets the profile</source>
         <translation>en geringsskärning görs i den ände som möter profilen</translation>
     </message>
@@ -33964,6 +34680,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en flyttad kropp hittades inte (rörelser av ytor stöds inte)</translation>
     </message>
     <message>
+        <source>a moved face has no inside point</source>
+        <translation>en flyttad yta har ingen inre punkt</translation>
+    </message>
+    <message>
         <source>a moved face was not found</source>
         <translation>ett rörligt yta hittades inte</translation>
     </message>
@@ -34018,6 +34738,22 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a negative handle or location in the object map</source>
         <translation>ett negativt handtag eller plats i objektkartan</translation>
+    </message>
+    <message>
+        <source>a negative modeller text length</source>
+        <translation>en negativ längd på modellerarens text</translation>
+    </message>
+    <message>
+        <source>a negative node index</source>
+        <translation>ett negativt nodindex</translation>
+    </message>
+    <message>
+        <source>a negative schema name length</source>
+        <translation>en negativ längd på schemanamnet</translation>
+    </message>
+    <message>
+        <source>a negative user field size</source>
+        <translation>en negativ storlek på användarfält</translation>
     </message>
     <message>
         <source>a neighbor along the normal</source>
@@ -34112,8 +34848,36 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en nod är antingen på en yta, en kant eller en punkt, eller på en slutport, inte båda</translation>
     </message>
     <message>
+        <source>a node of a negative length</source>
+        <translation>en nod med negativ längd</translation>
+    </message>
+    <message>
+        <source>a node of a type the base schema does not have</source>
+        <translation>en nod av en typ som basschemat inte har</translation>
+    </message>
+    <message>
+        <source>a node of an invalid type</source>
+        <translation>en nod av ogiltig typ</translation>
+    </message>
+    <message>
         <source>a node that is not in the file is left out</source>
         <translation>en nod som inte finns i filen utelämnas</translation>
+    </message>
+    <message>
+        <source>a node type copies more fields than the base schema has</source>
+        <translation>en nodtyp kopierar fler fält än basschemat har</translation>
+    </message>
+    <message>
+        <source>a node type has another number of fields than its schema says</source>
+        <translation>en nodtyp har ett annat antal fält än dess schema anger</translation>
+    </message>
+    <message>
+        <source>a node type has too many fields</source>
+        <translation>en nodtyp har för många fält</translation>
+    </message>
+    <message>
+        <source>a node type&apos;s schema has an unknown edit</source>
+        <translation>en nodtyps schema har en okänd ändring</translation>
     </message>
     <message>
         <source>a node whose placement cannot be read is placed where its parent is</source>
@@ -34584,6 +35348,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en bana som inte är en spiral</translation>
     </message>
     <message>
+        <source>a pattern at points: its points were not decoded</source>
+        <translation>ett mönster vid punkter: dess punkter avkodades inte</translation>
+    </message>
+    <message>
         <source>a pattern cannot depend on its own or a later copy</source>
         <translation>ett mönster kan inte vara beroende av sig självt eller en senare kopia</translation>
     </message>
@@ -34796,6 +35564,18 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett styckenummer efter &apos;#&apos;</translation>
     </message>
     <message>
+        <source>a piece of it is neither a line, an arc nor a spline</source>
+        <translation>ett stycke av den är varken en linje, en båge eller en spline</translation>
+    </message>
+    <message>
+        <source>a piece of it is part of a longer spline: not translated yet</source>
+        <translation>ett stycke av den ingår i en längre spline: översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>a piece of it was not read</source>
+        <translation>ett stycke av den lästes inte</translation>
+    </message>
+    <message>
         <source>a piece of kind %1 at %2</source>
         <translation>en del av arten %1 vid %2</translation>
     </message>
@@ -34902,6 +35682,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a placeholder needs a note</source>
         <translation>en platshållare behöver en anteckning</translation>
+    </message>
+    <message>
+        <source>a placement is not rigid (%1): placed at the origin</source>
+        <translation>en placering är inte stel (%1): placerad i origo</translation>
     </message>
     <message>
         <source>a placement needs an axis, a point or a face</source>
@@ -35044,6 +35828,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en förekomst av ett plattobjekt är en bana med en eller flera förekomster</translation>
     </message>
     <message>
+        <source>a plate on both sides of its sketch is not translated yet</source>
+        <translation>en platta på båda sidor om sin skiss översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>en platta läses som ett ark från den valda ytan (SolidCraft från 0.45.0 gör det till linjens tjocklek, och säger så där plattan skiljer sig)</translation>
     </message>
@@ -35068,6 +35856,22 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en punkt mäter ingenting: välj en andra kant, cirkel eller punkt</translation>
     </message>
     <message>
+        <source>a point at a body&apos;s center of mass needs a solid body</source>
+        <translation>en punkt i en kropps masscentrum kräver en solid kropp</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked has no volume</source>
+        <translation>en punkt i en kropps masscentrum kräver en solid kropp; den valda kroppen har ingen volym</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a mesh body</source>
+        <translation>en punkt i en kropps masscentrum kräver en solid kropp; den valda kroppen är en nätkropp</translation>
+    </message>
+    <message>
+        <source>a point at a body&apos;s center of mass needs a solid body; the body picked is a surface body</source>
+        <translation>en punkt i en kropps masscentrum kräver en solid kropp; den valda kroppen är en ytkropp</translation>
+    </message>
+    <message>
         <source>a point at the average of points needs two or more points</source>
         <translation>en poäng vid medelvärdet av poängen behöver två eller fler poäng</translation>
     </message>
@@ -35078,6 +35882,18 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a point at the circle&apos;s center</source>
         <translation>en punkt i cirkelns mitt</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at an end of the path</source>
+        <translation>en punkt kan bara vara en profil vid en ände av banan</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile at the end of the path away from the profile</source>
+        <translation>en punkt kan bara vara en profil vid den ände av banan som är längst från profilen</translation>
+    </message>
+    <message>
+        <source>a point can only be a profile beside a profile that is not a point</source>
+        <translation>en punkt kan bara vara en profil bredvid en profil som inte är en punkt</translation>
     </message>
     <message>
         <source>a point can only be the first or the last of the curves one way, without crossing curves</source>
@@ -35158,6 +35974,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a point is not solved</source>
         <translation>en punkt är inte löst</translation>
+    </message>
+    <message>
+        <source>a point is selected twice as a profile</source>
+        <translation>en punkt är vald två gånger som profil</translation>
     </message>
     <message>
         <source>a point is three numbers</source>
@@ -35310,6 +36130,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a point that was left out</source>
         <translation>en punkt som utelämnades</translation>
+    </message>
+    <message>
+        <source>a point turns back on itself</source>
+        <translation>en punkt vänder tillbaka på sig själv</translation>
     </message>
     <message>
         <source>a point without coordinates</source>
@@ -35590,6 +36414,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a profile of curves needs its curves</source>
         <translation>en profil av kurvor behöver sina kurvor</translation>
+    </message>
+    <message>
+        <source>a profile of item %1</source>
+        <translation>en profil av objekt %1</translation>
     </message>
     <message>
         <source>a profile of no size</source>
@@ -36196,6 +37024,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en återstående längd på mer än fyra byte</translation>
     </message>
     <message>
+        <source>a removed face has no inside point</source>
+        <translation>en borttagen yta har ingen inre punkt</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>ett svar på det har ingen författare eller ingen text</translation>
     </message>
@@ -36344,6 +37176,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en rigid grupps medlem är en komponent som placeras i den</translation>
     </message>
     <message>
+        <source>a ring edge on an open curve</source>
+        <translation>en ringkant på en öppen kurva</translation>
+    </message>
+    <message>
         <source>a ring gear and its pinion need the same hand</source>
         <translation>en ringväxel och dess pinion behöver samma hand</translation>
     </message>
@@ -36356,16 +37192,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett ripp längs en skisslinje tar ingen kant eller offset, och ingen punkt; dessa är en enda punkt rip&apos;s</translation>
     </message>
     <message>
-        <source>a rip edge is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>en rippkant tas inte med de böjningar som kroppen har bildat; lämna ripparna tomma</translation>
-    </message>
-    <message>
         <source>a rip edge must lie between two of the converted faces, and not be a bend</source>
         <translation>en rip kant måste ligga mellan två av de konverterade ytorna, och inte vara en böjning</translation>
     </message>
     <message>
         <source>a rip edge must lie between two of the converted faces; without bends only the picked face is converted</source>
         <translation>en ripkant måste ligga mellan två av de konverterade ytorna; utan böjningar konverteras endast den valda ytan</translation>
+    </message>
+    <message>
+        <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
+        <translation>en rivkant måste ligga där två väggar i arket möts utan en böjning mellan dem</translation>
     </message>
     <message>
         <source>a rip edge: a face beside it does not run from it</source>
@@ -36674,6 +37510,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a second guide rail needs a first one</source>
         <translation>en andra styrskena behöver en första</translation>
+    </message>
+    <message>
+        <source>a second imported body is not translated yet</source>
+        <translation>en andra importerad kropp översätts inte ännu</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -37068,6 +37908,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en sida är inte en linje</translation>
     </message>
     <message>
+        <source>a side is on a component the file suppresses</source>
+        <translation>en sida ligger på en komponent som filen undertrycker</translation>
+    </message>
+    <message>
         <source>a side of an axis is a pick of a round face alone</source>
         <translation>en sida av en axel är ett val av en rund yta ensam</translation>
     </message>
@@ -37086,6 +37930,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a side offset moves the sketch within its plane, whose place MitCad&apos;s sketch frame keeps as numbers</source>
         <translation>en sidoförskjutning flyttar skissen inom sitt plan, vars plats MitCad:s skissram behåller som nummer</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry is kept in a form not read yet</source>
+        <translation>en sidas geometri lagras i en form som inte läses ännu</translation>
+    </message>
+    <message>
+        <source>a side&apos;s geometry was not read</source>
+        <translation>en sidas geometri lästes inte</translation>
     </message>
     <message>
         <source>a single point rip needs its edge</source>
@@ -37152,6 +38004,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en skiss har &quot;former&quot; (äldre filer) eller &quot;entiteter&quot;, inte båda</translation>
     </message>
     <message>
+        <source>a sketch of another component</source>
+        <translation>en skiss av en annan komponent</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>en skiss på en böjd yta ger sina profiler till funktioner i sin egen komponent endast</translation>
     </message>
@@ -37174,6 +38030,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
         <translation>en skiss på ett böjt yta har inget eget ursprung: ytan sätter den</translation>
+    </message>
+    <message>
+        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
+        <translation>en skiss på en yta som varken är cylindrisk eller konisk präglas där den ligger: ingen förskjutning längs eller runt en axel, och ingen rotation</translation>
     </message>
     <message>
         <source>a sketch origin is &quot;face_center&quot;, {&quot;vertex&quot;: ..., &quot;body&quot;: ...}, {&quot;edge&quot;: ..., &quot;body&quot;: ...} or {&quot;point&quot;: &quot;F7&quot;}</source>
@@ -37276,6 +38136,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en sluttning utan tjocklek</translation>
     </message>
     <message>
+        <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
+        <translation>ett spårparningsvillkors spår läses inte ännu (bara axlarna för dess två sidor)</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>en slät sluten loft behöver tre eller fler sektioner</translation>
     </message>
@@ -37290,6 +38154,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a smooth join holds the spline&apos;s tangent at this end</source>
         <translation>en jämn koppling håller spline&apos;s tangent i denna ände</translation>
+    </message>
+    <message>
+        <source>a solid body</source>
+        <translation>en solid kropp</translation>
     </message>
     <message>
         <source>a solid groove weld cuts its preparation into both parts, so both must be parts of the weld&apos;s own component</source>
@@ -37382,6 +38250,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline has a whole number of teeth from %1 to %2, got %3</source>
         <translation>en spline har ett heltal tänder från %1 till %2, fick %3</translation>
+    </message>
+    <message>
+        <source>a spline has no corners: corner radii belong to a straight curve</source>
+        <translation>en spline har inga hörn: hörnradier hör till en rak kurva</translation>
     </message>
     <message>
         <source>a spline in no plane whose ends are not its end poles is not translated (a 3D sketch&apos;s spline starts and ends at its end control points)</source>
@@ -37504,6 +38376,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en punktsvetsning har ingen längd; dess pitch avstånd platserna</translation>
     </message>
     <message>
+        <source>a spun surface without its profile</source>
+        <translation>en rotationsyta utan sin profil</translation>
+    </message>
+    <message>
         <source>a square groove (an angle of 0) needs a root gap</source>
         <translation>ett fyrkantigt spår (en vinkel på 0) behöver en rotgap</translation>
     </message>
@@ -37540,8 +38416,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett steg av enheten gjorde ingenting</translation>
     </message>
     <message>
+        <source>a stored body: %1</source>
+        <translation>en lagrad kropp: %1</translation>
+    </message>
+    <message>
         <source>a stored body: no body record names it</source>
         <translation>en lagrad kropp: ingen kroppspost namnger den</translation>
+    </message>
+    <message>
+        <source>a stored copy of a tool does not build</source>
+        <translation>en lagrad kopia av ett verktyg går inte att bygga</translation>
     </message>
     <message>
         <source>a stored shape does not decompress: %1</source>
@@ -37550,6 +38434,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a straight bevel gear has no helix angle</source>
         <translation>en rak vinkelkugge har ingen spiralvinkel</translation>
+    </message>
+    <message>
+        <source>a straight curve&apos;s ends follow their segments: end conditions belong to a spline</source>
+        <translation>en rak kurvas ändar följer dess segment: ändvillkor hör till en spline</translation>
     </message>
     <message>
         <source>a straight or dovetail bit needs the cut&apos;s depth</source>
@@ -37606,6 +38494,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a string without its length</source>
         <translation>en sträng utan dess längd</translation>
+    </message>
+    <message>
+        <source>a sub-assembly could not be read: %1</source>
+        <translation>en undersammanställning kunde inte läsas: %1</translation>
     </message>
     <message>
         <source>a subscription asks for a QoS that does not exist</source>
@@ -37672,12 +38564,36 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en yta extrudering av kurvor upp till ett objekt</translation>
     </message>
     <message>
+        <source>a surface finish symbol has no text of its own: its requirement is its finish&apos;s text</source>
+        <translation>en ytfinishsymbol har ingen egen text: dess krav är ytfinishens text</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet has its finish, a place and a height only</source>
+        <translation>en ytfinishsymbol på bladet har bara sin ytfinish, en plats och en höjd</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet needs its place, `at`</source>
+        <translation>en ytfinishsymbol på bladet behöver sin plats, `at`</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol on the sheet takes its `sheet` and `at`, no picks, points or pen; one on a view its `view` and its pick</source>
+        <translation>en ytfinishsymbol på bladet tar sin `sheet` och `at`, inga markeringar, punkter eller penna; en på en vy tar sin `view` och sin markering</translation>
+    </message>
+    <message>
+        <source>a surface finish symbol turns by a number of degrees, at most a whole turn either way</source>
+        <translation>en ytfinishsymbol vrids ett antal grader, högst ett helt varv åt vardera hållet</translation>
+    </message>
+    <message>
         <source>a surface helix is built by MitCad&apos;s construction</source>
         <translation>en yta helix är byggd av MitCad&apos;s konstruktion</translation>
     </message>
     <message>
         <source>a surface helix of curves of another construction than MitCad&apos;s</source>
         <translation>en ytspiral av kurvor av annan konstruktion än MitCad:s</translation>
+    </message>
+    <message>
+        <source>a surface it knits was not found</source>
+        <translation>en yta som den syr ihop hittades inte</translation>
     </message>
     <message>
         <source>a surface loft along guide rails is not mapped</source>
@@ -37706,6 +38622,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a surface not read</source>
         <translation>en yta som inte läses</translation>
+    </message>
+    <message>
+        <source>a surface of a kind the reader does not know</source>
+        <translation>en yta av ett slag som inläsaren inte känner till</translation>
     </message>
     <message>
         <source>a surface of class %1</source>
@@ -37768,8 +38688,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en ytsvepning av fasta kurvor tar ingen vridning, konisering, styrskena, styrytor eller ram</translation>
     </message>
     <message>
+        <source>a surface sweep takes no points as profiles</source>
+        <translation>ett ytsvep tar inga punkter som profiler</translation>
+    </message>
+    <message>
         <source>a surface that is an %1</source>
         <translation>en yta som är en %1</translation>
+    </message>
+    <message>
+        <source>a surface whose data is incomplete</source>
+        <translation>en yta med ofullständiga data</translation>
     </message>
     <message>
         <source>a surface with more control points than MitCad builds</source>
@@ -37804,6 +38732,22 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en svep tar en styrskena eller styrytor, inte båda</translation>
     </message>
     <message>
+        <source>a sweep takes at most two points as profiles, one at each end of the path</source>
+        <translation>ett svep tar högst två punkter som profiler, en vid varje ände av banan</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes a profile without holes</source>
+        <translation>ett svep till en punkt tar en profil utan hål</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no guide rail or guide surfaces</source>
+        <translation>ett svep till en punkt tar ingen styrskena eller styrytor</translation>
+    </message>
+    <message>
+        <source>a sweep to a point takes no taper or end scale: the point sizes the profile</source>
+        <translation>ett svep till en punkt tar ingen avsmalning eller slutskala: punkten bestämmer profilens storlek</translation>
+    </message>
+    <message>
         <source>a sweep under a non-uniform scale</source>
         <translation>en svep under en icke-enhetlig skala</translation>
     </message>
@@ -37826,6 +38770,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>en svept skiva under en icke-enhetlig skala</translation>
+    </message>
+    <message>
+        <source>a swept surface without its section</source>
+        <translation>en svept yta utan sin sektion</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -37900,6 +38848,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>systemets namn är tomt</translation>
     </message>
     <message>
+        <source>a tab of an open profile is not translated yet</source>
+        <translation>en flik av en öppen profil översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a table is laid out with its rows (tables::lay_out_table)</source>
         <translation>en tabell är utformad med dess rader (tables::lay_out_table)</translation>
     </message>
@@ -37944,6 +38896,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>ett tangentavstånd behöver en cirkel eller båge och en linje, en cirkel, en båge eller en punkt</translation>
     </message>
     <message>
+        <source>a tangent end&apos;s point must lie on its support: the marked end point is off the face or plane; move the point onto it or take Perpendicular</source>
+        <translation>en tangentänds punkt måste ligga på sitt stöd: den markerade ändpunkten ligger utanför ytan eller planet; flytta punkten till det eller välj Vinkelrät</translation>
+    </message>
+    <message>
         <source>a tangent goal at an end (0 or 1) of an open spline, finite</source>
         <translation>en tangent mål i slutet (0 eller 1) av en öppen spline, ändlig</translation>
     </message>
@@ -37974,6 +38930,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a tangent of a %1 and a %2: %3 (the faces&apos; gap %4 where the file places the occurrences after the item, %5 at the end)</source>
         <translation>en tangent av en %1 och en %2: %3 (faces&apos; gap %4 där filen placerar förekomsterna efter objektet, %5 i slutet)</translation>
+    </message>
+    <message>
+        <source>a tangent or curvature %1 of a curve on a face goes on from a curve: give `curve`, not a point, which has no direction</source>
+        <translation>ett tangent- eller krökningsvärde %1 hos en kurva på en yta fortsätter från en kurva: ange `curve`, inte en punkt, som saknar riktning</translation>
     </message>
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
@@ -38212,8 +39172,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en tunn extrudering av ett kroppsansikte följer ytans gräns: inga kurvor eller kanter bredvid den</translation>
     </message>
     <message>
+        <source>a thin wall along several open chains is not translated yet</source>
+        <translation>en tunn vägg längs flera öppna kedjor översätts inte ännu</translation>
+    </message>
+    <message>
         <source>a thin wall curve: %1</source>
         <translation>en tunn vägg kurva: %1</translation>
+    </message>
+    <message>
+        <source>a thin wall whose profile starts with a spline is not translated yet</source>
+        <translation>en tunn vägg vars profil börjar med en spline översätts inte ännu</translation>
     </message>
     <message>
         <source>a thread depth of %1</source>
@@ -38222,6 +39190,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread from where the tool is not known</source>
         <translation>en tråd där verktyget inte är känt</translation>
+    </message>
+    <message>
+        <source>a thread of several starts is not made with rounded crests and roots</source>
+        <translation>en gänga med flera startpunkter görs inte med rundade toppar och bottnar</translation>
     </message>
     <message>
         <source>a thread over the whole face has no offset</source>
@@ -38238,6 +39210,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>en tråd över hela väggen har inget utrymme att blekna ut: ge det ett djup</translation>
+    </message>
+    <message>
+        <source>a thread with rounded crests and roots takes no extra clearance</source>
+        <translation>en gänga med rundade toppar och bottnar tar inget extra spelrum</translation>
     </message>
     <message>
         <source>a thread with the spindle stopped</source>
@@ -38324,6 +39300,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en tolerans för dess geometri är inte giltig</translation>
     </message>
     <message>
+        <source>a tool body</source>
+        <translation>en verktygskropp</translation>
+    </message>
+    <message>
         <source>a tool body cannot be grown by the clearance: %1</source>
         <translation>en verktygskropp kan inte växa med frigången: %1</translation>
     </message>
@@ -38374,6 +39354,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a torus whose center is not in the plane</source>
         <translation>en torus vars centrum inte är i planet</translation>
+    </message>
+    <message>
+        <source>a torus without a tube radius</source>
+        <translation>en torus utan rörradie</translation>
     </message>
     <message>
         <source>a torus&apos;s section angles are the wrong way round</source>
@@ -38430,6 +39414,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>a trim by every curve of a sketch</source>
         <translation>en trimning av varje kurva i en skiss</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without its basis</source>
+        <translation>en trimmad kurva utan sin baskurva</translation>
+    </message>
+    <message>
+        <source>a trimmed curve without parameters</source>
+        <translation>en trimmad kurva utan parametrar</translation>
     </message>
     <message>
         <source>a trimmed mullion of class %1</source>
@@ -38760,6 +39752,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en bredd omfattning av typ %1 (ej avkodad)</translation>
     </message>
     <message>
+        <source>a width mate between other faces than planes is not mapped</source>
+        <translation>ett breddparningsvillkor mellan andra ytor än plan har ingen motsvarighet</translation>
+    </message>
+    <message>
         <source>a width was not decoded</source>
         <translation>en bredd avkodades inte</translation>
     </message>
@@ -38874,6 +39870,18 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>accept_deviations: %1 is not all, none or indices</source>
         <translation>accept_deviations: %1 är inte alla, ingen eller index</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or its permissions may not allow writing it (%2)</source>
+        <translation>åtkomst nekades i mer än %1 sekunder: ett annat program, till exempel en synkroniseringsklient eller ett antivirusprogram, kan hålla filen öppen, eller så tillåter dess behörigheter kanske inte att den skrivs (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: another program, such as a sync client or a virus scanner, may hold the file open, or the folder&apos;s permissions may not allow replacing it (%2)</source>
+        <translation>åtkomst nekades i mer än %1 sekunder: ett annat program, till exempel en synkroniseringsklient eller ett antivirusprogram, kan hålla filen öppen, eller så tillåter mappens behörigheter kanske inte att den ersätts (%2)</translation>
+    </message>
+    <message>
+        <source>access was denied for more than %1 seconds: the folder may not allow new files in it (%2)</source>
+        <translation>åtkomst nekades i mer än %1 sekunder: mappen tillåter kanske inte nya filer (%2)</translation>
     </message>
     <message>
         <source>accessor %1 has component type %2</source>
@@ -39080,6 +40088,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>längs bredden</translation>
     </message>
     <message>
+        <source>already made by an earlier item: its edges are gone, their material too</source>
+        <translation>redan gjord av ett tidigare objekt: dess kanter är borta, likaså deras material</translation>
+    </message>
+    <message>
         <source>already named</source>
         <translation>redan namngiven</translation>
     </message>
@@ -39146,6 +40158,46 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an On Face relation&apos;s source is a face of a body, not a point or a curve</source>
         <translation>Källan till en On Face-relation är en yta på en kropp, inte en punkt eller kurva</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a blend the reader cannot evaluate</source>
+        <translation>en SP-curve på en avrundning som inläsaren inte kan beräkna</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a plane without its frame</source>
+        <translation>en SP-curve på ett plan utan dess ram</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a spun surface the reader cannot evaluate</source>
+        <translation>en SP-curve på en rotationsyta som inläsaren inte kan beräkna</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a surface the reader cannot evaluate</source>
+        <translation>en SP-curve på en yta som inläsaren inte kan beräkna</translation>
+    </message>
+    <message>
+        <source>an SP-curve on a swept surface the reader cannot evaluate</source>
+        <translation>en SP-curve på en svept yta som inläsaren inte kan beräkna</translation>
+    </message>
+    <message>
+        <source>an SP-curve on an offset surface the reader cannot evaluate</source>
+        <translation>en SP-curve på en förskjuten yta som inläsaren inte kan beräkna</translation>
+    </message>
+    <message>
+        <source>an SP-curve whose curve is not in 2D</source>
+        <translation>en SP-curve vars kurva inte är i 2D</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its curve</source>
+        <translation>en SP-curve utan sin kurva</translation>
+    </message>
+    <message>
+        <source>an SP-curve without its surface</source>
+        <translation>en SP-curve utan sin yta</translation>
+    </message>
+    <message>
+        <source>an SP-curve&apos;s surface is missing</source>
+        <translation>en SP-curves yta saknas</translation>
     </message>
     <message>
         <source>an SVG image has no PDF form here</source>
@@ -39262,6 +40314,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an angle needs two lines</source>
         <translation>en vinkel behöver två linjer</translation>
+    </message>
+    <message>
+        <source>an angle of zero between its sides is not mapped</source>
+        <translation>en vinkel på noll mellan dess sidor har ingen motsvarighet</translation>
     </message>
     <message>
         <source>an angle row takes planes and axes, not a %1</source>
@@ -39760,6 +40816,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kantförlängning tar en eller två raka kanter</translation>
     </message>
     <message>
+        <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
+        <translation>en kantfläns på en plåt som ingen läst konturbasfläns har gjort översätts inte ännu</translation>
+    </message>
+    <message>
         <source>an edge found again after a change in %1</source>
         <translation>en kant hittades igen efter en förändring i %1</translation>
     </message>
@@ -39936,6 +40996,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kant av snittet kunde inte läggas platt med arket</translation>
     </message>
     <message>
+        <source>an edge of the face laid flat is a curve the drawing cannot write</source>
+        <translation>en kant på den utlagda ytan är en kurva som ritningen inte kan skriva</translation>
+    </message>
+    <message>
         <source>an edge of the hole&apos;s position is at right angles to the face</source>
         <translation>en kant av hålets position är i rät vinkel mot ytan</translation>
     </message>
@@ -39980,6 +41044,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kant löper mot sin B-spline</translation>
     </message>
     <message>
+        <source>an edge runs against its curve&apos;s sense</source>
+        <translation>en kant går mot sin kurvas riktning</translation>
+    </message>
+    <message>
         <source>an edge set without its radius</source>
         <translation>en kantuppsättning utan dess radie</translation>
     </message>
@@ -39990,6 +41058,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge was not found in the replay</source>
         <translation>en kant hittades inte i reprisen</translation>
+    </message>
+    <message>
+        <source>an edge without a curve</source>
+        <translation>en kant utan kurva</translation>
+    </message>
+    <message>
+        <source>an edge without fins</source>
+        <translation>en kant utan halvkanter</translation>
     </message>
     <message>
         <source>an edge without its next</source>
@@ -40004,12 +41080,28 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en kant utan sina två sidor</translation>
     </message>
     <message>
+        <source>an edge without vertices on an unknown curve</source>
+        <translation>en kant utan hörnpunkter på en okänd kurva</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve is missing</source>
+        <translation>en kants kurva saknas</translation>
+    </message>
+    <message>
+        <source>an edge&apos;s curve: %1</source>
+        <translation>en kants kurva: %1</translation>
+    </message>
+    <message>
         <source>an edge&apos;s knot interval is not positive</source>
         <translation>en kant knut intervall är inte positiv</translation>
     </message>
     <message>
         <source>an edge&apos;s line style names its body</source>
         <translation>en kantlinjestil namnger dess kropp</translation>
+    </message>
+    <message>
+        <source>an edge: %1</source>
+        <translation>en kant: %1</translation>
     </message>
     <message>
         <source>an edge: %1 is not a panel&apos;s boundary</source>
@@ -40140,6 +41232,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en ellips utan dess slutparametrar</translation>
     </message>
     <message>
+        <source>an ellipse without its radii</source>
+        <translation>en ellips utan sina radier</translation>
+    </message>
+    <message>
         <source>an ellipse without size</source>
         <translation>en ellips utan storlek</translation>
     </message>
@@ -40264,8 +41360,20 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en ändhylsans insats är en längd eller ett förhållande, inte båda</translation>
     </message>
     <message>
+        <source>an end condition is either Position or Tangent</source>
+        <translation>ett ändvillkor är antingen Position eller Tangent</translation>
+    </message>
+    <message>
+        <source>an end condition is given for a point that is not an end of the path</source>
+        <translation>ett ändvillkor är angivet för en punkt som inte är en ände av banan</translation>
+    </message>
+    <message>
         <source>an end cut along the wall</source>
         <translation>en ände skuren längs väggen</translation>
+    </message>
+    <message>
+        <source>an end direction %1 has no length</source>
+        <translation>en ändriktning %1 har ingen längd</translation>
     </message>
     <message>
         <source>an end of %1 at (%2, %3, %4) is within the join tolerance (%5 mm) of ends that are apart</source>
@@ -40294,6 +41402,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an end of its stored body has two faces apart</source>
         <translation>en ände av dess lagrade kropp har två ytor från varandra</translation>
+    </message>
+    <message>
+        <source>an end of the path is given two end conditions</source>
+        <translation>en ände av banan har fått två ändvillkor</translation>
     </message>
     <message>
         <source>an end point was not read</source>
@@ -40592,6 +41704,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en import ersatte denna kropp med kroppen som dess fil lagrar och ark-domänadaptern kunde inte återställa sitt material</translation>
     </message>
     <message>
+        <source>an imported body after other bodies is not translated yet</source>
+        <translation>en importerad kropp efter andra kroppar översätts inte ännu</translation>
+    </message>
+    <message>
         <source>an imported body that already matches them</source>
         <translation>en importerad kropp som redan matchar dem</translation>
     </message>
@@ -40692,6 +41808,30 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en skärningskurvas kurvor är {&quot;feature&quot;: &quot;F5&quot;} ensamma</translation>
     </message>
     <message>
+        <source>an intersection of fewer than two distinct points</source>
+        <translation>en skärningskurva med färre än två distinkta punkter</translation>
+    </message>
+    <message>
+        <source>an intersection of fewer than two points</source>
+        <translation>en skärningskurva med färre än två punkter</translation>
+    </message>
+    <message>
+        <source>an intersection without its chart</source>
+        <translation>en skärningskurva utan sin punkttabell</translation>
+    </message>
+    <message>
+        <source>an invalid B-curve</source>
+        <translation>en ogiltig B-curve</translation>
+    </message>
+    <message>
+        <source>an invalid B-surface</source>
+        <translation>en ogiltig B-surface</translation>
+    </message>
+    <message>
+        <source>an invalid SP-curve</source>
+        <translation>en ogiltig SP-curve</translation>
+    </message>
+    <message>
         <source>an isoparametric curve needs a face of a body</source>
         <translation>en isoparametrisk kurva behöver en yta av en kropp</translation>
     </message>
@@ -40702,6 +41842,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an item of the pack has no kind</source>
         <translation>ett föremål i förpackningen har ingen typ</translation>
+    </message>
+    <message>
+        <source>an item on the sheet is set aside as a forming operation: hardware pressed into it, or a feature formed into it; the sheet and the Flat Pattern keep the hole it leaves through the sheet</source>
+        <translation>ett objekt på arket sätts åt sidan som en formningsoperation: ett beslag som pressats in i det, eller en funktion som formats i det; arket och Utbredningen behåller hålet som det lämnar genom arket</translation>
+    </message>
+    <message>
+        <source>an item set aside is fused into the sheet with no trace of the hole it is mounted in: the sheet and the Flat Pattern keep its bore, which may be smaller; cut the mounting hole there with a Hole of its diameter</source>
+        <translation>ett åsidosatt objekt är sammansmält med plåten utan spår av hålet det är monterat i: plåten och Utbredningen behåller dess borrning, som kan vara mindre; skär där monteringshålet med ett Hål med dess diameter</translation>
     </message>
     <message>
         <source>an item to copy is not on this sheet</source>
@@ -40904,6 +42052,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en förskjuten yta behöver sin kropp eller ytor</translation>
     </message>
     <message>
+        <source>an offset surface without its basis</source>
+        <translation>en förskjuten yta utan sin basyta</translation>
+    </message>
+    <message>
         <source>an offset that does not read</source>
         <translation>en förskjutning som inte läser</translation>
     </message>
@@ -40950,6 +42102,18 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>an open curve</source>
         <translation>en öppen kurva</translation>
+    </message>
+    <message>
+        <source>an open edge is picked as one edge of its surface: pick it again</source>
+        <translation>en öppen kant väljs som en kant på sin yta: välj den igen</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by its opening and one point on it: %1</source>
+        <translation>en öppen kant väljs med sin öppning och en punkt på den: %1</translation>
+    </message>
+    <message>
+        <source>an open edge is picked by one point on it, &quot;at&quot;: [[x, y, z]]</source>
+        <translation>en öppen kant väljs med en punkt på den, &quot;at&quot;: [[x, y, z]]</translation>
     </message>
     <message>
         <source>an open edge on a surface not read</source>
@@ -41264,6 +42428,18 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>en annan historia</translation>
     </message>
     <message>
+        <source>another program held the file open for more than %1 seconds (%2)</source>
+        <translation>ett annat program höll filen öppen i mer än %1 sekunder (%2)</translation>
+    </message>
+    <message>
+        <source>another of its kind has the same size: their edges are not told apart</source>
+        <translation>en annan av samma slag har samma storlek: deras kanter särskiljs inte</translation>
+    </message>
+    <message>
+        <source>another reference</source>
+        <translation>en annan referens</translation>
+    </message>
+    <message>
         <source>another release of this design has that name</source>
         <translation>en annan utgåva av denna design har det namnet</translation>
     </message>
@@ -41274,6 +42450,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>appearance %1 of this design is now %2: the library has an appearance %3</source>
         <translation>utseende %1 av denna design är nu %2: biblioteket har ett utseende %3</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on a body</source>
+        <translation>utseende %1: inte på en kropp</translation>
+    </message>
+    <message>
+        <source>appearance %1: not on body %2</source>
+        <translation>utseende %1: inte på kropp %2</translation>
     </message>
     <message>
         <source>appearance must be &quot;replace&quot; or &quot;keep&quot;, got &quot;%1&quot;</source>
@@ -41760,6 +42944,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>bend_relief.width: hittades inte i regeln; tjockleken tas</translation>
     </message>
     <message>
+        <source>beside the assembly</source>
+        <translation>bredvid sammanställningen</translation>
+    </message>
+    <message>
         <source>beside the design</source>
         <translation>förutom designen</translation>
     </message>
@@ -41944,8 +43132,16 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>kroppar kunde inte sättas ihop: %1</translation>
     </message>
     <message>
+        <source>bodies cut from another design, which the file does not hold, and pasted here: the pasted bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kroppar utskurna ur en annan design, som filen inte innehåller, och inklistrade här: de inklistrade kropparna som filen lagrar dem (ingen av denna designs parametrar styr dem)</translation>
+    </message>
+    <message>
         <source>bodies deleted: %1</source>
         <translation>Antal raderade kroppar: %1</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design in a version of it that is not at hand (its file found is another version): its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kroppar härledda från en annan design i en version av den som inte finns tillgänglig (den hittade filen är en annan version): dess kroppar som filen lagrar dem (ingen parameter i den här designen styr dem)</translation>
     </message>
     <message>
         <source>bodies derived from another design, which the file does not hold: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
@@ -41954,6 +43150,14 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies derived from another design, which the file does not hold: static in the source too, its stored bodies stand in</source>
         <translation>kroppar härledda från en annan design, som filen inte håller: statisk i källan också, dess lagrade kroppar står i</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file found is of another version than the one the design used: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kroppar härledda från en annan konstruktion, vars hittade fil har en annan version än den konstruktionen använde: dess kroppar som filen lagrar dem (ingen parameter i denna konstruktion styr dem)</translation>
+    </message>
+    <message>
+        <source>bodies derived from another design, whose file was not found among the references: its bodies as the file stores them (none of this design&apos;s parameters drives them)</source>
+        <translation>kroppar härledda från en annan design, vars fil inte hittades bland referenserna: dess kroppar som filen lagrar dem (ingen av denna designs parametrar driver dem)</translation>
     </message>
     <message>
         <source>bodies from boundaries</source>
@@ -41986,6 +43190,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies of surface patches</source>
         <translation>kroppar av ytfläckar</translation>
+    </message>
+    <message>
+        <source>bodies stored</source>
+        <translation>lagrade kroppar</translation>
     </message>
     <message>
         <source>bodies whose geometry changed: %1</source>
@@ -42388,8 +43596,20 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>kropp som inte visas</translation>
     </message>
     <message>
+        <source>body of another part</source>
+        <translation>kropp från en annan del</translation>
+    </message>
+    <message>
+        <source>body operation</source>
+        <translation>kroppsoperation</translation>
+    </message>
+    <message>
         <source>body record %1: %2</source>
         <translation>kroppsrekord %1: %2</translation>
+    </message>
+    <message>
+        <source>body stream</source>
+        <translation>kroppsström</translation>
     </message>
     <message>
         <source>bore clearance</source>
@@ -42438,6 +43658,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
         <translation>båda ingångarna är plan, som möts i en rak linje: skär ytor eller kroppar med planet, eller gör en konstruktionsaxel där två plan möts</translation>
+    </message>
+    <message>
+        <source>both its sides are on one component</source>
+        <translation>båda dess sidor ligger på en komponent</translation>
     </message>
     <message>
         <source>both picks are at the same end of the curve: pick near the two ends to join</source>
@@ -42632,12 +43856,24 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>efter dess GUID</translation>
     </message>
     <message>
+        <source>by its names</source>
+        <translation>efter deras namn</translation>
+    </message>
+    <message>
         <source>by layer</source>
         <translation>efter lager</translation>
     </message>
     <message>
         <source>by name</source>
         <translation>efter namn</translation>
+    </message>
+    <message>
+        <source>by name in a folder searched</source>
+        <translation>efter namn i en genomsökt mapp</translation>
+    </message>
+    <message>
+        <source>by name in the assembly&apos;s folders</source>
+        <translation>efter namn i sammanställningens mappar</translation>
     </message>
     <message>
         <source>by object</source>
@@ -43504,6 +44740,10 @@ Licenstext: https://spdx.org/licenses/%2.html
         <translation>välj minst en förekomst eller kropp av designen för att länka</translation>
     </message>
     <message>
+        <source>choose the bodies or components to copy</source>
+        <translation>välj de kroppar eller komponenter som ska kopieras</translation>
+    </message>
+    <message>
         <source>choose what the filter does: outliers, noise, or a crop by a box or a lasso</source>
         <translation>välj vad filtret gör: avvikelser, brus eller en beskärning med en låda eller en lasso</translation>
     </message>
@@ -43522,6 +44762,10 @@ Licenstext: https://spdx.org/licenses/%2.html
     <message>
         <source>chunks nested more than %1 deep</source>
         <translation>bitar kapslade mer än %1 djupt</translation>
+    </message>
+    <message>
+        <source>circular pattern</source>
+        <translation>cirkulärt mönster</translation>
     </message>
     <message>
         <source>circular reference: %1</source>
@@ -43676,6 +44920,10 @@ ament_package()
     <message>
         <source>colors must not have an empty id</source>
         <translation>färger får inte ha ett tomt id</translation>
+    </message>
+    <message>
+        <source>colors of bodies that did not come in, not set: %1</source>
+        <translation>färger för kroppar som inte kom med har inte ställts in: %1</translation>
     </message>
     <message>
         <source>colors.%1 must be a color &quot;#rrggbb&quot;</source>
@@ -43848,6 +45096,10 @@ ament_package()
     <message>
         <source>components[%1]: component %2 is listed more than once</source>
         <translation>komponenter[%1]: komponent %2 listas mer än en gång</translation>
+    </message>
+    <message>
+        <source>compound file</source>
+        <translation>sammansatt fil</translation>
     </message>
     <message>
         <source>compressed data ends early</source>
@@ -44262,6 +45514,10 @@ ament_package()
         <translation>kopia projektion: %1</translation>
     </message>
     <message>
+        <source>copy projection: %1 is not the name of a face</source>
+        <translation>kopiera projektion: %1 är inte namnet på en yta</translation>
+    </message>
+    <message>
         <source>copy: %1 lost its parameter</source>
         <translation>kopia: %1 förlorade sin parameter</translation>
     </message>
@@ -44346,8 +45602,20 @@ ament_package()
         <translation>kunde inte läsas</translation>
     </message>
     <message>
+        <source>could not create the temporary file beside it: %1</source>
+        <translation>kunde inte skapa den tillfälliga filen bredvid den: %1</translation>
+    </message>
+    <message>
+        <source>could not give the temporary file written beside it its name: %1</source>
+        <translation>kunde inte ge filens namn till den tillfälliga filen som skrevs bredvid: %1</translation>
+    </message>
+    <message>
         <source>could not make a key</source>
         <translation>kunde inte skapa en nyckel</translation>
+    </message>
+    <message>
+        <source>could not open it for writing: %1</source>
+        <translation>kunde inte öppna filen för skrivning: %1</translation>
     </message>
     <message>
         <source>could not read password</source>
@@ -44358,12 +45626,20 @@ ament_package()
         <translation>Kunde inte läsa användarnamn</translation>
     </message>
     <message>
+        <source>could not replace it with the temporary file written beside it: %1</source>
+        <translation>kunde inte ersätta filen med den tillfälliga filen som skrevs bredvid: %1</translation>
+    </message>
+    <message>
         <source>could not resolve host</source>
         <translation>kunde inte lösa värd</translation>
     </message>
     <message>
         <source>could not resolve hostname</source>
         <translation>kunde inte lösa värdnamn</translation>
+    </message>
+    <message>
+        <source>could not write the temporary file beside it: %1</source>
+        <translation>kunde inte skriva den tillfälliga filen bredvid den: %1</translation>
     </message>
     <message>
         <source>couldn&apos;t connect to server</source>
@@ -44662,6 +45938,10 @@ ament_package()
         <translation>cylinderhöjd</translation>
     </message>
     <message>
+        <source>cylindrical between %1 and ending on %2</source>
+        <translation>cylindrisk mellan %1 och slutar på %2</translation>
+    </message>
+    <message>
         <source>cylindrical interpolation</source>
         <translation>cylindrisk interpolation</translation>
     </message>
@@ -44672,6 +45952,10 @@ ament_package()
     <message>
         <source>cylindrical interpolation outside the YZ plane (G19)</source>
         <translation>cylindrisk interpolation utanför YZ-planet (G19)</translation>
+    </message>
+    <message>
+        <source>damaged XT data: %1</source>
+        <translation>skadade XT-data: %1</translation>
     </message>
     <message>
         <source>damaged compound file: %1</source>
@@ -45094,10 +46378,6 @@ ament_package()
         <translation>dra &quot;entiteter&quot; &quot;med&quot; en förskjutning</translation>
     </message>
     <message>
-        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset or to a &quot;radius&quot;</source>
-        <translation>dra en punkt &quot;till&quot; en position, eller en kurva &quot;med&quot; en förskjutning eller till en &quot;radie&quot;</translation>
-    </message>
-    <message>
         <source>draw sheet %1 of %2</source>
         <translation>Visar resultat %1 av %2</translation>
     </message>
@@ -45136,10 +46416,6 @@ ament_package()
     <message>
         <source>drawing_snap snaps a placing click: the command has no `at`</source>
         <translation>drawing_snap snappar ett placerande klick: kommandot har ingen `at`</translation>
-    </message>
-    <message>
-        <source>drawing_snap snaps an add_drawing_annotation or an edit_drawing_annotation, not %1</source>
-        <translation>drawing_snap snappar en add_drawing_annotation eller en edit_drawing _annotation, inte %1</translation>
     </message>
     <message>
         <source>drawings added: %1</source>
@@ -45216,6 +46492,10 @@ ament_package()
     <message>
         <source>each body this reference lists needs the whole body, or faces or edges of it, selected</source>
         <translation>varje kropp som denna referens listar behöver hela kroppen, eller ytor eller kanter av den, markerad</translation>
+    </message>
+    <message>
+        <source>each body&apos;s box holds its own geometry</source>
+        <translation>varje kropps låda innehåller dess egen geometri</translation>
     </message>
     <message>
         <source>each class ends with a counted list of 16-byte GUIDs; their meaning is not known</source>
@@ -45894,6 +47174,10 @@ ament_package()
         <translation>slutvägg topp</translation>
     </message>
     <message>
+        <source>endpoint_conditions: %1 for %2: position or tangent</source>
+        <translation>endpoint_conditions: %1 för %2: position eller tangent</translation>
+    </message>
+    <message>
         <source>ends before byte %1</source>
         <translation>slutar före byte %1</translation>
     </message>
@@ -46114,6 +47398,10 @@ ament_package()
         <translation>varje kugghjuls tänder måste vara ett heltal på minst 5</translation>
     </message>
     <message>
+        <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
+        <translation>varje skarv i banan är ett skarpt hörn: det finns ingen sträcka av två eller fler delar att konvertera</translation>
+    </message>
+    <message>
         <source>every occurrence where it was after the refused %1</source>
         <translation>varje förekomst där det var efter den avvisade %1</translation>
     </message>
@@ -46124,6 +47412,10 @@ ament_package()
     <message>
         <source>every project is public, from its first save</source>
         <translation>varje projekt är offentligt, från det första sparandet</translation>
+    </message>
+    <message>
+        <source>every solid valid</source>
+        <translation>alla solider giltiga</translation>
     </message>
     <message>
         <source>every solid, surface and mesh taken</source>
@@ -46310,10 +47602,6 @@ ament_package()
         <translation>extra fält</translation>
     </message>
     <message>
-        <source>extrude distance must be greater than zero, got %1</source>
-        <translation>extrudera avståndet måste vara större än noll, fick %1</translation>
-    </message>
-    <message>
         <source>extrude distance must not be zero</source>
         <translation>extrudera avståndet får inte vara noll</translation>
     </message>
@@ -46470,6 +47758,10 @@ ament_package()
         <translation>yta %1 hittades inte</translation>
     </message>
     <message>
+        <source>face %1 of %2 cannot be laid flat: %3</source>
+        <translation>yta %1 på %2 kan inte läggas platt: %3</translation>
+    </message>
+    <message>
         <source>face %1 of %2 is not there at the timeline marker: %3</source>
         <translation>yta %1 av %2 är inte där vid tidslinjen markör: %3</translation>
     </message>
@@ -46556,6 +47848,10 @@ ament_package()
     <message>
         <source>face centroids</source>
         <translation>ansiktscentrum</translation>
+    </message>
+    <message>
+        <source>face colors not set (no face of the body where the file has it): %1</source>
+        <translation>ytfärger har inte ställts in (kroppen har ingen yta där filen anger den): %1</translation>
     </message>
     <message>
         <source>face cones</source>
@@ -46714,6 +48010,10 @@ ament_package()
         <translation>ytorna vid kanterna på arket lutar upp till %1 grader av vinkel mot det: arket skärs vinkelrätt mot sina ytor där, längs kanterna av den valda sidans sida</translation>
     </message>
     <message>
+        <source>faces laid flat</source>
+        <translation>ytor utlagda platt</translation>
+    </message>
+    <message>
         <source>faces laid flat by triangulation are converted on their own: bend and rip edges join flat faces only</source>
         <translation>ytor som lagts platta genom triangulering konverteras på egen hand: böj- och rivkanter sammanfogar endast plana ytor</translation>
     </message>
@@ -46818,6 +48118,10 @@ ament_package()
         <translation>facetterad brep</translation>
     </message>
     <message>
+        <source>failed in the file, suppressed; it does not build here either; not built or checked against the file&apos;s history</source>
+        <translation>misslyckades i filen, undertryckt; byggs inte heller här; varken byggd eller kontrollerad mot filens historik</translation>
+    </message>
+    <message>
         <source>failed in the file: it names the operation of an item before it, so the file&apos;s history holds none of its own (its state is the state before it), which none of its definitions reproduces</source>
         <translation>misslyckades i filen: det namnger åtgärden för ett objekt före den, så filens historik har ingen egen (dess tillstånd är tillståndet före den), som ingen av dess definitioner reproducerar</translation>
     </message>
@@ -46886,6 +48190,10 @@ ament_package()
         <translation>funktionsnamn %1 används mer än en gång</translation>
     </message>
     <message>
+        <source>feature of an unknown type</source>
+        <translation>funktion av okänd typ</translation>
+    </message>
+    <message>
         <source>features added: %1</source>
         <translation>Tillagda funktioner: %1</translation>
     </message>
@@ -46908,6 +48216,14 @@ ament_package()
     <message>
         <source>features of other components change bodies of %1: its history cannot be discarded while they do</source>
         <translation>funktioner i andra komponenter ändra kroppar av %1: dess historia kan inte kastas medan de gör</translation>
+    </message>
+    <message>
+        <source>features of the history could not be replayed: the stored bodies come in</source>
+        <translation>funktioner i historiken kunde inte spelas upp igen: de lagrade kropparna tas in</translation>
+    </message>
+    <message>
+        <source>features that change the bodies are not translated yet</source>
+        <translation>funktioner som ändrar kropparna översätts inte ännu</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;acknowledged_warning&quot; must be a string</source>
@@ -47334,6 +48650,10 @@ ament_package()
         <translation>för metall</translation>
     </message>
     <message>
+        <source>foreign geometry</source>
+        <translation>främmande geometri</translation>
+    </message>
+    <message>
         <source>form: a library&apos;s component is not inserted yet; component, occurrence, parameters and config are for an inserted one</source>
         <translation>form: ett biblioteks komponent är inte införd ännu; komponent, förekomst, parametrar och config är för en infogad en</translation>
     </message>
@@ -47396,6 +48716,14 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>formad böj %1: en yta löper inte från det</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend leaves no room for it; make the corner gap smaller</source>
+        <translation>formad böjning %1: en rivning där väggar möts utan böjning lämnar inget utrymme för den; gör hörnspalten mindre</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
+        <translation>formad böjning %1: en rivning där väggar möts utan böjning skulle ta hela den; gör hörnspalten mindre</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -47480,6 +48808,10 @@ ament_package()
     <message>
         <source>free curves: no curves are given</source>
         <translation>fria kurvor: inga kurvor anges</translation>
+    </message>
+    <message>
+        <source>free edge</source>
+        <translation>fri kant</translation>
     </message>
     <message>
         <source>free edge of %1 of %2</source>
@@ -48098,6 +49430,10 @@ ament_package()
         <translation>höjd datum %1 är inte känd</translation>
     </message>
     <message>
+        <source>held ends of curves on faces</source>
+        <translation>låsta ändar hos kurvor på ytor</translation>
+    </message>
+    <message>
         <source>held parallel, the two moving faces of a center are both planar or both cylindrical</source>
         <translation>hålls parallellt, de två rörliga ytorna av ett centrum är båda plana eller båda cylindriska</translation>
     </message>
@@ -48362,6 +49698,22 @@ ament_package()
         <translation>images[%1]: bildens SHA-256 är %2, inte %3</translation>
     </message>
     <message>
+        <source>imploded data copying from before its start</source>
+        <translation>implode-data som kopierar från före sin början</translation>
+    </message>
+    <message>
+        <source>imploded data ending before its end code</source>
+        <translation>implode-data som slutar före sin slutkod</translation>
+    </message>
+    <message>
+        <source>imploded data too large</source>
+        <translation>för stora implode-data</translation>
+    </message>
+    <message>
+        <source>imploded data with a code too long</source>
+        <translation>implode-data med för lång kod</translation>
+    </message>
+    <message>
         <source>import notes</source>
         <translation>importera anteckningar</translation>
     </message>
@@ -48402,12 +49754,28 @@ ament_package()
         <translation>import_rvt behöver en &quot;sökväg&quot;</translation>
     </message>
     <message>
+        <source>import_sldprt needs a &quot;path&quot;</source>
+        <translation>import_sldprt behöver en &quot;path&quot;</translation>
+    </message>
+    <message>
         <source>import_solidcraft needs a &quot;path&quot;</source>
         <translation>import_solidcraft behöver en &quot;sökväg&quot;</translation>
     </message>
     <message>
         <source>imported bodies</source>
         <translation>importerade kroppar</translation>
+    </message>
+    <message>
+        <source>imported body</source>
+        <translation>importerad kropp</translation>
+    </message>
+    <message>
+        <source>imported feature</source>
+        <translation>importerad funktion</translation>
+    </message>
+    <message>
+        <source>imported features</source>
+        <translation>importerade funktioner</translation>
     </message>
     <message>
         <source>in a group&apos;s definition (not placed where it is)</source>
@@ -48550,6 +49918,10 @@ ament_package()
         <translation>inline tagg %1 matchar inte referens %2 vid %3</translation>
     </message>
     <message>
+        <source>inner boundary length %1 mm</source>
+        <translation>inre gränsens längd %1 mm</translation>
+    </message>
+    <message>
         <source>inner diameter %1 mm</source>
         <translation>innerdiameter %1 mm</translation>
     </message>
@@ -48590,6 +49962,10 @@ ament_package()
         <translation>Inmatningar i andra dokument som hittats</translation>
     </message>
     <message>
+        <source>inputs it lost: </source>
+        <translation>förlorade indata: </translation>
+    </message>
+    <message>
         <source>inputs not decoded: %1 of %2 checked against the history</source>
         <translation>ingångar inte avkodas: %1 av %2 kontrolleras mot historien</translation>
     </message>
@@ -48624,6 +50000,10 @@ ament_package()
     <message>
         <source>inside a component of another document</source>
         <translation>inuti en komponent i ett annat dokument</translation>
+    </message>
+    <message>
+        <source>inside wall thickness</source>
+        <translation>innerväggens tjocklek</translation>
     </message>
     <message>
         <source>integer coding cut short</source>
@@ -48982,8 +50362,16 @@ ament_package()
         <translation>det ändrade ingen kropp av sin egen komponent; dess förändring i en annan komponent är %1</translation>
     </message>
     <message>
+        <source>it changed nothing in the stored bodies (it failed in the file): it comes in suppressed</source>
+        <translation>den ändrade inget i de lagrade kropparna (den misslyckades i filen): den tas in undertryckt</translation>
+    </message>
+    <message>
         <source>it changes the sheet other than by holes and cuts through its thickness from the front</source>
         <translation>det ändrar arket annat än genom hål och skär igenom dess tjocklek från framsidan</translation>
+    </message>
+    <message>
+        <source>it combines %1 bodies of the %2 the history made</source>
+        <translation>den kombinerar %1 av de %2 kroppar som historiken gjorde</translation>
     </message>
     <message>
         <source>it converts several picked faces, where MitCad&apos;s Convert to Sheet Metal starts from one face</source>
@@ -49000,6 +50388,10 @@ ament_package()
     <message>
         <source>it copies feature %1, which the file does not have</source>
         <translation>det kopierar funktion %1, som filen inte har</translation>
+    </message>
+    <message>
+        <source>it could not be built</source>
+        <translation>den kunde inte byggas</translation>
     </message>
     <message>
         <source>it could not be read</source>
@@ -49086,6 +50478,14 @@ ament_package()
         <translation>det säger inte vilken typ av verktyg det är</translation>
     </message>
     <message>
+        <source>it fills the volume of surfaces no knit before it closed</source>
+        <translation>den fyller volymen av ytor som ingen tidigare ihopsyning slöt</translation>
+    </message>
+    <message>
+        <source>it fills the volume of the surfaces the knit before it closed: the knit&apos;s solid</source>
+        <translation>den fyller volymen av ytorna som den föregående ihopsyningen slöt: ihopsyningens solid</translation>
+    </message>
+    <message>
         <source>it fits %1 × %2, the member is %3 × %4</source>
         <translation>Det passar %1 × %2, medlemmen är %3 × %4</translation>
     </message>
@@ -49132,6 +50532,10 @@ ament_package()
     <message>
         <source>it has extra bytes after its zlib data</source>
         <translation>det har extra byte efter dess zlib-data</translation>
+    </message>
+    <message>
+        <source>it has fewer control points than it says</source>
+        <translation>den har färre styrpunkter än den anger</translation>
     </message>
     <message>
         <source>it has fewer than five points</source>
@@ -49478,6 +50882,10 @@ ament_package()
         <translation>det håller ytor av fördjupningar som gravyrer av panelerna runt dem, som MitCad: s Konvertera till Sheet Metal inte tar</translation>
     </message>
     <message>
+        <source>it knits fewer than two bodies</source>
+        <translation>den syr ihop färre än två kroppar</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>det länkar %1, som inte har någon geometri att placera</translation>
     </message>
@@ -49516,6 +50924,10 @@ ament_package()
     <message>
         <source>it moves %1 itself, which would leave its component</source>
         <translation>det flyttar %1 själv, vilket skulle lämna sin komponent</translation>
+    </message>
+    <message>
+        <source>it moves a part inside a component of another document, whose occurrence is flexible for it, as the file&apos;s relationship does</source>
+        <translation>den flyttar en del inuti en komponent i ett annat dokument, vars förekomst är flexibel för den, som filens relation gör</translation>
     </message>
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
@@ -49622,6 +51034,10 @@ ament_package()
         <translation>det tar en linje från axeln på en yta, vars riktning komponentens axlar sätter</translation>
     </message>
     <message>
+        <source>it thickens a surface no surface offset before it made</source>
+        <translation>den förtjockar en yta som ingen tidigare ytförskjutning gjorde</translation>
+    </message>
+    <message>
         <source>it took away %1</source>
         <translation>det tog bort %1</translation>
     </message>
@@ -49640,6 +51056,10 @@ ament_package()
     <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>det använder en kropp av en utbytt komponent som ersättningen inte har; ge den en annan kropp</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: which of the sketch&apos;s contours it uses is not read, it is given the whole sketch</source>
+        <translation>den använder en skiss som en tidigare funktion också använder: vilka av skissens konturer den använder läses inte, den får hela skissen</translation>
     </message>
     <message>
         <source>it uses geometry that is missing</source>
@@ -49728,6 +51148,10 @@ ament_package()
     <message>
         <source>its %1 is not a file</source>
         <translation>dess %1 är inte en fil</translation>
+    </message>
+    <message>
+        <source>its %1 is not a path MitCad takes</source>
+        <translation>dess %1 är ingen sökväg som MitCad accepterar</translation>
     </message>
     <message>
         <source>its %1 is not at the point it refers to</source>
@@ -49824,6 +51248,10 @@ ament_package()
     <message>
         <source>its %1 was not read</source>
         <translation>dess %1 var inte läst</translation>
+    </message>
+    <message>
+        <source>its %1 was on a component inside the replaced one that the replacement has no counterpart for; the drawing reports it as not found until it is picked again</source>
+        <translation>dess %1 fanns på en komponent inuti den ersatta, som ersättningen saknar motsvarighet till; ritningen rapporterar det som ej hittat tills det väljs igen</translation>
     </message>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
@@ -49954,6 +51382,10 @@ ament_package()
         <translation>dess axel finns bland skissens linjer</translation>
     </message>
     <message>
+        <source>its axis is not read: it is looked for among its sketch&apos;s lines and the origin axes</source>
+        <translation>axeln läses inte: den söks bland skissens linjer och origoaxlarna</translation>
+    </message>
+    <message>
         <source>its axis on the assembly</source>
         <translation>sin axel på enheten</translation>
     </message>
@@ -49990,8 +51422,32 @@ ament_package()
         <translation>dess bas når under ytan, vilket MitCad: s snap fit inte tar</translation>
     </message>
     <message>
+        <source>its bend does not run along the sheet&apos;s width</source>
+        <translation>bockningen går inte längs plåtens bredd</translation>
+    </message>
+    <message>
+        <source>its bend was not seen on the stored bodies</source>
+        <translation>bockningen syntes inte på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s cylinders are not of one radius</source>
+        <translation>bockningens cylindrar har inte samma radie</translation>
+    </message>
+    <message>
+        <source>its bend&apos;s radius is no value the file keeps</source>
+        <translation>bockningsradien är inget värde som filen lagrar</translation>
+    </message>
+    <message>
         <source>its bends were not decoded</source>
         <translation>dess böjningar avkodades inte</translation>
+    </message>
+    <message>
+        <source>its bends&apos; cylinders on the stored bodies are not of one radius</source>
+        <translation>bockningarnas cylindrar på de lagrade kropparna har inte samma radie</translation>
+    </message>
+    <message>
+        <source>its bends&apos; radius is no value the file keeps</source>
+        <translation>bockningarnas radie är inget värde som filen lagrar</translation>
     </message>
     <message>
         <source>its bends&apos; slot holds no face</source>
@@ -50026,12 +51482,20 @@ ament_package()
         <translation>dess kroppar kommer från %1, som inte importerades (dess fil hittades inte bland referenserna)</translation>
     </message>
     <message>
+        <source>its bodies come from another design, whose file was not found among the references</source>
+        <translation>dess kroppar kommer från en annan design, vars fil inte hittades bland referenserna</translation>
+    </message>
+    <message>
         <source>its bodies were not decoded</source>
         <translation>dess kroppar avkodades inte</translation>
     </message>
     <message>
         <source>its bodies were not decoded (no history to find them)</source>
         <translation>dess kroppar avkodades inte (ingen historia för att hitta dem)</translation>
+    </message>
+    <message>
+        <source>its bodies were not read</source>
+        <translation>kropparna lästes inte</translation>
     </message>
     <message>
         <source>its body</source>
@@ -50186,6 +51650,10 @@ ament_package()
         <translation>dess mittlinje drar ingen rak linje</translation>
     </message>
     <message>
+        <source>its chain of %1 lines does not fit its %2 bends</source>
+        <translation>kedjan med %1 linjer passar inte de %2 bockningarna</translation>
+    </message>
+    <message>
         <source>its change differs from the file&apos;s by %1 mm³, more than its faces account for (%2 mm³)</source>
         <translation>dess förändring skiljer sig från filens med %1 mm³, mer än dess ytor står för (%2 mm³)</translation>
     </message>
@@ -50214,6 +51682,10 @@ ament_package()
         <translation>dess komponent är inte placerad</translation>
     </message>
     <message>
+        <source>its component list is damaged (%1)</source>
+        <translation>komponentlistan är skadad (%1)</translation>
+    </message>
+    <message>
         <source>its component was not made</source>
         <translation>dess komponent var inte gjord</translation>
     </message>
@@ -50224,6 +51696,22 @@ ament_package()
     <message>
         <source>its components are not known</source>
         <translation>dess komponenter är inte kända</translation>
+    </message>
+    <message>
+        <source>its components could not be told apart (they share a placement)</source>
+        <translation>komponenterna kunde inte särskiljas (de delar placering)</translation>
+    </message>
+    <message>
+        <source>its compressed data is cut short</source>
+        <translation>komprimerade data är avkortade</translation>
+    </message>
+    <message>
+        <source>its compressed data is damaged</source>
+        <translation>komprimerade data är skadade</translation>
+    </message>
+    <message>
+        <source>its configuration</source>
+        <translation>dess konfiguration</translation>
     </message>
     <message>
         <source>its connectors are %1 mm apart across their z axis where the file places the parts</source>
@@ -50260,6 +51748,10 @@ ament_package()
     <message>
         <source>its coordinates follow parameters in world coordinates, and the component is placed elsewhere</source>
         <translation>dess koordinater följer parametrar i världskoordinater, och komponenten är placerad någon annanstans</translation>
+    </message>
+    <message>
+        <source>its copies are not in the stored bodies</source>
+        <translation>kopiorna finns inte i de lagrade kropparna</translation>
     </message>
     <message>
         <source>its copies are placed by their sources&apos; placements in another component, which MitCad&apos;s move does not take</source>
@@ -50318,6 +51810,38 @@ ament_package()
         <translation>dess räkning lästes inte</translation>
     </message>
     <message>
+        <source>its counterbore depth was not read</source>
+        <translation>den cylindriska försänkningens djup lästes inte</translation>
+    </message>
+    <message>
+        <source>its countersink angle was not read</source>
+        <translation>den koniska försänkningens vinkel lästes inte</translation>
+    </message>
+    <message>
+        <source>its curve does not go round its axis</source>
+        <translation>kurvan går inte runt sin axel</translation>
+    </message>
+    <message>
+        <source>its curve has no axis it turns about</source>
+        <translation>kurvan har ingen axel som den vrider sig kring</translation>
+    </message>
+    <message>
+        <source>its curve is not a helix of one pitch and radius: not translated yet</source>
+        <translation>kurvan är ingen helix med en stigning och en radie: översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>its curve is not one piece</source>
+        <translation>kurvan är inte sammanhängande</translation>
+    </message>
+    <message>
+        <source>its curve starts on its axis</source>
+        <translation>kurvan börjar på sin axel</translation>
+    </message>
+    <message>
+        <source>its curve was not read</source>
+        <translation>kurvan lästes inte</translation>
+    </message>
+    <message>
         <source>its curves were not decoded</source>
         <translation>dess kurvor avkodades inte</translation>
     </message>
@@ -50370,12 +51894,20 @@ ament_package()
         <translation>dess avkodade data överskrider %1 byte</translation>
     </message>
     <message>
+        <source>its definition does not read</source>
+        <translation>dess definition går inte att läsa</translation>
+    </message>
+    <message>
         <source>its definition was not evaluated in its share of the item&apos;s time</source>
         <translation>dess definition utvärderades inte i sin andel av objektets tid</translation>
     </message>
     <message>
         <source>its definition was not evaluated in the time it is given</source>
         <translation>dess definition utvärderades inte i den tid det ges</translation>
+    </message>
+    <message>
+        <source>its degree is out of range</source>
+        <translation>graden ligger utanför giltigt intervall</translation>
     </message>
     <message>
         <source>its depth is zero</source>
@@ -50408,6 +51940,10 @@ ament_package()
     <message>
         <source>its design has no bodies to show</source>
         <translation>dess design har inga kroppar att visa</translation>
+    </message>
+    <message>
+        <source>its diameter was not read</source>
+        <translation>diametern lästes inte</translation>
     </message>
     <message>
         <source>its dimension is a driven one</source>
@@ -50454,12 +51990,20 @@ ament_package()
         <translation>dess riktning var på en komponent inuti den utbytta; riktningen är förlorad, och leden misslyckas tills det ges en ny</translation>
     </message>
     <message>
+        <source>its directions were not read</source>
+        <translation>riktningarna lästes inte</translation>
+    </message>
+    <message>
         <source>its distance was not decoded</source>
         <translation>dess avstånd avkodades inte</translation>
     </message>
     <message>
         <source>its distance was not measured</source>
         <translation>dess avstånd mättes inte</translation>
+    </message>
+    <message>
+        <source>its distance was not read</source>
+        <translation>avståndet lästes inte</translation>
     </message>
     <message>
         <source>its double bend&apos;s axis and direction are parallel</source>
@@ -50578,6 +52122,14 @@ ament_package()
         <translation>dess kanter avkodades inte, och ingen kant på reprisen är borta i nästa historiktillstånd</translation>
     </message>
     <message>
+        <source>its edges were not found on the stored bodies</source>
+        <translation>kanterna hittades inte på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>its edges were not found on the stored bodies (its faces there: %1)</source>
+        <translation>kanterna hittades inte på de lagrade kropparna (dess ytor där: %1)</translation>
+    </message>
+    <message>
         <source>its edited profile across its width, within its footprint</source>
         <translation>sin redigerade profil över bredden, inom sitt fotavtryck</translation>
     </message>
@@ -50588,6 +52140,14 @@ ament_package()
     <message>
         <source>its embedded wall&apos;s extent</source>
         <translation>dess inbäddade väggs omfattning</translation>
+    </message>
+    <message>
+        <source>its end condition (up to a face, a vertex or the next face) is not translated yet</source>
+        <translation>slutvillkoret (upp till en yta, en hörnpunkt eller nästa yta) översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>its end condition was not read</source>
+        <translation>slutvillkoret lästes inte</translation>
     </message>
     <message>
         <source>its end cuts cross</source>
@@ -50670,6 +52230,10 @@ ament_package()
         <translation>dess ytor är</translation>
     </message>
     <message>
+        <source>its faces are not on the stored bodies</source>
+        <translation>ytorna finns inte på de lagrade kropparna</translation>
+    </message>
+    <message>
         <source>its faces are not the file&apos;s beyond %1: %2</source>
         <translation>dess ytor är inte filen bortom %1: %2</translation>
     </message>
@@ -50682,8 +52246,32 @@ ament_package()
         <translation>dess ytor täcks inte</translation>
     </message>
     <message>
+        <source>its faces do not lie on its sketch plane: its side is not read</source>
+        <translation>ytorna ligger inte i skissplanet: sidan läses inte</translation>
+    </message>
+    <message>
         <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
         <translation>dess ytor är vända åt andra hållet från FreeCAD:s (signerad volym %1 mot FreeCAD: s %2)</translation>
+    </message>
+    <message>
+        <source>its faces lean both ways from the neutral plane: one pull direction does not draft them</source>
+        <translation>ytorna lutar åt båda håll från neutralplanet: en enda dragriktning ger dem inte släppning</translation>
+    </message>
+    <message>
+        <source>its faces lie on both sides of its sketch</source>
+        <translation>ytorna ligger på båda sidor om skissen</translation>
+    </message>
+    <message>
+        <source>its faces moved differently: its motion is not read</source>
+        <translation>ytorna flyttades olika: rörelsen läses inte</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show a plate&apos;s two sides: its thickness is not read</source>
+        <translation>ytorna på de lagrade kropparna visar inte en plattas två sidor: tjockleken läses inte</translation>
+    </message>
+    <message>
+        <source>its faces on the stored bodies do not show its side</source>
+        <translation>ytorna på de lagrade kropparna visar inte sidan</translation>
     </message>
     <message>
         <source>its faces share %1 edges in the history state</source>
@@ -50700,6 +52288,10 @@ ament_package()
     <message>
         <source>its faces sized to the thread&apos;s diameter by a tube</source>
         <translation>dess ytor dimensionerade till gängans diameter av ett rör</translation>
+    </message>
+    <message>
+        <source>its faces sized to the thread&apos;s diameter up to the cones at their ends</source>
+        <translation>dess ytor dimensionerade efter gängans diameter upp till konerna i deras ändar</translation>
     </message>
     <message>
         <source>its faces were not decoded</source>
@@ -50722,6 +52314,10 @@ ament_package()
         <translation>dess ytor lästes inte</translation>
     </message>
     <message>
+        <source>its faces&apos; distance is no sheet thickness the file keeps: a plate is not what it made</source>
+        <translation>ytornas avstånd är ingen plåttjocklek som filen lagrar: den gjorde inte en platta</translation>
+    </message>
+    <message>
         <source>its far end ends inside</source>
         <translation>dess långa ände slutar inuti</translation>
     </message>
@@ -50732,6 +52328,14 @@ ament_package()
     <message>
         <source>its favorite</source>
         <translation>Visa dess favorit</translation>
+    </message>
+    <message>
+        <source>its feature id was not read</source>
+        <translation>funktions-id lästes inte</translation>
+    </message>
+    <message>
+        <source>its feature is gone</source>
+        <translation>dess funktion finns inte längre</translation>
     </message>
     <message>
         <source>its features made no body</source>
@@ -50772,6 +52376,10 @@ ament_package()
     <message>
         <source>its format is not %1</source>
         <translation>dess format är inte %1</translation>
+    </message>
+    <message>
+        <source>its four sides are not two on each of two components</source>
+        <translation>de fyra sidorna är inte två på var och en av två komponenter</translation>
     </message>
     <message>
         <source>its frame is not the file&apos;s</source>
@@ -50902,12 +52510,28 @@ ament_package()
         <translation>dess slag var inte läst</translation>
     </message>
     <message>
+        <source>its knots and multiplicities do not match</source>
+        <translation>knutarna och multipliciteterna stämmer inte överens</translation>
+    </message>
+    <message>
+        <source>its knots decrease</source>
+        <translation>knutarna minskar</translation>
+    </message>
+    <message>
+        <source>its knots do not fit its control points</source>
+        <translation>knutarna passar inte styrpunkterna</translation>
+    </message>
+    <message>
         <source>its knots do not fit its poles</source>
         <translation>dess knutar passar inte till dess stolpar</translation>
     </message>
     <message>
         <source>its landing type is not read</source>
         <translation>dess landningstyp är inte läst</translation>
+    </message>
+    <message>
+        <source>its length %1 mm is no value the file keeps</source>
+        <translation>längden %1 mm är inget värde som filen lagrar</translation>
     </message>
     <message>
         <source>its length is measured from no virtual sharp of the bend</source>
@@ -50946,12 +52570,24 @@ ament_package()
         <translation>dess linje</translation>
     </message>
     <message>
+        <source>its line %1 is not in its sketch</source>
+        <translation>linjen %1 finns inte i skissen</translation>
+    </message>
+    <message>
         <source>its line has no direction</source>
         <translation>dess linje har ingen riktning</translation>
     </message>
     <message>
+        <source>its line is not in its sketch</source>
+        <translation>linjen finns inte i skissen</translation>
+    </message>
+    <message>
         <source>its line was not read</source>
         <translation>raden lästes inte</translation>
+    </message>
+    <message>
+        <source>its lines were not decoded</source>
+        <translation>linjerna avkodades inte</translation>
     </message>
     <message>
         <source>its lines&apos; sketch is in another component</source>
@@ -51006,8 +52642,16 @@ ament_package()
         <translation>dess materiella riktning avkodades inte</translation>
     </message>
     <message>
+        <source>its material is not on one side of its lines</source>
+        <translation>materialet ligger inte på en sida av linjerna</translation>
+    </message>
+    <message>
         <source>its material lies `%1` the faces, where MitCad&apos;s Convert to Sheet Metal keeps it behind the face</source>
         <translation>dess material ligger `%1` ytorna, där MitCad: s Konvertera till Sheet Metal håller det bakom ytan</translation>
+    </message>
+    <message>
+        <source>its material&apos;s side was not decoded</source>
+        <translation>materialets sida avkodades inte</translation>
     </message>
     <message>
         <source>its member did not come in</source>
@@ -51076,6 +52720,10 @@ ament_package()
     <message>
         <source>its neighbor&apos;s type gives no mullion profile</source>
         <translation>dess granne typ ger ingen mullion profil</translation>
+    </message>
+    <message>
+        <source>its neutral plane was not read</source>
+        <translation>neutralplanet lästes inte</translation>
     </message>
     <message>
         <source>its new component is not in the design</source>
@@ -51182,6 +52830,10 @@ ament_package()
         <translation>dess öppning i väggen %1 är inte skuren: %2</translation>
     </message>
     <message>
+        <source>its operation (%1) is not translated yet</source>
+        <translation>operationen (%1) översätts inte ännu</translation>
+    </message>
+    <message>
         <source>its origin is not three numbers</source>
         <translation>dess ursprung är inte tre nummer</translation>
     </message>
@@ -51192,6 +52844,10 @@ ament_package()
     <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>dess andra ytor trådar börjar i slutet närmast deras picks</translation>
+    </message>
+    <message>
+        <source>its outer surface lies %1 mm beyond the end wall&apos;s end: only the material inside is read</source>
+        <translation>dess yttre yta ligger %1 mm bortom gavelväggens ände: bara materialet innanför läses</translation>
     </message>
     <message>
         <source>its own %1 links are not followed</source>
@@ -51250,6 +52906,10 @@ ament_package()
         <translation>dess bana är inte en bana i projektet</translation>
     </message>
     <message>
+        <source>its path is not a sketch, a helix or a composite curve</source>
+        <translation>banan är varken en skiss, en helix eller en sammansatt kurva</translation>
+    </message>
+    <message>
         <source>its path is not read</source>
         <translation>dess sökväg är inte läst</translation>
     </message>
@@ -51286,6 +52946,10 @@ ament_package()
         <translation>dess banans kurvor läser inte alla (%1)</translation>
     </message>
     <message>
+        <source>its path&apos;s sketch has no curves</source>
+        <translation>banans skiss har inga kurvor</translation>
+    </message>
+    <message>
         <source>its pick is not a planar face or a datum plane</source>
         <translation>dess val är inte en plan yta eller ett datumplan</translation>
     </message>
@@ -51296,6 +52960,10 @@ ament_package()
     <message>
         <source>its pick is not there: %1</source>
         <translation>dess val är inte där: %1</translation>
+    </message>
+    <message>
+        <source>its pieces do not join end to end</source>
+        <translation>styckena ansluter inte ände mot ände</translation>
     </message>
     <message>
         <source>its place is not a point</source>
@@ -51326,8 +52994,20 @@ ament_package()
         <translation>dess placering på planet</translation>
     </message>
     <message>
+        <source>its placement sketch was not read</source>
+        <translation>placeringsskissen lästes inte</translation>
+    </message>
+    <message>
+        <source>its plane faces the other way</source>
+        <translation>dess plan vetter åt andra hållet</translation>
+    </message>
+    <message>
         <source>its plane has no extent</source>
         <translation>dess plan har ingen omfattning</translation>
+    </message>
+    <message>
+        <source>its plane is not this sketch&apos;s (%1 mm off)</source>
+        <translation>dess plan är inte den här skissens (%1 mm fel)</translation>
     </message>
     <message>
         <source>its plane on the assembly</source>
@@ -51336,6 +53016,10 @@ ament_package()
     <message>
         <source>its plane was not read</source>
         <translation>dess plan var inte läst</translation>
+    </message>
+    <message>
+        <source>its plane was not read (a face of the body, whose geometry the file does not keep there)</source>
+        <translation>planet lästes inte (en yta på kroppen, vars geometri filen inte lagrar där)</translation>
     </message>
     <message>
         <source>its plane, another component&apos;s</source>
@@ -51422,6 +53106,10 @@ ament_package()
         <translation>dess profil har ingen sluten slinga</translation>
     </message>
     <message>
+        <source>its profile has no curve</source>
+        <translation>profilen har ingen kurva</translation>
+    </message>
+    <message>
         <source>its profile is %1 sketch texts the file no longer has%2</source>
         <translation>dess profil är %1 skisstexter filen har inte längre%2</translation>
     </message>
@@ -51436,6 +53124,10 @@ ament_package()
     <message>
         <source>its profile is not found in the section drawn on the line</source>
         <translation>dess profil finns inte i den sektion som ritas på linjen</translation>
+    </message>
+    <message>
+        <source>its profile is the face as the file keeps it: the face picked is no longer in the design</source>
+        <translation>dess profil är ytan så som filen behåller den: den valda ytan finns inte längre i designen</translation>
     </message>
     <message>
         <source>its profile lies in none of its sketches</source>
@@ -51472,6 +53164,18 @@ ament_package()
     <message>
         <source>its profile&apos;s family is not read</source>
         <translation>profilens familj är inte läst</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first arc has no radius</source>
+        <translation>profilens första båge har ingen radie</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s first line has no length</source>
+        <translation>profilens första linje har ingen längd</translation>
+    </message>
+    <message>
+        <source>its profile&apos;s sketch was not read</source>
+        <translation>profilens skiss lästes inte</translation>
     </message>
     <message>
         <source>its profile&apos;s x to the %1 of its path, its y %2 (by its %3)</source>
@@ -51524,6 +53228,10 @@ ament_package()
     <message>
         <source>its record was not decoded</source>
         <translation>dess post avkodades inte</translation>
+    </message>
+    <message>
+        <source>its record was not read</source>
+        <translation>posten lästes inte</translation>
     </message>
     <message>
         <source>its rectangle</source>
@@ -51654,6 +53362,14 @@ ament_package()
         <translation>dess sparade mesh: %1</translation>
     </message>
     <message>
+        <source>its second count was not read</source>
+        <translation>det andra antalet lästes inte</translation>
+    </message>
+    <message>
+        <source>its second direction or taper is not read: only its first side is taken</source>
+        <translation>den andra riktningen eller avsmalningen läses inte: bara den första sidan tas</translation>
+    </message>
+    <message>
         <source>its section does not evaluate</source>
         <translation>dess avsnitt utvärderar inte</translation>
     </message>
@@ -51714,6 +53430,10 @@ ament_package()
         <translation>dess ark kropp avkodades inte, och det finns flera</translation>
     </message>
     <message>
+        <source>its sheet has no chain</source>
+        <translation>plåten har ingen kedja</translation>
+    </message>
+    <message>
         <source>its sheet has no rules</source>
         <translation>dess ark har inga regler</translation>
     </message>
@@ -51728,6 +53448,14 @@ ament_package()
     <message>
         <source>its side byte %1 is not known</source>
         <translation>dess sidobyte %1 är inte känd</translation>
+    </message>
+    <message>
+        <source>its side was not seen on the stored bodies: inwards is taken</source>
+        <translation>sidan syntes inte på de lagrade kropparna: inåt antas</translation>
+    </message>
+    <message>
+        <source>its sides along the edge were not seen within the sheet&apos;s width (%1 in %2..%3)</source>
+        <translation>sidorna längs kanten syntes inte inom plåtens bredd (%1 i %2..%3)</translation>
     </message>
     <message>
         <source>its sides start in different components</source>
@@ -51752,6 +53480,10 @@ ament_package()
     <message>
         <source>its sketch did not evaluate</source>
         <translation>dess skiss utvärderade inte</translation>
+    </message>
+    <message>
+        <source>its sketch has no drawn curves</source>
+        <translation>skissen har inga ritade kurvor</translation>
     </message>
     <message>
         <source>its sketch has no line `%1`</source>
@@ -51816,6 +53548,10 @@ ament_package()
     <message>
         <source>its source was removed</source>
         <translation>dess källa togs bort</translation>
+    </message>
+    <message>
+        <source>its spacing was not read</source>
+        <translation>delningen lästes inte</translation>
     </message>
     <message>
         <source>its splitting tool was not decoded</source>
@@ -51946,6 +53682,18 @@ ament_package()
         <translation>texten är tom</translation>
     </message>
     <message>
+        <source>its thickness and side from its faces on the stored bodies</source>
+        <translation>tjocklek och sida från dess ytor på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>its thickness is not read</source>
+        <translation>tjockleken läses inte</translation>
+    </message>
+    <message>
+        <source>its thickness was not decoded</source>
+        <translation>tjockleken avkodades inte</translation>
+    </message>
+    <message>
         <source>its thickness was not read</source>
         <translation>dess tjocklek lästes inte</translation>
     </message>
@@ -51986,8 +53734,16 @@ ament_package()
         <translation>dess tid måste vara större än 0 och högst %1 sekunder</translation>
     </message>
     <message>
+        <source>its tool is not a sketch&apos;s curves: a split by faces is not translated yet</source>
+        <translation>verktyget är inte kurvor i en skiss: delning med ytor översätts inte ännu</translation>
+    </message>
+    <message>
         <source>its tool was not decoded</source>
         <translation>dess verktyg avkodades inte</translation>
+    </message>
+    <message>
+        <source>its tools as the file keeps them: the items that made them are no longer in the design</source>
+        <translation>dess verktyg så som filen behåller dem: de objekt som skapade dem finns inte längre i konstruktionen</translation>
     </message>
     <message>
         <source>its top follows %1&apos;s lower surface</source>
@@ -52016,6 +53772,10 @@ ament_package()
     <message>
         <source>its transform is not a rotation</source>
         <translation>dess transform är inte en rotation</translation>
+    </message>
+    <message>
+        <source>its transform was not read</source>
+        <translation>transformationen lästes inte</translation>
     </message>
     <message>
         <source>its tread %1 is not deeper than its nosing profile (%2 mm)</source>
@@ -52142,16 +53902,60 @@ ament_package()
         <translation>dess vägg kom in som %1</translation>
     </message>
     <message>
+        <source>its wall square to the end wall was not seen on the stored bodies</source>
+        <translation>väggen vinkelrät mot gavelväggen syntes inte på de lagrade kropparna</translation>
+    </message>
+    <message>
         <source>its wall thickness was not decoded</source>
         <translation>dess väggtjocklek avkodades inte</translation>
+    </message>
+    <message>
+        <source>its wall thickness was not read</source>
+        <translation>väggtjockleken lästes inte</translation>
+    </message>
+    <message>
+        <source>its wall was not found on the stored bodies</source>
+        <translation>väggen hittades inte på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s far end was not seen on the stored bodies</source>
+        <translation>väggens bortre ände syntes inte på de lagrade kropparna</translation>
     </message>
     <message>
         <source>its wall&apos;s location line has no length</source>
         <translation>dess väggs platslinje har ingen längd</translation>
     </message>
     <message>
+        <source>its wall&apos;s side is not told apart on the stored bodies</source>
+        <translation>väggens sida går inte att särskilja på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>its walls are not of one thickness</source>
+        <translation>väggarna har inte samma tjocklek</translation>
+    </message>
+    <message>
         <source>its walls cannot be made square to the sheet, so the body is no longer sheet metal: %1</source>
         <translation>dess väggar kan inte göras vinkelrätt mot plåten, så kroppen är inte längre plåt: %1</translation>
+    </message>
+    <message>
+        <source>its walls&apos; distance is not a thickness the file keeps</source>
+        <translation>väggarnas avstånd är ingen tjocklek som filen lagrar</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines are not one chain</source>
+        <translation>väggarnas linjer är inte en kedja</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines branch</source>
+        <translation>väggarnas linjer förgrenar sig</translation>
+    </message>
+    <message>
+        <source>its walls&apos; lines close: an open profile was expected</source>
+        <translation>väggarnas linjer sluter sig: en öppen profil förväntades</translation>
+    </message>
+    <message>
+        <source>its width does not start at its sketch plane</source>
+        <translation>bredden börjar inte vid skissplanet</translation>
     </message>
     <message>
         <source>its width extent&apos;s definition was not found</source>
@@ -52172,6 +53976,14 @@ ament_package()
     <message>
         <source>its width of %1 mm does not cover the %2 mm of the faces</source>
         <translation>dess bredd på %1 mm täcker inte de %2 mm av ytor</translation>
+    </message>
+    <message>
+        <source>its width of type %1 is not known</source>
+        <translation>bredden av typen %1 är okänd</translation>
+    </message>
+    <message>
+        <source>its width was not seen on the stored bodies</source>
+        <translation>bredden syntes inte på de lagrade kropparna</translation>
     </message>
     <message>
         <source>its x values run from %1 to %2, not from about 0 to 1</source>
@@ -52438,6 +54250,18 @@ ament_package()
         <translation>library_sources[%1]: källa %2 listas mer än en gång</translation>
     </message>
     <message>
+        <source>library_textures[%1]: %2 is listed more than once</source>
+        <translation>library_textures[%1]: %2 förekommer mer än en gång</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: image %3 is not in `images`</source>
+        <translation>library_textures[%1]: %2: bilden %3 finns inte i `images`</translation>
+    </message>
+    <message>
+        <source>library_textures[%1]: %2: the image is not embedded</source>
+        <translation>library_textures[%1]: %2: bilden är inte inbäddad</translation>
+    </message>
+    <message>
         <source>lid ear</source>
         <translation>locköra</translation>
     </message>
@@ -52560,6 +54384,10 @@ ament_package()
     <message>
         <source>linear dimension</source>
         <translation>linjär dimension</translation>
+    </message>
+    <message>
+        <source>linear pattern</source>
+        <translation>linjärt mönster</translation>
     </message>
     <message>
         <source>lines %1 vanish at this distance</source>
@@ -53550,6 +55378,10 @@ ament_package()
         <translation>no Document.xml: inte ett FreeCAD-dokument</translation>
     </message>
     <message>
+        <source>no Douglas fir set: a flat-sawn softwood</source>
+        <translation>ingen uppsättning för douglasgran: ett flatsågat barrträ</translation>
+    </message>
+    <message>
         <source>no From selected: an end face or an end edge of the board</source>
         <translation>nej Från valt: en ändyta eller en ändkant på brädan</translation>
     </message>
@@ -53568,6 +55400,10 @@ ament_package()
     <message>
         <source>no Kerf Cuts feature is being previewed</source>
         <translation>ingen Kerf Cuts-funktion förhandsgranskas</translation>
+    </message>
+    <message>
+        <source>no MDF set: the finest chipboard</source>
+        <translation>ingen uppsättning för MDF: den finaste spånskivan</translation>
     </message>
     <message>
         <source>no MitCad project</source>
@@ -53634,6 +55470,10 @@ ament_package()
         <translation>ingen WebSocket-adress</translation>
     </message>
     <message>
+        <source>no XT header</source>
+        <translation>inget XT-huvud</translation>
+    </message>
+    <message>
         <source>no address of a remote repository was given</source>
         <translation>ingen adress till ett fjärrförråd gavs</translation>
     </message>
@@ -53644,6 +55484,10 @@ ament_package()
     <message>
         <source>no angle dimension</source>
         <translation>ingen vinkeldimension</translation>
+    </message>
+    <message>
+        <source>no appearance %1</source>
+        <translation>inget utseende %1</translation>
     </message>
     <message>
         <source>no author for the version: set user.name and user.email in git&apos;s configuration, or the name and email in MitCad&apos;s settings</source>
@@ -53790,12 +55634,20 @@ ament_package()
         <translation>ingen låda</translation>
     </message>
     <message>
+        <source>no brass set: a clean gold of brass&apos;s hue</source>
+        <translation>ingen uppsättning för mässing: ett rent guld i mässingens nyans</translation>
+    </message>
+    <message>
         <source>no byte order mark</source>
         <translation>ingen byteordningsmarkering</translation>
     </message>
     <message>
         <source>no category</source>
         <translation>Inga kategorier ännu</translation>
+    </message>
+    <message>
+        <source>no cedar set: the closest reddish veneer</source>
+        <translation>ingen uppsättning för ceder: det närmaste rödaktiga faneret</translation>
     </message>
     <message>
         <source>no cell inside the boundary has points</source>
@@ -53880,6 +55732,10 @@ ament_package()
     <message>
         <source>no component %1</source>
         <translation>ingen komponent %1</translation>
+    </message>
+    <message>
+        <source>no component is where the file places a side of it</source>
+        <translation>ingen komponent finns där filen placerar en av dess sidor</translation>
     </message>
     <message>
         <source>no component libraries are set up here</source>
@@ -53984,6 +55840,18 @@ ament_package()
     <message>
         <source>no counterbore diameter</source>
         <translation>ingen motborrdiameter</translation>
+    </message>
+    <message>
+        <source>no counterdrill angle</source>
+        <translation>ingen vinkel för borrad försänkning</translation>
+    </message>
+    <message>
+        <source>no counterdrill depth</source>
+        <translation>inget djup för borrad försänkning</translation>
+    </message>
+    <message>
+        <source>no counterdrill diameter</source>
+        <translation>ingen diameter för borrad försänkning</translation>
     </message>
     <message>
         <source>no countersink angle</source>
@@ -54218,6 +56086,14 @@ ament_package()
         <translation>Inga inlägg med etiketten %1</translation>
     </message>
     <message>
+        <source>no eucalyptus set: okoume, a plywood veneer</source>
+        <translation>ingen uppsättning för eukalyptus: okoume, ett plywoodfaner</translation>
+    </message>
+    <message>
+        <source>no eucalyptus set: the closest pale reddish veneer</source>
+        <translation>ingen uppsättning för eukalyptus: det närmaste bleka rödaktiga faneret</translation>
+    </message>
+    <message>
         <source>no expression</source>
         <translation>inget uttryck</translation>
     </message>
@@ -54330,8 +56206,16 @@ ament_package()
         <translation>ingen funktion heter %1</translation>
     </message>
     <message>
+        <source>no feature of the history could be replayed: the stored bodies come in</source>
+        <translation>ingen funktion i historiken kunde spelas upp igen: de lagrade kropparna tas in</translation>
+    </message>
+    <message>
         <source>no feature was added: %1</source>
         <translation>ingen funktion tillsattes: %1</translation>
+    </message>
+    <message>
+        <source>no features</source>
+        <translation>inga funktioner</translation>
     </message>
     <message>
         <source>no features of %1 made the bodies of %2</source>
@@ -54400,6 +56284,10 @@ ament_package()
     <message>
         <source>no free appearance name for %1</source>
         <translation>inget fritt utseendenamn för %1</translation>
+    </message>
+    <message>
+        <source>no free edge of the opening is near the point</source>
+        <translation>ingen fri kant i öppningen ligger nära punkten</translation>
     </message>
     <message>
         <source>no geometry</source>
@@ -54658,6 +56546,10 @@ ament_package()
         <translation>ingen linje %1</translation>
     </message>
     <message>
+        <source>no line of its sketch carries its walls on the stored bodies</source>
+        <translation>ingen linje i skissen bär väggarna på de lagrade kropparna</translation>
+    </message>
+    <message>
         <source>no line or arc drawn in the view is there</source>
         <translation>ingen linje eller båge som ritas i vyn finns där</translation>
     </message>
@@ -54762,6 +56654,10 @@ ament_package()
         <translation>inget spegelplan</translation>
     </message>
     <message>
+        <source>no names</source>
+        <translation>inga namn</translation>
+    </message>
+    <message>
         <source>no neutral plane</source>
         <translation>inget neutralt plan</translation>
     </message>
@@ -54844,6 +56740,10 @@ ament_package()
     <message>
         <source>no other curve crosses this curve and no point lies on it, so there is nowhere to break it</source>
         <translation>ingen annan kurva korsar denna kurva och ingen punkt ligger på den, så det finns ingenstans att bryta den</translation>
+    </message>
+    <message>
+        <source>no outline</source>
+        <translation>ingen kontur</translation>
     </message>
     <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
@@ -54930,6 +56830,10 @@ ament_package()
         <translation>ingen plan yta genom sin position</translation>
     </message>
     <message>
+        <source>no plane</source>
+        <translation>inget plan</translation>
+    </message>
+    <message>
         <source>no plane fits the region</source>
         <translation>inget plan passar regionen</translation>
     </message>
@@ -54952,6 +56856,10 @@ ament_package()
     <message>
         <source>no point is kept on the sketch plane</source>
         <translation>ingen punkt behålls på skissplanet</translation>
+    </message>
+    <message>
+        <source>no point of its placement sketch lies on a hole of the stored bodies</source>
+        <translation>ingen punkt i placeringsskissen ligger på ett hål i de lagrade kropparna</translation>
     </message>
     <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
@@ -55186,12 +57094,28 @@ ament_package()
         <translation>inga plattparametrar</translation>
     </message>
     <message>
+        <source>no slot of its width lies at a point of its placement sketch in the stored bodies</source>
+        <translation>inget spår med dess bredd ligger vid en punkt i placeringsskissen i de lagrade kropparna</translation>
+    </message>
+    <message>
         <source>no slot system</source>
         <translation>Inget slotsystem</translation>
     </message>
     <message>
+        <source>no slot was read</source>
+        <translation>inget spår lästes</translation>
+    </message>
+    <message>
         <source>no smooth curve fits the path</source>
         <translation>ingen slät kurva passar banan</translation>
+    </message>
+    <message>
+        <source>no smooth curve keeps the direction of the path at its ends within the tolerance: set the ends to Position or raise the tolerance</source>
+        <translation>ingen jämn kurva behåller banans riktning i dess ändar inom toleransen: sätt ändarna till Position eller höj toleransen</translation>
+    </message>
+    <message>
+        <source>no smooth spline runs through the points in their order</source>
+        <translation>ingen mjuk spline går genom punkterna i deras ordning</translation>
     </message>
     <message>
         <source>no solution was found from the current positions (a relation cannot be solved where its curve has no length or extent); the largest error is %1 mm</source>
@@ -55236,6 +57160,14 @@ ament_package()
     <message>
         <source>no spline runs through the curve&apos;s points: %1</source>
         <translation>ingen spline går genom kurvans punkter: %1</translation>
+    </message>
+    <message>
+        <source>no spline through %1 with the ends %2 and %3</source>
+        <translation>ingen spline genom %1 med ändarna %2 och %3</translation>
+    </message>
+    <message>
+        <source>no spruce set: a light softwood</source>
+        <translation>ingen uppsättning för gran: ett ljust barrträ</translation>
     </message>
     <message>
         <source>no stair run</source>
@@ -55316,6 +57248,10 @@ ament_package()
     <message>
         <source>no such library</source>
         <translation>inget sådant bibliotek</translation>
+    </message>
+    <message>
+        <source>no such node</source>
+        <translation>ingen sådan nod</translation>
     </message>
     <message>
         <source>no such point</source>
@@ -55870,6 +57806,10 @@ ament_package()
         <translation>inte en körning som är läst</translation>
     </message>
     <message>
+        <source>not a sketch that evaluated</source>
+        <translation>inte en skiss som har beräknats</translation>
+    </message>
+    <message>
         <source>not a solid extrusion</source>
         <translation>inte en solid extrudering</translation>
     </message>
@@ -55990,40 +57930,952 @@ ament_package()
         <translation>inte ett id för MitCad Moln</translation>
     </message>
     <message>
+        <source>not imploded data</source>
+        <translation>inte implode-data</translation>
+    </message>
+    <message>
+        <source>not mapped</source>
+        <translation>utan motsvarighet</translation>
+    </message>
+    <message>
+        <source>not neutral binary XT data (%1)</source>
+        <translation>inte neutrala binära XT-data (%1)</translation>
+    </message>
+    <message>
+        <source>not placed</source>
+        <translation>inte placerad</translation>
+    </message>
+    <message>
+        <source>not valid</source>
+        <translation>ogiltig</translation>
+    </message>
+    <message>
+        <source>nothing was copied to paste: copy bodies or components first</source>
+        <translation>inget har kopierats att klistra in: kopiera kroppar eller komponenter först</translation>
+    </message>
+    <message>
+        <source>on a face of %1</source>
+        <translation>på en yta av %1</translation>
+    </message>
+    <message>
+        <source>on the plane of the sketch whose profile it is drawn on</source>
+        <translation>på planet för den skiss vars profil den är ritad på</translation>
+    </message>
+    <message>
+        <source>only 3MF files take the occurrences sent whole</source>
+        <translation>bara 3MF-filer tar emot de förekomster som skickas hela</translation>
+    </message>
+    <message>
+        <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
+        <translation>bara en Whitworth-gänga (BSW, BSF, G) har rundade toppar och bottnar</translation>
+    </message>
+    <message>
         <source>only a linear, a diameter or an angle dimension has its arrows inside or outside by choice</source>
         <translation>bara ett linjärt mått, ett diametermått eller ett vinkelmått har sina pilar innanför eller utanför efter val</translation>
+    </message>
+    <message>
+        <source>only a modeled thread has rounded crests and roots</source>
+        <translation>bara en modellerad gänga har rundade toppar och bottnar</translation>
+    </message>
+    <message>
+        <source>only one point can be a profile at each end of the path</source>
+        <translation>bara en punkt kan vara profil vid varje ände av banan</translation>
     </message>
     <message>
         <source>options are for a design file or a library part, not for a STEP, IGES or circuit board file</source>
         <translation>alternativ gäller för en konstruktionsfil eller en biblioteksdel, inte för en STEP-, IGES- eller kretskortsfil</translation>
     </message>
     <message>
+        <source>other feature</source>
+        <translation>annan funktion</translation>
+    </message>
+    <message>
+        <source>outer boundary length %1 mm</source>
+        <translation>yttre gränsens längd %1 mm</translation>
+    </message>
+    <message>
+        <source>pick two points or more for the curve to run through</source>
+        <translation>välj två punkter eller fler som kurvan ska gå genom</translation>
+    </message>
+    <message>
+        <source>point %1 turns back on itself</source>
+        <translation>punkt %1 vänder tillbaka på sig själv</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 are both at %3</source>
+        <translation>punkterna %1 och %2 ligger båda vid %3</translation>
+    </message>
+    <message>
+        <source>points %1 and %2 need %3 mm of the %4 mm between them</source>
+        <translation>punkterna %1 och %2 behöver %3 mm av de %4 mm mellan dem</translation>
+    </message>
+    <message>
+        <source>points are both at %1</source>
+        <translation>punkterna ligger båda vid %1</translation>
+    </message>
+    <message>
+        <source>points need %1 mm of the %2 mm between them</source>
+        <translation>punkterna behöver %1 mm av de %2 mm mellan dem</translation>
+    </message>
+    <message>
+        <source>profiles raised on a face</source>
+        <translation>profiler upphöjda på en yta</translation>
+    </message>
+    <message>
+        <source>projection of %1 of %2: %3</source>
+        <translation>projektion av %1 av %2: %3</translation>
+    </message>
+    <message>
+        <source>projection of %1: an open edge&apos;s projection names its body</source>
+        <translation>projektion av %1: en öppen kants projektion namnger dess kropp</translation>
+    </message>
+    <message>
+        <source>record container</source>
+        <translation>postbehållare</translation>
+    </message>
+    <message>
+        <source>replayed, its result is the stored bodies</source>
+        <translation>uppspelad igen, resultatet är de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>rivkant %1 ligger där inga två väggar i arket möts utan en böjning mellan dem</translation>
+    </message>
+    <message>
+        <source>several stored bodies carry the moved body&apos;s faces</source>
+        <translation>flera lagrade kroppar bär den flyttade kroppens ytor</translation>
+    </message>
+    <message>
+        <source>sheet metal</source>
+        <translation>plåt</translation>
+    </message>
+    <message>
+        <source>sketch pattern</source>
+        <translation>skissmönster</translation>
+    </message>
+    <message>
+        <source>ruled bands</source>
+        <translation>räta band</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge names its body once: the source&apos;s body and the command&apos;s are not the same</source>
+        <translation>sketch.project för en öppen kant namnger dess kropp en gång: källans kropp och kommandots är inte samma</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body</source>
+        <translation>sketch.project för en öppen kant behöver dess kropp</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge needs its body, &quot;body&quot;: &quot;F2.b0&quot;</source>
+        <translation>sketch.project för en öppen kant behöver dess kropp, &quot;body&quot;: &quot;F2.b0&quot;</translation>
+    </message>
+    <message>
+        <source>sketch.project of an open edge of a surface projects it; a section of it is not made</source>
+        <translation>sketch.project för en öppen kant på en yta projicerar den; ett snitt av den görs inte</translation>
+    </message>
+    <message>
+        <source>start or end given with the straight form</source>
+        <translation>start eller slut angiven med den raka formen</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: a face of the edge is in no state of its component&apos;s history (an item suppressed before it would make it)</source>
+        <translation>undertryckt i filen: en yta på kanten finns i inget tillstånd i komponentens historik (ett objekt som undertryckts före den skulle skapa den)</translation>
+    </message>
+    <message>
+        <source>stored body</source>
+        <translation>lagrad kropp</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: the deepest are left out</source>
+        <translation>undersammanställningar är kapslade för djupt: de djupaste utelämnas</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: it comes in suppressed, without its definition (%1)</source>
+        <translation>undertryckt i filen: tas in undertryckt, utan sin definition (%1)</translation>
+    </message>
+    <message>
+        <source>suppressed in the file: left out of the history, its definition not read</source>
+        <translation>undertryckt i filen: utelämnad ur historiken, definitionen inte läst</translation>
+    </message>
+    <message>
+        <source>surface finish symbol %1</source>
+        <translation>ytfinishsymbol %1</translation>
+    </message>
+    <message>
+        <source>surface knit</source>
+        <translation>ihopsyning av ytor</translation>
+    </message>
+    <message>
+        <source>surface offset</source>
+        <translation>ytförskjutning</translation>
+    </message>
+    <message>
+        <source>texture: it has no image: give the base color or another map an image, or remove the texture</source>
+        <translation>textur: den har ingen bild: ge basfärgen eller en annan karta en bild, eller ta bort texturen</translation>
+    </message>
+    <message>
+        <source>the %1 a point is %2 mm off its support %3</source>
+        <translation>%1: en punkt ligger %2 mm från sitt stöd %3</translation>
+    </message>
+    <message>
+        <source>the %1 at %2 has its neighbour along the normal of %3</source>
+        <translation>%1 vid %2 har sin granne längs normalen till %3</translation>
+    </message>
+    <message>
+        <source>the %1 of a curve on a face takes `end` only with a curve</source>
+        <translation>%1 hos en kurva på en yta tar `end` bara med en kurva</translation>
+    </message>
+    <message>
+        <source>the %1 of the curve on the face is held but meets nothing</source>
+        <translation>%1 hos kurvan på ytan är låst men möter ingenting</translation>
+    </message>
+    <message>
+        <source>the %1 point %2 is %3 mm off its support %4</source>
+        <translation>%1: punkt %2 ligger %3 mm från sitt stöd %4</translation>
+    </message>
+    <message>
+        <source>the %1&apos;s support %2 has no normal there</source>
+        <translation>%1: stödet %2 har ingen normal där</translation>
+    </message>
+    <message>
+        <source>the XT data ends early</source>
+        <translation>XT-data tar slut i förtid</translation>
+    </message>
+    <message>
+        <source>the bend radius (a plate has no bend: the thickness)</source>
+        <translation>bockningsradien (en platta har ingen bockning: tjockleken)</translation>
+    </message>
+    <message>
+        <source>the blend&apos;s end in the sketch: %1</source>
+        <translation>övergångens ände i skissen: %1</translation>
+    </message>
+    <message>
+        <source>the bodies share no open edges to sew; to join solids use Combine</source>
+        <translation>kropparna har inga öppna kanter att sy ihop; använd Kombinera för att sammanfoga solider</translation>
+    </message>
+    <message>
+        <source>the bodies it joins are one already: the extrusions it unites joined them</source>
+        <translation>kropparna den förenar är redan en: extruderingarna den förenar sammanfogade dem</translation>
+    </message>
+    <message>
+        <source>the body is not shown anywhere in the design</source>
+        <translation>kroppen visas ingenstans i konstruktionen</translation>
+    </message>
+    <message>
+        <source>the body it moves was not found among the stored bodies</source>
+        <translation>kroppen den flyttar hittades inte bland de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>the body&apos;s center of mass cannot be measured: %1</source>
+        <translation>kroppens masscentrum kan inte mätas: %1</translation>
+    </message>
+    <message>
+        <source>the closest smooth curve with at most %1 control points is %2 off the path, more than the tolerance of %3: raise the tolerance or Maximum Control Points</source>
+        <translation>den närmaste jämna kurvan med högst %1 kontrollpunkter ligger %2 från banan, mer än toleransen på %3: höj toleransen eller Högsta antal kontrollpunkter</translation>
+    </message>
+    <message>
+        <source>the chosen assembly lists no components</source>
+        <translation>den valda sammanställningen listar inga komponenter</translation>
+    </message>
+    <message>
+        <source>the color %1 was not made: %2</source>
+        <translation>färgen %1 skapades inte: %2</translation>
+    </message>
+    <message>
+        <source>the color of a body was not set: %1</source>
+        <translation>färgen för en kropp har inte ställts in: %1</translation>
+    </message>
+    <message>
+        <source>the color of body %1 was not set: %2</source>
+        <translation>färgen för kropp %1 har inte ställts in: %2</translation>
+    </message>
+    <message>
+        <source>the colors of faces of a body were not set: %1</source>
+        <translation>färgerna för ytorna på en kropp har inte ställts in: %1</translation>
+    </message>
+    <message>
+        <source>the colors of faces of body %1 were not set: %2</source>
+        <translation>färgerna för ytorna på kropp %1 har inte ställts in: %2</translation>
+    </message>
+    <message>
+        <source>the configuration taken keeps no bodies: the file was saved without that configuration&apos;s geometry</source>
+        <translation>den valda konfigurationen innehåller inga kroppar: filen sparades utan den konfigurationens geometri</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>kopiorna av en detalj som skapar en ny kropp innehåller inget material att skapa kroppar av</translation>
+    </message>
+    <message>
+        <source>the corner angle must be from 0 to 180 degrees</source>
+        <translation>hörnvinkeln måste vara från 0 till 180 grader</translation>
+    </message>
+    <message>
+        <source>the curve on a face links %1, which none of its ends meets</source>
+        <translation>kurvan på en yta länkar %1, som ingen av dess ändar möter</translation>
+    </message>
+    <message>
+        <source>the curve on a face links a body that is not the one of its face or of an edge or a vertex its ends meet</source>
+        <translation>kurvan på en yta länkar en kropp som inte är den som tillhör dess yta eller en kant eller hörn som dess ändar möter</translation>
+    </message>
+    <message>
+        <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
+        <translation>%1 hos kurvan på ytan är fri: den tar ingen kurva, ände, punkt eller vändning</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets has no pieces</source>
+        <translation>kurvan som %1 möter har inga delar</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets is closed or has no direction at its %2</source>
+        <translation>kurvan som %1 möter är sluten eller har ingen riktning vid %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 meets: %2</source>
+        <translation>kurvan som %1 möter: %2</translation>
+    </message>
+    <message>
+        <source>the curve the %1 of the curve on the face meets: %2</source>
+        <translation>kurvan som %1 hos kurvan på ytan möter: %2</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no curves now: pick it again</source>
+        <translation>kurvan som kurvans slut möter har inga kurvor nu: välj den igen</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>kurvan som kurvans slut möter har ingen ände med riktning där: en sluten kurva har ingen ände att möta; välj en öppen kurva</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s end meets has no result now: pick it again</source>
+        <translation>kurvan som kurvans slut möter har inget resultat nu: välj den igen</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no curves now: pick it again</source>
+        <translation>kurvan som kurvans början möter har inga kurvor nu: välj den igen</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no end with a direction there: a closed curve has no end to meet; pick an open curve</source>
+        <translation>kurvan som kurvans början möter har ingen ände med riktning där: en sluten kurva har ingen ände att möta; välj en öppen kurva</translation>
+    </message>
+    <message>
+        <source>the curve the curve&apos;s start meets has no result now: pick it again</source>
+        <translation>kurvan som kurvans början möter har inget resultat nu: välj den igen</translation>
     </message>
     <message>
         <source>the edge extension whose lines crossed there is gone</source>
         <translation>kantförlängningen vars linjer korsades där är borta</translation>
     </message>
     <message>
+        <source>the edge is not one curve in the sketch&apos;s plane: pick an edge that is not seen end on</source>
+        <translation>kanten är inte en kurva i skissens plan: välj en kant som inte ses rakt från änden</translation>
+    </message>
+    <message>
+        <source>the face has no outline to lay flat</source>
+        <translation>ytan har ingen kontur att lägga platt</translation>
+    </message>
+    <message>
+        <source>the face it wraps onto was not found on the stored bodies</source>
+        <translation>ytan den lindas på hittades inte på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>the face its end condition goes up to was not found on the stored bodies</source>
+        <translation>ytan som slutvillkoret går upp till hittades inte på de lagrade kropparna</translation>
+    </message>
+    <message>
+        <source>the face&apos;s outline laid flat: %1</source>
+        <translation>ytans kontur utlagd platt: %1</translation>
+    </message>
+    <message>
+        <source>the face&apos;s surface is not supported: a vertex blend stored without its surface</source>
+        <translation>ytans yta stöds inte: en vertexblandning lagrad utan sin yta</translation>
+    </message>
+    <message>
+        <source>the file is read-only</source>
+        <translation>filen är skrivskyddad</translation>
+    </message>
+    <message>
+        <source>the faces it offsets lie on more than one body</source>
+        <translation>ytorna den förskjuter ligger på mer än en kropp</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not decoded</source>
+        <translation>ytorna den förskjuter avkodades inte</translation>
+    </message>
+    <message>
+        <source>the faces it offsets were not read</source>
+        <translation>ytorna den förskjuter lästes inte</translation>
+    </message>
+    <message>
+        <source>the feature history is not used: %1</source>
+        <translation>funktionshistoriken används inte: %1</translation>
+    </message>
+    <message>
+        <source>the features it copies were not found</source>
+        <translation>funktionerna den kopierar hittades inte</translation>
+    </message>
+    <message>
+        <source>the features it copies were not read</source>
+        <translation>funktionerna den kopierar lästes inte</translation>
+    </message>
+    <message>
+        <source>the file chosen for it</source>
+        <translation>filen som valdes för den</translation>
+    </message>
+    <message>
+        <source>the file is neither of the two known containers</source>
+        <translation>filen är ingen av de två kända behållarna</translation>
+    </message>
+    <message>
+        <source>the file keeps no list of its components</source>
+        <translation>filen innehåller ingen lista över sina komponenter</translation>
+    </message>
+    <message>
+        <source>the file keeps no state %1</source>
+        <translation>filen innehåller inget tillstånd %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s container is damaged: %1</source>
+        <translation>filens behållare är skadad: %1</translation>
+    </message>
+    <message>
+        <source>the file&apos;s schema is neither the base schema nor embedded in it</source>
+        <translation>filens schema är varken basschemat eller inbäddat i det</translation>
+    </message>
+    <message>
+        <source>the first and the last point have no corner: a corner radius belongs to an inner point</source>
+        <translation>den första och den sista punkten har inget hörn: en hörnradie hör till en inre punkt</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points (at most %2) is %3 mm off, tolerance %4 mm</source>
+        <translation>anpassningen med %1 kontrollpunkter (högst %2) ligger %3 mm ifrån, tolerans %4 mm</translation>
+    </message>
+    <message>
+        <source>the fit with %1 control points turns back at an end kept tangent</source>
+        <translation>anpassningen med %1 kontrollpunkter vänder tillbaka i en ände som hålls tangent</translation>
+    </message>
+    <message>
+        <source>the font %1 its text asks for is not installed, and a substitute font&apos;s letters stand in for its own</source>
+        <translation>typsnittet %1 som texten kräver är inte installerat, och ett ersättningstypsnitts bokstäver står i stället för dess egna</translation>
+    </message>
+    <message>
+        <source>the fonts %1 its texts ask for are not installed, and a substitute font&apos;s letters stand in for their own</source>
+        <translation>typsnitten %1 som texterna kräver är inte installerade, och ett ersättningstypsnitts bokstäver står i stället för deras egna</translation>
+    </message>
+    <message>
+        <source>the free edge of %1</source>
+        <translation>den fria kanten på %1</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are %2 edges</source>
+        <translation>de valda fria kanterna på %1 är %2 kanter</translation>
+    </message>
+    <message>
+        <source>the free edges of %1 picked are not one point on one opening</source>
+        <translation>de valda fria kanterna i %1 är inte en punkt på en öppning</translation>
+    </message>
+    <message>
+        <source>the geometry kernel finds it not valid</source>
+        <translation>geometrikärnan bedömer den som ogiltig</translation>
+    </message>
+    <message>
+        <source>the history holds no feature that makes a body</source>
+        <translation>historiken innehåller ingen funktion som skapar en kropp</translation>
+    </message>
+    <message>
+        <source>the history&apos;s design is not well formed: %1</source>
+        <translation>historikens konstruktion är inte välformad: %1</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not built</source>
+        <translation>den importerade kroppen som historiken börjar från byggdes inte</translation>
+    </message>
+    <message>
+        <source>the imported body the history starts from was not read</source>
+        <translation>den importerade kroppen som historiken börjar från lästes inte</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
+        <translation>den inåtgående profilförskjutningen gör att ett hål når ytans kontur från %1 mm och framåt, vilket skulle öppna eller dela ytan: använd en mindre förskjutning</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the face&apos;s outline, which would open up or split the face: use a smaller offset</source>
+        <translation>den inåtgående profilförskjutningen gör att ett hål når ytans kontur, vilket skulle öppna eller dela ytan: använd en mindre förskjutning</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline from %1 mm on, which would open up or split the profile: use a smaller offset</source>
+        <translation>den inåtgående profilförskjutningen gör att ett hål når profilens kontur från %1 mm och framåt, vilket skulle öppna eller dela profilen: använd en mindre förskjutning</translation>
+    </message>
+    <message>
+        <source>the inward profile offset makes a hole reach the profile&apos;s outline, which would open up or split the profile: use a smaller offset</source>
+        <translation>den inåtgående profilförskjutningen gör att ett hål når profilens kontur, vilket skulle öppna eller dela profilen: använd en mindre förskjutning</translation>
+    </message>
+    <message>
+        <source>the joint would move a component from where the file places it</source>
+        <translation>leden skulle flytta en komponent från där filen placerar den</translation>
+    </message>
+    <message>
+        <source>the joint: %1</source>
+        <translation>leden: %1</translation>
+    </message>
+    <message>
         <source>the license %1 is not one MitCad accepts for shared libraries</source>
         <translation>licensen %1 är inte en som MitCad accepterar för delade bibliotek</translation>
+    </message>
+    <message>
+        <source>the loop&apos;s curves, cut near an end</source>
+        <translation>slingans kurvor, avskurna nära en ände</translation>
+    </message>
+    <message>
+        <source>the mate does not hold where the file places its components</source>
+        <translation>parningsvillkoret gäller inte där filen placerar dess komponenter</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 free motions of a kind no joint has</source>
+        <translation>parningsvillkoren lämnar %1 fria rörelser av ett slag som ingen led har</translation>
+    </message>
+    <message>
+        <source>the mates leave %1 slides without turns, which no joint has</source>
+        <translation>parningsvillkoren lämnar %1 glidningar utan vridningar, vilket ingen led har</translation>
+    </message>
+    <message>
+        <source>the mates leave a screw motion, which no joint has</source>
+        <translation>parningsvillkoren lämnar en skruvrörelse, vilket ingen led har</translation>
+    </message>
+    <message>
+        <source>the mates leave a turn and slides no joint has</source>
+        <translation>parningsvillkoren lämnar en vridning och glidningar som ingen led har</translation>
+    </message>
+    <message>
+        <source>the mates leave three turns, not about one point</source>
+        <translation>parningsvillkoren lämnar tre vridningar, inte kring en punkt</translation>
+    </message>
+    <message>
+        <source>the missing file is a part, but the chosen file is not one</source>
+        <translation>den saknade filen är en del, men den valda filen är inte det</translation>
+    </message>
+    <message>
+        <source>the missing file is an assembly, but the chosen file is not one</source>
+        <translation>den saknade filen är en sammanställning, men den valda filen är inte det</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across %1 edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>nätet kan inte orienteras: över %1 kanter är dess trianglar inte överens om en sida (en yta med bara en sida); Reparationsnät tar bort trianglarna där ytan vänder över till sin andra sida</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: across 1 edge its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>nätet kan inte orienteras: över 1 kant är dess trianglar inte överens om en sida (en yta med bara en sida); Reparationsnät tar bort trianglarna där ytan vänder över till sin andra sida</translation>
+    </message>
+    <message>
+        <source>the open edge cannot be reached from the sketch</source>
+        <translation>den öppna kanten kan inte nås från skissen</translation>
+    </message>
+    <message>
+        <source>the open edge is of another component: pick it where that component is shown</source>
+        <translation>den öppna kanten tillhör en annan komponent: välj den där den komponenten visas</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s first end is no longer on its surface: pick the end again</source>
+        <translation>den öppna kanten på blandningens första ände ligger inte längre på dess yta: välj änden igen</translation>
+    </message>
+    <message>
+        <source>the open edge of the blend&apos;s second end is no longer on its surface: pick the end again</source>
+        <translation>den öppna kanten på blandningens andra ände ligger inte längre på dess yta: välj änden igen</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s first end are several edges: pick one edge near the end to join</source>
+        <translation>de öppna kanterna på blandningens första ände är flera kanter: välj en kant nära änden som ska förenas</translation>
+    </message>
+    <message>
+        <source>the open edges of the blend&apos;s second end are several edges: pick one edge near the end to join</source>
+        <translation>de öppna kanterna på blandningens andra ände är flera kanter: välj en kant nära änden som ska förenas</translation>
+    </message>
+    <message>
+        <source>the opening of an open edge names the faces it runs along</source>
+        <translation>en öppen kants öppning namnger ytorna den löper längs</translation>
+    </message>
+    <message>
+        <source>the part has no configuration &quot;%1&quot;: its active one is taken</source>
+        <translation>delen har ingen konfiguration &quot;%1&quot;: dess aktiva tas</translation>
+    </message>
+    <message>
+        <source>the part keeps no bodies</source>
+        <translation>delen innehåller inga kroppar</translation>
+    </message>
+    <message>
+        <source>the part keeps no configuration</source>
+        <translation>delen innehåller ingen konfiguration</translation>
+    </message>
+    <message>
+        <source>the part keeps no feature tree for its configuration</source>
+        <translation>delen innehåller inget funktionsträd för sin konfiguration</translation>
+    </message>
+    <message>
+        <source>the path turns straight back at the marked point: no arc rounds that corner; give it no radius or move a point</source>
+        <translation>banan vänder rakt tillbaka vid den markerade punkten: ingen båge avrundar det hörnet; ange ingen radie eller flytta en punkt</translation>
+    </message>
+    <message>
+        <source>the point next to the marked tangent end lies straight off its support along the normal: there is no direction along the support to leave in; move a point or take Perpendicular</source>
+        <translation>punkten bredvid den markerade tangentänden ligger rakt utanför sitt stöd längs normalen: det finns ingen riktning längs stödet att lämna i; flytta en punkt eller välj Vinkelrät</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
         <translation>punkten som valts på den runda ytans snitt ligger på ingen del av den</translation>
     </message>
     <message>
+        <source>the point that picks an open edge is not finite</source>
+        <translation>punkten som väljer en öppen kant är inte ändlig</translation>
+    </message>
+    <message>
+        <source>the point the %1 meets: %2</source>
+        <translation>punkten som %1 möter: %2</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s end meets has no place now: pick it again</source>
+        <translation>punkten som kurvans slut möter har ingen plats nu: välj den igen</translation>
+    </message>
+    <message>
+        <source>the point the curve&apos;s start meets has no place now: pick it again</source>
+        <translation>punkten som kurvans början möter har ingen plats nu: välj den igen</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s curves, cut near an end</source>
+        <translation>profilens kurvor, avskurna nära en ände</translation>
+    </message>
+    <message>
+        <source>the projection of the edge made %1 curves and used %2 the sketch had</source>
+        <translation>kantens projektion gjorde %1 kurvor och använde %2 som skissen hade</translation>
+    </message>
+    <message>
+        <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
+        <translation>radierna vid de två markerade hörnen överlappar: deras bågar behöver tillsammans mer än det raka segmentet mellan dem; ange mindre radier</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at a point reaches %2 mm along each side; the shorter side is %3 mm</source>
+        <translation>radien %1 mm vid en punkt når %2 mm längs varje sida; den kortare sidan är %3 mm</translation>
+    </message>
+    <message>
+        <source>the radius %1 mm at point %2 reaches %3 mm along each side; the shorter side is %4 mm</source>
+        <translation>radien %1 mm vid punkt %2 når %3 mm längs varje sida; den kortare sidan är %4 mm</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1</source>
+        <translation>radien vid en punkt är %1</translation>
+    </message>
+    <message>
+        <source>the radius at a point is %1 mm</source>
+        <translation>radien vid en punkt är %1 mm</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2</source>
+        <translation>radien vid punkt %1 är %2</translation>
+    </message>
+    <message>
+        <source>the radius at point %1 is %2 mm</source>
+        <translation>radien vid punkt %1 är %2 mm</translation>
+    </message>
+    <message>
+        <source>the radius at the marked corner does not fit: its arc would run past the end of a straight segment beside it; give a smaller radius</source>
+        <translation>radien vid det markerade hörnet passar inte: bågen skulle gå förbi änden på ett rakt segment bredvid; ange en mindre radie</translation>
+    </message>
+    <message>
         <source>the ray must be finite and have a direction</source>
         <translation>strålen måste vara ändlig och ha en riktning</translation>
+    </message>
+    <message>
+        <source>the reliefs (round, of the thickness)</source>
+        <translation>urtagen (runda, med tjockleken som mått)</translation>
+    </message>
+    <message>
+        <source>the replacement has no %1 that matches it by name or by place; the drawing reports it as not found until it is picked again</source>
+        <translation>ersättningen har ingen %1 som matchar det efter namn eller plats; ritningen rapporterar det som ej hittat tills det väljs igen</translation>
+    </message>
+    <message>
+        <source>the replay was stopped before its end: the stored bodies come in</source>
+        <translation>uppspelningen stoppades före slutet: de lagrade kropparna tas in</translation>
+    </message>
+    <message>
+        <source>the replayed history does not give the stored bodies: they come in as stored</source>
+        <translation>den uppspelade historiken ger inte de lagrade kropparna: de tas in som lagrade</translation>
     </message>
     <message>
         <source>the repository is not a MitCad library at that version</source>
         <translation>förrådet är inte ett MitCad-bibliotek i den versionen</translation>
     </message>
     <message>
+        <source>the sketch&apos;s curves, cut near an end</source>
+        <translation>skissens kurvor, avskurna nära en ände</translation>
+    </message>
+    <message>
+        <source>the sense of its directions was not read</source>
+        <translation>riktningarnas orientering lästes inte</translation>
+    </message>
+    <message>
+        <source>the sense of its turn was not read</source>
+        <translation>vridningsriktningen lästes inte</translation>
+    </message>
+    <message>
+        <source>the sketch it uses was not read</source>
+        <translation>skissen den använder lästes inte</translation>
+    </message>
+    <message>
+        <source>the sketch it wraps was not read</source>
+        <translation>skissen den lindar lästes inte</translation>
+    </message>
+    <message>
+        <source>the spacing of its second direction was not read</source>
+        <translation>delningen i den andra riktningen lästes inte</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face bends in two directions, so it cannot be unrolled flat: sketch on a plane, or on a face that is straight in one direction, such as a cylinder&apos;s, a cone&apos;s or a loft&apos;s to a point</source>
+        <translation>skissens yta kröker sig i två riktningar och kan därför inte rullas ut platt: skissa på ett plan, eller på en yta som är rak i en riktning, till exempel en cylinders, en kons eller en lofts till en punkt</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is flat, neither cylindrical nor conical: sketch on it as on a plane</source>
+        <translation>skissens yta är plan, varken cylindrisk eller konisk: skissa på den som på ett plan</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is made of straight lines but twists along them, so it cannot be unrolled flat</source>
+        <translation>skissens yta består av raka linjer men vrider sig längs dem, och kan därför inte rullas ut platt</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is not known</source>
+        <translation>skissens yta är inte känd</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>skissens yta är för liten eller löper in i sin topp där dess mitt är</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s face: %1</source>
+        <translation>skissens yta: %1</translation>
+    </message>
+    <message>
+        <source>the straight lines of faces</source>
+        <translation>ytornas raka linjer</translation>
+    </message>
+    <message>
+        <source>the support has no normal at the end</source>
+        <translation>stödet har ingen normal vid änden</translation>
+    </message>
+    <message>
+        <source>the surface has no open edge where it was picked: pick the edge again</source>
+        <translation>ytan har ingen öppen kant där den valdes: välj kanten igen</translation>
+    </message>
+    <message>
+        <source>the surface it thickens was not found</source>
+        <translation>ytan den förtjockar hittades inte</translation>
+    </message>
+    <message>
+        <source>the surface of the open edge is not there before the sketch</source>
+        <translation>den öppna kantens yta finns inte före skissen</translation>
+    </message>
+    <message>
+        <source>the surfaces it knits were not decoded</source>
+        <translation>ytorna den syr ihop avkodades inte</translation>
+    </message>
+    <message>
+        <source>the target body</source>
+        <translation>målkroppen</translation>
+    </message>
+    <message>
+        <source>the text form</source>
+        <translation>textformen</translation>
+    </message>
+    <message>
+        <source>the tool bodies</source>
+        <translation>verktygskropparna</translation>
+    </message>
+    <message>
+        <source>the union of target %1 and tools %2 lost %3: %4</source>
+        <translation>föreningen av målet %1 och verktygen %2 förlorade %3: %4</translation>
+    </message>
+    <message>
+        <source>the vertex its end condition goes up to was not read</source>
+        <translation>hörnpunkten som slutvillkoret går upp till lästes inte</translation>
+    </message>
+    <message>
+        <source>there are not two bodies to knit</source>
+        <translation>det finns inte två kroppar att sy ihop</translation>
+    </message>
+    <message>
+        <source>there is no body to change</source>
+        <translation>det finns ingen kropp att ändra</translation>
+    </message>
+    <message>
+        <source>there is no body to copy</source>
+        <translation>det finns ingen kropp att kopiera</translation>
+    </message>
+    <message>
+        <source>there is no body to cut</source>
+        <translation>det finns ingen kropp att skära</translation>
+    </message>
+    <message>
+        <source>there is no body to drill</source>
+        <translation>det finns ingen kropp att borra</translation>
+    </message>
+    <message>
+        <source>there is no body to mirror</source>
+        <translation>det finns ingen kropp att spegla</translation>
+    </message>
+    <message>
+        <source>there is no body to round</source>
+        <translation>det finns ingen kropp att avrunda</translation>
+    </message>
+    <message>
+        <source>there is no body to split</source>
+        <translation>det finns ingen kropp att dela</translation>
+    </message>
+    <message>
+        <source>there is no body to wrap onto</source>
+        <translation>det finns ingen kropp att linda på</translation>
+    </message>
+    <message>
+        <source>thin extrusion</source>
+        <translation>tunn extrudering</translation>
+    </message>
+    <message>
+        <source>too many nodes</source>
+        <translation>för många noder</translation>
+    </message>
+    <message>
+        <source>two nodes have the same index</source>
+        <translation>två noder har samma index</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place</source>
+        <translation>två punkter efter varandra ligger på samma plats</translation>
+    </message>
+    <message>
+        <source>two points one after the other are at the same place: the curve cannot run from a point to itself; pick each point once or move one</source>
+        <translation>två punkter efter varandra ligger på samma plats: kurvan kan inte gå från en punkt till sig själv; välj varje punkt en gång eller flytta en</translation>
+    </message>
+    <message>
+        <source>vertex blend</source>
+        <translation>vertexblandning</translation>
+    </message>
+    <message>
+        <source>where it was relative to the assembly</source>
+        <translation>där den låg i förhållande till sammanställningen</translation>
+    </message>
+    <message>
+        <source>where the assembly saved it</source>
+        <translation>där sammanställningen sparade den</translation>
+    </message>
+    <message>
+        <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
+        <translation>“%1” är ingen karta: base_color, normal, roughness, metalness, occlusion eller displacement</translation>
+    </message>
+    <message>
         <source>not an installation key</source>
         <translation>inte en installationsnyckel</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a curve of a network names a feature that makes one, such as a blend curve or an intersection curve</source>
+        <translation>%1 (%2) skapar ingen kurva: en kurva i ett nätverk anger en funktion som skapar en, till exempel en blandningskurva eller en skärningskurva</translation>
+    </message>
+    <message>
+        <source>%1 are two lines on top of each other</source>
+        <translation>%1 är två linjer ovanpå varandra</translation>
+    </message>
+    <message>
+        <source>%1 close on themselves</source>
+        <translation>%1 sluter sig själva</translation>
+    </message>
+    <message>
+        <source>%1 has more than one end condition</source>
+        <translation>%1 har fler än ett ändvillkor</translation>
+    </message>
+    <message>
+        <source>%1 is not an end of %2</source>
+        <translation>%1 är inte en ände av %2</translation>
+    </message>
+    <message>
+        <source>%1 turn by more than the corner angle at every join</source>
+        <translation>%1 svänger mer än hörnvinkeln vid varje skarv</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol has no text of its own: its requirement is written over it</source>
+        <translation>%1: en ytfinishsymbol har ingen egen text: dess krav skrivs ovanför den</translation>
+    </message>
+    <message>
+        <source>%1: a surface finish symbol on the sheet stands upright or at its rotation: it has no edge to stand square to</source>
+        <translation>%1: en ytfinishsymbol på bladet står upprätt eller enligt sin rotation: den har ingen kant att stå vinkelrätt mot</translation>
+    </message>
+    <message>
+        <source>. Edges that do not meet at a corner get walls of their own, which must clear each other: change the flange&apos;s angle, length or position, or put those edges in flanges of their own; where walls meet at a corner, a larger Corner Gap opens it.</source>
+        <translation>. Kanter som inte möts i ett hörn får egna väggar, som måste vara fria från varandra: ändra flänsens vinkel, längd eller position, eller lägg de kanterna i egna flänsar; där väggar möts i ett hörn öppnar en större Hörnspalt hörnet.</translation>
+    </message>
+    <message>
+        <source>Convert to Curve takes joined lines, arcs, elliptical arcs, open splines and conics</source>
+        <translation>Konvertera till kurva tar sammanfogade linjer, bågar, elliptiska bågar, öppna splines och koniska snitt</translation>
+    </message>
+    <message>
+        <source>Keep Sharp Corners takes an open path: turn it off to convert a closed loop</source>
+        <translation>Behåll skarpa hörn gäller en öppen bana: stäng av det för att konvertera en sluten slinga</translation>
+    </message>
+    <message>
+        <source>Maximum Control Points must be a whole number from 4 to 60</source>
+        <translation>Högsta antal kontrollpunkter måste vara ett heltal från 4 till 60</translation>
+    </message>
+    <message>
+        <source>More than two of the flange&apos;s edges meet at one corner; at a corner two walls meet, so leave out the edges that would make a third.</source>
+        <translation>Fler än två av flänsens kanter möts i ett hörn; i ett hörn möts två väggar, så utelämna de kanter som skulle ge en tredje.</translation>
+    </message>
+    <message>
+        <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
+        <translation>Sparade konstruktioners Reva-spår finns inte längre för nya böjavlastningar. Välj Rektangulär, Rund eller Reva (typen spalt), som inte tar bort något material.</translation>
+    </message>
+    <message>
+        <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.</source>
+        <translation>Den här sparade böjavlastningen av typen Reva skär ett rektangulärt spår. Välj Rektangulär, Rund eller Reva för att ersätta den.</translation>
+    </message>
+    <message>
+        <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
+        <translation>%1 har ingen spets som kan glida längs kanten: en datumetiketts triangel, en toleransrams pil, en ytfinishsymbols spets, en svetssymbols pil och en anmärknings eller en ballongs pil glider</translation>
+    </message>
+    <message>
+        <source>a boundary curve is sketch curves, a body&apos;s edges, a feature&apos;s curve or a point, one of them</source>
+        <translation>en gränskurva är skisskurvor, en kropps kanter, en funktions kurva eller en punkt, en av dem</translation>
+    </message>
+    <message>
+        <source>a boundary loop is made of sketch curves and edges; a feature&apos;s curve is a curve of a network</source>
+        <translation>en gränsloop består av skisskurvor och kanter; en funktions kurva är en kurva i ett nätverk</translation>
+    </message>
+    <message>
+        <source>a closed fit has no ends to keep directions at</source>
+        <translation>en sluten anpassning har inga ändar att behålla riktningar vid</translation>
+    </message>
+    <message>
+        <source>a closed loop has no ends to give end conditions to</source>
+        <translation>en sluten slinga har inga ändar att ge ändvillkor</translation>
+    </message>
+    <message>
+        <source>a closed path of lines converts only when it is three lines or more</source>
+        <translation>en sluten bana av linjer konverteras bara när det är tre linjer eller fler</translation>
+    </message>
+    <message>
+        <source>a curve of the network has no curve</source>
+        <translation>en kurva i nätverket har ingen kurva</translation>
+    </message>
+    <message>
+        <source>a curve of the network is a feature that makes no curve</source>
+        <translation>en kurva i nätverket är en funktion som inte skapar någon kurva</translation>
+    </message>
+    <message>
+        <source>a curve of the network is not one continuous curve: its pieces do not join end to end</source>
+        <translation>en kurva i nätverket är inte en sammanhängande kurva: delarna ansluter inte ände mot ände</translation>
+    </message>
+    <message>
+        <source>a rip edge lies where no two walls of the sheet meet without a bend between them</source>
+        <translation>en rivkant ligger där inga två väggar i arket möts utan en böjning mellan dem</translation>
+    </message>
+    <message>
+        <source>drag a point &quot;to&quot; a position, or a curve &quot;by&quot; an offset, to a &quot;radius&quot; or &quot;from&quot; a point of it &quot;to&quot; a position</source>
+        <translation>dra en punkt (&quot;to&quot;) till en position, eller en kurva (&quot;by&quot;) med en förskjutning, till en radie (&quot;radius&quot;) eller från en punkt på den (&quot;from&quot;) till en position (&quot;to&quot;)</translation>
+    </message>
+    <message>
+        <source>drawing_snap snaps an add_drawing_annotation, an edit_drawing_annotation or an edit_drawing_view, not %1</source>
+        <translation>drawing_snap fäster en add_drawing_annotation, en edit_drawing_annotation eller en edit_drawing_view, inte %1</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -56476,6 +59328,10 @@ ament_package()
     <message>
         <source>nothing to make a block of: select sketch points and curves</source>
         <translation>inget att göra ett block av: välj skisspunkter och kurvor</translation>
+    </message>
+    <message>
+        <source>nothing to mirror</source>
+        <translation>inget att spegla</translation>
     </message>
     <message>
         <source>nothing to pattern</source>
@@ -56998,10 +59854,6 @@ ament_package()
         <translation>ensidig: dess andra vinkel används inte</translation>
     </message>
     <message>
-        <source>only 3MF files take the occurrences to write and those sent whole</source>
-        <translation>endast 3MF filer tar förekomsterna att skriva och de skickade hela</translation>
-    </message>
-    <message>
         <source>only 3MF, STL and OBJ files put the bodies on the print bed</source>
         <translation>bara 3MF, STL och OBJ-filer sätter kropparna på tryckbädden</translation>
     </message>
@@ -57144,10 +59996,6 @@ ament_package()
     <message>
         <source>only a line or an arc drawn in a view takes references, and only a hatch an angle and a spacing</source>
         <translation>bara en linje eller båge som ritas i en vy tar referenser, och endast en skråma en vinkel och ett avstånd</translation>
-    </message>
-    <message>
-        <source>only a linked design takes chosen parts; a copy takes the whole design</source>
-        <translation>endast en länkad design tar utvalda delar; en kopia tar hela designen</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -59608,10 +62456,6 @@ ament_package()
         <translation>ringväxel</translation>
     </message>
     <message>
-        <source>rip edge %1 is not taken with the bends the body has formed; leave the rips empty</source>
-        <translation>rip edge %1 tas inte med de böjningar som kroppen har bildat; lämna ripparna tomma</translation>
-    </message>
-    <message>
         <source>rip edge %1 must lie between two of the converted faces, and not be a bend</source>
         <translation>rip edge %1 måste ligga mellan två av de konverterade ytor, och inte vara en böjning</translation>
     </message>
@@ -59622,10 +62466,6 @@ ament_package()
     <message>
         <source>rip edge %1: face %2 does not run from it</source>
         <translation>rip edge %1: yta %2 kör inte från det</translation>
-    </message>
-    <message>
-        <source>rip edges are not taken with the bends the body has formed; leave Rip Edges empty</source>
-        <translation>Rip kanter tas inte med de böjningar kroppen har bildat; lämna Rip Edges tomt</translation>
     </message>
     <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
@@ -60342,18 +63182,6 @@ ament_package()
     <message>
         <source>sheet domain trimming</source>
         <translation>arkdomän trimning</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief must extend behind the tangent</source>
-        <translation>arkets ändpunkt relief måste sträcka sig bakom tangenten</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires a positive explicit clearance</source>
-        <translation>ark ändpunkt relief kräver en positiv explicit clearance</translation>
-    </message>
-    <message>
-        <source>sheet endpoint relief requires positive width and depth</source>
-        <translation>ark ändpunkt relief kräver positiv bredd och djup</translation>
     </message>
     <message>
         <source>sheet flange bend angle must be nonzero and less than 360 degrees</source>
@@ -64176,12 +67004,24 @@ ament_package()
         <translation>kroppen är ingen ark av en bas fläns</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind a face outside the items and countersinks the conversion takes</source>
+        <translation>kroppen är inte en platta med jämn tjocklek bakom en yta, utanför de objekt och försänkningar som omvandlingen hanterar</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind a face: the sheet of that face differs from it</source>
         <translation>kroppen är inte en platta av jämn tjocklek bakom en yta: arket i den ytan skiljer sig från det</translation>
     </message>
     <message>
+        <source>the body is not a plate of even thickness behind face %1 outside the items and countersinks the conversion takes</source>
+        <translation>kroppen är inte en platta med jämn tjocklek bakom yta %1, utanför de objekt och försänkningar som omvandlingen hanterar</translation>
+    </message>
+    <message>
         <source>the body is not a plate of even thickness behind face %1: the sheet of that face differs from it</source>
         <translation>kroppen är inte en platta av jämn tjocklek bakom yta %1: arket i det ytan skiljer sig från den</translation>
+    </message>
+    <message>
+        <source>the body is not a plate of even thickness behind the face, besides the items set aside and the countersunk holes: the sheet of that face differs from it elsewhere</source>
+        <translation>kroppen är inte en platta med jämn tjocklek bakom ytan, förutom de bortsatta objekten och de försänkta hålen: arket för den ytan skiljer sig från den på andra ställen</translation>
     </message>
     <message>
         <source>the body is not a plate of even thickness behind the face: the sheet of that face differs from it</source>
@@ -64224,12 +67064,24 @@ ament_package()
         <translation>kroppen är inte en platta av dess regler tjocklek %1 mm bakom sidorna (dess volym är %2 mm³, sidornas yta gånger tjockleken %3 mm³): plocka varje sida av sin framsida, eller dela kroppen först</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness across its formed bends, besides the walls ripped where they meet, the items set aside and the countersunk holes: faces or walls elsewhere that are not normal to the sheet keep it from converting</source>
+        <translation>kroppen är inte ett ark med jämn tjocklek över sina formade böjningar, förutom väggarna som rivits där de möts, de bortsatta objekten och de försänkta hålen: ytor eller väggar på andra ställen som inte är vinkelräta mot arket hindrar omvandlingen</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ); faces or walls that are not normal to the sheet keep it from converting</source>
         <translation>kroppen är inte en plåt med jämn tjocklek över dess formade böjar: arket av dess plana ytor och böjningar har en volym på %1 mm³, kroppen %2 mm³ (eller deras masscentrum skiljer sig); ytor eller väggar som inte är normala för arket hindrar det från att konvertera</translation>
     </message>
     <message>
+        <source>the body is not a sheet of even thickness behind a face across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %1 mm³, the body %2 mm³)</source>
+        <translation>kroppen är inte ett ark med jämn tjocklek bakom en yta över sina formade böjningar, utanför de rivningar, objekt och försänkningar som omvandlingen hanterar (arket %1 mm³, kroppen %2 mm³)</translation>
+    </message>
+    <message>
         <source>the body is not a sheet of even thickness behind a face across its formed bends: the sheet of its flat faces and bends has a volume of %1 mm³, the body %2 mm³ (or their centres of mass differ)</source>
         <translation>kroppen är inte en plåt med jämn tjocklek bakom en yta över dess formade böjar: arket av dess plana ytor och böjar har en volym på %1 mm³, kroppen %2 mm³ (eller deras masscentrum skiljer sig)</translation>
+    </message>
+    <message>
+        <source>the body is not a sheet of even thickness behind face %1 across its formed bends outside the rips, items and countersinks the conversion takes (the sheet %2 mm³, the body %3 mm³)</source>
+        <translation>kroppen är inte ett ark med jämn tjocklek bakom yta %1 över sina formade böjningar, utanför de rivningar, objekt och försänkningar som omvandlingen hanterar (arket %2 mm³, kroppen %3 mm³)</translation>
     </message>
     <message>
         <source>the body is not a sheet of even thickness behind face %1 across its formed bends: the sheet of its flat faces and bends has a volume of %2 mm³, the body %3 mm³ (or their centres of mass differ)</source>
@@ -66300,8 +69152,16 @@ ament_package()
         <translation>kurvan av %1</translation>
     </message>
     <message>
+        <source>the curve of %1 has no pieces</source>
+        <translation>kurvan för %1 har inga delar</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>kurvan av %1 är inte tillgänglig här</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
+        <translation>kurvan för %1 är inte en sammanhängande kurva: %2 och %3 ansluter inte ände mot ände</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -66310,10 +69170,6 @@ ament_package()
     <message>
         <source>the curve of the blend&apos;s second end is no longer in its sketch: pick the end again</source>
         <translation>kurvan för blandningens andra ände är inte längre i sin skiss: plocka änden igen</translation>
-    </message>
-    <message>
-        <source>the curve on a face links a body that is not the one of its face</source>
-        <translation>kurvan på en yta länkar en kropp som inte är den av dess yta</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -69176,6 +72032,10 @@ ament_package()
         <translation>filen läst är inte den enhet som dessa projektioner är länkade till</translation>
     </message>
     <message>
+        <source>the file records no placement of it</source>
+        <translation>filen registrerar ingen placering av den</translation>
+    </message>
+    <message>
         <source>the file requires %1, which MitCad does not read</source>
         <translation>filen kräver %1, som MitCad inte läser</translation>
     </message>
@@ -71940,10 +74800,6 @@ ament_package()
         <translation>nätkroppens två placeringar skiljer sig åt</translation>
     </message>
     <message>
-        <source>the mesh cannot be oriented: its triangles do not agree on a side (a one-sided surface)</source>
-        <translation>nätet kan inte orienteras: dess trianglar stämmer inte överens på en sida (en ensidig yta)</translation>
-    </message>
-    <message>
         <source>the mesh container ends in its header</source>
         <translation>nätbehållaren slutar i sitt huvud</translation>
     </message>
@@ -72820,6 +75676,10 @@ ament_package()
         <translation>förekomsterna är kapslade mer än %1 djupt</translation>
     </message>
     <message>
+        <source>the occurrences in %1 are not where the plane reflects those in %2</source>
+        <translation>förekomsterna i %1 ligger inte där planet speglar de i %2</translation>
+    </message>
+    <message>
         <source>the occurrences of one captured position are placed in one component</source>
         <translation>förekomsterna av en fångad position placeras i en komponent</translation>
     </message>
@@ -73150,6 +76010,10 @@ ament_package()
     <message>
         <source>the other document has no history, and %1 of its stored bodies have an entity of these names</source>
         <translation>det andra dokumentet har ingen historia, och %1 av dess lagrade kroppar har en entitet med dessa namn</translation>
+    </message>
+    <message>
+        <source>the other document has no history, and %1 of its stored bodies have an entity of these names: their %2 places kept for the occurrence</source>
+        <translation>det andra dokumentet har ingen historik, och %1 av dess lagrade kroppar har en entitet med dessa namn: deras %2 platser behölls för förekomsten</translation>
     </message>
     <message>
         <source>the other part is not made from a library part</source>
@@ -80458,6 +83322,10 @@ ament_package()
         <translation>tidslinjeindex %1 är utanför intervallet (0 till %2)</translation>
     </message>
     <message>
+        <source>timeline index %1, placements %2, a later captured position places it: %3</source>
+        <translation>tidslinjeindex %1, placeringar %2, en senare fångad position placerar den: %3</translation>
+    </message>
+    <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>tidslinjeobjekt %1 kom in som lagrade kroppar</translation>
     </message>
@@ -80968,6 +83836,18 @@ ament_package()
     <message>
         <source>two vertices of the cage have the same id</source>
         <translation>två hörn av buren har samma id</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
+        <translation>två väggar i arket ligger mot varandra yta mot yta: ett ark kan inte rivas där</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet meet at a corner that neither ends at: a sheet cannot be ripped there</source>
+        <translation>två väggar i arket möts i ett hörn där ingen av dem slutar: ett ark kan inte rivas där</translation>
+    </message>
+    <message>
+        <source>two walls of the sheet pass through each other: a sheet cannot be ripped there</source>
+        <translation>två väggar i arket går genom varandra: ett ark kan inte rivas där</translation>
     </message>
     <message>
         <source>two-sided: its second angle on the other side of the plane</source>
@@ -81774,6 +84654,18 @@ ament_package()
         <translation>väggarna i ytans ändar eller hål är inte normala för materialet: arket skär dem normalt till det, som dess skärmönster gör, så det skiljer sig från kroppen med %1 mm³</translation>
     </message>
     <message>
+        <source>walls of the sheet meet without a bend between them: ripping them needs a Corner Gap above 0</source>
+        <translation>väggar i arket möts utan en böjning mellan dem: för att riva dem krävs en Hörnspalt över 0</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at %1 places, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>väggar i arket som möts utan en böjning mellan dem rivs isär av Hörnspalten på %1 ställen, varje vägg skärs där och böjningarna bredvid slutar där rivningen tillåter</translation>
+    </message>
+    <message>
+        <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
+        <translation>väggar i arket som möts utan en böjning mellan dem rivs isär av Hörnspalten på ett ställe, varje vägg skärs där och böjningarna bredvid slutar där rivningen tillåter</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>warning: %1 länkar %2 (komponent %3), utanför projektet: andra kopior av projektet har inte det</translation>
     </message>
@@ -81822,6 +84714,10 @@ ament_package()
         <translation>vad en nod var ansluten till inte längre existerar; noden stannar där den var</translation>
     </message>
     <message>
+        <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
+        <translation>det valda visar inga kroppar att kopiera: visa kropparna som ska kopieras först</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>vad den är fäst på kan inte läsas</translation>
     </message>
@@ -81844,6 +84740,14 @@ ament_package()
     <message>
         <source>where its thickness lies was not read</source>
         <translation>där dess tjocklek ligger lästes inte</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
+        <translation>där väggar i arket möts utan böjning lämnar rivningen inget utrymme för en formad böjning; gör Hörnspalten mindre</translation>
+    </message>
+    <message>
+        <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
+        <translation>där väggar i arket möts utan böjning skulle rivningen ta hela en formad böjning; gör Hörnspalten mindre</translation>
     </message>
     <message>
         <source>whether it scales alike along every axis was not decoded</source>
@@ -82054,10 +84958,6 @@ ament_package()
     <message>
         <source>“%1” is no machine library: user or project</source>
         <translation>”%1” är inget maskinbibliotek: användare eller projekt</translation>
-    </message>
-    <message>
-        <source>“%1” is no map: base_color, normal, roughness, metalness or occlusion</source>
-        <translation>“%1” är ingen karta: bas_färg, normal, grovhet, metallicitet eller ocklusion</translation>
     </message>
     <message>
         <source>“%1” is no mount frame name (1 to 64 of letters, digits, _ - + .)</source>
@@ -82464,6 +85364,13 @@ ament_package()
         </translation>
     </message>
     <message numerus="yes">
+        <source>Removed %n triangles where the surface turned over onto its other side</source>
+        <translation>
+            <numerusform>Tog bort %n triangel där ytan vände över till sin andra sida</numerusform>
+            <numerusform>Tog bort %n trianglar där ytan vände över till sin andra sida</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Removed %n triangles without area</source>
         <translation>
             <numerusform>Tog bort %n triangel utan area</numerusform>
@@ -82776,6 +85683,13 @@ ament_package()
         <translation>
             <numerusform>den större radien upprepar delvis de övriga villkoren, men tar fortfarande bort %n frihetsgrad</numerusform>
             <numerusform>den större radien upprepar delvis de övriga villkoren, men tar fortfarande bort %n frihetsgrader</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>the mesh cannot be oriented: across %n edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
+        <translation>
+            <numerusform>nätet kan inte orienteras: över %n kant är dess trianglar inte överens om en sida (en yta med bara en sida); Reparationsnät tar bort trianglarna där ytan vänder över till sin andra sida</numerusform>
+            <numerusform>nätet kan inte orienteras: över %n kanter är dess trianglar inte överens om en sida (en yta med bara en sida); Reparationsnät tar bort trianglarna där ytan vänder över till sin andra sida</numerusform>
         </translation>
     </message>
     <message numerus="yes">

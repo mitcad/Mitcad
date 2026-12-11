@@ -42,7 +42,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve"]
+              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points"]
             },
             "-",
             "solid.plastic",
@@ -156,7 +156,8 @@
             "construct.point_edge_plane",
             "construct.point_along_path",
             "construct.point_offset_face",
-            "construct.points_coordinates"
+            "construct.points_coordinates",
+            "construct.point_body_center"
           ]
         },
         {
@@ -300,6 +301,7 @@
             "construct.point_along_path",
             "construct.point_offset_face",
             "construct.points_coordinates",
+            "construct.point_body_center",
             "-",
             "surface.construction_set",
             "surface.deactivate_construction_set"
@@ -410,7 +412,8 @@
             "construct.point_edge_plane",
             "construct.point_along_path",
             "construct.point_offset_face",
-            "construct.points_coordinates"
+            "construct.points_coordinates",
+            "construct.point_body_center"
           ]
         },
         {
@@ -862,6 +865,7 @@
                 "sketch.project",
                 "sketch.project_with_options",
                 "sketch.intersect",
+                "sketch.intersect_with_options",
                 "sketch.clean_up_projections",
                 "sketch.clean_up_stale_projections",
                 "sketch.project_again",
@@ -966,7 +970,8 @@
           "entries": [
             "file.create_drawing",
             {"command": "drawing.edit_sheet", "button": true},
-            "drawing.add_revision"
+            "drawing.add_revision",
+            "drawing.snap_grid"
           ]
         },
         {

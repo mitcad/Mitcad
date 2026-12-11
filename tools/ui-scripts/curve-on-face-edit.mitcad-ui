@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Curve on Face edited like a spline (mitcad#4145; app/COMMANDS.md "Curve on
+# Face: dragged and inserted points, held ends"), on curve-on-face-edit.json
+# (a 60 x 40 block 20 high, its top at z 20; CurveOnFace1, F3, on the top
+# from (2, 2, 20) to (12, 8, 20)):
+#   1. Curve on Face, the top clicked at (20, 10) and (50, 30): two points,
+#      the preview straight between them on the flat top.
+#   2. A click on the curve half way, at (35, 20), inserts a point there as
+#      point 2 of 3.
+#   3. Point 2 dragged along the top to (35, 30): it follows the top, the
+#      preview follows.
+#   4. Start: Tangent, CurveOnFace1 clicked as its target: the start goes
+#      to CurveOnFace1's nearer end, (12, 8, 20), on along it.
+#   5. OK adds CurveOnFace2 (F4) with its three points and the held start
+#      (the feature query: start tangent, its curve F3).
+#   6. CurveOnFace2 reopened from the timeline: its three points and the
+#      Tangent start loaded, the preview again; Cancel.
+# Run by tools/ui-curve-on-face-edit-test.sh (Linux) and
+# tools/ui-windows-curve-on-face-edit-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Construction shown: .*CurveOnFace1' 30
+expect-ever '^Curve F3 at ' 30
+
+# 1. Two points on the top.
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 20,10,20
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 50,30,20
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 2. A click on the curve between them inserts a point there.
+mark
+click-view-point 35,20,20
+wait-log '^Curve on Face: point 2 inserted at [-0-9.]+, [-0-9.]+, [-0-9.]+, 3 in all$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 3. Point 2 dragged along the top. Within 0.5 mm in x and y, as midY below:
+# the drag moves the point by the pointer's way from where the click of 2
+# inserted it, and a click's point lies up to a pixel off the pointer (OCCT
+# reads the pixel's lower edge), about 0.25 mm on the top in the Windows
+# VM's 460 px wide view.
+mark
+drag-view-points 35,20,20 35,30,20
+wait-log '^Curve on Face: point 2 dragged to (34[.][5-9][0-9]*|35([.][0-4][0-9]*)?), (29[.][5-9][0-9]*|30([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 4. The start Tangent to CurveOnFace1.
+mark
+qt-choice input_start_condition 'Tangent'
+wait-log '^Curve on Face: Start = Tangent' 20
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Curve on Face Start Target: 1 ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 5. OK: the curve with its points and its held start.
+mark
+button '^OK$'
+wait-log '^Added curve on face through 3 points, start tangent$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*CurveOnFace2' 30
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start.condition' '^tangent$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start.curve.feature' '^F3$'
+capture-model-number startX '{"query":"feature_curves"}' 1.points.0.0
+expect-near ${startX} 12 1e-6 1e-6
+capture-model-number midY '{"query":"feature","uid":"F4"}' def.points.1.1
+expect-near ${midY} 30 0.5 0.5
+
+# 6. Reopened with them; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace2 at '
+wait-log '^Editing F4 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

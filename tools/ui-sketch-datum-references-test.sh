@@ -9,8 +9,9 @@
 # tools/ui-scripts/sketch-datum-references.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/sketch-datum-references.json): Project
 # takes a construction point clicked in the view and an axis clicked on its
-# Browser row, Intersect a plane crossing the sketch's plane, each previewed
-# and added; a parallel plane is refused in words.
+# Browser row, Intersect with Options… (mitcad#4128) a plane crossing the
+# sketch's plane, each previewed and added; a parallel plane is refused in
+# words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-datum-references-test.sh

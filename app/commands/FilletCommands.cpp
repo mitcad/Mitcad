@@ -507,10 +507,29 @@ QString bodiesText(const CommandState& state) {
 
 const QString kSetbacks = QStringLiteral("setbacks");
 // The corners the last preview set back, each with its worked-out setback
-// in mm (the report's `setback_corners`): {"V{…}": 4.5, …}.
+// in mm (the report's `setback_corners`), by body and vertex
+// (setbackCornerKey): {"F2.b0 V{…}": 4.5, …}. Every body's of a preview
+// of a feature on each body (mitcad#4000).
 const QString kSetbackCorners = QStringLiteral("setback_corners");
 
 QString setbackKey(int row, const char* id) { return CommandState::rowKey(kSetbacks, row, QString::fromLatin1(id)); }
+
+// A corner of kSetbackCorners: its body and vertex (a body's uid has no
+// space).
+QString setbackCornerKey(const QString& body, const QString& vertex) {
+  return QStringLiteral("%1 %2").arg(body, vertex);
+}
+
+// Whether the preview listed corners on `body`.
+bool knowsCornersOn(const QJsonObject& known, const QString& body) {
+  const QString prefix = body + QLatin1Char(' ');
+  for (auto it = known.constBegin(); it != known.constEnd(); ++it) {
+    if (it.key().startsWith(prefix)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Whether a fillet sets corners back: Corner Type Setback, or a set of
 // Curvature (G2) roundings, whose corners are patches with either type.
@@ -573,7 +592,6 @@ std::optional<Built> addSetbacks(QJsonObject& def, const CommandState& state, co
     return std::nullopt;
   }
   const QJsonObject known = state.object(kSetbackCorners);
-  const bool oneBody = pickedBodies(state).size() <= 1;
   QJsonArray list;
   for (int k = 0; k < state.rows(kSetbacks); ++k) {
     const Selection& vertex = state.items(setbackKey(k, "vertex"));
@@ -582,8 +600,9 @@ std::optional<Built> addSetbacks(QJsonObject& def, const CommandState& state, co
     }
     const QString distance = state.expression(setbackKey(k, "distance"));
     if (distance.isEmpty()) {
-      // (The preview lists the corners of the first body only.)
-      if (oneBody && !known.isEmpty() && !known.contains(vertex.first().name)) {
+      // The preview lists the corners of every body (mitcad#4000); a body
+      // whose feature listed none is not judged.
+      if (knowsCornersOn(known, body) && !known.contains(setbackCornerKey(body, vertex.first().name))) {
         return Built::failure(QObject::tr("Setback corner %1 is not a corner the feature sets back: pick a "
                                           "vertex where three or more of its edges meet.")
                                   .arg(k + 1),
@@ -610,7 +629,9 @@ bool takeSetbackCorners(QJsonObject& report, CommandState& state) {
   QJsonObject known;
   for (const QJsonValue& value : report.value(kSetbackCorners).toArray()) {
     const QJsonObject corner = value.toObject();
-    known.insert(corner.value(QStringLiteral("vertex")).toString(), corner.value(QStringLiteral("distance")));
+    known.insert(setbackCornerKey(corner.value(QStringLiteral("body")).toString(),
+                                  corner.value(QStringLiteral("vertex")).toString()),
+                 corner.value(QStringLiteral("distance")));
   }
   state.setObject(kSetbackCorners, known);
   bool filled = false;
@@ -618,10 +639,16 @@ bool takeSetbackCorners(QJsonObject& report, CommandState& state) {
   for (int k = 0; k < now.rows(kSetbacks); ++k) {
     const Selection vertex = now.items(setbackKey(k, "vertex"));
     const QString key = setbackKey(k, "distance");
-    if (vertex.isEmpty() || !state.expression(key).isEmpty() || !known.contains(vertex.first().name)) {
+    if (vertex.isEmpty() || !state.expression(key).isEmpty()) {
       continue;
     }
-    const double distance = known.value(vertex.first().name).toDouble();
+    // The row's corner on its own body (mitcad#4000: a row on any body of
+    // the picks).
+    const QString corner = setbackCornerKey(vertex.first().owner, vertex.first().name);
+    if (!known.contains(corner)) {
+      continue;
+    }
+    const double distance = known.value(corner).toDouble();
     const QString text =
         QStringLiteral("%1 mm").arg(QString::number(distance, 'g', QLocale::FloatingPointShortest));
     state.setText(key, text);

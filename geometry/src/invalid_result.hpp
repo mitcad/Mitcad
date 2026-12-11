@@ -73,4 +73,21 @@ inline constexpr int kSeamSteps = 32;
 InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Shape& result,
                                    const std::vector<TopoDS_Shape>& inputs, double fuzzy = 0.0);
 
+// (mitcad#4249) The share of the smallest operand's size (the diagonal of
+// its box) above which a vertex tolerance of a boolean's result is out of
+// all proportion to the bodies.
+inline constexpr double kStretchedShare = 0.1;
+
+// The largest vertex tolerance of a boolean's result `result` of
+// `operands` made with the fuzzy value `fuzzy` (0 for an exact one) where
+// it is out of all proportion to them, else 0: above kStretchedShare of the
+// smallest operand's size and above kWidenedTolerance, ten times the
+// operands' largest vertex and edge tolerances and ten times the fuzzy
+// value. Such a vertex joins corners that lie far apart into one, and the
+// checker passes it (mitcad#4249: a box notch flush with the top of an
+// extruded spline merged its four top corners into one vertex of 150 mm
+// tolerance, the top face left with two edges; the shell of it then did
+// not close up).
+double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Shape>& operands, double fuzzy = 0.0);
+
 } // namespace mitcad::geometry::detail

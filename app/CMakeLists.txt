@@ -4127,3 +4127,65 @@ target_sources(mitcad PRIVATE render/LastRender.cpp render/LastRender.hpp)
 # the pointer stays on the hovered item and never in the way of a click; read
 # by the unit test view_tooltip.
 target_sources(mitcad PRIVATE view/ViewToolTip.cpp view/ViewToolTip.hpp)
+
+# The library looks' texture sets on the internet (mitcad#4092, GitHub
+# mitcad/Mitcad#1197, docs/user-guide.md "The library's textures"): fetched
+# from Poly Haven or ambientCG when a look is set, kept in the texture cache
+# and embedded in the design (embed_library_texture); ambientCG's zips
+# unpacked with the bridge's zip reader (TextureZip.cpp). Read by the unit
+# tests ambientcg_source and library_textures.
+target_sources(mitcad PRIVATE
+  MainWindowLibraryTextures.cpp
+  materials/AmbientCgTextureSource.cpp
+  materials/AmbientCgTextureSource.hpp
+  materials/LibraryTextures.cpp
+  materials/LibraryTextures.hpp
+  materials/TextureZip.cpp)
+
+# Curve Through Points (mitcad#4130, GitHub mitcad/Mitcad#1353,
+# app/COMMANDS.md "Curve Through Points"): a spline or a straight path with
+# corner radii through points picked in order, without a sketch; Solid ›
+# Create › Curves after Composite Curve.
+target_sources(mitcad PRIVATE commands/CurveThroughPointsCommand.cpp)
+
+# Curve on Face's insert of a point clicked on the curve between two, also on
+# a face of another component (mitcad#4145, mitcad#4183); read by the unit
+# test curve_on_face_insert.
+target_sources(mitcad PRIVATE commands/CurveOnFaceInsert.cpp commands/CurveOnFaceInsert.hpp)
+
+# What Pattern's Pattern to Follow takes (mitcad#4206, app/COMMANDS.md
+# "Refused queries of items no longer there"): a pattern, not a feature the
+# model refuses; read by the unit test pattern_follow.
+target_sources(mitcad PRIVATE commands/PatternFollow.cpp commands/PatternFollow.hpp)
+
+# Whether the main window's frames reach the screen on Windows (mitcad#2874,
+# mitcad#3502, mitcad#3565; GitHub mitcad/Mitcad#924): the presentation path
+# in the session log ("Present diagnostics", "Present state", "Screen
+# check") and the MITCAD_DIAG_* switches (platform/PresentDiagnostics.hpp,
+# docs/user-guide.md "Diagnosing a window that does not draw").
+# -DMITCAD_GPU_EXPORTS=OFF builds a diagnostic mitcad.exe without the
+# NvOptimusEnablement and AmdPowerXpressRequestHighPerformance exports, as
+# 0.77.0 was (its export test is then not run).
+option(MITCAD_GPU_EXPORTS "Export the dedicated-GPU requests from mitcad.exe (Windows)" ON)
+target_sources(mitcad PRIVATE platform/PresentDiagnostics.hpp)
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/PresentDiagnostics.cpp)
+  if(NOT MITCAD_GPU_EXPORTS)
+    set_source_files_properties(platform/windows/HighPerformanceGpu.cpp PROPERTIES
+      COMPILE_DEFINITIONS MITCAD_NO_GPU_EXPORTS)
+    if(BUILD_TESTING)
+      set_tests_properties(app.windows-gpu-preference-exports PROPERTIES DISABLED TRUE)
+    endif()
+  endif()
+endif()
+
+# The lines of linked designs read again, as Update Link and a model
+# command's answer give them (mitcad#4253: Edit Options or a parameter
+# edit that dropped a placement's own value); read by the unit test
+# link_lines.
+target_sources(mitcad PRIVATE files/LinkLines.cpp files/LinkLines.hpp)
+
+# BUILD's lists' tables (the cut list, the Sheet Metal list, the Welds
+# list) in the design's length unit (mitcad#4287, GitHub mitcad/Mitcad#1455):
+# plain Qt Core, read by the unit test list_tables.
+target_sources(mitcad PRIVATE build/CutListTables.cpp build/CutListTables.hpp)

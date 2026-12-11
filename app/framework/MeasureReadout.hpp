@@ -135,4 +135,13 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
 // MeasureReadoutOverlay).
 double distanceToSegment(const QPointF& at, const QPointF& a, const QPointF& b);
 
+// Measure's "Also show in inches" ("… in millimeters" in an imperial
+// design; mitcad#4288, the check in Measure's panel under Show Δx Δy Δz in
+// the View): off unless the user turned it on, kept in the local settings
+// ("measure/show_other_unit") across Measure's runs and the app's starts.
+// Measure's lengths, areas and volumes then read "25.4 mm (1.000 in)"
+// (LengthFormat::otherUnit), in the panel, in the view and in the history.
+bool measureOtherUnitSetting();
+void setMeasureOtherUnitSetting(bool shown);
+
 } // namespace mitcad

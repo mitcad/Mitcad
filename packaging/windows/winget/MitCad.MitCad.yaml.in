@@ -1,0 +1,10 @@
+## SPDX-License-Identifier: MIT
+## The winget version manifest's template (make-manifests.py; lines that
+## start with two hashes stay out of the manifest).
+# yaml-language-server: $$schema=https://aka.ms/winget-manifest.version.${manifest_version}.schema.json
+
+PackageIdentifier: ${identifier}
+PackageVersion: ${version}
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: ${manifest_version}

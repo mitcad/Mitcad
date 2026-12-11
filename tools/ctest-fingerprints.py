@@ -58,7 +58,10 @@ import sys
 WHOLE_TREE = {"repo.spdx"}
 # Tests that run only in the full check (--mode all, check-all --full):
 # long, and seldom what a change breaks.
-FULL_ONLY = {"app.appimage", "core.doctests_release"}
+FULL_ONLY = {"app.appimage", "core.doctests_release",
+             # The whole .sldprt corpus read: containers, XT bodies, feature
+             # histories, mates (mitcad#2929, mitcad#2930).
+             "sldprt.corpus_reads"}
 # What every C++ build depends on beyond its targets' folders.
 BUILD_FILES = ["CMakeLists.txt", "CMakePresets.json", "cmake", "triplets", "vcpkg.json",
                "third_party", "rust-toolchain.toml"]

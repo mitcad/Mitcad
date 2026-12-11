@@ -183,6 +183,7 @@ void MainWindow::addNestCopyHighlights(std::vector<HighlightDisplay>& highlights
           }
         }
         HighlightDisplay shown{item, shape.Moved(TopLoc_Location(copy.placement)), selectionColor()};
+        shown.fillColor = selectedFaceColor(); // as the selection's own (mitcad#4295)
         shown.pickable = false; // the copy under it takes the click
         shown.body = bodyShape(item.owner);
         highlights.push_back(std::move(shown));

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# The pick list's hovered row drawn through the bodies (mitcad#4237, GitHub
+# mitcad/Mitcad#1460) on pick-list-through.json: a block (x and y from -20
+# to 20, z from 5 to 25) joined on a plate (x and y from -40 to 40, z from
+# 0 to 5), one body, in the isometric view. The view looks along
+# (-1, 1, -1): the block's back vertical edge (x -20, y 20) lies behind its
+# top face all along, and the press at (-10, 10, 25) on the top face lies
+# over the edge's middle (-20, 20, 15) and over the plate's top face at
+# (-30, 30, 5), which the block hides.
+#   1. A press held still there lists the block's top face, the hidden edge
+#      and the plate's top face behind it.
+#   2. The pointer over the Edge row draws the whole edge in the hover
+#      colour, solid all along, its part behind the top face too.
+#   3. The pointer over the plate's top face row draws that face's boundary
+#      behind the block (its inner loop, x -20) in the hover colour; the
+#      edge's highlight went with its row.
+#   4. Esc closes the list.
+# Run by tools/ui-pick-list-through-test.sh (Linux).
+wait-idle
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+expect-model-bodies 1 64000
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-start.png'
+
+# 1. Held still on the block's top face over the hidden edge.
+mark
+hold-view-point -10,10,25
+wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: .*face F2:top of F1\.b0 '
+wait-log '^Pick list row [0-9]+ edge .* \[Body1: Edge\] at '
+wait-log '^Pick list row [0-9]+ face F1:top of F1\.b0 \[Body1: Face\] at '
+expect-no-log '^Selected: '
+
+# 2. The Edge row: the whole edge in the hover colour, through the top face.
+hover-logged '^Pick list row [0-9]+ edge '
+wait-log '^Pick list hover edge '
+screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-edge.png'
+expect-view-line-solid -20,20,5 -20,20,25 Hover Body
+
+# 3. The plate's top face row: its boundary behind the block shows; the
+# edge's highlight is gone.
+hover-logged '^Pick list row [0-9]+ face F1:top of F1\.b0 '
+wait-log '^Pick list hover face F1:top of F1\.b0$'
+screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-face.png'
+expect-view-line-solid -20,-20,5 -20,20,5 Hover Body
+expect-view-point-pixel -20,20,15 nearer Body Hover
+
+# 4. Esc closes the list; nothing selected.
+mark
+key Escape
+wait-log '^Pick list closed: Esc$'
+wait-idle
+expect-no-log '^Selected: '
+expect-model-bodies 1 64000
+expect-never 'OCCT view event failed|Recompute failed'

@@ -146,7 +146,28 @@ pub(crate) struct Source<'a> {
 }
 
 pub(crate) fn to_ffi(source: &Source, body: &ConvertedBody) -> ffi::BrepBodyData {
-    let f = FlatBody::from_body(&body.body);
+    neutral_to_ffi(
+        source,
+        u32::try_from(body.record).unwrap_or(u32::MAX),
+        body.top_level,
+        &body.body,
+        &body.issues,
+        body.skipped_faces,
+    )
+}
+
+/// A neutral body of any reader (the `.sldprt` import's XT bodies,
+/// mitcad#2929) as the builder's data: `record` names it in the builder's
+/// messages.
+pub(crate) fn neutral_to_ffi(
+    source: &Source,
+    record: u32,
+    top_level: bool,
+    body: &mitcad_asm::brep::Body,
+    issues: &[String],
+    skipped_faces: usize,
+) -> ffi::BrepBodyData {
+    let f = FlatBody::from_body(body);
     let geometry = |g: &mitcad_asm::flat::FlatGeometry| ffi::BrepGeometryData {
         kind: g.kind,
         int_offset: g.int_offset,
@@ -157,13 +178,13 @@ pub(crate) fn to_ffi(source: &Source, body: &ConvertedBody) -> ffi::BrepBodyData
     ffi::BrepBodyData {
         document: source.document.to_string(),
         blob: source.blob.to_string(),
-        record: u32::try_from(body.record).unwrap_or(u32::MAX),
+        record,
         history: source.history,
-        top_level: body.top_level,
+        top_level,
         history_step: source.history_step,
         asm_version: source.asm_version.to_string(),
-        issues: body.issues.clone(),
-        skipped_faces: u32::try_from(body.skipped_faces).unwrap_or(u32::MAX),
+        issues: issues.to_vec(),
+        skipped_faces: u32::try_from(skipped_faces).unwrap_or(u32::MAX),
         curves: f.curves.iter().map(geometry).collect(),
         surfaces: f.surfaces.iter().map(geometry).collect(),
         edges: f

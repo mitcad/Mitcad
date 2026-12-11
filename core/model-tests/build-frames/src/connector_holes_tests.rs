@@ -606,6 +606,76 @@ fn plate_with_a_hole() -> (Document<MockKernel>, BuildMeta) {
     (doc, meta)
 }
 
+/// A plate 40 x 20 x 12 whose face on z = 12 faces +Z, with a recess 9 mm
+/// deep (x 12 to 25, y -3 to 3, longer on one side of the hole than the
+/// other) in front of a bore 6 x 6 at (20, 0) through the last 3 mm: a
+/// bracket's hole that opens into a recess on its face (mitcad#3734).
+/// Frames on the bore's centre and 0.8 mm off it.
+fn plate_with_a_recessed_bore() -> (Document<MockKernel>, BuildMeta) {
+    let up = [0.0, 0.0, 1.0];
+    let x = [1.0, 0.0, 0.0];
+    let text = boxes_design(
+        &[
+            ([0.0, -10.0], [12.0, 20.0, 12.0]),
+            ([25.0, -10.0], [15.0, 20.0, 12.0]),
+            ([12.0, -10.0], [13.0, 7.0, 12.0]),
+            ([12.0, 3.0], [13.0, 7.0, 12.0]),
+            ([12.0, -3.0], [5.0, 6.0, 3.0]),
+            ([23.0, -3.0], [2.0, 6.0, 3.0]),
+        ],
+        &[
+            ("mount", [20.0, 0.0, 12.0], up, x),
+            ("on", [20.0, 0.0, 12.0], up, x),
+            ("off", [20.8, 0.0, 12.0], up, x),
+        ],
+    );
+    let mut doc = Document::from_json(&text, MockKernel::default()).unwrap();
+    doc.kernel().box_faces.set(true);
+    doc.recompute();
+    let meta: BuildMeta = serde_json::from_value(json!({
+        "role": "connector",
+        "frames": [{"name": "mount", "kind": "face"}, {"name": "on", "kind": "hole"},
+                   {"name": "off", "kind": "hole"}],
+        "connector": {"junctions": ["surface"], "space": "outer",
+                      "mates": [{"frame": "mount", "to": "slot"}],
+                      "fasteners": [{"frame": "mount", "frames": ["on", "off"]}]}
+    }))
+    .unwrap();
+    (doc, meta)
+}
+
+/// mitcad#3734: a hole is measured at its bore, however deep behind a
+/// recess (here 9 mm; the check went to 8 mm), and of depths as narrow
+/// across (6 mm in the recess and in the bore) at the shortest one (the
+/// bore's 6 mm, not the recess's 13 mm, whose middle is 1.5 mm off the
+/// bore's): the frame on the bore's centre is on its hole.
+#[test]
+fn a_bore_behind_a_recess_is_measured_at_the_bore() {
+    let (doc, meta) = plate_with_a_recessed_bore();
+    let evaluated = evaluate_source(doc.kernel(), doc.state()).unwrap();
+    let fit = |name: &str| hole_fit(doc.kernel(), &evaluated.bodies, &evaluated.mounts[name]);
+    match fit("on").unwrap() {
+        HoleFit::On(off) => assert!(off[0].abs() <= EPS && off[1].abs() <= EPS, "{off:?}"),
+        other => panic!("on: {other:?}"),
+    }
+    match fit("off").unwrap() {
+        HoleFit::On(off) => assert!(
+            (off[0] + 0.8).abs() <= EPS && off[1].abs() <= EPS,
+            "{off:?}"
+        ),
+        other => panic!("off: {other:?}"),
+    }
+    let problems = hole_frame_problems(doc.kernel(), &meta, &evaluated.mounts, &evaluated.bodies);
+    assert_eq!(
+        problems,
+        [
+            "build.connector.fasteners[0]: the hole frame off lies 0.80 mm from its hole's centre \
+          (at most 0.5 mm)"
+        ],
+        "{problems:#?}"
+    );
+}
+
 #[test]
 fn hole_frames_are_held_to_their_holes() {
     let (doc, meta) = plate_with_a_hole();

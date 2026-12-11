@@ -63,6 +63,16 @@ pub struct FlatLine {
     pub end: [f64; 2],
 }
 
+/// A Tear bend relief's slit (mitcad#4052, `flat_tears`) as one cut line:
+/// from the middle of its mouth on the outline to the middle of its bottom,
+/// in flat coordinates, and its length.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FlatTear {
+    pub start: [f64; 2],
+    pub end: [f64; 2],
+    pub length: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FlatBend {
     pub bend: BendId,
@@ -141,6 +151,9 @@ pub struct FlatPattern<S> {
     pub beads: Vec<FlatBead>,
     /// The sheet's punched forms (mitcad#3121), drawn on their own layer.
     pub forms: Vec<FlatForm>,
+    /// Its Tear bend reliefs' slits (mitcad#4052), each one cut line; the
+    /// outline keeps their notches.
+    pub tears: Vec<FlatTear>,
     pub domains: Vec<FlatDomain>,
     /// The developed configuration the outline came from.
     pub developed: SheetState,
@@ -549,6 +562,8 @@ pub(crate) fn evaluate<K: Kernel>(
         SheetReferenceSide::Front => outline,
         SheetReferenceSide::Back => super::folded::mapped_regions(&outline, mirror),
     };
+    // Each Tear's slit as one cut line (mitcad#4052).
+    let tears = super::flat_tears::tears(&regions);
     let mut bends = Vec::new();
     for b in &state.bends {
         let record = bend_record(&state, b.id, thickness).map_err(invalid)?;
@@ -886,6 +901,7 @@ pub(crate) fn evaluate<K: Kernel>(
         facet_lines,
         beads,
         forms,
+        tears,
         domains: domains
             .into_iter()
             .map(|d| FlatDomain {
@@ -933,6 +949,7 @@ impl<S> FlatPattern<S> {
             "facet_lines": self.facet_lines,
             "beads": self.beads,
             "forms": self.forms,
+            "tears": self.tears,
             "domains": self.domains,
             "diagnostics": [],
         });

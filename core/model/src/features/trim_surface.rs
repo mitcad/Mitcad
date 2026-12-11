@@ -135,7 +135,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
             };
             ctx.kernel.trim_surface(&spec).map_err(kernel_error)?
         } else {
-            let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction)?;
+            let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape])?;
             let spec = TrimSpec {
                 body: &shape,
                 tool: TrimTool::Tool(tool.input()),
@@ -157,7 +157,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
             return None;
         }
         let shape = ctx.surface_body(self.body).ok()?;
-        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction).ok()?;
+        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape]).ok()?;
         extended_tools(ctx.kernel, &[&shape], &[&tool], self.extend)
     }
 }

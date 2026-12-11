@@ -256,9 +256,9 @@ std::vector<std::pair<int, TopoDS_Wire>> offset_outlines(const TopoDS_Face& face
 // A profile offset of one planar area (mitcad#3211, profile_offset.cpp):
 // the outline its outer loop's offset makes and the holes, each offset
 // edge mapped to the edge of the face it comes from (`offset_edges` and
-// `origin`, as offset_outlines maps them). Holes that the inward offset
-// runs into the outline are part of it; a hole the outward offset closes
-// is left out.
+// `origin`, as offset_outlines maps them). A hole the outward offset
+// closes is left out; one the inward offset grows into the outline is
+// refused (mitcad#4079).
 struct OffsetArea {
   TopoDS_Wire outer;
   std::vector<TopoDS_Wire> holes;
@@ -269,9 +269,12 @@ struct OffsetArea {
 // The planar face's area offset in its plane by `distance` (positive:
 // the area grows, its holes shrink), as a profile offset makes it. Throws
 // std::invalid_argument saying in words what is wrong: nothing left of an
-// inward offset, the offset not made, or `split` when the offset splits
-// the area into pieces.
-OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split);
+// inward offset, the offset not made, `split` when the offset splits the
+// area into pieces, or that a hole would reach the outline of the `area`
+// (the word for it: "profile" or "face") when the inward offset grows a
+// hole into the outline, from the size where that starts when it can be
+// told (mitcad#4079).
+OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split, const char* area);
 
 // The planar sweep face offset in its plane by `distance` as offset_area
 // makes it (mitcad#3903: a body face's profile offset): a face on the same

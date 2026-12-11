@@ -149,6 +149,8 @@ pub mod glued_join;
 pub mod symmetry_check;
 // Vertex chamfers: corners of a solid cut off (mitcad#3943).
 pub mod vertex_chamfer;
+// Sketches on general cones and cylinders (mitcad#4290).
+pub mod face_rulings;
 
 use std::sync::Arc;
 
@@ -4126,6 +4128,28 @@ impl Kernel for OcctKernel {
         Ok(curves.iter().map(intersection_curve::curve).collect())
     }
 
+    // Curves on faces with held ends (mitcad#4145; intersection_curve.rs's
+    // bridge, `geometry::curve_on_face` with its ends).
+
+    fn curve_on_face_with_ends(
+        &self,
+        shape: &Self::Shape,
+        face: &FaceName,
+        points: &[[f64; 3]],
+        ends: &[mitcad_model::kernel::FaceCurveEnd; 2],
+    ) -> Result<mitcad_model::Curve3, KernelError> {
+        let flat: Vec<f64> = points.iter().flatten().copied().collect();
+        let held: Vec<f64> = ends.iter().flat_map(intersection_curve::held_end).collect();
+        let curve = intersection_curve::ffi::curve_on_face_with_ends(
+            occt(shape)?,
+            &face.to_string(),
+            &flat,
+            &held,
+        )
+        .map_err(failed)?;
+        Ok(intersection_curve::curve(&curve))
+    }
+
     // Free curves of given geometry: a sketch written to IGES (mitcad#3540;
     // free_curves.rs).
     fn free_curves(&self, curves: &[mitcad_model::Curve3]) -> Result<Self::Shape, KernelError> {
@@ -4342,6 +4366,40 @@ impl Kernel for OcctKernel {
         )
         .map_err(failed)?;
         Ok(setbacks_from(found))
+    }
+
+    // Faces laid flat at their own size (mitcad#4131).
+    fn face_development(
+        &self,
+        shape: &Self::Shape,
+        face: &FaceName,
+    ) -> Result<mitcad_model::sheet::SheetFaceDevelopment, KernelError> {
+        sheet::own_face_development(shape, face)
+    }
+
+    // Sketches on general cones and cylinders (mitcad#4290;
+    // face_rulings.rs).
+    fn face_rulings(
+        &self,
+        shape: &Self::Shape,
+        face: &FaceName,
+    ) -> Result<mitcad_model::kernel::FaceRulings, KernelError> {
+        face_rulings::face_rulings(shape, face)
+    }
+
+    fn face_emboss(
+        &self,
+        spec: &mitcad_model::kernel::FaceEmbossSpec<'_, Self::Shape>,
+    ) -> Result<Self::Shape, KernelError> {
+        face_rulings::face_emboss(spec)
+    }
+
+    fn ruled_bands(
+        &self,
+        feature: FeatureUid,
+        bands: &[mitcad_model::kernel::RuledBand],
+    ) -> Result<Self::Shape, KernelError> {
+        face_rulings::ruled_bands(feature, bands)
     }
 }
 

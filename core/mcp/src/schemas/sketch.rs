@@ -641,11 +641,12 @@ fn planar(name: &str) -> Option<Value> {
             "description": "Pulls geometry as far as the constraints allow.",
             "properties": {
                 "sketch": sketch(),
-                "entity": id("A point (with to) or a curve (with by or radius)"),
+                "entity": id("A point (with to) or a curve (with by, radius, or from and to)"),
                 "entities": ids("Instead of entity: a selection dragged together by by"),
-                "to": position("A point's target"),
+                "to": position("A point's target, or where a curve's grabbed point (from) goes"),
                 "by": position("An offset [dx, dy]"),
-                "radius": number("A circle's or arc's target radius, mm")
+                "radius": number("A circle's or arc's target radius, mm"),
+                "from": position("The grabbed point of a curve, with to: an ellipse's rim changes the radii its held points leave free")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.drag", "sketch": "F1", "entity": "p3", "to": [12, 4]}]
@@ -832,7 +833,7 @@ fn planar(name: &str) -> Option<Value> {
             "description": "Projects edges, faces, vertices or another sketch's geometry into the sketch as fixed reference entities.",
             "properties": {
                 "sketch": sketch(),
-                "source": {"type": ["string", "object"], "description": "An edge, face or vertex name of a body before the sketch, {\"sketch\": \"F1\", \"curve\": \"c4\"}, {\"sketch\": \"F1\", \"point\": \"p3\"}, {\"sketch\": \"F1\"} or {\"feature\": \"F5\"}; left out only for a whole body's section"},
+                "source": {"type": ["string", "object"], "description": "An edge, face or vertex name of a body before the sketch, {\"sketch\": \"F1\", \"curve\": \"c4\"}, {\"sketch\": \"F1\", \"point\": \"p3\"}, {\"sketch\": \"F1\"} or {\"feature\": \"F5\"}, or an open edge of a surface body {\"body\": \"F2.b0\", \"free_edges\": {\"opening\": {\"faces\": [...]}, \"at\": [[x, y, z]]}} (not as a section); left out only for a whole body's section"},
                 "body": text("The body of a topological source (F2.b0)"),
                 "linked": flag(false, "Follows its source when the model changes"),
                 "occurrence": text("Another component's geometry: the occurrence path that shows it"),
@@ -992,14 +993,17 @@ fn planar(name: &str) -> Option<Value> {
                          {"cmd": "sketch.break", "sketch": "F1", "curve": "c3", "at": [2, 0], "mode": "point"}]
         }),
         "sketch.blend_curve" => json!({
-            "description": "Blend Curve: a spline from the end of curve1 nearest at1 to the end of curve2 nearest at2 (both on one open curve allowed), its ends the curves' end points, with a tangent (degree 3) or smooth, curvature-continuous (degree 5) constraint at each end that keeps it attached. Lines, arcs, elliptical arcs and open splines; refused for closed curves, one end picked twice and ends that already meet. Result: made (the spline), constraints.",
+            "description": "Blend Curve: a spline from the end of curve1 nearest at1 to the end of curve2 nearest at2 (both on one open curve allowed), its ends the curves' end points, with a tangent (degree 3) or smooth, curvature-continuous (degree 5) constraint at each end that keeps it attached. Lines, arcs, elliptical arcs and open splines; refused for closed curves, one end picked twice and ends that already meet. An end may be a model edge instead, named {\"body\", \"edge\"} or an open edge of a surface {\"body\", \"free_edges\": {\"opening\", \"at\"}}: projected into the sketch first as sketch.project makes it, its at [x, y, z] where it was picked; projection and blend are one undo step. Result: made (the spline), constraints.",
             "properties": {
                 "sketch": sketch(),
-                "curve1": id("The first curve (c<n>)"),
-                "at1": position("Near the end of curve1 to join"),
-                "curve2": id("The second curve (c<n>), or curve1 again"),
-                "at2": position("Near the end of curve2 to join"),
-                "continuity": choice(&["tangent", "curvature"], "tangent (G1, the default) or curvature (G2)")
+                "curve1": {"type": ["string", "object"], "description": "The first curve (c<n>), or a model edge {\"body\", \"edge\"} or {\"body\", \"free_edges\"}"},
+                "at1": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}, "description": "Near the end of curve1 to join: [x, y] in sketch coordinates, or of a model edge [x, y, z] where it was picked, in its component's coordinates"},
+                "curve2": {"type": ["string", "object"], "description": "The second curve (c<n>), or curve1 again, or a model edge"},
+                "at2": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}, "description": "Near the end of curve2 to join, as at1"},
+                "continuity": choice(&["tangent", "curvature"], "tangent (G1, the default) or curvature (G2)"),
+                "occurrence1": text("Another component's edge for curve1: the occurrence path that shows it"),
+                "occurrence2": text("Another component's edge for curve2: the occurrence path that shows it"),
+                "linked": flag(true, "A model edge's projection follows the edge; false: a fixed copy whose source is remembered")
             },
             "required": ["sketch", "curve1", "at1", "curve2", "at2"],
             "examples": [{"cmd": "sketch.blend_curve", "sketch": "F1", "curve1": "c3", "at1": [9, 0], "curve2": "c4", "at2": [20, 11], "continuity": "curvature"}]
@@ -1163,14 +1167,20 @@ fn planar(name: &str) -> Option<Value> {
         }),
         // Convert to Curve (mitcad#3633).
         "sketch.convert_to_curve" => json!({
-            "description": "Convert to Curve: one path of joined pieces (two or more joined lines, open or a closed loop of three or more, or a line and one arc, elliptical arc, open spline or conic joined to it, in any pick order) replaced by one smooth cubic spline that stays within the tolerance of every piece and joint. An open path keeps its two end points (what attaches to them keeps holding the spline); a closed loop becomes a closed spline, smooth at its join, that still bounds the profile. Constraints and driven dimensions among the pieces go with them. Refused in words, the sketch unchanged, for a fork, pieces that do not join, a fit that misses the tolerance, a projected, fixed, offset, patterned or block piece, another curve on a joint, a constraint tying the path to other geometry, a driving dimension on it, and a later feature that uses its curves, points or a profile it bounds. One undo step. Result: made (the spline), replaced (the pieces in path order), removed_points, dropped (constraint and dimension ids), closed, tolerance, deviation (mm, both ways), control_points.",
+            "description": "Convert to Curve: one path of two or more joined pieces (lines, arcs, elliptical arcs, open splines and conics in any mix, in any pick order; an open path or a simple closed loop) replaced by one smooth cubic spline that stays within the tolerance of every piece and joint. An open path keeps its two end points (what attaches to them keeps holding the spline); a closed loop becomes a closed spline, smooth at its join, that still bounds the profile. Constraints and driven dimensions among the pieces go with them. keep_originals keeps the pieces as construction geometry with their constraints and dimensions (a one-time fit). max_control_points (4 to 60) replaces the automatic budget. keep_corners (open paths) splits the path where it turns by more than corner_angle (degrees, default 30): each stretch of two or more pieces becomes its own spline, a single piece stays. endpoint_conditions sets position or tangent at the path's end points; tangent is the default where the end piece is Tangent or Smooth to an outside curve, and such a Tangent moves to the spline. Refused in words, the sketch unchanged, for a fork, pieces that do not join, a circle or closed spline, a fit that misses the tolerance, a projected, fixed, offset, patterned or block piece, and a later feature that uses its curves, points or a profile it bounds; without keep_originals also another curve on a joint, a constraint tying the path to other geometry and a driving dimension on it. One undo step. Result: made (the splines), replaced (the pieces converted, in path order), removed_points, dropped (constraint and dimension ids), moved (Tangent relations now on a spline), closed, kept_originals, tolerance, deviation (mm, both ways, the largest), control_points (the most), end_conditions, stretches (per stretch: pieces, spline, deviation, control_points, or unchanged).",
             "properties": {
                 "sketch": sketch(),
                 "curves": ids("The pieces (c<n>), in any order"),
-                "tolerance": number("How far the spline may be from the path, mm; default 5 % of the median piece length")
+                "tolerance": number("How far the spline may be from the path, mm; default 5 % of the median piece length"),
+                "keep_originals": flag(false, "Keep the pieces as construction geometry"),
+                "max_control_points": number("The most control points a spline may have, a whole number from 4 to 60; default the pieces' need plus three"),
+                "keep_corners": flag(false, "Keep joins that turn by more than corner_angle sharp (open paths)"),
+                "corner_angle": number("Keep Sharp Corners' angle in degrees, 0 to 180; default 30"),
+                "endpoint_conditions": {"type": "array", "description": "End conditions at the path's end points", "items": {"type": "object", "properties": {"point": {"type": "string", "description": "An end point of the path (p<n>)"}, "condition": {"type": "string", "enum": ["position", "tangent"]}}, "required": ["point", "condition"]}}
             },
             "required": ["sketch", "curves"],
-            "examples": [{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"]}]
+            "examples": [{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"]},
+                         {"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2"], "keep_originals": true, "max_control_points": 12}]
         }),
         // Printable Circle (mitcad#3791).
         "sketch.printable_circle" => json!({

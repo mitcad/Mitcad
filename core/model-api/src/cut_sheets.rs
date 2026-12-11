@@ -213,7 +213,8 @@ pub(super) struct ExportCutSheetCommand {
 /// it is shown when left out), its outline at 1:1 as a cut sheet's part
 /// has it, the lower left corner of its box at the origin, written as DXF
 /// for laser, waterjet or plasma cutting, in `units` (the design's when
-/// left out, mitcad#1408).
+/// left out, mitcad#1408); a cylindrical or conical face laid flat at its
+/// own size instead (mitcad#4131, `developed_face_view`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportFaceDxfCommand {
@@ -513,6 +514,104 @@ fn check_kerf(kerf: Option<f64>) -> Result<Option<f64>, ApiError> {
     }
 }
 
+/// How far a face may bend two ways and still be laid flat as a cylinder or
+/// cone (mitcad#4131): its Gaussian curvature times the square of its size,
+/// which a sphere's face has near 10 and a cylinder's or cone's none (its
+/// stored surface may be a spline within 1e-6 mm of one).
+const BENDS_TWO_WAYS: f64 = 1e-6;
+
+/// Export Face as DXF of a cylindrical or conical face (mitcad#4131): the
+/// face laid flat at its own surface and size, seen from outside the body
+/// (turned over again where its occurrence mirrors the body), with its
+/// holes; a face across its seam opened there. None for a planar face and
+/// for a face the body does not have, which the body's outline seen along
+/// the face exports or refuses as before. A face that cannot be laid flat
+/// (curved two ways, or of a trim the development cannot follow) is
+/// refused in words before anything is written, the face its place (the
+/// message paints it on hover, mitcad#3273).
+fn developed_face_view<K: Kernel>(
+    doc: &Document<K>,
+    command: &ExportFaceDxfCommand,
+) -> Result<Option<PartView>, ApiError> {
+    use mitcad_model::notice::{NoticePlace, placed};
+    let Some(shape) = doc.body_shape(command.body) else {
+        return Ok(None);
+    };
+    let kernel = doc.kernel();
+    let face = &command.face;
+    if kernel.face_plane(shape, face).is_ok() || kernel.count_faces(shape, face).unwrap_or(0) == 0 {
+        return Ok(None);
+    }
+    // A refusal about the face: its words for the person, the face and the
+    // why for agents.
+    let refused = |message: String, why: &str| {
+        ApiError(placed(
+            message,
+            NoticePlace::Face {
+                body: Some(command.body.to_string()),
+                name: face.to_string(),
+            },
+            format!("face {face} of {} cannot be laid flat: {why}", command.body),
+        ))
+    };
+    let subject = Subject::Bodies {
+        bodies: vec![SubjectBody {
+            body: command.body,
+            occurrence: command.occurrence.clone(),
+        }],
+    };
+    let shown: Shown = doc
+        .subject_bodies(ComponentUid::ROOT, &subject)
+        .map_err(ApiError)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError("the body is not shown anywhere in the design".into()))?;
+    let l = &shown.transform.linear;
+    let determinant = l[0][0] * (l[1][1] * l[2][2] - l[1][2] * l[2][1])
+        - l[0][1] * (l[1][0] * l[2][2] - l[1][2] * l[2][0])
+        + l[0][2] * (l[1][0] * l[2][1] - l[1][1] * l[2][0]);
+    let curved_two_ways = |gaussian: f64, size: f64| gaussian * size * size > BENDS_TWO_WAYS;
+    if let Ok(bending) = kernel.face_bending(shape, face)
+        && curved_two_ways(bending.gaussian, bending.size)
+    {
+        return Err(refused(
+            "The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat \
+             without stretching: Export Face as DXF takes a flat, cylindrical or conical face."
+                .into(),
+            &format!(
+                "Gaussian curvature {:e} /mm\u{b2} over {:.3} mm",
+                bending.gaussian, bending.size
+            ),
+        ));
+    }
+    let development = kernel.face_development(shape, face).map_err(|e| {
+        let e = e.to_string();
+        refused(
+            format!(
+                "The face cannot be laid flat: {}. Export Face as DXF takes a flat face, or a \
+                 cylindrical or conical face whose edges can be laid flat with it.",
+                mitcad_model::notice::user_message(&e)
+            ),
+            &e,
+        )
+    })?;
+    let regions = mitcad_model::sheet::developed_face::developed_face_regions(
+        &development,
+        determinant < 0.0,
+    )
+    .map_err(|e| refused(format!("The face cannot be laid flat: {e}."), &e))?;
+    let view =
+        mitcad_model_drawing::developed_face::developed_part_view(&face.to_string(), &regions)
+            .map_err(|e| refused(format!("The face cannot be laid flat: {e}."), &e))?;
+    if view.outline.loops.is_empty() {
+        return Err(refused(
+            "The face cannot be laid flat: it has no outline.".into(),
+            "no outline",
+        ));
+    }
+    Ok(Some(view))
+}
+
 /// Every part of a cut sheet placed by simple automatic nesting
 /// (mitcad#1939, [`cut_sheet::nest`]); a part that cannot be worked out
 /// keeps its place.
@@ -619,14 +718,17 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 .ok_or_else(|| format!("{} has no planar face to lie on", first.name))?,
         };
 
-        // Seen along the normal from outside the body: the lines seen, and
-        // the material behind them asked along lines of sight across the
-        // whole body.
+        // Seen along the normal from outside the body: its lines, and the
+        // material behind them asked along lines of sight across the whole
+        // body. The hidden lines too (mitcad#4235): along a face's normal
+        // the walls that stand on it are seen edge-on, where the hidden-line
+        // removal may call the rim of a disc or of a ring hidden, and the
+        // material alone tells which lines bound the shadow.
         let (toward_eye, x_axis) = section_axes(normal);
         let spec = ViewSpec {
             toward_eye,
             x_axis,
-            hidden: false,
+            hidden: true,
             smooth: true,
             exact: true,
             // Cut sheets write the curves as they are (mitcad#853).
@@ -693,6 +795,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 mirror: false,
             }),
             own_marks: Vec::new(),
+            tears: 0,
         });
         self.drawing_cache().keep_part_view(key, Arc::clone(&view));
         Ok(view)
@@ -732,13 +835,17 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 )
             })?;
         // A kerf bend's slits are cuts in place of its line (mitcad#1939).
+        // A Tear's slit is one cut line (mitcad#4188): the outline is
+        // closed across its mouth.
         let slits: Vec<cut_sheet::Mark> = pattern
             .bends
             .iter()
             .flat_map(|bend| &bend.slits)
-            .map(|line| cut_sheet::Mark {
+            .map(|line| (line.start, line.end))
+            .chain(pattern.tears.iter().map(|tear| (tear.start, tear.end)))
+            .map(|(start, end)| cut_sheet::Mark {
                 kind: MarkKind::Cut,
-                piece: cut_sheet::Piece::Line(line.start, line.end),
+                piece: cut_sheet::Piece::Line(start, end),
             })
             .collect();
         let bends: Vec<BendLine> = pattern
@@ -763,6 +870,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             mirror: pattern.def.reference_side == mitcad_model::sheet::SheetReferenceSide::Back,
         });
         view.own_marks = slits;
+        view.tears = pattern.tears.len();
         if view.outline.loops.is_empty() {
             return Err(format!(
                 "the Flat Pattern of {} has no outline",
@@ -955,9 +1063,16 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             flat: false,
             marks: Vec::new(),
         };
-        let view = self
-            .part_view(ComponentUid::ROOT, &part)
-            .map_err(ApiError)?;
+        // A cylindrical or conical face laid flat (mitcad#4131); a planar
+        // face's body seen along it as before.
+        let developed = developed_face_view(self, command)?;
+        let laid_flat = developed.is_some();
+        let view = match developed {
+            Some(view) => Arc::new(view),
+            None => self
+                .part_view(ComponentUid::ROOT, &part)
+                .map_err(ApiError)?,
+        };
         let size = view
             .outline
             .bounds()
@@ -993,6 +1108,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             "width": size[0],
             "height": size[1],
             "units": unit.symbol(),
+            "laid_flat": laid_flat,
         }))
     }
 
@@ -1501,6 +1617,19 @@ fn part_json(s: &PartState, geometry: bool) -> Value {
                     s.bends
                         .iter()
                         .map(|b| json!({"line": [b.start, b.end], "up": b.up}))
+                        .collect::<Vec<_>>()
+                );
+                // Its open cut lines on the sheet (mitcad#4188): a kerf
+                // bend's slits and each Tear's slit.
+                value["cut_lines"] = json!(
+                    s.marks
+                        .iter()
+                        .filter(|m| m.kind == MarkKind::Cut)
+                        .filter_map(|m| match m.piece {
+                            Piece::Line(a, b) => Some(json!({"line": [a, b],
+                                "length": (b[0] - a[0]).hypot(b[1] - a[1])})),
+                            _ => None,
+                        })
                         .collect::<Vec<_>>()
                 );
             }

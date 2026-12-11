@@ -134,6 +134,10 @@ struct Outlines {
     points: Vec<[f64; 2]>,
     /// The outlines' extent in the work plane.
     extent: Option<([f64; 2], [f64; 2])>,
+    /// The sloped edge chains of a 2D Chamfer (mitcad#4157): the index of
+    /// each in `contours` (its height there the mean) with its height at
+    /// each vertex.
+    sloped: Vec<(usize, Vec<f64>)>,
 }
 
 impl Outlines {
@@ -180,6 +184,41 @@ impl Outlines {
             self.all.push((chain.contour, chain.z));
         }
     }
+
+    /// A sloped edge chain of a 2D Chamfer (mitcad#4157), open or closed,
+    /// cut beside its line as an open edge or an outline is, its heights
+    /// kept.
+    fn add_sloped(&mut self, chain: Chain) {
+        self.widen(&chain.contour);
+        self.sloped.push((self.contours.len(), chain.heights));
+        self.contours.push((chain.contour.clone(), chain.z));
+        self.all.push((chain.contour, chain.z));
+    }
+
+    /// The heights of the sloped chain at `index` in `contours`, if it is
+    /// one.
+    fn sloped_heights(&self, index: usize) -> Option<&[f64]> {
+        self.sloped
+            .iter()
+            .find(|(k, _)| *k == index)
+            .map(|(_, h)| h.as_slice())
+    }
+}
+
+/// The height of a sloped chain at the middle of its longest segment (by
+/// its chord, as [`Document::cam_part_on_left`] picks it).
+fn middle_height(c: &Contour, heights: &[f64]) -> f64 {
+    let n = c.vertices.len();
+    let chord = |i: usize| {
+        let (a, b) = (c.vertices[i].pos(), c.vertices[(i + 1) % n].pos());
+        (b[0] - a[0]).hypot(b[1] - a[1])
+    };
+    let count = if c.closed { n } else { n.saturating_sub(1) };
+    (0..count)
+        .max_by(|&a, &b| chord(a).total_cmp(&chord(b)))
+        .and_then(|i| Some((heights.get(i)? + heights.get((i + 1) % n)?) / 2.0))
+        .or_else(|| heights.first().copied())
+        .unwrap_or_default()
 }
 
 /// Closed outlines all level at one height, or what is wrong.
@@ -1140,11 +1179,24 @@ impl<K: Kernel> Document<K> {
                         }
                         let segs = Self::cam_curve_segments(&curves, &placement, &sf.frame);
                         for chain in outline::chains(segs) {
+                            // A 2D Chamfer follows a sloped edge chain
+                            // (mitcad#4157); the other operations work
+                            // from level outlines.
                             if !chain.level {
-                                return Err(
-                                    "Edges of the operation are not level with the work plane."
-                                        .to_owned(),
-                                );
+                                if !matches!(op.kind, OperationKind::Chamfer2d { .. }) {
+                                    return Err(
+                                        "Edges of the operation are not level with the work plane."
+                                            .to_owned(),
+                                    );
+                                }
+                                if chain.heights.is_empty() {
+                                    return Err(
+                                        "Edges of the operation meet at different heights: chamfer the edges of each height in an operation of their own."
+                                            .to_owned(),
+                                    );
+                                }
+                                out.add_sloped(chain);
+                                continue;
                             }
                             out.add_chain(chain);
                         }
@@ -1806,11 +1858,30 @@ impl<K: Kernel> Document<K> {
                 let sides = contour_sides(op, *side, source.len())?;
                 let mut edges = Vec::new();
                 for (k, (c, z)) in source.iter().enumerate() {
+                    let side = sides.get(k).copied().unwrap_or(*side);
+                    // A sloped edge chain (mitcad#4157): its heights with
+                    // it, its part side looked for halfway along it, and
+                    // its top the highest.
+                    if let Some(heights) = outlines.sloped_heights(k) {
+                        let middle = middle_height(c, heights);
+                        let keep = c.closed || self.cam_part_on_left(setup, sf, c, middle)?;
+                        let mut heights = heights.to_vec();
+                        let top = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                        let contour = if keep {
+                            c.clone()
+                        } else {
+                            heights.reverse();
+                            c.reversed()
+                        };
+                        edges.push(json!({"contour": contour, "top": top, "side": side,
+                                          "heights": heights}));
+                        continue;
+                    }
                     let keep = c.closed || self.cam_part_on_left(setup, sf, c, *z)?;
                     edges.push(json!({
                         "contour": if keep { c.clone() } else { c.reversed() },
                         "top": z,
-                        "side": sides.get(k).copied().unwrap_or(*side),
+                        "side": side,
                     }));
                 }
                 let (width, tip_offset, clearance) = self.cam_chamfer_values(op, &engine_tool)?;

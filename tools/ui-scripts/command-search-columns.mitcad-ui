@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# The command search's columns and width (mitcad#4112, GitHub
+# mitcad/Mitcad#1433; app/COMMANDS.md "Command Search: the name before the
+# place, and its width") on turntable.json, in the layout the runner chose
+# (Floating, Docked), with settings of the run's own:
+#   1. Command Search opens 520 px wide. "construc" lists commands whose
+#      place line names several tabs: every listed name is whole, the long
+#      place is elided.
+#   2. "prefe" and "prefer" list the Preferences pages: every name whole.
+#   3. The popup's right edge dragged 100 px to the right: 620 px wide,
+#      logged and kept in the settings; the names still whole.
+#   4. Closed and opened again: 620 px wide; Recent Commands (R) opens as
+#      wide.
+# Run by tools/ui-command-search-columns-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle
+
+# 1. "construc" at the default width.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch width 520
+type construc
+expect-widget-property commandSearchInput text construc
+wait-idle
+expect-widget-property commandSearch namesWhole true
+expect-widget-property commandSearch placesWhole false
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 2. "prefe", then "prefer".
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+type prefe
+expect-widget-property commandSearchInput text prefe
+wait-idle
+expect-widget-property commandSearch namesWhole true
+type r
+expect-widget-property commandSearchInput text prefer
+wait-idle
+expect-widget-property commandSearch namesWhole true
+
+# 3. The right edge dragged 100 px wider.
+mark
+invoke-widget commandSearch dragRightEdgeBy 100
+wait-log '^Command search width: 620 px$'
+expect-widget-property commandSearch width 620
+wait-idle
+expect-widget-property commandSearch namesWhole true
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 4. The width kept for the next opening, and for Recent Commands.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch width 620
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearch width 620
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle

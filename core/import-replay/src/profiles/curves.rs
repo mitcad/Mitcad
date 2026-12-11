@@ -716,10 +716,31 @@ fn cluster(mut ts: Vec<f64>, tol: f64) -> Vec<f64> {
     out
 }
 
+/// The distance (cm) from a curve's end within which a cut is still one of
+/// its own where [`TOL`] gives fewer pieces than the file counts
+/// ([`pieces_near_ends`], mitcad#4035).
+pub(super) const NEAR_END: f64 = 1e-7;
+
 /// The pieces (parameter ranges) of `c` cut where the `others` cross it,
 /// in the file's order.
 pub(super) fn pieces(c: &Curve, others: &[&Curve]) -> Vec<(f64, f64)> {
-    let tol = TOL / c.length();
+    pieces_within(c, others, TOL)
+}
+
+/// [`pieces`] with the cuts closer to an end or to each other than
+/// [`TOL`] kept down to [`NEAR_END`] (mitcad#4035): a projected edge's end
+/// that meets a line 0.1 µm from that line's end cuts it there in the
+/// file (a sliver profile between two nearly coincident projections), so
+/// the file counts a piece of the line that [`pieces`] merges into its
+/// end. Only where the file's count says so.
+pub(super) fn pieces_near_ends(c: &Curve, others: &[&Curve]) -> Vec<(f64, f64)> {
+    pieces_within(c, others, NEAR_END)
+}
+
+/// The pieces of `c` with cuts within `distance` (cm) of an end or of each
+/// other merged.
+fn pieces_within(c: &Curve, others: &[&Curve], distance: f64) -> Vec<(f64, f64)> {
+    let tol = distance / c.length();
     let cuts: Vec<f64> = others
         .iter()
         .flat_map(|o| crossings(c, o))
@@ -920,6 +941,102 @@ pub(super) fn bridges(pieces: &[(Curve, f64, f64)]) -> Option<Vec<(Curve, f64, f
         out.push((Curve::Line { s: a, e: b }, 0.0, 1.0));
     }
     Some(out)
+}
+
+/// The first and last point of pieces walked one after the other (each
+/// given by the points it is walked from and to) as one open chain; None
+/// where they are not one chain walked one way: a piece walked against the
+/// others, a branch, a piece that closes on itself, several chains, or a
+/// closed loop.
+fn walked_chain(walk: &[(P, P)]) -> Option<(P, P)> {
+    let tol = 5.0 * TOL;
+    if walk.is_empty() || walk.iter().any(|(s, e)| dist(*s, *e) <= tol) {
+        return None;
+    }
+    // The one start no piece ends at, and the one end no piece starts at.
+    let unique = |of: fn(&(P, P)) -> P, other: fn(&(P, P)) -> P| -> Option<P> {
+        let mut found = None;
+        for (i, w) in walk.iter().enumerate() {
+            let p = of(w);
+            let meets = walk
+                .iter()
+                .enumerate()
+                .filter(|(j, v)| *j != i && dist(p, other(v)) <= tol)
+                .count();
+            match meets {
+                0 if found.is_none() => found = Some(p),
+                1 => {}
+                _ => return None,
+            }
+        }
+        found
+    };
+    let first = unique(|w| w.0, |w| w.1)?;
+    let last = unique(|w| w.1, |w| w.0)?;
+    // Followed from its first point, the chain takes every piece once.
+    let mut used = vec![false; walk.len()];
+    let mut at = first;
+    for _ in 0..walk.len() {
+        let k = (0..walk.len()).find(|&k| !used[k] && dist(walk[k].0, at) <= tol)?;
+        used[k] = true;
+        at = walk[k].1;
+    }
+    (dist(at, last) <= tol).then_some((first, last))
+}
+
+/// Straight lines that join open chains of pieces into one loop
+/// (mitcad#4220): `chains` gives each chain's pieces by the points its loop
+/// walks them from and to (an outer loop counter-clockwise, a hole
+/// clockwise). Each chain's last point is joined to the first point of
+/// another chain where each is the other's nearest (the last points against
+/// every chain's first points, the first points against every chain's last
+/// points), so that the joined loop walks every chain its own loop's way.
+/// None where a chain is not one chain walked one way, a last point's
+/// nearest first point is its own chain's or not one that has it as its
+/// nearest, or a join crosses a curve of `pieces` (the profile's) or
+/// another join.
+pub(super) fn joins(
+    chains: &[Vec<(P, P)>],
+    pieces: &[(Curve, f64, f64)],
+) -> Option<Vec<(Curve, f64, f64)>> {
+    if chains.len() < 2 {
+        return None;
+    }
+    let ends: Vec<(P, P)> = chains
+        .iter()
+        .map(|w| walked_chain(w))
+        .collect::<Option<_>>()?;
+    let nearest = |p: P, of: fn(&(P, P)) -> P| {
+        (0..ends.len()).min_by(|&a, &b| dist(p, of(&ends[a])).total_cmp(&dist(p, of(&ends[b]))))
+    };
+    let mut segments: Vec<(P, P)> = Vec::new();
+    let mut taken = vec![false; ends.len()];
+    for (k, &(_, last)) in ends.iter().enumerate() {
+        let j = nearest(last, |e| e.0)?;
+        if j == k || taken[j] || nearest(ends[j].0, |e| e.1)? != k {
+            return None;
+        }
+        taken[j] = true;
+        segments.push((last, ends[j].0));
+    }
+    let lines: Vec<Curve> = segments
+        .iter()
+        .map(|&(s, e)| Curve::Line { s, e })
+        .collect();
+    let tol = 5.0 * TOL;
+    for (n, (line, &(s, e))) in lines.iter().zip(&segments).enumerate() {
+        let away = |p: &P| dist(*p, s) > tol && dist(*p, e) > tol;
+        let crosses_curve = pieces
+            .iter()
+            .any(|(c, _, _)| crossings(line, c).iter().any(away));
+        let crosses_join = lines[n + 1..]
+            .iter()
+            .any(|other| !crossings(line, other).is_empty());
+        if crosses_curve || crosses_join {
+            return None;
+        }
+    }
+    Some(lines.into_iter().map(|l| (l, 0.0, 1.0)).collect())
 }
 
 /// Whether the pieces close up into loops: every end of a piece lies

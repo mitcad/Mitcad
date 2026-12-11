@@ -22,7 +22,7 @@ Requirements for the upload:
 1. Before it sends anything, the upload asks the model which bodies may
    go: the `print_service_check` query with the bodies or components the
    user chose (every body when nothing was chosen;
-   [commands.md](../core/model-api/src/commands.md#print-service-check-mitcad2214)).
+   [commands.md](../core/model-api/src/commands-2.md#print-service-check-mitcad2214)).
 2. It sends only the bodies the answer lists as `printable`. The bodies
    of the non-printable components (`not_printable`) are left out, at
    every place where such a component is placed, also nested in a

@@ -370,6 +370,21 @@ public:
   void deleteFeatures(const QStringList& uids);
   // An unhandled Delete in the view/window uses the same feature selection.
   void deleteSelection(const Selection& items);
+  // Copy and Paste of bodies between designs (mitcad#4094, commands.md
+  // "Copy and Paste of bodies between designs"). copyItems copies the
+  // bodies (each where it is shown) and the occurrences among the items
+  // (other kinds left out) with the model's `copy_bodies` onto the system
+  // clipboard, so that the Paste of any design window of the application
+  // takes them; one occurrence alone is also Paste's and Paste New's
+  // occurrence in this design, as before (mitcad#3658). offersCopy: the
+  // items have a body or an occurrence. offersPaste: Paste has something
+  // here (copied bodies, or an occurrence copied in this design);
+  // pasteHere pastes it into the active component (the view's menu over
+  // empty space), as the active component's Browser row's Paste does.
+  static bool offersCopy(const Selection& items);
+  void copyItems(const Selection& items);
+  bool offersPaste() const { return pasteKind() != PasteKind::None; }
+  void pasteHere();
   // Find in Design (mitcad#350): the window that finds components and
   // bodies by name and shows, hides, selects or gives them an appearance
   // all at once; opened by the magnifier button (on the browser's title
@@ -796,6 +811,22 @@ private:
   // row's component, `targetName` its text; the copy goes into the active
   // component, so another row is refused with guidance (mitcad#3658).
   void paste(bool asNew, const QString& target, const QString& targetName);
+  // What Paste takes (mitcad#4094): the occurrence copied in this design
+  // (m_clipboard, Paste and Paste New as before) while the clipboard holds
+  // this window's own copy of it, or nothing of ours (text copied since);
+  // copied bodies of this or another design otherwise.
+  enum class PasteKind { None, Occurrence, Bodies };
+  PasteKind pasteKind() const;
+  // The bodies on the system clipboard (`copy_bodies`' answer with the
+  // design and the copy it came from); empty when there are none.
+  static QJsonObject bodyClip();
+  // Paste of copied bodies into the active component as the bodies of one
+  // base feature (`paste_bodies`), then Move/Copy on them; one undo step,
+  // Cancel takes it back. `target` as paste's (empty: the active one).
+  void pasteBodies(const QString& target, const QString& targetName);
+  // The occurrence path the active component is shown through (empty for
+  // the root): where pasted bodies are selected for Move/Copy.
+  QString activeOccurrencePath() const;
   // Copy and Paste of a planar sketch as a sketch of its own (mitcad#2904):
   // Copy keeps the sketch, Paste adds its copy at the marker.
   void copySketch(const QString& uid);
@@ -856,6 +887,9 @@ private:
   QString m_clipboardName;
   QString m_sketchClipboard; // a copied sketch's uid (mitcad#2904)
   QString m_sketchClipboardName;
+  // The id of this window's last Copy put on the system clipboard
+  // (mitcad#4094): its own copy there is told from another window's.
+  QString m_ownCopy;
   int m_markerDepth = -1; // undo depth when a marker drag began
   int m_markerStart = 0;
   // While a pick of features runs: the features whose browser rows show it.

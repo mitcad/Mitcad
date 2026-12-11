@@ -123,10 +123,11 @@ namespace {
 const TestDriver::StepSpec kStepSpecs[] = {
     {"sketch-click", 2, 4, TestDriver::kInputOfMain},
     {"sketch-dblclick", 2, 4, TestDriver::kInputOfMain},
-    {"sketch-move", 2, 2, TestDriver::kInputOfMain},
+    {"sketch-move", 2, 3, TestDriver::kInputOfMain},
     {"drawing-sheet-click", 2, 4, TestDriver::kInputOfMain}, // mitcad#1841
     {"drawing-sheet-pointer", 3, 4, TestDriver::kInputOfMain},
     {"drawing-sheet-hold", 2, 2, TestDriver::kInputOfMain}, // mitcad#3175
+    {"drawing-sheet-move", 2, 3, TestDriver::kInputOfMain}, // mitcad#4184
     {"expect-sketch-field-dimension", 3, 3, TestDriver::kIdle},
     {"expect-sketch-dimension-clear", 1, 1, TestDriver::kIdle},
     {"expect-sketch-dimensions-apart", 1, 1, TestDriver::kIdle},
@@ -649,12 +650,15 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     }, mainWindow);
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
              name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
-             name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click")) {
+             name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click") ||
+             name == QLatin1String("drawing-sheet-move")) {
     // drawing-sheet-click: a click at a drawing sheet's point (mm), as
-    // sketch-click at a sketch's (mitcad#1841).
-    const bool sheet = name == QLatin1String("drawing-sheet-click");
+    // sketch-click at a sketch's (mitcad#1841); drawing-sheet-move: a move
+    // there with no button held, as sketch-move (mitcad#4184: Alt while a
+    // sheet tool follows the pointer).
+    const bool sheet = name == QLatin1String("drawing-sheet-click") || name == QLatin1String("drawing-sheet-move");
     const bool drag = name == QLatin1String("sketch-drag");
-    const bool move = name == QLatin1String("sketch-move");
+    const bool move = name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-move");
     const int clicks = name == QLatin1String("sketch-dblclick") ? 2 : 1;
     double c[4] = {0, 0, 0, 0};
     const int count = drag ? 4 : 2;
@@ -692,7 +696,9 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
           if (drag) {
             queueDrag(*from, *to, Qt::LeftButton, Qt::NoModifier);
           } else if (move) {
-            sendMouse(QEvent::MouseMove, *from, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            // Modifiers on this move only (mitcad#4101: Alt while a tool
+            // places a point).
+            sendMouse(QEvent::MouseMove, *from, Qt::NoButton, Qt::NoButton, modifiers);
           } else {
             queueClick(*from, button, modifiers, clicks);
           }

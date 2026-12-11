@@ -11,9 +11,10 @@
 # starts with, in the Floating and the Docked layout. Four resizes, each
 # logged once its size rests as drawn again at the view's size; a maximize
 # and a restore (no resize in session 0, which does not maximize the
-# window); then Top turns the camera. On Windows a resize draws without
-# multisampling while its size changes and with the view's four samples
-# again once it rests: every "View resize:" line says so.
+# window); then Top turns the camera. A resize keeps the view's four
+# samples while its size changes and once it rests, as on Linux and macOS
+# (mitcad#2874: drawn without them, the window stayed unpainted on Intel
+# UHD/HD Graphics alone): every "View resize:" line says so.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-view-resize-redraw-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -43,13 +44,12 @@ foreach ($layout in @('floating', 'docked')) {
   $lines | ForEach-Object { Write-Host "     $_" }
   $redrawn = @($lines | Where-Object { $_ -match ' the view.s size$' }).Count
   if ($redrawn -lt 4) { Ui-Fail "$($layout): $redrawn resizes logged as drawn again at the view's size, not four or more" }
-  # Without multisampling while the size changed, with the view's four
-  # samples again once it rested.
-  $other = @($lines | Where-Object { $_ -notmatch ' frame\(s\) with 0 sample\(s\), .* with 4 sample\(s\) in ' })
+  # The view's four samples while the size changed and once it rested.
+  $other = @($lines | Where-Object { $_ -notmatch ' frame\(s\) with 4 sample\(s\), .* with 4 sample\(s\) in ' })
   if ($other.Count -ne 0) {
-    Ui-Fail "$($layout): a resize did not draw without multisampling and then with four samples: $($other -join ' | ')"
+    Ui-Fail "$($layout): a resize did not keep the view's four samples: $($other -join ' | ')"
   }
-  Write-Host "ok   $($layout): $redrawn resizes drawn again at the view's size, without multisampling while they lasted"
+  Write-Host "ok   $($layout): $redrawn resizes drawn again at the view's size, with four samples throughout"
   Ui-StopApp
 }
 Write-Host 'PASS: view resize redraw'

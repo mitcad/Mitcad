@@ -22,5 +22,6 @@ pub mod remote;
 pub mod report;
 pub mod runner;
 pub mod schedule;
+pub mod step_node;
 pub mod sys;
 pub mod time_scale;

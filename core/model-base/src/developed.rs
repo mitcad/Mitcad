@@ -18,22 +18,44 @@
 //! edges into the sketch all use this one map, so the kernel's wrap of a
 //! sketch's profiles lands where the sketch's curves are drawn.
 
+use std::sync::Arc;
+
 use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit};
 
 use crate::curves::{bspline_point, conic_point, helix_point};
 use crate::kernel::Curve3;
 use crate::profile::SketchFrame;
 
+// General cones and cylinders (mitcad#4290).
+mod ruled;
+pub use ruled::{Lines, Ruled};
+
 const TAU: f64 = std::f64::consts::TAU;
 
 /// The kind of a developed face and its size.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DevelopedSurface {
     /// A cylinder of this radius about the axis.
     Cylinder { radius: f64 },
     /// A cone of this half angle (radians, strictly between 0 and π/2)
     /// whose apex is the [`Development::origin`].
     Cone { half_angle: f64 },
+    /// A general cone or cylinder (mitcad#4290): straight lines through one
+    /// point or all parallel, unrolled about the point or across the lines
+    /// ([`Ruled`]). Its map is the sketch point's own, not a carrier
+    /// plane's: [`Development::frame`] is the face's tangent plane at the
+    /// sketch's origin.
+    Ruled(Arc<Ruled>),
+}
+
+impl DevelopedSurface {
+    /// The general cone or cylinder, if it is one (mitcad#4290).
+    pub fn ruled(&self) -> Option<&Ruled> {
+        match self {
+            Self::Ruled(ruled) => Some(ruled),
+            _ => None,
+        }
+    }
 }
 
 /// A cylindrical or conical face as a sketch's support (mitcad#1768): the
@@ -111,6 +133,9 @@ impl Development {
         let radius = match surface {
             DevelopedSurface::Cylinder { radius } => radius,
             DevelopedSurface::Cone { half_angle } => height * half_angle.tan(),
+            // A general cone or cylinder has a constructor of its own
+            // (`Development::ruled`, mitcad#4290).
+            DevelopedSurface::Ruled(_) => return None,
         };
         if !(radius.is_finite() && radius > 0.0) {
             return None;
@@ -136,28 +161,76 @@ impl Development {
         })
     }
 
-    /// The radius at the carrier origin (a cylinder's radius).
+    /// A general cone's or cylinder's development (mitcad#4290): the face's
+    /// straight lines `lines` across the curve `across`, the sketch's origin
+    /// on the line nearest to `point` (see [`Ruled::new`]), its y axis along
+    /// that line (away from a cone's apex; a cylinder's along `up`, its
+    /// direction or against it), its x axis to the right as the face is
+    /// seen from outside, `normal` pointing out of the material. `origin`
+    /// is a cone's apex or the sketch's origin, `axis` the y axis; `face`
+    /// the body and face it lies on ([`Ruled::face`]). None as
+    /// [`Ruled::new`].
+    pub fn ruled(
+        lines: Lines,
+        across: Curve3,
+        [point, normal, up]: [[f64; 3]; 3],
+        face: Option<(crate::ids::BodyUid, crate::topo::FaceName)>,
+    ) -> Option<Self> {
+        let lines = match lines {
+            Lines::Cylinder { direction } => Lines::Cylinder {
+                direction: if dot(direction, up) < 0.0 {
+                    scale(direction, -1.0)
+                } else {
+                    direction
+                },
+            },
+            cone => cone,
+        };
+        let (mut ruled, [at, y_axis, outward]) = Ruled::new(lines, across, point, normal)?;
+        ruled.face = face;
+        let origin = match ruled.lines {
+            Lines::Cone { apex } => apex,
+            Lines::Cylinder { .. } => at,
+        };
+        Some(Self {
+            surface: DevelopedSurface::Ruled(Arc::new(ruled)),
+            origin,
+            axis: y_axis,
+            frame: SketchFrame {
+                origin: at,
+                x_axis: cross(y_axis, outward),
+                y_axis,
+            },
+            internal: false,
+        })
+    }
+
+    /// The radius at the carrier origin (a cylinder's radius); a general
+    /// cone's or cylinder's size (mitcad#4290).
     pub fn radius(&self) -> f64 {
-        match self.surface {
-            DevelopedSurface::Cylinder { radius } => radius,
+        match &self.surface {
+            DevelopedSurface::Cylinder { radius } => *radius,
             DevelopedSurface::Cone { half_angle } => {
                 dot(sub(self.frame.origin, self.origin), self.axis) * half_angle.tan()
             }
+            DevelopedSurface::Ruled(ruled) => ruled.size,
         }
     }
 
-    /// A cone's half angle; 0 for a cylinder.
+    /// A cone's half angle; 0 for a cylinder and a general cone or cylinder.
     pub fn half_angle(&self) -> f64 {
         match self.surface {
-            DevelopedSurface::Cylinder { .. } => 0.0,
+            DevelopedSurface::Cylinder { .. } | DevelopedSurface::Ruled(_) => 0.0,
             DevelopedSurface::Cone { half_angle } => half_angle,
         }
     }
 
     fn wrap(&self) -> Wrap {
         let a = self.axis;
+        // (A general cone's or cylinder's map is its own, mitcad#4290: no
+        // wrap; the cylinder's form keeps the carrier plane's.)
         let centre = match self.surface {
-            DevelopedSurface::Cylinder { .. } => self.origin,
+            DevelopedSurface::Cylinder { .. } | DevelopedSurface::Ruled(_) => self.origin,
             DevelopedSurface::Cone { .. } => {
                 let height = dot(sub(self.frame.origin, self.origin), a);
                 add(self.origin, scale(a, height))
@@ -170,7 +243,7 @@ impl Development {
         let x = unit(sub(n, scale(a, dot(a, n)))).unwrap_or(n);
         let y = cross(a, x);
         let rho0 = match self.surface {
-            DevelopedSurface::Cylinder { .. } => 0.0,
+            DevelopedSurface::Cylinder { .. } | DevelopedSurface::Ruled(_) => 0.0,
             DevelopedSurface::Cone { half_angle } => {
                 dot(sub(self.frame.origin, self.origin), a) / half_angle.cos()
             }
@@ -203,6 +276,9 @@ impl Development {
 
     /// The point of the face a sketch point goes to.
     pub fn point(&self, p: [f64; 2]) -> [f64; 3] {
+        if let DevelopedSurface::Ruled(ruled) = &self.surface {
+            return ruled.point(p);
+        }
         let w = self.wrap();
         let [s, t] = self.flat(&w, p);
         self.wrapped(&w, s, t)
@@ -210,6 +286,8 @@ impl Development {
 
     fn wrapped(&self, w: &Wrap, s: f64, t: f64) -> [f64; 3] {
         match self.surface {
+            // (Its points come from its own map, mitcad#4290.)
+            DevelopedSurface::Ruled(ref ruled) => ruled.point(self.sketch_point(w, [s, t])),
             DevelopedSurface::Cylinder { radius } => {
                 let angle = s / radius;
                 let around = add(scale(w.x, angle.cos()), scale(w.y, angle.sin()));
@@ -235,6 +313,8 @@ impl Development {
         let w = self.wrap();
         let [s, t] = self.flat(&w, p);
         match self.surface {
+            // Out of the material already (mitcad#4290).
+            DevelopedSurface::Ruled(ref ruled) => ruled.normal(p),
             DevelopedSurface::Cylinder { radius } => {
                 let angle = s / radius;
                 add(scale(w.x, angle.cos()), scale(w.y, angle.sin()))
@@ -262,6 +342,9 @@ impl Development {
     /// `near`'s. None for a point on the axis (a cylinder's) or a cone's
     /// apex side beyond it.
     pub fn sketch_point_of(&self, point: [f64; 3], near: Option<[f64; 2]>) -> Option<[f64; 2]> {
+        if let DevelopedSurface::Ruled(ruled) = &self.surface {
+            return ruled.sketch_point_of(point, near);
+        }
         let w = self.wrap();
         let d = sub(point, self.origin);
         let height = dot(d, self.axis);
@@ -275,6 +358,7 @@ impl Development {
             match self.surface {
                 DevelopedSurface::Cylinder { radius } => s / radius,
                 DevelopedSurface::Cone { half_angle } => s.atan2(t + w.rho0) / half_angle.sin(),
+                DevelopedSurface::Ruled(_) => 0.0,
             }
         });
         if let Some(target) = near_phi {
@@ -282,6 +366,7 @@ impl Development {
         }
         let flat = match self.surface {
             DevelopedSurface::Cylinder { radius } => [radius * phi, height],
+            DevelopedSurface::Ruled(_) => return None,
             DevelopedSurface::Cone { half_angle } => {
                 let around = add(scale(w.x, phi.cos()), scale(w.y, phi.sin()));
                 let generator = add(
@@ -310,10 +395,19 @@ impl Development {
         direction: [f64; 3],
         near: Option<[f64; 2]>,
     ) -> Vec<(f64, [f64; 2])> {
+        // A general cone or cylinder (mitcad#4290): over its curve's range.
+        if let DevelopedSurface::Ruled(ruled) = &self.surface {
+            return ruled
+                .ray_hits(origin, direction)
+                .into_iter()
+                .filter_map(|(t, p)| ruled.sketch_point_of(p, near).map(|uv| (t, uv)))
+                .collect();
+        }
         let a = self.axis;
         let q = sub(origin, self.origin);
         let (qa, da) = (dot(q, a), dot(direction, a));
         let (quad, lin, constant) = match self.surface {
+            DevelopedSurface::Ruled(_) => return Vec::new(),
             DevelopedSurface::Cylinder { radius } => {
                 let qp = sub(q, scale(a, qa));
                 let dp = sub(direction, scale(a, da));
@@ -368,11 +462,28 @@ impl Development {
     /// cylinder's axis, a helix on a cylinder; else a curve through its
     /// points (see [`Development::curve`]).
     pub fn line(&self, a: [f64; 2], b: [f64; 2]) -> Curve3 {
+        // A general cone's or cylinder's (mitcad#4290): one of its straight
+        // lines, else a curve through its points.
+        if let DevelopedSurface::Ruled(ruled) = &self.surface {
+            if ruled.along_a_line(a, b) {
+                return Curve3::Line {
+                    start: ruled.point(a),
+                    end: ruled.point(b),
+                };
+            }
+            let f = |k: f64| -> [f64; 2] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k) };
+            return self.curve(&f, 0.0, 1.0);
+        }
         let w = self.wrap();
         let ([sa, ta], [sb, tb]) = (self.flat(&w, a), self.flat(&w, b));
         let size = self.size();
         let tiny = 1e-12 * size;
         match self.surface {
+            // (Taken above.)
+            DevelopedSurface::Ruled(_) => {
+                let f = |k: f64| -> [f64; 2] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k) };
+                self.curve(&f, 0.0, 1.0)
+            }
             DevelopedSurface::Cylinder { radius } => {
                 let (ds, dt) = (sb - sa, tb - ta);
                 if ds.abs() <= tiny {

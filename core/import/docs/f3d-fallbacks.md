@@ -176,6 +176,30 @@ run's bodies is tried on the bodies without them (it may have been made
 while they were suppressed); when it builds there, the run before it is
 suppressed and a new one starts with it. Suppressed sketches and
 construction geometry come in as usual and are suppressed with their run.
+
+**Runs closed before the item** (mitcad#4177). An item that is not
+suppressed closes a run, also a sketch or an extrusion between suppressed
+items that the file made while they were built. A reported design
+suppresses two revolutions, then (after the sketch of a cut, which is not
+suppressed) a cut into the material they add and a fillet, then (after an
+extrusion that is not suppressed) six fillets, four of them of the cut's
+edges: the cut cut into no body on the bodies without the revolutions,
+and the fillets' edges were on no body. So an item suppressed through an
+item it depends on (`010000`), or one whose definitions built nothing on
+the bodies (a cut that cuts into no body, a join that touches none), is
+tried again, when its definitions do not build on the bodies as they are,
+with the features of the runs closed before it unsuppressed in timeline
+order; they and every feature that built before must build. When a
+definition of the item builds there, those features join its run and are
+suppressed with it; else they are suppressed again as they were. The
+decoder looks for a suppressed item's inputs in the state after the last
+item before it that the file keeps a result for, which lacks what the
+items suppressed before it would make: an edge input a face of which is
+not in that state is noted as in no state (`_f3d.found`
+`suppressed in the file: a face of the edge is in no state of its
+component's history (an item suppressed before it would make it)`), and
+the import finds it on its replay by the curve the input stores
+(mitcad#3987) or by its names (mitcad#4003), as other edges in no state.
 Unsuppressing a feature in MitCad builds it where it stands (the items
 before it in its run unsuppressed too, where it uses them, as in the
 original application).
@@ -729,3 +753,70 @@ ends with the design's bodies itself. Test: `core.import`
 `a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out`); a cut
 without body records, or one the design keeps, is the copy as before
 (`component_tests.rs`).
+
+## A rounding whose corners meet does not stop the import (mitcad#4090)
+
+A reporter's design (a hinged cover in three bodies, 86 timeline items,
+its sizes given as formulas of a few parameters) was said to stop at its
+first rounding, Fillet3. The import does not stop there, in the 0.85
+release or on dev: Fillet3 falls back to the file's bodies at its place
+and every item after it is replayed. The application's File › Open runs
+the same import (`import_f3d_timeline`, as `mitcad-cli import-f3d`).
+What a person saw was the item's note and the end of the import: the note
+gave a guess's error ("There are no suitable edges for chamfer or
+fillet"), and a stored-bodies step at the end took three replayed bodies
+out.
+
+**Fillet3, the first deviation.** It rounds the edges of a 4 mm plate (an
+L-shaped prism: the plate and a wall along one of its sides) by
+`CoverThickness / 2` = 2 mm: the plate's bottom rim, its top rim on the
+three sides away from the wall, the two 4 mm corner edges at its far end,
+and the wall's outer foot. The replay's body before it is the file's state
+(Extrude4 verified at 7.6e-13), and the retry on the file's own state
+fails the same way: the cause is not upstream. The roundings at both ends
+of each 4 mm corner edge meet with none of the edge left between them.
+The kernel's rounding cannot build that, and the exact construction of
+such roundings (`geometry/src/cored_dressup.cpp`, mitcad#1954) takes only
+a prism whose rounded faces have every outer edge between them rounded and
+whose faces left alone bound the whole section. Here the wall's outer face
+is rounded at its foot but not along its two ends, and the wall's inner
+face, which the rounding leaves alone, is a concave side of the section.
+To be parametric, that construction must take such a prism (a follow-up
+ticket). Until then the existing fallback takes the file's bodies.
+
+**The item's note** (`decoded_cause`). Where the kernel fails on the
+file's own (decoded) definition, its error now leads the note, before the
+guesses' errors ("…; the other definitions: …"), as a decoded failure did
+before only where the guesses merely missed the state. Fillet3's note now
+says that the roundings of the corners at both ends of an edge meet.
+
+**Extrude22, a symmetric extent with a negative distance.** Its distance
+is `-CoverThickness / 2` (-2 mm). The model refused a negative symmetric
+distance ("extrude distance must be greater than zero, got -2"), so the
+item fell back, the four small hinge bodies it joins stayed apart, and the
+last step took three of them out. A symmetric distance now goes both ways
+by its size (`Extent::Symmetric`, `symmetric_size` in
+`core/model/src/features/extrude.rs`): turned round, the same extrusion is
+the same solid. Zero is refused. Extrude22 is parametric and verified, and
+no stored-bodies step takes bodies out at the end.
+
+The import lab (this branch) against the 0.85 release:
+
+| Group (86 items) | 0.85 | This branch | Cause of the gap |
+|---|---|---|---|
+| items parametric | 77 / 81 | 78 / 81 | Fillet3 (above); Fillet13 rounds edges beside an earlier rounding's narrow face (edges 0.644 mm long), which it would take away, and the kernel's rounding cannot take a face away (the retry on the file's state 52 fails the same way); Extrude76 cuts texts in a font that is not installed, whose substitute's letters are not the file's (21.5 % of the cut's volume off) |
+| feature inputs read | 46 read, 5 inferred, 8 unknown | 47 read, 5 inferred, 8 unknown | |
+| sketches imported, on the right plane | 18 / 18 | 18 / 18 | |
+| linked curves as projections | 464 / 486 | 464 / 486 | curves kept as fixed reference geometry: no single edge of the replay follows each |
+| placements correct, visibility | 1 / 1, hidden bodies 1 / 1 | the same | |
+| parameters as expressions | 281 / 281 | 281 / 281 | |
+| suppressed items with their definition | 5 / 9 | 5 / 9 | Chamfer4's edge has a face not in the history (decoder); R-Pattern3, R-Pattern4 and Combine10 have only guesses, which need a history state that a suppressed item does not have |
+| bodies taken out at the end | 3 | 0 | |
+
+Tests: `core.model.features-profile`
+(`symmetric_negative_4090_tests.rs`), `core.import`
+(`deviation_tests.rs`,
+`the_note_of_a_deviating_result_says_why_it_was_not_taken`) and
+`cli.f3d_reported_cover_rounding` (the design from
+`MITCAD_MITCAD_REPORTED`: no stop, Fillet3's note, Extrude22 parametric,
+the outcome counts, the formulas' expressions and values).

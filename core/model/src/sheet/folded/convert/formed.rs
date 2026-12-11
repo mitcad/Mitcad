@@ -78,6 +78,9 @@ use crate::sheet::rederive::{BendHoles, holes_in_bends};
 const NEAR: f64 = 1e-5;
 /// Directions within this (the sine of the angle between them) agree.
 const PARALLEL: f64 = 1e-8;
+/// The reliefs beside the ends of bends a rip shortens (mitcad#4088):
+/// generated curves `g<990000+20k>` on, bend `k`'s.
+const RELIEFS: u32 = 990_000;
 
 /// A formed bend: the front's cylindrical face between the flat faces
 /// `from` and `to`, tangent to both.
@@ -317,6 +320,8 @@ struct Placed {
     from: PanelId,
     to: PanelId,
     from_piece: CurvePieceRef,
+    /// The piece of the panel after it along its tangent line.
+    to_piece: CurvePieceRef,
     port: PortFrame,
     metrics: BendMetrics,
     cylinder: CylinderEmbedding,
@@ -337,6 +342,9 @@ struct Developed {
     radii: [f64; 2],
     sweep: f64,
     length: f64,
+    /// Whether a rip ends it short of its cylinders (mitcad#4088): the
+    /// body's bend runs on past it, so its faces cover more than its strip.
+    limited: bool,
 }
 
 /// The piece of the panel's boundary along the line `a`..`b`.
@@ -371,19 +379,32 @@ pub(super) fn convert<K: Kernel>(
     reached: Reached,
     mut slot: u32,
 ) -> Result<FeatureOutput<K::Shape>, String> {
-    if let Some(rip) = d.rips.first() {
-        return Err(placed_at(
-            vec![NoticePlace::edge(rip.to_string())],
-            "rip edges are not taken with the bends the body has formed; leave Rip Edges empty",
-            format!(
-                "rip edge {rip} is not taken with the bends the body has formed; leave the rips \
-                 empty"
-            ),
-        ));
-    }
     let uid = ctx.uid;
     let t = rules.thickness;
-    let Reached { faces, bends } = reached;
+    let gap = d.corner_gap.unwrap_or(t);
+    if !gap.is_finite() || gap < 0.0 {
+        return Err("the corner gap must not be negative".into());
+    }
+    let miter = d.miter.unwrap_or_default();
+    let mode = d.countersinks.unwrap_or_default();
+    let Reached { mut faces, bends } = reached;
+    // Hardware and formed features set aside, countersunk holes developed
+    // at one diameter (mitcad#4088): the panels' holes as the sheet takes
+    // them, the picked face's chart again where its own changed.
+    let axes: Vec<(FaceName, V3, V3)> = bends
+        .iter()
+        .map(|b| (b.face.clone(), b.axis_point, b.axis))
+        .collect();
+    let aside = super::aside::analyse(ctx, shape, &faces, &axes, t, mode)?;
+    for (face, curves) in faces.iter_mut().zip(&aside.curves) {
+        if let Some(curves) = curves {
+            face.curves = curves.clone();
+        }
+    }
+    if aside.curves.first().is_some_and(Option::is_some) {
+        let (frame, _) = plane(&state.charts[0])?;
+        state.charts[0].regions = vec![outline(&faces[0], &frame, uid, &mut slot)?];
+    }
     let mut placed: Vec<Placed> = Vec::new();
     for bend in &bends {
         let places = vec![NoticePlace::face(bend.face.to_string())];
@@ -531,10 +552,13 @@ pub(super) fn convert<K: Kernel>(
             regions: vec![region],
             embedding: constructed.moving.clone(),
         });
+        // Read before the rips cut the panels (mitcad#4088).
+        let to_piece = piece_along(&state, to_id, (bend.to_edge.1, bend.to_edge.2), bend)?;
         placed.push(Placed {
             from: from_id,
             to: to_id,
             from_piece,
+            to_piece,
             port,
             metrics,
             cylinder: constructed.cylinder,
@@ -545,19 +569,193 @@ pub(super) fn convert<K: Kernel>(
             },
         });
     }
+    // Walls that meet without a bend between them, ripped apart there
+    // (mitcad#4088): each panel cut to what it keeps to, each place where
+    // two were cut apart recorded as a corner gap (mitcad#2098).
+    let at: Vec<super::contacts::BendAt> = bends
+        .iter()
+        .map(|b| super::contacts::BendAt {
+            face: b.face.clone(),
+            axis_point: b.axis_point,
+            axis: b.axis,
+            from: b.from,
+            to: b.to,
+        })
+        .collect();
+    let contacts = super::contacts::find(ctx, shape, (&faces, &at), (t, gap, miter), &d.rips)?;
+    let mut clips = CLIPS;
+    for contact in &contacts {
+        let places = contact.places();
+        for (panel, walls, _) in &contact.walls {
+            let id = PanelId {
+                feature: uid,
+                slot: *panel as u32,
+            };
+            for keep in walls {
+                clip(ctx, &mut state, id, (keep, t), clips, &places)?;
+                clips += 4;
+            }
+        }
+        if let Some(panels) = contact.panels {
+            state.gaps.push(crate::sheet::SheetGap {
+                panels: panels.map(|i| PanelId {
+                    feature: uid,
+                    slot: i as u32,
+                }),
+                line: contact.ends,
+                width: gap,
+            });
+        }
+    }
+    // As far as the rips let each bend run (mitcad#4088): each of its
+    // tangent lines as far as the bend's whole section there keeps to what
+    // the panels cut there keep to, its ends straight between them in the
+    // development (a helix on its cylinders, as mitcad#3830's ends) where
+    // every section between keeps to it too, else square where all its
+    // material does ([`bend_limit`]). Each panel's tangent line past that
+    // end is cut back the Corner Gap (a relief), so that it ends with the
+    // bend. All the panels are cut before any bend is made, so that each
+    // bend's sides are read as the other bends' reliefs left them.
+    let mut limited_bends: Vec<bool> = Vec::new();
+    for (n, (bend, p)) in bends.iter().zip(&placed).enumerate() {
+        let places = vec![NoticePlace::face(bend.face.to_string())];
+        let s = coverage(&side(
+            chart(&state, p.from)?,
+            &p.from_piece,
+            p.port.to_operation,
+        )?);
+        let m = coverage(&side(
+            chart(&state, p.to)?,
+            &p.to_piece,
+            Isometry2::IDENTITY,
+        )?);
+        let keeps: Vec<Keep> = contacts
+            .iter()
+            .flat_map(|c| c.keeps_of(n, bend.from, bend.to))
+            .collect();
+        let sweep = p.metrics.angle.abs();
+        let never = || {
+            placed_at(
+                places.clone(),
+                "where walls of the sheet meet without a bend, the rip would take all of a formed \
+                 bend; make the Corner Gap smaller",
+                format!(
+                    "formed bend {}: a rip where walls meet without a bend would take all of it; \
+                     make the corner gap smaller",
+                    bend.face
+                ),
+            )
+        };
+        // The axial interval each limit leaves.
+        let bounded = |limit: Limit, at: &mut [f64; 2]| -> Result<(), String> {
+            match limit {
+                Limit::Lower(v) => at[0] = at[0].max(v),
+                Limit::Upper(v) => at[1] = at[1].min(v),
+                Limit::Free => {}
+                Limit::Never => return Err(never()),
+            }
+            Ok(())
+        };
+        let open = [f64::NEG_INFINITY, f64::INFINITY];
+        let (mut first, mut last, mut square) = (open, open, open);
+        for keep in &keeps {
+            bounded(section_limit(&p.cylinder, t, keep, 0.0), &mut first)?;
+            bounded(section_limit(&p.cylinder, t, keep, sweep), &mut last)?;
+            bounded(bend_limit(&p.cylinder, t, keep), &mut square)?;
+        }
+        let within = |c: [f64; 2], l: [f64; 2]| [c[0].max(l[0]), c[1].min(l[1])];
+        let (mut s2, mut m2) = (within(s, first), within(m, last));
+        // Every section between the two tangent lines within the straight
+        // ends.
+        let straight = (1..STATIONS).all(|k| {
+            let f = k as f64 / STATIONS as f64;
+            let mut at = open;
+            for keep in &keeps {
+                if bounded(section_limit(&p.cylinder, t, keep, sweep * f), &mut at).is_err() {
+                    return false;
+                }
+            }
+            let lower = s2[0] + (m2[0] - s2[0]) * f;
+            let upper = s2[1] + (m2[1] - s2[1]) * f;
+            lower >= at[0] - crate::sheet::TOLERANCE && upper <= at[1] + crate::sheet::TOLERANCE
+        });
+        if !straight {
+            (s2, m2) = (within(s, square), within(m, square));
+        }
+        let tolerance = crate::sheet::TOLERANCE;
+        let limited =
+            (0..2).any(|i| (s2[i] - s[i]).abs() > tolerance || (m2[i] - m[i]).abs() > tolerance);
+        limited_bends.push(limited);
+        if !limited {
+            continue;
+        }
+        if s2[1] - s2[0] <= NEAR || m2[1] - m2[0] <= NEAR {
+            return Err(placed_at(
+                places,
+                "where walls of the sheet meet without a bend, the rip leaves no room for a \
+                 formed bend; make the Corner Gap smaller",
+                format!(
+                    "formed bend {}: a rip where walls meet without a bend leaves no room for it; \
+                     make the corner gap smaller",
+                    bend.face
+                ),
+            ));
+        }
+        let reliefs = RELIEFS + 20 * n as u32;
+        let past = |c: [f64; 2], c2: [f64; 2]| {
+            let mut out = Vec::new();
+            if c2[0] > c[0] + crate::sheet::TOLERANCE {
+                out.push([c[0] - gap, c2[0]]);
+            }
+            if c2[1] < c[1] - crate::sheet::TOLERANCE {
+                out.push([c2[1], c[1] + gap]);
+            }
+            out
+        };
+        // The stationary panel lies before its tangent line (x < 0 in the
+        // port's coordinates), the moving one after it (x > 0).
+        for (k, [a, b]) in past(s, s2).into_iter().enumerate() {
+            let tool = rectangle(uid, reliefs + 4 * k as u32, [-gap, a], [1.0, b])?;
+            trim(
+                ctx,
+                &mut state,
+                &[SheetDomainRef::Panel(p.from)],
+                SheetTrimOperation::Difference,
+                &[tool],
+                &[p.port.to_operation],
+            )?;
+        }
+        for (k, [a, b]) in past(m, m2).into_iter().enumerate() {
+            let tool = rectangle(uid, reliefs + 8 + 4 * k as u32, [-1.0, a], [gap, b])?;
+            trim(
+                ctx,
+                &mut state,
+                &[SheetDomainRef::Panel(p.to)],
+                SheetTrimOperation::Difference,
+                &[tool],
+                &[Isometry2::IDENTITY],
+            )?;
+        }
+    }
     // The bends between the panels, each along its faces' tangent lines as
     // far as each face runs there (mitcad#3830).
     let mut developed: Vec<Developed> = Vec::new();
-    for (n, (bend, p)) in bends.iter().zip(placed).enumerate() {
+    for (n, ((bend, p), limited)) in bends.iter().zip(placed).zip(limited_bends).enumerate() {
         let places = vec![NoticePlace::face(bend.face.to_string())];
         let width = p.port.width;
         let stationary = side(chart(&state, p.from)?, &p.from_piece, p.port.to_operation)?;
-        let to_piece = piece_along(&state, p.to, (bend.to_edge.1, bend.to_edge.2), bend)?;
-        let moving = side(chart(&state, p.to)?, &to_piece, Isometry2::IDENTITY)?;
+        let moving = side(chart(&state, p.to)?, &p.to_piece, Isometry2::IDENTITY)?;
         // Each side's interval along the axis, from the stationary tangent
         // line's start (the moving panel's chart runs along the axis from
         // the same point).
         let (s, m) = (coverage(&stationary), coverage(&moving));
+        // Shortened by a rip, its own or the reliefs and cut walls of the
+        // bends beside it (mitcad#4088): shorter than the tangent lines the
+        // body has, so the body's bend runs on past its strip.
+        let shorter = |c: [f64; 2], (_, a, b): &(EdgeName, V3, V3)| {
+            c[1] - c[0] < norm(sub(*b, *a)) - crate::sheet::TOLERANCE
+        };
+        let limited = limited || shorter(s, &bend.from_edge) || shorter(m, &bend.to_edge);
         if s[1] - s[0] <= NEAR || m[1] - m[0] <= NEAR {
             return Err(placed_at(
                 places,
@@ -601,6 +799,7 @@ pub(super) fn convert<K: Kernel>(
             radii: [bend.radius, p.back],
             sweep: p.metrics.angle.abs(),
             length: (s[1] - s[0] + m[1] - m[0]) / 2.0,
+            limited,
         });
         add_bend_strip(
             ctx,
@@ -614,10 +813,22 @@ pub(super) fn convert<K: Kernel>(
             n as u32,
         )?;
     }
+    // Where the sheet may differ from the body (mitcad#4088): the items set
+    // aside, the countersinks developed at one diameter, and about each rip
+    // (its edges' box grown by the largest bend's reach, the thickness and
+    // the gap, which hold the cut walls, the bends' square ends and their
+    // reliefs).
+    let mut zones = aside.zones.clone();
+    let reach = bends.iter().map(|b| b.radius).fold(0.0, f64::max) + 2.0 * t + gap;
+    zones.extend(
+        contacts
+            .iter()
+            .filter_map(|c| super::aside::Zone::around(&c.points, reach)),
+    );
     let body = ctx.kernel.mass_properties(shape).map_err(kernel_error)?;
     let plain = state.clone();
     let (output, rebuilt) = published(ctx, state, rules)?;
-    if same_solid(&body, &rebuilt) {
+    if zones.is_empty() && same_solid(&body, &rebuilt) {
         return Ok(output);
     }
     // Where the body is no such sheet, when that can be found. A bend's
@@ -637,7 +848,7 @@ pub(super) fn convert<K: Kernel>(
         Some(found) => {
             let (output, rebuilt) = published(ctx, found.state.clone(), rules)?;
             // Holes through the bend, normal to it: the sheet exactly.
-            if same_solid(&body, &rebuilt) {
+            if zones.is_empty() && same_solid(&body, &rebuilt) {
                 return Ok(output);
             }
             (output, rebuilt)
@@ -645,12 +856,48 @@ pub(super) fn convert<K: Kernel>(
         None => (output, rebuilt),
     };
     // Faces beside the flat faces a few degrees off square (mitcad#3886).
-    let lean = leaning(ctx, shape, &faces, &bends, rules.thickness)?;
+    let lean = leaning(ctx, shape, &faces, &bends, rules.thickness, &aside.faces)?;
     let Some(crate::features::BodyChange::Set(_, sheet)) = output.changes.first() else {
         return Err("the converted sheet has no shape".into());
     };
     let extra = holes.as_ref().map_or(0.0, |h| h.volume) + lean.wedge;
-    if within_edge_tolerance(ctx, shape, sheet, &body, &rebuilt, extra) {
+    let fits = if zones.is_empty() {
+        within_edge_tolerance(ctx, shape, sheet, &body, &rebuilt, extra)
+    } else {
+        // The sheet is the body but in the zones (mitcad#4088), within the
+        // slack of the body's edges and the material of the cuts above.
+        let slack = ctx
+            .kernel
+            .changed_volume(&[shape], &[sheet])
+            .map_or(0.0, |(_, slack)| slack.max(0.0));
+        let allowed = slack + 1e-6 * body.volume.abs().max(1.0) + extra.max(0.0);
+        super::aside::explained(ctx, shape, sheet, &zones, allowed)
+    };
+    if fits {
+        aside.warn(ctx, mode);
+        if !contacts.is_empty() {
+            let n = contacts.len();
+            let message = if n == 1 {
+                "walls of the sheet that meet without a bend between them are ripped apart by the \
+                 Corner Gap at one place, each wall cut there and the bends beside it ending where \
+                 the rip lets them"
+                    .to_string()
+            } else {
+                format!(
+                    "walls of the sheet that meet without a bend between them are ripped apart by \
+                     the Corner Gap at {n} places, each wall cut there and the bends beside it \
+                     ending where the rip lets them"
+                )
+            };
+            ctx.warn_at(
+                message,
+                contacts
+                    .iter()
+                    .filter_map(|c| super::aside::Zone::around(&c.points, 0.0))
+                    .map(|z| NoticePlace::point(z.middle()))
+                    .collect(),
+            );
+        }
         // In words only: the faces the warnings are about are the body's
         // before the conversion, which the sheet replaces.
         if holes.is_some() {
@@ -674,6 +921,20 @@ pub(super) fn convert<K: Kernel>(
         return Err(why);
     }
     let (sheet, body) = (rebuilt.volume, body.volume);
+    if !zones.is_empty() {
+        return Err(placed_at(
+            vec![NoticePlace::face(d.face.to_string())],
+            "the body is not a sheet of even thickness across its formed bends, besides the walls \
+             ripped where they meet, the items set aside and the countersunk holes: faces or \
+             walls elsewhere that are not normal to the sheet keep it from converting",
+            format!(
+                "the body is not a sheet of even thickness behind face {} across its formed \
+                 bends outside the rips, items and countersinks the conversion takes (the sheet \
+                 {sheet:.3} mm³, the body {body:.3} mm³)",
+                d.face
+            ),
+        ));
+    }
     Err(placed_at(
         vec![NoticePlace::face(d.face.to_string())],
         format!(
@@ -689,6 +950,35 @@ pub(super) fn convert<K: Kernel>(
             d.face
         ),
     ))
+}
+
+/// The sections a straight end of a bend shortened by a rip is checked at
+/// (mitcad#4088), besides its two tangent lines.
+const STATIONS: usize = 16;
+
+/// The axial limit (from the centre of `c`, along its axis) of a bend's
+/// section at the angle `theta` from its stationary tangent line, radii `r`
+/// to `r + t`, that keeps to `keep` (mitcad#4088): `theta` 0 its
+/// stationary tangent line, its sweep its moving one.
+fn section_limit(c: &CylinderEmbedding, thickness: f64, keep: &Keep, theta: f64) -> Limit {
+    let n = keep.normal;
+    let least = dot(n, c.radial_start) * theta.cos() + dot(n, c.angular_direction) * theta.sin();
+    let reach = if least < 0.0 {
+        (c.inside_radius + thickness) * least
+    } else {
+        c.inside_radius * least
+    };
+    let need = keep.offset - dot(n, c.centre) - reach;
+    let along = dot(n, c.axis);
+    if along > 1e-9 {
+        Limit::Lower(need / along)
+    } else if along < -1e-9 {
+        Limit::Upper(need / along)
+    } else if need <= crate::sheet::TOLERANCE {
+        Limit::Free
+    } else {
+        Limit::Never
+    }
 }
 
 /// The sheet of `state` published, and its mass properties.
@@ -765,7 +1055,7 @@ fn not_the_strip<K: Kernel>(
 ) -> Option<String> {
     let areas = ctx.kernel.faces(shape).ok()?;
     let surfaces = ctx.kernel.face_geometries(shape).ok()?;
-    for d in developed {
+    for d in developed.iter().filter(|d| !d.limited) {
         let front = d.face.to_string();
         let taken = holes
             .iter()
@@ -819,7 +1109,7 @@ fn not_the_strip<K: Kernel>(
 /// bent part (a cut sketched on a wall and made through the whole part) are
 /// cut square to the sheet; a face leaning further (a bevelled or
 /// chamfered edge) keeps the body from converting.
-const LEAN_DEGREES: f64 = 5.0;
+pub(super) const LEAN_DEGREES: f64 = 5.0;
 
 /// The faces beside the sheet's flat faces that lean off square to them by
 /// at most [`LEAN_DEGREES`] (mitcad#3886).
@@ -853,6 +1143,7 @@ fn leaning<K: Kernel>(
     faces: &[Face],
     bends: &[Formed],
     thickness: f64,
+    aside: &std::collections::BTreeSet<String>,
 ) -> Result<Lean, String> {
     let mut lean = Lean::default();
     let Ok(edges) = ctx.kernel.edges(shape) else {
@@ -877,7 +1168,12 @@ fn leaning<K: Kernel>(
             } else {
                 continue;
             };
-            if faces.iter().any(|f| f.name == *other) || bends.iter().any(|b| b.face == *other) {
+            // Items set aside and countersinks (mitcad#4088) are no edges
+            // of the sheet.
+            if faces.iter().any(|f| f.name == *other)
+                || bends.iter().any(|b| b.face == *other)
+                || aside.contains(&other.to_string())
+            {
                 continue;
             }
             let Ok(surface) = ctx.kernel.face_geometry(shape, other) else {

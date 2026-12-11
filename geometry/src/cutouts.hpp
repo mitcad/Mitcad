@@ -65,6 +65,11 @@ struct Cutouts {
     bool whole = false;
   };
   std::vector<Wall> rising;
+  // Whether a region filled is the space past a chain's end where a face
+  // ends in a point (fill_overflow, mitcad#4124): the booleans with such
+  // regions, which touch one another along faces past a tooth's two sides,
+  // leave solids of no volume beside the one body, which are dropped.
+  bool past_pointed_ends = false;
 };
 
 // The body with the cut-outs filled and the protrusions taken away that a
@@ -116,6 +121,16 @@ std::optional<Cutouts> fill_cutouts(const Shape& body, const std::vector<int>& o
 // side of every other face at its ends; they may touch the other selected
 // edges' ends, and edges running on there past a region are merged. None
 // when no region is found.
+// Where a far edge of a face meets a chain's end and the face at that end
+// lies beyond it, the space past that face is looked for last, between the
+// faces of the chain's end edge continued (GitHub #353: where the far edge is
+// one for another selected edge of the face; mitcad#4124: where the face ends
+// in a point between the chain's end edge and that far edge, a facet and a
+// top meeting at a slant across a tooth's tip, each ending in a point on one
+// of the tooth's sides). In the latter case each end's space is looked for
+// within the usual reach of that end, so that it keeps off the chain's other
+// edges: the dressup of the chain continued past its end runs on along it
+// until the oblique face at the end cuts it.
 // How far a dressup reaches along a face of an edge: (body, the edge's set,
 // the edge, the face), each by index in `body` (mitcad#1819).
 using OverflowReach = std::function<double(const Shape&, int, int, int)>;
@@ -141,7 +156,8 @@ using OverflowReach = std::function<double(const Shape&, int, int, int)>;
 // one.
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners = false,
-                                     const OverflowReach* reach = nullptr, bool sectors = false);
+                                     const OverflowReach* reach = nullptr, bool sectors = false,
+                                     bool short_ends = false);
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)
 // reaching `contact` along its faces is wider than a face beside an edge (a

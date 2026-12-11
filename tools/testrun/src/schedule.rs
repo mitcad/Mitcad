@@ -14,7 +14,13 @@ use crate::profile::{Prediction, ResultKind};
 /// (`long_entry`); while the machine of the run is above its CPU gate it
 /// waits for a node rather than starting there (`cluster::for_a_node`);
 /// while no node takes it, a node is held for it (`cluster::place`).
-pub const LONG_WALL: f64 = 300.0;
+/// 240 s since mitcad#4054 (300 s before): a big check's ctest tail after
+/// the compile gate is some nine to twelve minutes, the priority lane takes
+/// about three of them to start, and the predictions of entries near five
+/// minutes scatter by a fifth: `rvt.corpus`, predicted 298.7 s and so not a
+/// long entry, ran 262 and 366 s in bundle-dev-695 and -696 and started
+/// with the rest after the lane.
+pub const LONG_WALL: f64 = 240.0;
 
 /// Whether a test is a long entry, which goes ahead of everything else
 /// (mitcad#3963, mitcad#4038): one whose predicted wall time is at least
@@ -1019,7 +1025,7 @@ mod tests {
         lane.lane = true;
         lane.score = 30.0;
         let long = test(650.0, 1.0, 1.0);
-        let shorter = test(250.0, 1.0, 1.0);
+        let shorter = test(200.0, 1.0, 1.0);
         assert!(long_entry(&long));
         assert!(!long_entry(&shorter));
         assert!(!long_entry(&lane));
@@ -1169,7 +1175,7 @@ mod tests {
         let now = Now::default();
         let long = test(700.0, 1.0, 4.2);
         assert!(long_entry(&long));
-        let mut lane = test(250.0, 1.0, 3.0);
+        let mut lane = test(200.0, 1.0, 3.0);
         lane.lane = true;
         let tests = [long.clone(), lane.clone()];
         let refusals: Vec<_> = tests
@@ -1187,7 +1193,7 @@ mod tests {
         assert!(leaves_room(&small_lane, &long, &busy, &LIMITS));
         // A shorter test outside the lane is passed as before.
         let mut other = long.clone();
-        other.prediction.wall = 250.0;
+        other.prediction.wall = 200.0;
         assert!(!long_entry(&other));
         assert!(leaves_room(&lane, &other, &busy, &LIMITS));
     }

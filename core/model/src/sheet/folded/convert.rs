@@ -77,6 +77,11 @@ use mitcad_vec3::Vec3 as V3;
 
 // Bends the body has as cylindrical faces (mitcad#2962).
 mod formed;
+// Hardware and formed features set aside, countersunk holes developed at
+// one diameter (mitcad#4088).
+mod aside;
+// Walls of a formed sheet that meet without a bend, ripped (mitcad#4088).
+mod contacts;
 
 fn unit(a: V3) -> Result<V3, String> {
     let l = norm(a);
@@ -101,6 +106,7 @@ const MEET: f64 = 1e-3;
 const SNAP: f64 = 1e-6;
 
 /// A planar face of the body: its plane (outward normal) and edges.
+#[derive(Clone)]
 struct Face {
     name: FaceName,
     origin: V3,
@@ -618,7 +624,7 @@ pub(crate) fn convert<K: Kernel>(
             .volume;
         let t = rules.thickness;
         if (volume / area - t).abs() > 1e-6 * t.max(1.0)
-            && let Some(reached) = formed::reach(ctx, &shape, fixed)?
+            && let Some(reached) = formed::reach(ctx, &shape, fixed.clone())?
         {
             return formed::convert(ctx, (d, &shape), state, &rules, reached, slot);
         }
@@ -633,7 +639,7 @@ pub(crate) fn convert<K: Kernel>(
                 ),
             ));
         }
-        return plate(ctx, d, &shape, state, &rules, area);
+        return plate(ctx, d, (&shape, &fixed), state, &rules, (area, slot));
     }
     let thickness = rules.thickness;
     let gap = d.corner_gap.unwrap_or(thickness);
@@ -1107,17 +1113,55 @@ pub(crate) fn convert<K: Kernel>(
     publish(ctx, state, &rules, None)
 }
 
-/// A plate: the sheet of the picked face must be the body.
+/// A plate: the sheet of the picked face `fixed` must be the body, but for
+/// the items set aside and the countersunk holes developed at one diameter
+/// (mitcad#4088); the picked face's chart is made again (its curves `slot`
+/// on) where they change its holes.
 fn plate<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     d: &SheetConvertDef<f64>,
-    shape: &K::Shape,
-    state: SheetState,
+    (shape, fixed): (&K::Shape, &Face),
+    mut state: SheetState,
     rules: &crate::features::sheet::SheetRulesDef<f64>,
-    area: f64,
+    (area, mut slot): (f64, u32),
 ) -> Result<FeatureOutput<K::Shape>, String> {
     let body = ctx.kernel.mass_properties(shape).map_err(kernel_error)?;
     let t = rules.thickness;
+    let mode = d.countersinks.unwrap_or_default();
+    let aside = aside::analyse(ctx, shape, std::slice::from_ref(fixed), &[], t, mode)?;
+    if !aside.is_empty() {
+        if let Some(Some(curves)) = aside.curves.first() {
+            let face = Face {
+                curves: curves.clone(),
+                ..fixed.clone()
+            };
+            let (frame, _) = plane(&state.charts[0])?;
+            state.charts[0].regions = vec![outline(&face, &frame, ctx.uid, &mut slot)?];
+        }
+        let output = publish(ctx, state, rules, None)?;
+        let Some(crate::features::BodyChange::Set(_, sheet)) = output.changes.first() else {
+            return Err("the converted sheet has no shape".into());
+        };
+        let slack = ctx
+            .kernel
+            .changed_volume(&[shape], &[sheet])
+            .map_or(0.0, |(_, slack)| slack.max(0.0));
+        let allowed = slack + 1e-6 * body.volume.abs().max(1.0);
+        if aside::explained(ctx, shape, sheet, &aside.zones, allowed) {
+            aside.warn(ctx, mode);
+            return Ok(output);
+        }
+        return Err(placed_at(
+            vec![NoticePlace::face(d.face.to_string())],
+            "the body is not a plate of even thickness behind the face, besides the items set \
+             aside and the countersunk holes: the sheet of that face differs from it elsewhere",
+            format!(
+                "the body is not a plate of even thickness behind face {} outside the items and \
+                 countersinks the conversion takes",
+                d.face
+            ),
+        ));
+    }
     let measured = body.volume / area;
     if (measured - t).abs() > 1e-6 * t.max(1.0) {
         return Err(placed_at(

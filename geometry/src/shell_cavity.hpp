@@ -173,4 +173,16 @@ bool wall_thinner(double distance, double wall);
 // "(0.00 mm less)").
 std::string thinning_amounts(double thinnest, double shortfall);
 
+// The refusal in words of a wall `thickness` thick (the largest where faces
+// have their own) that holds a point under a removed face farther than that
+// from every face kept (mitcad#4257): the wall lies within its thickness of
+// the faces kept, so such a point belongs to the opening or the hollow, never
+// to the wall. The geometry kernel's wall of a prism whose side is a surface
+// of extrusion, notched at its removed top, came back valid with the top
+// rebuilt across the opening and no inside wall along the notch. The points:
+// a grid over each removed face, a quarter of the thickness inside the body.
+// Empty where no such point is found.
+std::string closed_opening_error(const Shape& body, const std::set<int>& removed, double thickness,
+                                 const TopoDS_Shape& wall);
+
 } // namespace mitcad::geometry::detail

@@ -356,7 +356,7 @@ double uv_area(const std::vector<Use>& wire) {
 
 ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, double revolutions,
                       bool left_handed, const NameList& first, const NameList& last,
-                      const std::optional<MeetingSide>& meeting, double piece_turns) {
+                      const std::optional<MeetingSide>& meeting, double piece_turns, int helix_degree) {
   Screw screw;
   screw.axis = axis;
   const gp_Ax3 frame(axis.Location(), axis.Direction());
@@ -456,7 +456,7 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
       radius = std::max(radius, gp_Lin(axis).Distance(e.curve->Pole(k)));
     }
   }
-  const Helices helices(screw, revolutions, radius);
+  const Helices helices(screw, revolutions, radius, kHelixExact, helix_degree);
 
   // The range of v each edge's face spans.
   const auto range = [&](const ProfileEdge& e) {

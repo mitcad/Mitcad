@@ -27,3 +27,6 @@ mod free_edge_path_tests;
 // A straight free edge of a surface body as the axis of Surface Revolve
 // and Surface Helix, and free edges along a path (mitcad#2889).
 mod free_edge_axis_tests;
+// A symmetric extrusion with a negative distance, as a reported `.f3d`
+// design gives one (mitcad#4090).
+mod symmetric_negative_4090_tests;

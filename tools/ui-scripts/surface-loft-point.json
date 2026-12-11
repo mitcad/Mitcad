@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"An open arc and a box for Surface Loft from sketch curves to a vertex (mitcad#4290; tools/ui-surface-loft-point-test.sh). Sketch1 F1 on XY: a half circle of radius 20 about the origin from (20, 0) through (0, 20) to (-20, 0). Box1 F2: a 10 mm square post about the origin, 30 mm high; its top corner at (5, -5, 30) is the loft's point."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"three_point","start":[20,0],"through":[0,20],"end":[-20,0]},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[-5,-5],"length":10,"width":10,"height":30,"operation":"new_body"}}
+]

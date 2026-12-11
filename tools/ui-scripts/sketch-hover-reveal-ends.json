@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-hover-reveal-ends.mitcad-ui (mitcad#4297, GitHub mitcad/Mitcad#1457): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30) (two Fix symbols), the origin p3 (a fixed point at [0, 0]), the circle c4 about it (radius 10), and the construction line c7 from p5 (0, -10) down to p6 (0, -28), its top end p5 held on the circle (Coincident k8) and vertically level with the origin (k9), with its length (k10, 18 mm, its value at (-8, -19)). k8 and k9 refer to the line's end p5, not to the line. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [0, 0], "fixed": true},
+      {"id": "c4", "type": "circle", "center": "p3", "radius": 10},
+      {"id": "p5", "type": "point", "at": [0, -10]},
+      {"id": "p6", "type": "point", "at": [0, -28]},
+      {"id": "c7", "type": "line", "start": "p5", "end": "p6", "construction": true}],
+    "constraints": [
+      {"id": "k8", "type": "coincident", "point": "p5", "entity": "c4"},
+      {"id": "k9", "type": "vertical_points", "a": "p3", "b": "p5"}],
+    "dimensions": [
+      {"id": "k10", "type": "length", "line": "c7", "value": 18, "text": [-8, -19]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

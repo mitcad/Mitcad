@@ -355,7 +355,23 @@ public:
     // ready-made mappings, the named presets among them, and Custom.
     m_scheme->setAccessibleName(tr("Mouse mapping"));
     m_scheme->setToolTip(tr("How the mouse and the trackpad pan, orbit and zoom: a ready-made mapping or Custom"));
-    top->addRow(tr("Mouse mapping:"), m_scheme);
+    // Middle click accepts (mitcad#4136, GitHub mitcad/Mitcad#1374): beside
+    // the mapping, as it is about what the middle button does, so that the
+    // page grows no taller (mitcad#1751's limit). Off by default.
+    auto* mappingRow = new QHBoxLayout;
+    mappingRow->addWidget(m_scheme, 1);
+    auto* middleAccepts = new QCheckBox(tr("Middle click accepts"));
+    middleAccepts->setObjectName(QStringLiteral("navigationMiddleClickAccepts"));
+    middleAccepts->setToolTip(tr("A still middle click in the 3D view is OK in a command and Enter in a sketch tool"));
+    middleAccepts->setChecked(m_settings.middleClickAccepts);
+    connect(middleAccepts, &QCheckBox::toggled, this, [this](bool value) {
+      m_settings.middleClickAccepts = value;
+      notify();
+    });
+    mappingRow->addWidget(middleAccepts);
+    auto* mappingLabel = new QLabel(tr("Mouse mapping:"));
+    mappingLabel->setBuddy(m_scheme);
+    top->addRow(mappingLabel, mappingRow);
     auto* seedRow = new QHBoxLayout;
     seedRow->addWidget(m_seed, 1);
     auto* seed = new QPushButton(tr("Start from"));

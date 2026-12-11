@@ -43,7 +43,10 @@ itself. An arc's `.end` is its end point in every mode (in `center`
 mode, where `end` is only a direction, the point the arc ends at on that
 side), `.start` its start point in the `three_point` and `center` modes
 (the other modes start at `from`, a point id you already have); a
-three-point arc's `.through` is `null` (it makes no point there). A whole outline, its constraints and a profile picked by a point
+three-point arc's `.through` is `null` (it makes no point there). An
+open spline's `.start` and `.end` are the points at its own two ends,
+also for a spline by control points with a `degree`; `.points.0` is its
+first input point. A closed spline has no `.start` or `.end`. A whole outline, its constraints and a profile picked by a point
 inside it fit in one array; query afterwards for the faces and edges of
 what it built. Read the reference for fields that take a position only,
 such as a pick place, rather than an existing point id.

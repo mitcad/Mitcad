@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -497,6 +498,18 @@ public:
       plain.replace(QStringLiteral("<br>"), QStringLiteral(": "));
       plain.remove(QStringLiteral("<b>")).remove(QStringLiteral("</b>"));
       qDebug().noquote() << QStringLiteral("Timeline tooltip: %1").arg(plain);
+      // Its details as shown, lines joined by " | " (mitcad#4296: what a
+      // sketch lies on, the last line), for UI tests.
+      if (!isHead(i)) {
+        QString shown = details;
+        shown.replace(QStringLiteral("<br>"), QStringLiteral(" | "));
+        shown.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
+        shown.replace(QStringLiteral("&lt;"), QStringLiteral("<"))
+            .replace(QStringLiteral("&gt;"), QStringLiteral(">"))
+            .replace(QStringLiteral("&quot;"), QStringLiteral("\""))
+            .replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+        qDebug().noquote() << QStringLiteral("Timeline tooltip details: %1").arg(shown);
+      }
     }
     return tip;
   }

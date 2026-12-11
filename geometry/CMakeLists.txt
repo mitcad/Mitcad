@@ -725,6 +725,11 @@ if(BUILD_TESTING)
   # Keep the wall-clock check of the 40,000-edge face off the
   # ordinary test lane, where concurrent work can exhaust its 8 s limit.
   set_tests_properties(geometry.port.0007 PROPERTIES RUN_SERIAL TRUE LABELS timing)
+  # Port patch 4171's test rounds a hollow's rim on both its chains (a full
+  # round, both loops over 2 m long) three times and checks two of the
+  # results for self-interferences: minutes on a loaded check machine,
+  # inherent to its case (mitcad#4269; the test file's header says more).
+  set_tests_properties(geometry.port.4171 PROPERTIES TIMEOUT 600)
 endif()
 
 if(BUILD_TESTING)
@@ -867,3 +872,55 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/vertex_chamfer.cpp
   include/mitcad/geometry/vertex_chamfer.hpp)
+
+# Lines where a body touches itself held inside faces: fillets and chamfers
+# on the body with them left out, and a dressup refusal's words
+# (mitcad#4111).
+target_sources(mitcad_geometry PRIVATE
+  src/touching_lines.cpp
+  src/touching_lines.hpp
+  src/dressup_words.hpp)
+
+# The filling of the corner patches and its tolerances, shared by the
+# setback and blend corners and the patches over a dressup's remnants
+# (mitcad#4222).
+target_sources(mitcad_geometry PRIVATE
+  src/corner_filling.hpp)
+
+if(BUILD_TESTING)
+  # A rounding's tangent loop round a narrow tip on an import's dressup dump
+  # (mitcad#4255): the new faces of the file's result and of the replay's,
+  # how far apart. Not a test: run by hand for the diagnosis.
+  add_executable(test_probe_fillet_tip_loop tests/probe_fillet_tip_loop.cpp)
+  target_link_libraries(test_probe_fillet_tip_loop PRIVATE mitcad_geometry mitcad_warnings)
+endif()
+
+# A chamfer along a straight run of edges across wedges left by earlier
+# bevels: one bevel along the whole line (mitcad#4224).
+target_sources(mitcad_geometry PRIVATE
+  src/straight_run_dressup.cpp
+  src/straight_run_dressup.hpp)
+
+if(BUILD_TESTING)
+  # Port patch 4043's test rounds the spline plate's rim on both its chains (a
+  # full round, both loops over 2 m long) three times and each chain alone
+  # twice, each of a hollow of its own: minutes on a loaded check machine,
+  # inherent to its case (mitcad#4272; the test file's header says more).
+  set_tests_properties(geometry.port.4043 PROPERTIES TIMEOUT 600)
+endif()
+
+if(BUILD_TESTING)
+  # How far each edge's 3D curve lies from its curves on its faces, on a
+  # body exported as .brep (mitcad#3986), with its solids and validity. Not
+  # registered as a test of its own: cli.fillet_thickened_sweep_reported
+  # runs it on the reported design of mitcad#3711.
+  add_executable(test_probe_edge_curve_gaps tests/probe_edge_curve_gaps.cpp)
+  target_link_libraries(test_probe_edge_curve_gaps PRIVATE mitcad_geometry mitcad_warnings)
+endif()
+
+# Sketches on general cones and cylinders: how a face is made of straight
+# lines, regions raised on such a face and bands along curves on it
+# (mitcad#4290).
+target_sources(mitcad_geometry PRIVATE
+  src/face_rulings.cpp
+  include/mitcad/geometry/face_rulings.hpp)

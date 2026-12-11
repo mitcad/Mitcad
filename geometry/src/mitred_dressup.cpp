@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,10 +24,12 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
+#include <ElCLib.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -69,6 +73,48 @@ std::optional<Side> side_of(const Shape& body, int face, const gp_Pnt& at, const
     return std::nullopt;
   }
   const gp_Dir normal = plane->Axis().Direction();
+  if (std::abs(normal.Dot(line)) > kSquare) {
+    return std::nullopt;
+  }
+  const gp_Dir across = normal.Crossed(line);
+  for (const double sign : {1.0, -1.0}) {
+    const gp_Pnt inside = at.Translated(gp_Vec(across) * (sign * probe));
+    if (BRepClass_FaceClassifier(body.face(face), inside, Precision::Confusion()).State() == TopAbs_IN) {
+      return Side{face, normal, sign > 0.0 ? across : across.Reversed()};
+    }
+  }
+  return std::nullopt;
+}
+
+// The side of a face of any surface at the point `at` of a straight edge
+// `edge` of it along `line` (a plane's as side_of gives it): its normal out
+// of the material there and the direction into the face from the edge,
+// square to the line; none where that normal is not square to the line or
+// the point `probe` into it from the edge is not in it (mitcad#4196: a
+// knuckle's cylinder rising from a ledge's far edge).
+std::optional<Side> side_beyond(const Shape& body, int face, int edge, const gp_Pnt& at, const gp_Dir& line,
+                                double probe) {
+  if (std::optional<Side> plane = side_of(body, face, at, line, probe)) {
+    return plane;
+  }
+  const BRepAdaptor_Curve curve(body.edge(edge));
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  if (curve.GetType() != GeomAbs_Line || !(last - first > Precision::Confusion())) {
+    return std::nullopt;
+  }
+  const double t = (ElCLib::Parameter(curve.Line(), at) - first) / (last - first);
+  if (!(t >= 0.0 && t <= 1.0)) {
+    return std::nullopt;
+  }
+  gp_Dir normal;
+  try {
+    normal = normal_on_edge(body.face(face), body.edge(edge), t);
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
   if (std::abs(normal.Dot(line)) > kSquare) {
     return std::nullopt;
   }
@@ -130,6 +176,9 @@ std::optional<FarEdge> far_edge(const Shape& body, const Side& side, int edge, c
 struct Rounding {
   int edge = -1;
   double radius = 0.0;
+  // The face it takes away and that face's far edge.
+  int taken = -1;
+  int rim_edge = -1;
   std::array<TopoDS_Vertex, 2> ends;
   std::array<gp_Pnt, 2> points;
   gp_Dir along; // from points[0] to points[1]
@@ -152,7 +201,10 @@ struct Rounding {
   std::array<gp_Dir, 2> mitre;
 };
 
-std::optional<Rounding> rounding_of(const Shape& body, const MitredEdge& item) {
+// `rising`: the face beyond the far edge may be of any surface, and must
+// rise from it back over the face taken away (rolled_on_far_edges,
+// mitcad#4196); else a plane, as a mitred rounding's.
+std::optional<Rounding> rounding_of(const Shape& body, const MitredEdge& item, bool rising = false) {
   if (item.edge < 0 || item.edge >= body.edge_count() || !(item.radius > 0.0)) {
     return std::nullopt;
   }
@@ -212,11 +264,21 @@ std::optional<Rounding> rounding_of(const Shape& body, const MitredEdge& item) {
   if (next[0] < 0 || next[1] < 0 || next[0] == next[1] || (next[0] != taken.face && next[1] != taken.face)) {
     return std::nullopt;
   }
-  const std::optional<Side> beyond =
-      side_of(body, next[0] == taken.face ? next[1] : next[0], rim.point, rounding.along, probe);
+  const int beyond_face = next[0] == taken.face ? next[1] : next[0];
+  const std::optional<Side> beyond = rising
+                                         ? side_beyond(body, beyond_face, rim.edge, rim.point, rounding.along, probe)
+                                         : side_of(body, beyond_face, rim.point, rounding.along, probe);
   if (!beyond || beyond->normal.Dot(taken.normal) > 1.0 - 1.0e-6) {
     return std::nullopt;
   }
+  // (Rising back over the face taken away, a concave edge, and its plane
+  // not closing in below on the face the ball rolls along: where it does,
+  // the ball rests on it instead, mitcad#2352.)
+  if (rising && !(beyond->normal.Dot(taken.into) < -kSquare && beyond->into.Dot(rolled.normal) > -kSquare)) {
+    return std::nullopt;
+  }
+  rounding.taken = taken.face;
+  rounding.rim_edge = rim.edge;
   // The ball's centre: r inside the face it rolls along, at s from the edge
   // along it, and r from the far edge's point K: |middle + s into - r n -
   // K| = r. Of the two, the ball that stays under the face it takes away
@@ -260,12 +322,21 @@ std::optional<Rounding> rounding_of(const Shape& body, const MitredEdge& item) {
   // to K.
   const double past = 0.25 * std::min(r, rim.width);
   const gp_Vec behind = gp_Vec(rolled.into) + gp_Vec(taken.into); // the wedge is under half a turn
-  rounding.outline = {rounding.contact,
-                      rounding.contact.Translated(gp_Vec(rolled.normal) * past),
-                      rounding.middle.Translated(behind.Normalized() * -past),
-                      rim.point.Translated(gp_Vec(taken.normal) * past),
-                      rim.point.Translated(gp_Vec(beyond->normal) * past),
-                      rim.point};
+  if (rising) {
+    // (Where the face beyond rises from K back over the face taken away,
+    // out over that face towards the edge and down to K, clear of it.)
+    const gp_Vec over = gp_Vec(taken.normal) - gp_Vec(taken.into);
+    rounding.outline = {rounding.contact, rounding.contact.Translated(gp_Vec(rolled.normal) * past),
+                        rounding.middle.Translated(behind.Normalized() * -past),
+                        rim.point.Translated(over.Normalized() * past), rim.point};
+  } else {
+    rounding.outline = {rounding.contact,
+                        rounding.contact.Translated(gp_Vec(rolled.normal) * past),
+                        rounding.middle.Translated(behind.Normalized() * -past),
+                        rim.point.Translated(gp_Vec(taken.normal) * past),
+                        rim.point.Translated(gp_Vec(beyond->normal) * past),
+                        rim.point};
+  }
   for (std::size_t i = 0; i + 1 < rounding.outline.size(); ++i) {
     if (!(rounding.outline[i].Distance(rounding.outline[i + 1]) > same)) {
       return std::nullopt;
@@ -467,6 +538,153 @@ ShapePtr mitred_fillet(const std::string& feature, const Shape& body, const std:
   const ShapePtr result = made.pieces.front().shape;
   // The sweeps' other faces lie past the body's faces and on the mitres:
   // none is left; every rounding is.
+  for (int f = 0; f < result->face_count(); ++f) {
+    if (face_matches(result->face_names(f), other)) {
+      return nullptr;
+    }
+  }
+  for (const Rounding& rounding : roundings) {
+    const std::string name = face_name(feature, "fillet", body.edge_name(rounding.edge));
+    bool held = false;
+    for (int f = 0; f < result->face_count() && !held; ++f) {
+      held = face_matches(result->face_names(f), name);
+    }
+    if (!held) {
+      return nullptr;
+    }
+  }
+  if (!BRepCheck_Analyzer(result->occt(), true, true).IsValid()) {
+    return nullptr;
+  }
+  return result;
+}
+
+ShapePtr rolled_on_far_edges(const std::string& feature, const Shape& body, const std::vector<MitredEdge>& edges) {
+  if (edges.empty()) {
+    return nullptr;
+  }
+  std::map<int, double> radius_of;
+  for (const MitredEdge& item : edges) {
+    if (item.edge < 0 || item.edge >= body.edge_count() || !(item.radius > 0.0)) {
+      return nullptr;
+    }
+    radius_of[item.edge] = item.radius;
+  }
+  std::set<int> covered;
+  std::vector<Rounding> roundings;
+  for (const auto& [edge, radius] : radius_of) {
+    if (covered.count(edge) != 0 || BRep_Tool::Degenerated(body.edge(edge)) ||
+        BRepAdaptor_Curve(body.edge(edge)).GetType() != GeomAbs_Line || body.edge_name(edge).empty()) {
+      continue;
+    }
+    std::optional<Rounding> rounding = rounding_of(body, {edge, radius}, true);
+    if (!rounding) {
+      continue;
+    }
+    const double same = kSame * std::max(1.0, radius);
+    // The strip: one wire, its far edge and selected edges of this radius,
+    // none of another strip's.
+    const TopoDS_Face& strip = body.face(rounding->taken);
+    int wires = 0;
+    for (TopExp_Explorer it(strip, TopAbs_WIRE); it.More(); it.Next()) {
+      ++wires;
+    }
+    if (wires != 1) {
+      continue;
+    }
+    std::vector<int> own;
+    bool whole = true;
+    for (TopExp_Explorer it(strip, TopAbs_EDGE); it.More() && whole; it.Next()) {
+      const TopoDS_Edge& other = TopoDS::Edge(it.Current());
+      const int k = body.edge_index(other);
+      if (BRep_Tool::Degenerated(other) || k == rounding->rim_edge) {
+        continue;
+      }
+      const auto found = radius_of.find(k);
+      whole = k >= 0 && found != radius_of.end() && std::abs(found->second - radius) <= same && covered.count(k) == 0;
+      if (whole && std::find(own.begin(), own.end(), k) == own.end()) {
+        own.push_back(k);
+      }
+    }
+    if (!whole) {
+      continue;
+    }
+    // The far edge's ends along the line, from the middle: the strip's
+    // edges lie between them, and the section is swept from one to the
+    // other.
+    const BRepAdaptor_Curve rim(body.edge(rounding->rim_edge));
+    double low = gp_Vec(rounding->middle, rim.Value(rim.FirstParameter())).Dot(gp_Vec(rounding->along));
+    double high = gp_Vec(rounding->middle, rim.Value(rim.LastParameter())).Dot(gp_Vec(rounding->along));
+    if (low > high) {
+      std::swap(low, high);
+    }
+    bool within = high - low > same;
+    for (const int k : own) {
+      const BRepAdaptor_Curve curve(body.edge(k));
+      for (int i = 0; i <= 8 && within; ++i) {
+        const double u = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 8.0;
+        const double at = gp_Vec(rounding->middle, curve.Value(u)).Dot(gp_Vec(rounding->along));
+        within = at >= low - same && at <= high + same;
+      }
+    }
+    if (!within) {
+      continue;
+    }
+    // The section moved to the middle of the far edge, its ends there.
+    const gp_Vec shift = gp_Vec(rounding->along) * (0.5 * (low + high));
+    for (gp_Pnt* point : {&rounding->middle, &rounding->centre, &rounding->contact, &rounding->rim, &rounding->arc}) {
+      point->Translate(shift);
+    }
+    for (gp_Pnt& point : rounding->outline) {
+      point.Translate(shift);
+    }
+    rounding->points = {rounding->middle.Translated(gp_Vec(rounding->along) * (-0.5 * (high - low))),
+                        rounding->middle.Translated(gp_Vec(rounding->along) * (0.5 * (high - low)))};
+    rounding->mitre = {rounding->along, rounding->along.Reversed()};
+    covered.insert(own.begin(), own.end());
+    roundings.push_back(std::move(*rounding));
+  }
+  if (roundings.empty() || covered.size() != radius_of.size()) {
+    return nullptr;
+  }
+  const std::string other = face_name(feature, "rolled");
+  std::vector<ShapePtr> sweeps;
+  for (const Rounding& rounding : roundings) {
+    ShapePtr sweep = sweep_of(rounding, face_name(feature, "fillet", body.edge_name(rounding.edge)), other);
+    if (!sweep) {
+      return nullptr;
+    }
+    sweeps.push_back(std::move(sweep));
+  }
+  ShapePtr cutter = sweeps.front();
+  if (sweeps.size() > 1) {
+    NCollection_List<TopoDS_Shape> first;
+    NCollection_List<TopoDS_Shape> rest;
+    for (const ShapePtr& sweep : sweeps) {
+      (first.IsEmpty() ? first : rest).Append(sweep->occt());
+    }
+    BRepAlgoAPI_Fuse fuse;
+    fuse.SetArguments(first);
+    fuse.SetTools(rest);
+    fuse.SetRunParallel(false);
+    fuse.Build();
+    if (!fuse.IsDone() || fuse.HasErrors()) {
+      return nullptr;
+    }
+    FaceNamer namer(fuse.Shape());
+    for (const ShapePtr& sweep : sweeps) {
+      namer.carry(fuse, *sweep);
+    }
+    namer.finish();
+    cutter = namer.shape();
+  }
+  const BooleanResult made = boolean(BooleanOp::Cut, {&body}, *cutter);
+  if (made.pieces.size() != 1 || made.touched.empty() || !made.touched.front()) {
+    return nullptr;
+  }
+  const ShapePtr result = made.pieces.front().shape;
+  // The sections' other faces lie out of the body: none is left (nothing
+  // but the strips' roundings taken away); every rounding is.
   for (int f = 0; f < result->face_count(); ++f) {
     if (face_matches(result->face_names(f), other)) {
       return nullptr;

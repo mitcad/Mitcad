@@ -516,3 +516,419 @@ fn axes_apart_where_the_file_places_them_are_left_out() {
         assert!(arm_moved(&doc) < 1e-9, "{}", arm_moved(&doc));
     }
 }
+
+/// mitcad#4025: a relationship moved an occurrence and the file keeps no
+/// placement of that move (the reported frame assembly's magazine, moved
+/// back 231 mm along a profile; its next placement is a captured
+/// position's). Where the file last placed it before the item the row does
+/// not hold (Arm 7 mm up, the file's offset 2 mm); where the file next
+/// records it, it does: the row comes in, measured there, and Arm ends
+/// where the file places it.
+#[test]
+fn a_row_is_measured_where_the_file_next_records_an_occurrence_it_keeps_no_move_for() {
+    let up = |mm: f64| Transform::translation([0.0, 0.0, mm]);
+    let position = |index: i64, name: &str, mm: f64| {
+        json!({"index": index, "name": name, "objectType": "Snapshot",
+            "_f3d": {"component": 3},
+            "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                      "transform": cm(&up(mm))}]}})
+    };
+    let sides = (occurrence(json!([200])), occurrence(json!([100])));
+    let (item, params) = relationship(1, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+    let items = vec![
+        position(0, "Position1", 7.0),
+        item,
+        position(2, "Position2", 2.0),
+    ];
+    let dump = assembly(&up(2.0), items, params);
+    // Arm's placements: the captured positions' only, none for the
+    // relationship's move.
+    let mut value = serde_json::to_value(&dump).unwrap();
+    value["occurrences"][1]["_f3d"]["placements"] = json!([
+        {"index": 0, "object_id": 1, "transform": cm(&up(7.0))},
+        {"index": 2, "object_id": 2, "transform": cm(&up(2.0))}]);
+    let dump = Dump::from_json(&value.to_string()).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let text = report.text();
+    let r = &report.relationships;
+    assert_eq!((r.sets, r.translated), (1, 1), "{text}");
+    let item = &report.items[1];
+    assert_eq!(item.name, "GeometricRelationship1", "{text}");
+    let note = item.note.clone().unwrap_or_default();
+    assert!(!note.contains("does not hold"), "{note}\n{text}");
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+        panic!("a constraint set");
+    };
+    assert_eq!(set.rows[0].kind, ConstraintType::Align);
+    assert!(!set.rows[0].flip);
+    assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+    assert!(arm_moved(&doc) < 1e-6, "{}\n{text}", arm_moved(&doc));
+}
+
+/// mitcad#4040: an occurrence no captured position places before the item
+/// starts the replay at its end placement, which a later captured position
+/// gives it (the reported frame assembly's nut housing, 7.64 mm along a
+/// profile and 25 mm higher than the file has it at the relationship that
+/// places it). The file has it 2 mm above Base after the item, where the
+/// row holds; at its end placement it is 5 mm along x and 9 mm up, and the
+/// set's solve, from there, would leave it 5 mm along x, a direction the
+/// row leaves free: the set was left out. Arm starts where the file has it
+/// after the item, the set comes in without moving it, and the captured
+/// position still puts it where it ends. That is also where the item moves
+/// Arm itself (inserted 20 mm along x and 6 mm up, put in place by the
+/// relationship): a solve from the insert placement would leave it 20 mm
+/// along x. Without the later captured position Arm stays at its end
+/// placement all through. (A later item moves Arm 5 mm along x before the
+/// captured position, as the housing's next relationship does: the next
+/// placement the file records after the item is not the captured
+/// position's.)
+#[test]
+fn an_occurrence_starts_where_the_file_has_it_at_the_item_that_places_it() {
+    let at = |x: f64, z: f64| Transform::translation([x, 0.0, z]);
+    let end = at(5.0, 9.0);
+    let inserted = at(-20.0, 6.0);
+    for (moved_by_item, captured_later) in [(false, true), (true, true), (false, false)] {
+        let sides = (occurrence(json!([200])), occurrence(json!([100])));
+        let (item, params) = relationship(1, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+        let mut items = vec![item];
+        if captured_later {
+            items.push(
+                json!({"index": 3, "name": "Position1", "objectType": "Snapshot",
+                "_f3d": {"component": 3},
+                "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                          "transform": cm(&end)}]}}),
+            );
+        }
+        let dump = assembly(&end, items, params);
+        // Arm's placements: its insert's (2 mm up, where the row holds;
+        // else away from Base, and the relationship's move to 2 mm up), a
+        // later item's move 5 mm along x (the nut housing's next
+        // relationship), then its end placement.
+        let mut value = serde_json::to_value(&dump).unwrap();
+        let later = json!([
+            {"index": 2, "object_id": 4, "transform": cm(&at(5.0, 2.0))},
+            {"index": 3, "object_id": 2, "transform": cm(&end)}]);
+        let mut steps = if moved_by_item {
+            json!([
+                {"index": 0, "object_id": 1, "transform": cm(&inserted)},
+                {"index": 1, "object_id": 3, "transform": cm(&at(0.0, 2.0))}])
+        } else {
+            json!([{"index": 0, "object_id": 1, "transform": cm(&at(0.0, 2.0))}])
+        };
+        steps
+            .as_array_mut()
+            .unwrap()
+            .extend(later.as_array().unwrap().iter().cloned());
+        value["occurrences"][1]["_f3d"]["placements"] = steps;
+        let dump = Dump::from_json(&value.to_string()).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let text = report.text();
+        let item = report
+            .items
+            .iter()
+            .find(|i| i.name == "GeometricRelationship1")
+            .expect("the relationship's entry");
+        let note = item.note.clone().unwrap_or_default();
+        let a = doc.assembly();
+        let arm = a
+            .occurrences
+            .iter()
+            .find(|o| a.occurrence_name(o.uid) == "Arm:1")
+            .map(|o| o.uid)
+            .expect("Arm:1");
+        let p = doc.placement(arm).unwrap();
+        // Arm ends where the file places it at its end either way.
+        let off = (0..3).fold(0.0_f64, |m, i| {
+            m.max((p.translation[i] - end.translation[i]).abs())
+        });
+        assert!(
+            off < 1e-6,
+            "{moved_by_item} {captured_later}: {:?}\n{text}",
+            p.translation
+        );
+        if captured_later {
+            assert_eq!(report.relationships.translated, 1, "{text}");
+            assert!(!note.contains("it moves"), "{note}\n{text}");
+            let uid: FeatureUid = item.features[0].parse().unwrap();
+            let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+                panic!("a constraint set");
+            };
+            assert_eq!(set.rows[0].kind, ConstraintType::Align);
+            assert!(!set.rows[0].flip);
+            assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+            // It starts where the file has it after the item.
+            let own = a.occurrence(arm).unwrap().transform;
+            let start = at(0.0, 2.0);
+            let moved = (0..3).fold(0.0_f64, |m, i| {
+                m.max((own.translation[i] - start.translation[i]).abs())
+            });
+            assert!(moved < 1e-9, "{:?}\n{text}", own.translation);
+        } else {
+            // Its end placement is its own: the set's solve from there
+            // moves it along x, and the set is left out.
+            assert_eq!(report.relationships.translated, 0, "{text}");
+            assert!(note.contains("it moves"), "{note}\n{text}");
+        }
+    }
+}
+
+/// mitcad#4040: a relationship moves an occurrence the file records no
+/// placement for at the item, and the next placement the file records is
+/// a captured position's that moves it further (the reported frame
+/// assembly's magazine: moved 231.36 mm back along a profile, then lifted
+/// 56.34 mm by the captured position). A captured position before the item
+/// has Arm 7 mm up; the row (2 mm) holds where the next one puts it, 3 mm
+/// along x and 2 mm up. The set's solve takes Arm down to 2 mm and leaves
+/// it where it was along x, which is neither where the file has it before
+/// the item nor where it next records it: the set comes in, its row holds,
+/// and the captured position puts Arm where the file has it. Where the
+/// file's next placement is no captured position's, the set is left out.
+#[test]
+fn a_set_moving_an_occurrence_the_file_next_places_by_a_captured_position_comes_in() {
+    let at = |x: f64, z: f64| Transform::translation([x, 0.0, z]);
+    let position = |index: i64, name: &str, t: &Transform| {
+        json!({"index": index, "name": name, "objectType": "Snapshot",
+            "_f3d": {"component": 3},
+            "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                      "transform": cm(t)}]}})
+    };
+    let end = at(3.0, 2.0);
+    for captured_next in [true, false] {
+        let sides = (occurrence(json!([200])), occurrence(json!([100])));
+        let (item, params) = relationship(1, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+        let mut items = vec![position(0, "Position1", &at(0.0, 7.0)), item];
+        if captured_next {
+            items.push(position(2, "Position2", &end));
+        }
+        let dump = assembly(&end, items, params);
+        // Arm's placements: the first captured position's, none for the
+        // relationship's move, then where the file next has it.
+        let mut value = serde_json::to_value(&dump).unwrap();
+        value["occurrences"][1]["_f3d"]["placements"] = json!([
+            {"index": 0, "object_id": 1, "transform": cm(&at(0.0, 7.0))},
+            {"index": 2, "object_id": 2, "transform": cm(&end)}]);
+        let dump = Dump::from_json(&value.to_string()).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let text = report.text();
+        let item = report
+            .items
+            .iter()
+            .find(|i| i.name == "GeometricRelationship1")
+            .expect("the relationship's entry");
+        let note = item.note.clone().unwrap_or_default();
+        if !captured_next {
+            assert_eq!(report.relationships.translated, 0, "{text}");
+            assert!(note.contains("it moves"), "{note}\n{text}");
+            continue;
+        }
+        assert_eq!(report.relationships.translated, 1, "{text}");
+        assert!(!note.contains("it moves"), "{note}\n{text}");
+        let uid: FeatureUid = item.features[0].parse().unwrap();
+        let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+            panic!("a constraint set");
+        };
+        assert_eq!(set.rows[0].kind, ConstraintType::Align);
+        assert!(!set.rows[0].flip);
+        assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+        // Arm ends where the captured position after the item puts it.
+        let a = doc.assembly();
+        let arm = a
+            .occurrences
+            .iter()
+            .find(|o| a.occurrence_name(o.uid) == "Arm:1")
+            .map(|o| o.uid)
+            .expect("Arm:1");
+        let p = doc.placement(arm).unwrap();
+        let off = (0..3).fold(0.0_f64, |m, i| {
+            m.max((p.translation[i] - end.translation[i]).abs())
+        });
+        assert!(off < 1e-6, "{:?}\n{text}", p.translation);
+    }
+}
+
+/// mitcad#4159: a relationship slides a part inside a component of another
+/// document whose document is not linked, and that component keeps its
+/// place (the reported frame assembly's T-nut inside its belt idler
+/// sub-assembly, 76.15 mm). The placement the file keeps with the part's
+/// face is where the part was picked, before the item: there the row does
+/// not hold (offset 6 mm, the file's 2 mm). The first later captured
+/// position that lists the part has it where the item left it: the row is
+/// measured there, holds, and comes in on fixed geometry of the
+/// component's occurrence at that place; nothing moves. Without that
+/// captured position the row is left out as before.
+#[test]
+fn a_side_inside_another_document_the_item_moves_is_where_the_file_next_records_it() {
+    // Occurrence 900 at z = 1 mm; inside it, the part picked 5 mm along x
+    // and 5 mm up (its bottom, z = 0 facing down, at z = 6 in the root),
+    // then moved down to z = 1 in 900 (its bottom 2 mm above Base's top).
+    let outer = Transform::translation([0.0, 0.0, 1.0]);
+    let picked = outer.after(&Transform::translation([5.0, 0.0, 5.0]));
+    let moved = outer.after(&Transform::translation([5.0, 0.0, 1.0]));
+    let inner = |path: Value| {
+        json!({"kind": "occurrence", "_f3d": {"path": path, "context_component": 3,
+               "path_guids": ["00000000-0000-0000-0000-000000000900",
+                              "00000000-0000-0000-0000-000000000901"],
+               "unknown_levels": [1]}})
+    };
+    let sides = (inner(json!([900, null])), occurrence(json!([100])));
+    let (mut item, params) = relationship(0, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+    item["detail"]["rows"][0]["entitiesOne"] =
+        json!([{"kind": "face", "objectType": "BRepFace", "_f3d": {"context": cm(&picked)}}]);
+    let position = json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
+        "_f3d": {"component": 3},
+        "detail": {"positions": [{"occurrence": inner(json!([900, null])),
+                                  "transform": cm(&moved)}]}});
+    for captured_next in [true, false] {
+        let mut items = vec![item.clone()];
+        if captured_next {
+            items.push(position.clone());
+        }
+        let dump = assembly(&outer, items, params.clone());
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let text = report.text();
+        let r = &report.relationships;
+        let note = report.items[0].note.clone().unwrap_or_default();
+        if !captured_next {
+            assert_eq!(r.translated, 0, "{text}");
+            assert!(
+                note.contains("does not hold where the file places the occurrences"),
+                "{note}\n{text}"
+            );
+            continue;
+        }
+        assert_eq!(
+            (r.sets, r.translated, r.fixed_sides, r.inserted_sides),
+            (1, 1, 1, 1),
+            "{text}"
+        );
+        assert!(!note.contains("does not hold"), "{note}\n{text}");
+        let rows = set_of(&doc, &report);
+        let row = &rows[0];
+        // Side one (inside 900) is b, on 900's occurrence, its plane where
+        // the captured position has the part's bottom in 900's component.
+        let a = doc.assembly();
+        let o900 = a
+            .occurrences
+            .iter()
+            .find(|o| o.uid != row.a.occurrence.0[0] && a.occurrence_name(o.uid) != "Arm:1")
+            .map(|o| o.uid)
+            .expect("the occurrence of the other document");
+        assert_eq!(row.b.occurrence.0, vec![o900]);
+        let GeomRef::FixedPlane { origin, normal, .. } = &row.b.geometry else {
+            panic!("a fixed plane: {:?}", row.b.geometry);
+        };
+        assert!(
+            (origin[0] - 5.0).abs() < 1e-9
+                && origin[1].abs() < 1e-9
+                && (origin[2] - 1.0).abs() < 1e-9,
+            "{origin:?}"
+        );
+        assert!((normal[2] + 1.0).abs() < 1e-9, "{normal:?}");
+        assert_eq!(doc.parameters().name(row.offset.unwrap()), "d20");
+        // The occurrence of the other document stays where the file has it.
+        let p = doc.placement(o900).unwrap();
+        assert!((p.translation[2] - 1.0).abs() < 1e-9, "{:?}", p.translation);
+        assert!(arm_moved(&doc) < 1e-9);
+    }
+}
+
+/// mitcad#4233: an earlier relationship the replay leaves out (its rows
+/// not decoded here; in the reported room assembly a tangent that later
+/// captured positions move the occurrence off) moved Arm in the file: a
+/// captured position has it 7 mm up, the file has it 30 mm along x, turned
+/// about z and 2 mm up after that relationship and after the next one,
+/// whose row (2 mm) holds there. The replay still has Arm where the
+/// captured position put it, and the set's solve takes it down to 2 mm
+/// there: near neither where it was nor where the file places it after the
+/// item or at its end. The row holds where the file places Arm after the
+/// item and at its end, and the next item that places Arm is a captured
+/// position: the set comes in, and the captured position puts Arm where the
+/// file has it. Where the row does not hold at the end (the captured
+/// position lifts Arm 3 mm off), the set is left out as before.
+#[test]
+fn a_set_holding_where_the_file_places_an_occurrence_comes_in_from_where_an_earlier_one_left_it() {
+    let turned = |x: f64, z: f64, angle: f64| {
+        Transform::translation([x, 0.0, z])
+            .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], angle).expect("unit axis"))
+    };
+    let position = |index: i64, name: &str, t: &Transform| {
+        json!({"index": index, "name": name, "objectType": "Snapshot",
+            "_f3d": {"component": 3},
+            "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                      "transform": cm(t)}]}})
+    };
+    let first = turned(0.0, 7.0, 0.0);
+    let after = turned(30.0, 2.0, 0.0685);
+    for holds_at_end in [true, false] {
+        let end = turned(40.0, if holds_at_end { 2.0 } else { 5.0 }, 0.1);
+        // The earlier relationship, left out by the replay.
+        let earlier = json!({"index": 1, "name": "GeometricRelationship0",
+            "objectType": "GeometricRelationship", "detail": {"rows": []},
+            "_f3d": {"component": 3}});
+        let sides = (occurrence(json!([200])), occurrence(json!([100])));
+        let (item, params) = relationship(2, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+        let items = vec![
+            position(0, "Position1", &first),
+            earlier,
+            item,
+            position(3, "Position2", &end),
+        ];
+        let dump = assembly(&end, items, params);
+        // Arm's placements: the first captured position's, the earlier
+        // relationship's move, the same after the item, then the second
+        // captured position's.
+        let mut value = serde_json::to_value(&dump).unwrap();
+        value["occurrences"][1]["_f3d"]["placements"] = json!([
+            {"index": 0, "object_id": 1, "transform": cm(&first)},
+            {"index": 1, "object_id": 2, "transform": cm(&after)},
+            {"index": 2, "object_id": 3, "transform": cm(&after)},
+            {"index": 3, "object_id": 4, "transform": cm(&end)}]);
+        let dump = Dump::from_json(&value.to_string()).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let text = report.text();
+        let item = report
+            .items
+            .iter()
+            .find(|i| i.name == "GeometricRelationship1")
+            .expect("the relationship's entry");
+        let note = item.note.clone().unwrap_or_default();
+        if !holds_at_end {
+            assert_eq!(report.relationships.translated, 0, "{text}");
+            assert!(note.contains("it moves"), "{note}\n{text}");
+            continue;
+        }
+        assert_eq!(report.relationships.translated, 1, "{text}");
+        assert!(!note.contains("it moves"), "{note}\n{text}");
+        let uid: FeatureUid = item.features[0].parse().unwrap();
+        let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+            panic!("a constraint set");
+        };
+        assert_eq!(set.rows.len(), 1);
+        assert_eq!(set.rows[0].kind, ConstraintType::Align);
+        assert!(!set.rows[0].flip);
+        assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+        // Arm ends where the captured position after the item puts it.
+        let a = doc.assembly();
+        let arm = a
+            .occurrences
+            .iter()
+            .find(|o| a.occurrence_name(o.uid) == "Arm:1")
+            .map(|o| o.uid)
+            .expect("Arm:1");
+        let p = doc.placement(arm).unwrap();
+        let off = (0..3).fold(0.0_f64, |m, i| {
+            m.max((p.translation[i] - end.translation[i]).abs())
+        });
+        assert!(off < 1e-6, "{:?}\n{text}", p.translation);
+        let turn = (0..3).fold(0.0_f64, |m, i| {
+            (0..3).fold(m, |m, j| m.max((p.linear[i][j] - end.linear[i][j]).abs()))
+        });
+        assert!(turn < 1e-9, "{:?}\n{text}", p.linear);
+    }
+}

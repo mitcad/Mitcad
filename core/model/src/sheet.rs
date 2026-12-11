@@ -28,6 +28,8 @@ pub mod flat;
 pub mod bend_order;
 // Its DXF drawing and picks resolved to semantic references (mitcad#210).
 pub mod flat_dxf;
+// A Tear bend relief's slit as one cut line (mitcad#4052).
+pub(crate) mod flat_tears;
 pub mod pick;
 // Process profiles of sheet parts: metal, board, laser sheet (mitcad#1939).
 pub mod process;
@@ -40,6 +42,9 @@ pub mod bead;
 pub mod punch;
 // Bend tables and unfold equations as allowance methods (mitcad#3122).
 pub mod allowance_table;
+// A cylindrical or conical face laid flat at its own size for Export Face
+// as DXF (mitcad#4131).
+pub mod developed_face;
 
 pub const TOLERANCE: f64 = 1.0e-7;
 pub const ALGORITHM_VERSION: u32 = 2;

@@ -69,6 +69,8 @@ use mitcad_model_drawing::annotate::{
 use mitcad_model_drawing::annotate::{EdgeBreak, EdgeDeviation};
 // Dimension arrows inside or outside by choice (mitcad#4120).
 use mitcad_model_drawing::annotate::ArrowSide;
+// Surface finish symbols square to their pick (mitcad#4170).
+use mitcad_model_drawing::annotate::FinishSide;
 use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::compose::{
     Bounds, EdgeSeen, PlacedView, SketchDimension, ViewRole, view_bounds,
@@ -258,6 +260,24 @@ pub(super) struct AddAnnotationCommand {
     /// mitcad#3793); an undercut's sign alone when left out.
     #[serde(default)]
     edge_break: Option<EdgeBreak>,
+    /// Where on the sheet its first pick was clicked (mitcad#4109), when
+    /// its picks are given as the model's picks rather than as points: a
+    /// leader's arrow (a note's, a datum label's, a frame's, a surface
+    /// finish's, a balloon's, a weld symbol's, an edge break's) on a round
+    /// face seen from the side goes to the outline clicked. Only there: on
+    /// a straight edge or a circle the arrow stays where it was. Left out:
+    /// where a first pick given as a point was, else the pick's point
+    /// nearest its middle.
+    #[serde(default)]
+    picked_at: Option<P2>,
+    /// Snap to Grid (mitcad#4276): while the drawing's Snap to Grid is on,
+    /// a linear dimension's line through the point of its view's grid
+    /// nearest `at`, and its text, left in the middle, along its line to
+    /// the grid's line across it nearest the middle between its extension
+    /// lines; the other annotations take `at` as given. As placed today
+    /// when left out or false (the application's Alt).
+    #[serde(default)]
+    on_grid: bool,
 }
 
 impl AddAnnotationCommand {
@@ -919,6 +939,7 @@ impl ViewAt<'_> {
             view_box: self.placed.sheet_box(),
             text,
             standard: self.standard,
+            separator: self.separator,
         }
     }
 
@@ -3009,7 +3030,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     .to_owned(),
             ));
         }
-        if c.kind == "text" {
+        // A surface finish symbol of the sheet (mitcad#4170), as a text
+        // note.
+        if c.kind == "text" || (c.kind == "finish" && c.view.is_none()) {
             return self.add_text_note(old, c, first);
         }
         let asked = Asked::of(&c.kind).ok_or_else(|| {
@@ -3071,6 +3094,24 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             _ => (kind, c.along),
         };
+        // Where the first pick was clicked, sent with the model's picks
+        // (mitcad#4109): a round face seen from the side keeps the outline
+        // clicked, not always the same one of its two. Only there: on a
+        // straight edge or a circle the arrow stays where it was (the
+        // edge's middle, the circle's first point).
+        let clicked = clicked.or_else(|| {
+            c.picked_at
+                .filter(|_| {
+                    matches!(
+                        found.first(),
+                        Some(Found {
+                            seen: Seen::Axis { .. },
+                            ..
+                        })
+                    )
+                })
+                .map(|at| view.placed.map.view_point(at))
+        });
         // Measured on these picks below, not through `measured`
         // (mitcad#3178).
         angle_on_straight_edges(self, &view, kind, &picks).map_err(ApiError)?;
@@ -3198,6 +3239,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             return Err(ApiError(why));
         }
         let mut added: Vec<ViewAnnotation> = Vec::new();
+        // Snap to Grid (mitcad#4276): a linear dimension's line and text
+        // on its view's grid, of the drawing's step through the view's
+        // place.
+        let grid = c
+            .on_grid
+            .then(|| old.defaults.snapping_grid())
+            .flatten()
+            .filter(|_| kind == AnnotationType::Linear)
+            .map(|step| {
+                let origin = old.find_view(view_id).map_or([0.0, 0.0], |(_, v)| v.place);
+                (step, origin)
+            });
         // A series' first line on the sheet (across it) and the side away
         // from its picks: the others stacked beyond it or in a row with it.
         let mut base: Option<(f64, f64)> = None;
@@ -3215,11 +3268,29 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             if k == 0
                 && let Some(at) = c.at
             {
+                let at = match grid {
+                    Some((step, origin)) => mitcad_model_drawing::grid::on_grid(at, origin, step),
+                    None => at,
+                };
                 annotate::placed_at(&mut annotation, &own, &frame, at);
             }
             // A datum's or a frame's tip kept as its place along its edge
             // (mitcad#1295).
             annotate::keep_tip_along(&mut annotation, &own);
+            // A finish symbol stands square to its pick, away from the
+            // material, unless it is given a rotation or a side
+            // (mitcad#4170).
+            if kind == AnnotationType::Finish
+                && annotation
+                    .finish
+                    .as_ref()
+                    .is_some_and(|f| f.rotation.is_none() && f.stand.is_none())
+            {
+                let stand = finish_stand(self, &view, &annotation);
+                if let Some(finish) = annotation.finish.as_mut() {
+                    finish.stand = stand;
+                }
+            }
             if c.series.is_some() {
                 match base {
                     None => {
@@ -3245,6 +3316,20 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 }
             }
             annotate::measure(&annotation, &own).map_err(ApiError)?;
+            // Its text on its view's grid nearest its middle (mitcad#4276),
+            // from where its words are drawn.
+            if let Some((step, origin)) = grid {
+                let words = self.value_words(&old, si, &view, &annotation);
+                let lettered = view.frame_with(old.defaults.text(annotation.height));
+                mitcad_model_drawing::grid::linear_text(
+                    &mut annotation,
+                    &own,
+                    &lettered,
+                    words.as_ref(),
+                    origin,
+                    step,
+                );
+            }
             // A hole callout writes its hole (mitcad#2054): refused when its
             // pick gives no hole or circle.
             if kind == AnnotationType::HoleCallout {
@@ -3427,19 +3512,35 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.edge_break.is_none()
             && c.arrows.is_none();
         let Some(view_id) = view_id else {
-            // A text note.
+            // A text note, or a surface finish symbol of the sheet
+            // (mitcad#4170).
             let note = changed.sheets[si]
                 .notes
                 .iter_mut()
                 .find(|n| n.id == id)
                 .expect("found above");
+            if note.finish.is_some() {
+                if c.text.is_some() {
+                    return Err(ApiError(
+                        "a surface finish symbol has no text of its own: its requirement is \
+                         its finish's text"
+                            .to_owned(),
+                    ));
+                }
+                if let Some(finish) = &c.finish {
+                    note.finish = Some(finish.clone().unwrap_or_default());
+                }
+            } else if c.finish.is_some() {
+                return Err(ApiError(
+                    "a text note has a text, a place and a height only".to_owned(),
+                ));
+            }
             if c.picks.is_some()
                 || c.along.is_some()
                 || c.format.is_some()
                 || c.tolerance.is_some()
                 || c.letter.is_some()
                 || c.frame.is_some()
-                || c.finish.is_some()
                 || c.weld.is_some()
                 || c.line_offset.is_some()
                 || c.text_offset.is_some()
@@ -3450,9 +3551,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.edge_break.is_some()
                 || c.arrows.is_some()
             {
-                return Err(ApiError(
-                    "a text note has a text, a place and a height only".to_owned(),
-                ));
+                return Err(ApiError(if note.finish.is_some() {
+                    "a surface finish symbol on the sheet has its finish, a place and a height \
+                     only"
+                        .to_owned()
+                } else {
+                    "a text note has a text, a place and a height only".to_owned()
+                }));
             }
             if c.color.is_some() {
                 return Err(ApiError(
@@ -3476,11 +3581,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             note.check().map_err(ApiError)?;
             let verb = if only_moved { "Move" } else { "Edit" };
-            self.set_drawing(
-                old.uid,
-                format!("{verb} note {id} of {}", old.name),
-                changed,
-            )?;
+            let label = if note.finish.is_some() {
+                format!(
+                    "{verb} {} {id} of {}",
+                    noun(AnnotationType::Finish),
+                    old.name
+                )
+            } else {
+                format!("{verb} note {id} of {}", old.name)
+            };
+            self.set_drawing(old.uid, label, changed)?;
             return Ok(json!({"drawing": old.uid, "annotation": id}));
         };
         let evaluated = self.evaluate_views(&old, si);
@@ -3658,13 +3768,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 kind,
                 AnnotationType::Datum
                     | AnnotationType::Frame
+                    | AnnotationType::Finish
+                    | AnnotationType::Weld
                     | AnnotationType::Note
                     | AnnotationType::Balloon
             )
         {
             return Err(ApiError(format!(
                 "a {} has no tip to slide along its edge: a datum label's triangle, a \
-                 feature control frame's arrow and a note's or a balloon's arrow slide",
+                 feature control frame's arrow, a surface finish symbol's tip, a weld \
+                 symbol's arrow and a note's or a balloon's arrow slide",
                 noun(kind)
             )));
         }
@@ -3734,6 +3847,20 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     }
                     None => annotate::moved(annotation, &seen, &frame, None, d),
                 }
+            }
+        }
+        // A finish symbol stands square to its new pick, away from the
+        // material; so does one an edit leaves neither a rotation nor a
+        // side (its Rotation back to Auto, one of an older file edited;
+        // mitcad#4170).
+        if kind == AnnotationType::Finish
+            && let Some(finish) = annotation.finish.as_ref()
+            && finish.rotation.is_none()
+            && (c.picks.is_some() || (c.finish.is_some() && finish.stand.is_none()))
+        {
+            let stand = finish_stand(self, &view, annotation);
+            if let Some(finish) = annotation.finish.as_mut() {
+                finish.stand = stand;
             }
         }
         annotation.check().map_err(ApiError)?;
@@ -4567,10 +4694,20 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             shown.text = self.with_parameters(&note.text, &mut missing, defaults.decimal_separator);
             let laid = annotate::lay_out_note(&shown, defaults.text(None));
             let mut entry = serde_json::to_value(note).unwrap_or(Value::Null);
-            entry["type"] = json!("text");
             entry["view"] = Value::Null;
             entry["broken"] = json!(false);
-            entry["label"] = json!(shown.text.replace('\n', " / "));
+            match &note.finish {
+                // A surface finish symbol of the sheet (mitcad#4170): its
+                // requirement its label.
+                Some(finish) => {
+                    entry["type"] = json!("finish");
+                    entry["label"] = json!(finish.text.clone().unwrap_or_default());
+                }
+                None => {
+                    entry["type"] = json!("text");
+                    entry["label"] = json!(shown.text.replace('\n', " / "));
+                }
+            }
             entry["box"] = bounds_json(&laid.bounds);
             note_missing_parameters(
                 &mut entry,
@@ -5442,7 +5579,8 @@ trait DrawingAnnotationsLocal<K: Kernel> {
     /// The lines of the centre marks a view draws (mitcad#1338), sheet mm,
     /// each from its circle's centre outward, with the pick of that centre
     /// among `candidates`: its automatic marks while they are on, and its
-    /// centre mark annotations' (as `annotate::center_mark` draws them).
+    /// centre mark annotations' (each arm whole, as
+    /// `annotate::center_mark_arms` gives it, over its dashes and gaps).
     fn center_mark_lines<'c>(
         &self,
         view: &ViewAt<'_>,
@@ -6249,6 +6387,16 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                         .into_iter()
                         .map(|(a, b)| [map.view_point(a), map.view_point(b)]),
                 );
+                // Each automatic centre mark's arms whole, over their gaps
+                // and dots (mitcad#4238).
+                for (c, r) in &circles {
+                    let centre = map.at(*c);
+                    if let Ok(arms) =
+                        annotate::center_mark_arms(centre, r * map.scale, &CenterReach::default())
+                    {
+                        lines.extend(arms.map(|(_, tip)| [*c, map.view_point(tip)]));
+                    }
+                }
             }
             lines.extend(
                 self.drawn_candidates(view, candidates, false)
@@ -7229,7 +7377,25 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         c: AddAnnotationCommand,
         id: u32,
     ) -> Result<Value, ApiError> {
-        if c.view.is_some() || !c.picks.is_empty() || !c.points.is_empty() || c.has_pen() {
+        // A surface finish symbol of the sheet (mitcad#4170): a general
+        // requirement, a legend's symbol.
+        let finish = c.kind == "finish";
+        if finish {
+            if c.view.is_some() || !c.picks.is_empty() || !c.points.is_empty() || c.has_pen() {
+                return Err(ApiError(
+                    "a surface finish symbol on the sheet takes its `sheet` and `at`, no picks, \
+                     points or pen; one on a view its `view` and its pick"
+                        .to_owned(),
+                ));
+            }
+            if c.text.is_some() {
+                return Err(ApiError(
+                    "a surface finish symbol has no text of its own: its requirement is its \
+                     finish's text"
+                        .to_owned(),
+                ));
+            }
+        } else if c.view.is_some() || !c.picks.is_empty() || !c.points.is_empty() || c.has_pen() {
             return Err(ApiError(
                 "a text note is on the sheet: give its `sheet` and `at`, no picks, points or pen"
                     .to_owned(),
@@ -7239,18 +7405,28 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         if si >= old.sheets.len() {
             return Err(ApiError(format!("{} has no sheet {si}", old.name)));
         }
+        let label = if finish {
+            format!("Add {} {id} to {}", noun(AnnotationType::Finish), old.name)
+        } else {
+            format!("Add note {id} to {}", old.name)
+        };
         let note = SheetNote {
             id,
             text: c.text.clone().unwrap_or_default(),
-            at: c
-                .at
-                .ok_or_else(|| ApiError("a text note needs its place, `at`".to_owned()))?,
+            at: c.at.ok_or_else(|| {
+                ApiError(if finish {
+                    "a surface finish symbol on the sheet needs its place, `at`".to_owned()
+                } else {
+                    "a text note needs its place, `at`".to_owned()
+                })
+            })?,
             height: c.height,
+            finish: finish.then(|| c.finish.clone().unwrap_or_default()),
         };
         note.check().map_err(ApiError)?;
         let mut changed = old.clone();
         changed.sheets[si].notes.push(note);
-        self.set_drawing(old.uid, format!("Add note {id} to {}", old.name), changed)?;
+        self.set_drawing(old.uid, label, changed)?;
         Ok(json!({"drawing": old.uid, "annotation": id, "annotations": [id]}))
     }
 
@@ -7907,11 +8083,21 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         candidates: &'c [Candidate],
     ) -> Vec<MarkLine<'c>> {
         let map = &view.placed.map;
-        let mut groups = if view.center_marks {
-            self.automatic_marks(view)
-        } else {
-            Vec::new()
-        };
+        // Each mark's centre and its arms' tips (sheet): whole, from the
+        // centre out, whatever dashes, gaps and dots the sheet draws them
+        // in (mitcad#4238).
+        let mut marks: Vec<(P2, [(MarkArm, P2); 4])> = Vec::new();
+        if view.center_marks {
+            let (circles, _) = self.automatic_mark_parts(view);
+            for (c, r) in circles {
+                let centre = map.at(c);
+                if let Ok(arms) =
+                    annotate::center_mark_arms(centre, r * map.scale, &CenterReach::default())
+                {
+                    marks.push((centre, arms));
+                }
+            }
+        }
         // A centre mark annotation's circle, as it is seen now.
         for (pick, reach) in &view.marked {
             let rim = candidates.iter().find(|c| {
@@ -7937,24 +8123,16 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 ..
             }) = rim
             {
-                let mut g = Group::new("center-mark");
                 // Its arms as the sheet draws them (mitcad#3466); none
                 // where it cannot be drawn.
-                if annotate::center_mark_reaching(
-                    &mut g,
-                    map.at(*center),
-                    radius * map.scale,
-                    reach,
-                    None,
-                )
-                .is_ok()
-                {
-                    groups.push(g);
+                let centre = map.at(*center);
+                if let Ok(arms) = annotate::center_mark_arms(centre, radius * map.scale, reach) {
+                    marks.push((centre, arms));
                 }
             }
         }
-        // The centres a click picks, where they are on the sheet; a line
-        // from one is a mark's (a centreline's run from its middle is not).
+        // The centres a click picks, where they are on the sheet; a mark's
+        // arms are lines from one.
         let centres: Vec<(&Candidate, P2)> = candidates
             .iter()
             .filter(|c| c.pick.point == Some(PickPoint::Center))
@@ -7967,21 +8145,18 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 .map(|(c, _)| *c)
         };
         let mut out = Vec::new();
-        for g in &groups {
-            for item in &g.items {
-                let Item::Line { a, b, .. } = item else {
-                    continue;
-                };
-                if let Some(c) = centre_at(*a) {
-                    // The mark's line as a pick of its own (mitcad#1693):
-                    // which of its four lines it is.
-                    let arm = MarkArm::nearest([b[0] - a[0], b[1] - a[1]]);
-                    out.push(MarkLine {
-                        centre: Some(c),
-                        line: [*a, *b],
-                        pick: drawn_pick(&c.pick, Drawn::CenterMark { arm }),
-                    });
-                }
+        for (centre, arms) in &marks {
+            let Some(c) = centre_at(*centre) else {
+                continue;
+            };
+            for (arm, tip) in arms {
+                // The mark's line as a pick of its own (mitcad#1693):
+                // which of its four lines it is.
+                out.push(MarkLine {
+                    centre: Some(c),
+                    line: [*centre, *tip],
+                    pick: drawn_pick(&c.pick, Drawn::CenterMark { arm: *arm }),
+                });
             }
         }
         // A centre pattern's radial lines (mitcad#1693), as it draws them:
@@ -8548,6 +8723,25 @@ fn shown_seen(points: bool, found: &Found) -> Seen {
     } else {
         found.seen
     }
+}
+
+/// The side a surface finish symbol stands on, square to its pick
+/// (mitcad#4170, [`annotate::finish_side`]): away from the material its
+/// view shows beside its tip, inside a section's cut face or a planar face
+/// the view sees face on; else away from the view's middle. None where its
+/// pick is not found or runs no way at its tip (a point).
+fn finish_stand<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    annotation: &ViewAnnotation,
+) -> Option<FinishSide> {
+    let pick = annotation.picks.first()?;
+    let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
+    let seen = shown_seen(points, &doc.resolve_found(view, pick).ok()?);
+    let cuts = &view.placed.projection.cuts;
+    annotate::finish_side(annotation, &seen, &view.frame(), |q| {
+        cuts.iter().any(|cut| inside_outline(q, cut)) || doc.face_on_at(view, q).is_some()
+    })
 }
 
 pub(super) fn bounds_json(b: &Bounds) -> Value {

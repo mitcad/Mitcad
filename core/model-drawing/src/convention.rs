@@ -2097,6 +2097,32 @@ impl Axial {
         self.along > 1e-4
     }
 
+    /// Of a curve's view points, in a view across the axis: when they all
+    /// lie within `tol` of one place along the axis and reach more than
+    /// `tol` across it (a face's edge square to the axis seen edge on: a
+    /// hole's mouth, an end face, a shoulder, given as a polyline or a
+    /// spline), the two that lie farthest apart across it.
+    fn square_ends(&self, points: &[P2], tol: f64) -> Option<(P2, P2)> {
+        if self.pictorial() || points.len() < 2 {
+            return None;
+        }
+        let local: Vec<[f64; 2]> = points.iter().map(|p| self.local(*p)).collect();
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut first, mut last) = (0, 0);
+        for (i, q) in local.iter().enumerate() {
+            lo = lo.min(q[0]);
+            hi = hi.max(q[0]);
+            if q[1] < local[first][1] {
+                first = i;
+            }
+            if q[1] > local[last][1] {
+                last = i;
+            }
+        }
+        let wide = local[last][1] - local[first][1] > tol;
+        (hi - lo <= tol * self.per_length && wide).then(|| (points[first], points[last]))
+    }
+
     /// Whether a point (in the axis' coordinates) lies on the cylinder of
     /// radius `half` from `-ext` to `length + ext` as the view sees it: the
     /// end circles' ellipses and what lies between them.
@@ -2235,7 +2261,10 @@ struct Round {
 ///
 /// Kept besides: across the axis, straight lines square to it that end
 /// the thread (an end face, a shoulder, a hole's mouth) or that run right
-/// across it (a groove's face); in a pictorial view, the circles about the
+/// across it (a groove's face), whether the kernel gives them as lines or
+/// as polylines or splines that run straight (mitcad#4240: a section
+/// through a tapped hole lost the hole's mouths, and the block's outline
+/// over the hole with them); in a pictorial view, the circles about the
 /// axis (faces' edges square to it). The convention's lines then follow the visibility of what they
 /// replace along the axis, which the kernel's hidden-line removal gave:
 /// where a nut or a wall hides the thread, its lines are hidden (dashed
@@ -2304,11 +2333,24 @@ fn across(
             continue;
         }
         let seen = usize::from(edge.visible);
-        let fate = match &edge.curve {
-            ViewCurve::Line(a, b) => {
-                let (la, lb) = (f.local(*a), f.local(*b));
-                let direction = vec2::unit(sub2(*b, *a));
-                let square = !f.pictorial() && direction.is_some_and(|d| dot2(d, f.u).abs() < 0.05);
+        let points = match &edge.curve {
+            ViewCurve::Line(..) => Vec::new(),
+            curve => points_of(curve),
+        };
+        // A line, or a curve straight and square to the axis (a face's
+        // edge square to it seen edge on, such as a hole's mouth, which
+        // the kernel may give as a polyline or a spline, mitcad#4240):
+        // its ends, and whether it is known to be square to the axis.
+        let segment = match &edge.curve {
+            ViewCurve::Line(a, b) => Some((*a, *b, false)),
+            _ => f.square_ends(&points, tol).map(|(a, b)| (a, b, true)),
+        };
+        let fate = match segment {
+            Some((a, b, square_curve)) => {
+                let (la, lb) = (f.local(a), f.local(b));
+                let direction = vec2::unit(sub2(b, a));
+                let square = square_curve
+                    || (!f.pictorial() && direction.is_some_and(|d| dot2(d, f.u).abs() < 0.05));
                 let (low, high) = (la[1].min(lb[1]), la[1].max(lb[1]));
                 let crosses = low < widest && high > -widest;
                 let right_across = low <= -0.9 * narrowest && high >= 0.9 * narrowest;
@@ -2348,9 +2390,8 @@ fn across(
                     }
                 }
             }
-            curve => {
-                let points: Vec<[f64; 2]> =
-                    points_of(curve).into_iter().map(|p| f.local(p)).collect();
+            None => {
+                let points: Vec<[f64; 2]> = points.into_iter().map(|p| f.local(p)).collect();
                 if let Some(t) = f.circle_at(&points, tol) {
                     if (-reach..=tol).contains(&t) {
                         ended[0] = true;

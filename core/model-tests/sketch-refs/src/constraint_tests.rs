@@ -828,6 +828,35 @@ fn a_pin_centers_between_two_planes_along_them() {
     }
 }
 
+/// mitcad#4256: a part centred on a wedge, between two faces across each
+/// other (an imported relationship centring a profile on a part's two
+/// slanted faces, their normals 126° apart): its point ends on the plane
+/// that halves the wedge's angle.
+#[test]
+fn a_center_between_faces_across_each_other_is_on_the_plane_halving_their_angle() {
+    let mut rig = rig_with_pin_at(Transform::translation([100.0, 7.0, 0.0]));
+    // The wedge's faces meet along the z axis, 30° to either side of x,
+    // their normals pointing away from each other; their origins at
+    // different distances from the edge.
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let upper = side_plane(&rig, rig.plate, 0, [10.0 * c, 10.0 * s, 2.5], [-s, c, 0.0]);
+    let lower = side_plane(&rig, rig.plate, 1, [5.0 * c, -5.0 * s, 1.0], [-s, -c, 0.0]);
+    let point = rig.on_pin(json!("origin"));
+    let fits = query(
+        &rig.doc,
+        json!({"query": "constraint_row", "type": "center", "a": point, "b": upper,
+               "b2": lower}),
+    );
+    assert_eq!(fits["fits"], true, "{fits}");
+    let uid = rig.constrain(json!([{"type": "center", "a": point, "b": upper, "b2": lower}]));
+    let set = rig.set_json(&uid);
+    assert_eq!(set["rows"][0]["holds"], true, "{set}");
+    // On the plane y = 0, which halves the wedge; one equation.
+    let o = rig.placement(rig.o2).apply_point([0.0; 3]);
+    assert!(o[1].abs() < 1e-7, "{o:?}");
+    assert_eq!(rig.pin_dof(), 5);
+}
+
 #[test]
 fn a_center_refuses_pairs_that_give_no_parallel_at_their_field() {
     let mut rig = rig();
@@ -886,12 +915,11 @@ fn a_center_refuses_pairs_that_give_no_parallel_at_their_field() {
             "the two moving faces of a center are not parallel",
         );
     }
-    // Faces across each other on the other side, with Parallel or not.
-    refused(
-        check(&near, None, &floor, false),
-        "b2",
-        "the two faces of a center are not parallel",
-    );
+    // Faces across each other on the other side center on the plane that
+    // halves their angle (mitcad#4256), with Parallel or not.
+    for parallel in [true, false] {
+        assert_eq!(check(&near, None, &floor, parallel)["fits"], true);
+    }
     // The same face twice, or a face in Geometry 2's plane facing the
     // other way, leave no width between them (mitcad#3530).
     let flush = side_plane(&rig, rig.plate, 3, [0.0, 8.0, 1.0], [1.0, 0.0, 0.0]);

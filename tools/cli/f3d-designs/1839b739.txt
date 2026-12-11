@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# A stand of two mirrored plates (32 items, mitcad#4085, the tenth link
+# of the sketch-dims chain): a sketch on a plate's face (#12) offsets
+# five open zig-zag chains 0.5 mm, each result's first end run on
+# 2.5 mm past its source's end and its last cut back 3 mm. The solve
+# put those free ends back on their sources' ends, 3 mm off, and the
+# sketch came in with everything inactive; the ends keep the file's
+# places as the offsets' shifts now. Every item parametric, the final
+# bodies' volumes as stored. Two cuts (#23, #25) name one of the two
+# mirrored plates, the halves of the slots' cut, by its body record
+# and as the body the other half's maker made: the record goes first
+# for pieces of one split (mitcad#4135), and their participants are
+# read. The cut through the slots (#13) selects its regions by curve
+# overlap: its profile records are older than the sketch's last edit
+# (they count pieces of curves no curve of the stored sketch touches;
+# with the offsets' free ends put back on their sources' ends five of
+# its six faces count as the file does, the sixth's closing lines have
+# moved since), so its input is not read.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31
+inferred: #13
+volume tolerance: 1e-4

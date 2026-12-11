@@ -834,11 +834,12 @@ private:
     bool roughness = false;
     bool metalness = false;
     bool occlusion = false;
+    bool displacement = false; // mitcad#4093
 
-    bool any() const { return color || normal || roughness || metalness || occlusion; }
+    bool any() const { return color || normal || roughness || metalness || occlusion || displacement; }
     std::string key() const {
       std::string text = "images ";
-      for (const bool found : {color, normal, roughness, metalness, occlusion}) {
+      for (const bool found : {color, normal, roughness, metalness, occlusion, displacement}) {
         text += found ? '1' : '0';
       }
       return text;
@@ -853,6 +854,7 @@ private:
     found.roughness = mapImage(m.roughnessMap);
     found.metalness = mapImage(m.metalnessMap);
     found.occlusion = mapImage(m.occlusionMap);
+    found.displacement = mapImage(m.displacementMap);
     return found;
   }
 
@@ -1084,8 +1086,11 @@ private:
   // and the other maps of its set (mitcad#314) where theirs can: the
   // normal map the shading normal (textureNormal), the roughness and
   // metalness maps their values (instead of the parameters), and the
-  // occlusion map multiplies the base colour. Each map that cannot be
-  // read (`found`, imagesRead) is left out alone.
+  // occlusion map multiplies the base colour. The displacement map
+  // (mitcad#4093) is a height, white `displacementAmount` mm above black
+  // in the body's own coordinates: a bump of the shading normal (over the
+  // normal map's, when there is one), the mesh not moved. Each map that
+  // cannot be read (`found`, imagesRead) is left out alone.
   ccl::Shader* addMaterial(ccl::Scene& scene, const MaterialData& m, const ImagesRead& found) {
     auto graph = std::make_unique<ccl::ShaderGraph>();
     ccl::PrincipledBsdfNode* bsdf = graph->create_node<ccl::PrincipledBsdfNode>();
@@ -1178,8 +1183,23 @@ private:
       if (metalnessImage) {
         g.connect(scaled(grey(m.metalnessMap, m.metalnessChannel), m.metalnessFactor), bsdf->input("Metallic"));
       }
-      if (normalImage) {
-        g.connect(textureNormal(g, projection, m.normalMap), bsdf->input("Normal"));
+      ccl::ShaderOutput* shadingNormal = normalImage ? textureNormal(g, projection, m.normalMap) : nullptr;
+      // The relief (mitcad#4093): Cycles' Bump node in object space takes
+      // the height's change between neighbouring points of the surface,
+      // so a constant height changes nothing and amount 0 none.
+      if (found.displacement && m.displacementAmount > 0.0f) {
+        auto* bump = g.create_node<ccl::BumpNode>();
+        bump->set_use_object_space(true);
+        bump->set_strength(1.0f);
+        bump->set_distance(m.displacementAmount);
+        g.connect(grey(m.displacementMap, -1), bump->input("Height"));
+        if (shadingNormal != nullptr) {
+          g.connect(shadingNormal, bump->input("Normal"));
+        }
+        shadingNormal = bump->output("Normal");
+      }
+      if (shadingNormal != nullptr) {
+        g.connect(shadingNormal, bsdf->input("Normal"));
       }
     }
     bsdf->set_metallic(m.metallic);

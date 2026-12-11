@@ -508,3 +508,70 @@ fn a_linked_view_is_copied_and_pasted_with_a_fresh_id() {
     assert_eq!(main.to_json(), before);
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// Snap to Grid (mitcad#4137, mitcad#4276): a linked view placed with
+/// `on_grid` while the drawing's Snap to Grid is on takes the sheet's grid
+/// point nearest the place it was put at; left out, or with the switch
+/// off, the place it was put at; dragged, its place lands on the grid too.
+#[test]
+fn a_linked_view_placed_on_the_grid_takes_a_grid_point() {
+    let (dir, mut main) = project("linked-view-grid");
+    let step = 5.0;
+    let on_step = |v: f64| {
+        let k = v / step;
+        (k - k.round()).abs() < 1e-6
+    };
+    let place_of = |main: &Document<MockKernel>, id: u64| -> [f64; 2] {
+        let view = view_of(&sheet(main), id);
+        [0, 1].map(|k| {
+            view["place"][k]
+                .as_f64()
+                .unwrap_or_else(|| panic!("{view}"))
+        })
+    };
+    let add = |on_grid: bool| {
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "brace.mitcad",
+               "source_drawing": "D1", "source_view": 1, "at": [121.3, 148.7], "scale": "1:2",
+               "base": base(&dir), "on_grid": on_grid})
+    };
+    // Snap to Grid off: on_grid changes nothing.
+    let off = command(&mut main, add(true))["view"].as_u64().unwrap();
+    let put = place_of(&main, off);
+    assert!(!(on_step(put[0]) && on_step(put[1])), "{put:?}");
+    command(
+        &mut main,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "grid": step, "snap_grid": true}),
+    );
+    // On, but placed freely (the application's Alt): where it was put.
+    let free = command(&mut main, add(false))["view"].as_u64().unwrap();
+    let place = place_of(&main, free);
+    assert!(
+        near(place[0], put[0]) && near(place[1], put[1]),
+        "{place:?} {put:?}"
+    );
+    // On the grid: the grid point nearest that place.
+    let gridded = command(&mut main, add(true))["view"].as_u64().unwrap();
+    let place = place_of(&main, gridded);
+    assert!(on_step(place[0]) && on_step(place[1]), "{place:?}");
+    assert!(
+        (place[0] - put[0]).abs() <= step / 2.0 + 1e-9
+            && (place[1] - put[1]).abs() <= step / 2.0 + 1e-9,
+        "{place:?} {put:?}"
+    );
+    // Dragged: the drawing_snap query puts its place on the grid, and the
+    // move lands it there.
+    let drag = json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": free,
+                      "move": [13.1, -7.4]});
+    let answer = query(
+        &main,
+        json!({"query": "drawing_snap", "command": drag, "free": false}),
+    );
+    assert_eq!(answer["snapped"], true, "{answer}");
+    let to = [0, 1].map(|k| answer["move"][k].as_f64().unwrap());
+    let mut moved = drag.clone();
+    moved["move"] = answer["move"].clone();
+    command(&mut main, moved);
+    let place = place_of(&main, free);
+    assert!(on_step(place[0]) && on_step(place[1]), "{place:?} {to:?}");
+    mitcad_model::testing::remove_temp(&dir);
+}

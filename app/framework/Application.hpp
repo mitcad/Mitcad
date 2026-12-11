@@ -24,6 +24,12 @@ namespace mitcad {
 // Qt is built without exception support and a throw inside its event
 // delivery terminates before it reaches notify() (mitcad#1382): there the
 // read itself must catch ModelBusy.
+//
+// A query the model refuses (rust::Error: an item no longer there) has no
+// such net (mitcad#4158): it could not cover macOS for the same reason,
+// and a dropped event would hide a wrong result instead of saying it.
+// Every reader of a uid that may be gone catches the refusal where it asks
+// (MainWindow::query's callers) or reads through MainWindow::queryOrError.
 class Application : public QApplication {
 public:
   Application(int& argc, char** argv);

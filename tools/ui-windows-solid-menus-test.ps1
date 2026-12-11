@@ -52,7 +52,8 @@ $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane T
   ' | Axis Perpendicular to Face at Point' +
   ' | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes' +
   ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path' +
-  ' | Point Offset from Plane or Face | Points from Coordinates'
+  ' | Point Offset from Plane or Face | Points from Coordinates' +
+  ' | Point at Body Center of Mass'
 $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
   ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +

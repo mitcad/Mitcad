@@ -4,9 +4,10 @@
 # panel itself (mitcad#1884) in the build VM, as
 # tools/ui-panel-message-reveal-test.sh on Linux: the shared steps
 # tools/ui-scripts/panel-message-reveal.mitcad-ui on the cube that
-# mitcad-cli makes (tools/ui-scripts/panel-message-top.json), in a
-# 1280 x 660 window, Docked and then Floating: Extrude1 edited, its Distance
-# typed -5 (Symmetric) fails the preview, and the panel's error box and the Distance
+# mitcad-cli makes (tools/ui-scripts/panel-message-cut.json), in a
+# 1280 x 940 window, Docked only: Extrude2 (a symmetric cut
+# from a plane 30 mm off the cube) edited, its Distance typed 10 reaches no
+# body and fails the preview, and the panel's error box and the Distance
 # field typed in lie within the page's view ("Panel Extrude view y A to B")
 # without the test scrolling to the box; Docked, the page scrolled to it by
 # itself ("Panel Extrude message revealed: ..., scrolled N" with N above 0).
@@ -22,7 +23,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'panel-message-reveal.mitcad'
-& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/panel-message-top.json') --save $design
+& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/panel-message-cut.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
@@ -40,7 +41,12 @@ function Expect-InView([string]$Layout, [string]$What, [string]$Pattern, [string
   Write-Host "ok   ${Layout}: $What at y $y, within the page's view (y $Top to $Bottom)"
 }
 
-foreach ($layout in @('docked', 'floating')) {
+# Not Floating here: session 0's 1024x768 desktop caps the window at 737 px,
+# where the Floating Command card's page (about 228 px) is lower than the
+# Distance field and the error box together, and the panel rightly keeps
+# the field in view ("partly in view"); the card needs the 940 px window
+# the Linux and macOS tests give it (mitcad#4090).
+foreach ($layout in @('docked')) {
   Write-Host "--- $layout"
   Ui-StartApp "panel-message-reveal-$layout" @('--ui=qt', '--no-mcp', "--chrome=$layout", '--open', $design)
   $null = $script:UiProcess.Handle
@@ -49,7 +55,7 @@ foreach ($layout in @('docked', 'floating')) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "${layout}: the panel message driver failed (exit code $exitCode)"
   }
-  Ui-ExpectLog 'Preview Extrude: failed' "${layout}: a symmetric distance of -5 fails the preview"
+  Ui-ExpectLog 'Preview Extrude: failed' "${layout}: a cut that reaches no body fails the preview"
   Ui-ExpectLog 'Panel Extrude message box: error: ' "${layout}: its error in the panel's box"
   Ui-ExpectLog 'TestDriver: done' "${layout}: the error is brought into view"
   # From the error to the panel's end (Esc).
@@ -77,7 +83,7 @@ foreach ($layout in @('docked', 'floating')) {
   Write-Host "     $revealed"
   if ($layout -eq 'docked') {
     if (-not ($revealed -and $revealed -match ', scrolled ([0-9]+) of [0-9]+$') -or [int]$Matches[1] -le 0) {
-      Ui-Fail 'docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 660)'
+      Ui-Fail 'docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 940)'
     }
     Write-Host "ok   docked: the page scrolled $($Matches[1]) px to the error by itself"
   }

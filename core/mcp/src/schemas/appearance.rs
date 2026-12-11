@@ -34,6 +34,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "merge_materials",
     "import_materials",
     "create_dataset_materials",
+    // A texture set fetched for a library appearance (mitcad#4092).
+    "embed_library_texture",
 ];
 
 /// A body, `F<n>.b<n>`.
@@ -85,9 +87,9 @@ fn class(description: &str) -> Value {
 fn texture() -> Value {
     json!({
         "type": ["object", "null"],
-        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion: each {path or data, channel, factor}), source, and tint (a colour multiplying the image's)",
+        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion, displacement: each {path or data, channel, factor}; the displacement map's amount in mm, default 0.5), source, and tint (a colour multiplying the image's); path may be left out when another map has an image",
         "properties": {
-            "path": text("The image file, relative to the design file's folder or absolute; with data, the name of the file the image came from"),
+            "path": text("The base colour image file, relative to the design file's folder or absolute; with data, the name of the file the image came from; left out: no base colour image"),
             "data": text("The image's bytes as base64 (embedded: no file is read)"),
             "size": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "One repeat of the image on the body, [width, height] in mm"},
             "rotation": number("The image's rotation, radians"),
@@ -96,10 +98,10 @@ fn texture() -> Value {
             "roughness": object("The roughness map"),
             "metalness": object("The metalness map"),
             "occlusion": object("The occlusion map"),
+            "displacement": object("A grey height map rendered as surface relief: {path or data, amount (mm, white above black, default 0.5)}"),
             "source": object("Where the set came from: {id, asset, resolution, license, url}"),
             "tint": color("A colour that multiplies the base colour image's (default white: the image as it is), so one image gives several colours, for example a darker wood")
-        },
-        "required": ["path"]
+        }
     })
 }
 
@@ -410,6 +412,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["entries"],
             "examples": [{"cmd": "create_dataset_materials", "entries": ["wood/walnut"]}]
+        }),
+        "embed_library_texture" => json!({
+            "description": "Embeds a texture set in the design for a library appearance: the look then shows that texture in this design, which keeps it. Every image is embedded (data, or embedded with image_sha256 of an image the design has). No undo step: undo keeps it; the design is modified until saved. null takes it away. Result: changed.",
+            "properties": {
+                "appearance": id("The library appearance (the appearances query lists its online_texture)"),
+                "texture": texture()
+            },
+            "required": ["appearance"],
+            "examples": [{"cmd": "embed_library_texture", "appearance": "wood_walnut", "texture": null}]
         }),
         _ => return None,
     };

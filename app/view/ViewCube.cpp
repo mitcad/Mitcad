@@ -11,9 +11,11 @@
 #include <vector>
 
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QDebug>
 #include <QEnterEvent>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -21,6 +23,7 @@
 #include <QPixmap>
 #include <QRectF>
 #include <QString>
+#include <QTimer>
 #include <QtGlobal>
 
 #include <Font_FontAspect.hxx>
@@ -757,6 +760,81 @@ void ViewCubeHomeButton::mouseMoveEvent(QMouseEvent* event) {
     update();
   }
   QToolButton::mouseMoveEvent(event);
+}
+
+void ViewCubeHomeButton::setMenuRequest(MenuRequest request) {
+  m_menuRequest = std::move(request);
+}
+
+bool ViewCubeHomeButton::isMenuKey(const QKeyEvent* event) {
+  return event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier);
+}
+
+void ViewCubeHomeButton::requestMenu(const QPoint& global, bool keyboard) {
+  if (m_menuRequest) {
+    m_menuRequest(global, keyboard);
+  }
+}
+
+bool ViewCubeHomeButton::event(QEvent* event) {
+  // The menu's keys are the button's before any shortcut takes them.
+  if (m_menuRequest && event->type() == QEvent::ShortcutOverride && isMenuKey(static_cast<QKeyEvent*>(event))) {
+    event->accept();
+    return true;
+  }
+  return QToolButton::event(event);
+}
+
+void ViewCubeHomeButton::mousePressEvent(QMouseEvent* event) {
+  if (m_menuRequest && event->button() == Qt::RightButton) {
+    // Kept from the view beneath: its own right-click menu and its right
+    // button's drag (a QToolButton passes the right button on).
+    event->accept();
+    m_rightPressed = true;
+    return;
+  }
+  QToolButton::mousePressEvent(event);
+}
+
+void ViewCubeHomeButton::mouseReleaseEvent(QMouseEvent* event) {
+  if (m_menuRequest && event->button() == Qt::RightButton) {
+    event->accept();
+    const bool pressed = m_rightPressed;
+    m_rightPressed = false;
+    // A press elsewhere, or a release off the button, opens nothing.
+    if (pressed && rect().contains(event->position().toPoint())) {
+      requestMenu(event->globalPosition().toPoint(), false);
+    }
+    return;
+  }
+  QToolButton::mouseReleaseEvent(event);
+}
+
+void ViewCubeHomeButton::keyPressEvent(QKeyEvent* event) {
+  if (m_menuRequest && isMenuKey(event)) {
+    event->accept();
+    if (!event->isAutoRepeat()) {
+      m_keyMenu = true;
+      QTimer::singleShot(0, this, [this] { m_keyMenu = false; });
+      requestMenu(mapToGlobal(rect().bottomLeft()), true);
+    }
+    return;
+  }
+  QToolButton::keyPressEvent(event);
+}
+
+void ViewCubeHomeButton::contextMenuEvent(QContextMenuEvent* event) {
+  if (!m_menuRequest) {
+    QToolButton::contextMenuEvent(event); // on to the view, as before
+    return;
+  }
+  event->accept();
+  // The mouse's menu opens on the right button's release above (an
+  // accepted press and release make no context menu event of their own);
+  // a keyboard's opens here unless its key has opened it already.
+  if (event->reason() != QContextMenuEvent::Mouse && !m_keyMenu) {
+    requestMenu(mapToGlobal(rect().bottomLeft()), true);
+  }
 }
 
 void ViewCubeHomeButton::paintEvent(QPaintEvent* /*event*/) {

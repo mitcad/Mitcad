@@ -35,6 +35,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/MenuBarReveal.hpp"
 #include "../framework/ModelBusy.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
@@ -3191,8 +3192,21 @@ void SketchController::refreshCurvatureComb() {
   m_overlay->update();
 }
 
+void SketchController::setPreviewCurvatureComb(const QStringList& curves) {
+  if (curves == m_previewComb) {
+    return;
+  }
+  m_previewComb = curves;
+  // For UI tests (mitcad#4133).
+  qDebug().noquote() << QStringLiteral("Preview curvature comb %1")
+                            .arg(curves.isEmpty() ? QStringLiteral("off") : curves.join(QLatin1Char(' ')));
+  m_combScale = 0.0;
+  updateCurvatureComb();
+  m_overlay->update();
+}
+
 void SketchController::updateCurvatureComb() {
-  if (!m_showComb || !isActive()) {
+  if (!curvatureCombShown() || !isActive()) {
     if (!m_comb.empty() || m_comb.answered > 0 || !m_combLogged.isEmpty()) {
       m_comb = CurvatureCombDrawing();
       m_combLogged.clear();
@@ -3200,16 +3214,19 @@ void SketchController::updateCurvatureComb() {
     m_combScale = 0.0;
     return;
   }
-  // The selected curves of this sketch and the one dragged; with none
-  // selected, its splines, conics and ellipses, where a comb tells most.
-  QStringList chosen;
-  for (const SelectionItem& item : m_host.selection()) {
-    if (item.kind == SelectKind::SketchCurve && item.owner == m_uid && !chosen.contains(item.name)) {
-      chosen << item.name;
+  // A command's previewed curves (mitcad#4133); else the selected curves
+  // of this sketch and the one dragged; with none selected, its splines,
+  // conics and ellipses, where a comb tells most.
+  QStringList chosen = m_previewComb;
+  if (chosen.isEmpty()) {
+    for (const SelectionItem& item : m_host.selection()) {
+      if (item.kind == SelectKind::SketchCurve && item.owner == m_uid && !chosen.contains(item.name)) {
+        chosen << item.name;
+      }
     }
-  }
-  if (!chosen.isEmpty() && m_dragEntity.startsWith(QLatin1Char('c')) && !chosen.contains(m_dragEntity)) {
-    chosen << m_dragEntity;
+    if (!chosen.isEmpty() && m_dragEntity.startsWith(QLatin1Char('c')) && !chosen.contains(m_dragEntity)) {
+      chosen << m_dragEntity;
+    }
   }
   // Each curve as the sketch query gave it: the model combs that geometry
   // without solving the sketch again.
@@ -4682,6 +4699,22 @@ bool SketchController::viewerEvent(QEvent* event) {
     interruptDrag();
     return false;
   }
+  // Input while the view glides into the sketch (mitcad#4293) ends the
+  // glide at its end first: a click, a wheel step or a key works on the
+  // sketch's view, as the tools and the picks expect, not on a camera half
+  // way there. Pointer moves leave it gliding (the hover follows).
+  switch (event->type()) {
+  case QEvent::MouseButtonPress:
+  case QEvent::MouseButtonDblClick:
+  case QEvent::Wheel:
+  case QEvent::KeyPress:
+  case QEvent::TabletPress:
+  case QEvent::TouchBegin:
+    m_viewer.endSketchGlideForInput();
+    break;
+  default:
+    break;
+  }
   // The pointer's place shows also while a command's panel runs in the
   // sketch (mitcad#254).
   if (isActive() && m_paused && !m_forwarding) {
@@ -4769,6 +4802,13 @@ bool SketchController::viewerEvent(QEvent* event) {
     return false;
   case QEvent::MouseMove: {
     auto* e = static_cast<QMouseEvent*>(event);
+    // Alt held while a tool or a drag takes the pointer is the placement's
+    // (no extension snaps, a dragged point placed freely: dragsFreely,
+    // mitcad#1538): its release opens no menu (mitcad#4101, GitHub
+    // mitcad/Mitcad#1407), also after a click-move-click placement.
+    if (e->modifiers().testFlag(Qt::AltModifier) && (m_tool || m_pressed || m_dragging)) {
+      MenuBarReveal::instance().altUsedByGesture();
+    }
     if (m_badgePressed) {
       if ((e->buttons() & Qt::LeftButton) == 0) {
         m_badgePressed = false;
@@ -5575,6 +5615,13 @@ void SketchController::applyDrag() {
     cmd.insert(QStringLiteral("entity"), m_dragEntity);
     if (c->isCircle()) {
       cmd.insert(QStringLiteral("radius"), std::max(dist(target, c->curve.center), 1e-3));
+    } else if (c->isEllipse()) {
+      // An ellipse's or elliptical arc's rim (mitcad#3899): the grabbed
+      // point and where it goes, so the model can change the radii its
+      // held points leave free when the curve cannot move along.
+      const V2 grabbed = c->curve.nearest(m_dragLast);
+      cmd.insert(QStringLiteral("from"), xy(grabbed));
+      cmd.insert(QStringLiteral("to"), xy(target));
     } else {
       // The point of the curve that was grabbed follows the cursor.
       const V2 grabbed = c->curve.nearest(m_dragLast);

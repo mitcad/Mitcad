@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Intersect applies each pick at once (mitcad#4128, GitHub
+# mitcad/Mitcad#1416), on sketch-intersect-picks.json's Sketch2 (F4, 10
+# above XY) through Body1, a tapered block whose sides slant inwards:
+#   1. Intersect: the bottom side's face (c1's) clicked in the view, then
+#      the slanted edge between the top and the left sides (the corner
+#      that the orientation cube in the view's top-right corner does not
+#      cover in the smaller Docked view), then Body1 on
+#      its Browser row, each in the sketch at once (linked, Preferences ›
+#      Sketch's default), Intersect still on. The sketch after each is kept
+#      (capture-sketch) for the runner's checks.
+#   2. Body1's row clicked again: what its pick added goes; the face's line
+#      and the edge's point stay.
+#   3. The top face, which the plane does not reach: not taken, the
+#      model's words logged; nothing changes.
+#   4. Esc ends Intersect, keeping what it added; Undo and Redo take the
+#      take-back back and make it again, one step each.
+#   5. Intersect with Options… previews the top side's face and adds it on
+#      OK, one undo step; nothing is added before OK.
+# Run by tools/ui-sketch-intersect-picks-test.sh.
+wait-idle
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F4 ' 20
+key F6
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/intersect-picks-start.png'
+
+# 1. A face, an edge and the whole body, each added at once.
+mark
+command sketch.intersect
+wait-log '^Command Intersect started' 10
+wait-log '^Pick places:' 20
+wait-idle
+click-pick 'face F2[.]b0/F2:side[(]c1[[]'
+wait-log '^Intersect Geometry: face F2:side[(]c1[[].* of F2[.]b0 applied$' 30
+expect-log '^Intersected 1 item\(s\)$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'projections.0.section' '^true$'
+capture-sketch F4 '${MITCAD_TEST_WORK}/face.json'
+mark
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*side[(]c3[[])(?=[^ ]*side[(]c4[[])[^ ]* at '
+wait-log '^Intersect Geometry: edge E[{].* of F2[.]b0 applied$' 30
+wait-idle
+capture-sketch F4 '${MITCAD_TEST_WORK}/edge.json'
+mark
+expect-ever '^Browser Root/Bodies/Body1 at ' 30
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Intersect Geometry: body F2[.]b0 applied$' 30
+wait-idle
+capture-sketch F4 '${MITCAD_TEST_WORK}/body.json'
+expect-no-log '^Command Intersect cancelled'
+expect-no-log '^Closed Intersect after '
+screenshot '${MITCAD_TEST_WORK}/intersect-picks-three.png'
+
+# 2. Body1 picked again: what it added goes; the face's and the edge's stay.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Intersect Geometry: body F2[.]b0 taken back$' 30
+wait-idle
+expect-no-log ' not taken back: '
+capture-sketch F4 '${MITCAD_TEST_WORK}/taken-back.json'
+
+# 3. The top face, which the plane does not reach: refused in words.
+mark
+click-pick 'face F2[.]b0/F2:end'
+wait-log '^Intersect Geometry: face F2:end.* not taken: .*the sketch.s plane does not cut it' 30
+wait-idle
+expect-no-log '^Intersect Geometry: .* applied$'
+capture-sketch F4 '${MITCAD_TEST_WORK}/refused.json'
+
+# 4. Esc ends Intersect, its picks kept; Undo and Redo, a step each.
+mark
+key Escape
+wait-log '^Closed Intersect after 4$' 10
+wait-idle
+mark
+command edit.undo
+wait-idle
+capture-sketch F4 '${MITCAD_TEST_WORK}/undone.json'
+command edit.redo
+wait-idle
+capture-sketch F4 '${MITCAD_TEST_WORK}/redone.json'
+
+# 5. Intersect with Options…: previewed, added on OK as one undo step.
+capture-undo-depth options
+mark
+command sketch.intersect_with_options
+wait-log '^Command Intersect with Options… started' 10
+wait-log '^Pick places:' 20
+wait-idle
+click-pick 'face F2[.]b0/F2:side[(]c3[[]'
+wait-log '^Intersect with Options… Geometry: 1 face' 10
+wait-log '^Preview Intersect with Options…: ok' 30
+wait-idle
+expect-no-log '^Panel Intersect with Options… error: '
+expect-no-log '^Intersect with Options… Geometry: .* applied$'
+expect-no-log '^Intersected '
+mark
+key Return
+wait-log '^Intersected 1 item\(s\)$' 30
+wait-idle
+expect-undo-depth ${options} 1
+capture-sketch F4 '${MITCAD_TEST_WORK}/options.json'
+screenshot '${MITCAD_TEST_WORK}/intersect-picks-end.png'
+expect-never 'OCCT view event failed|Recompute failed'

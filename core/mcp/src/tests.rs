@@ -670,7 +670,8 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             "ui_guide",
             "document_new",
             "cloud_publish_suggest",
-            "feedback_refine"
+            "feedback_refine",
+            "ui_close_message"
         ]
     );
     for tool in tools
@@ -4117,4 +4118,61 @@ fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
         .is_ok()
     );
     assert!(catalog::validate(&json!({"text": "x", "holdCommit": "yes"}), step, "step").is_err());
+}
+
+#[test]
+fn live_ui_close_message_closes_the_band_s_message_and_says_where_ui_state_tells_it() {
+    // An agent closes the message band's message as its close button does
+    // (mitcad#4286); ui_state's message_band says what the band shows,
+    // which a later status line no longer says.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "tools/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let close = tools
+        .iter()
+        .find(|tool| tool["name"] == "ui_close_message")
+        .unwrap();
+    assert_eq!(
+        close["inputSchema"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["document"]
+    );
+    assert_eq!(close["inputSchema"]["required"], json!([]));
+    assert_eq!(close["annotations"]["readOnlyHint"], false);
+    assert_eq!(close["annotations"]["destructiveHint"], false);
+    let description = close["description"].as_str().unwrap();
+    assert!(description.contains("message_band"));
+    assert!(description.contains("View › Message History keeps it"));
+    let state = tools
+        .iter()
+        .find(|tool| tool["name"] == "ui_state")
+        .unwrap()["description"]
+        .as_str()
+        .unwrap();
+    assert!(state.contains("message_band"));
+    assert!(state.contains("ui_close_message"));
+    // An unknown argument is refused before the application runs it.
+    let response = live_response(
+        session
+            .prepare(call("ui_close_message", json!({"all": true})))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(response["error"]["code"], -32602);
+    for arguments in [json!({}), json!({"document": "live-1"})] {
+        assert!(matches!(
+            session.prepare(call("ui_close_message", arguments.clone())).unwrap(),
+            PreparedMessage::Tool { name, arguments: given }
+                if name == "ui_close_message" && given == arguments
+        ));
+        session.finish(json!({}), false).unwrap();
+    }
 }

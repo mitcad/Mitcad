@@ -8,16 +8,77 @@
 //! bodies are those of the `plane_geometry` query (the visible ones before
 //! the sketch, other components' where the design policy lets the sketch
 //! reference them); a body whose box the plane does not cross is not cut.
+//!
+//! The application reads the section in the background and lets it give
+//! way to the user's next edit (mitcad#4098): a cancel stops the read
+//! between bodies and inside a body's section (the kernel's call runs under
+//! the job's monitor, [`Kernel::interruptible`]), and each body's section is
+//! kept once made ([`SectionCache`]), so the next read goes on from where
+//! the cancelled one stopped and a slow section of a large assembly
+//! completes over a few edits instead of never.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use mitcad_vec3::cross;
 
 use super::{Document, ModelError};
-use super::{Inputs, PlaneItem, PlaneShape, box_reach, off_plane, unit};
+use super::{Inputs, PlaneItem, PlaneShape, Seen, box_reach, off_plane, unit};
 use crate::datum::DatumPlane;
+use crate::fingerprint::Fingerprint;
 use crate::ids::FeatureUid;
-use crate::kernel::{BoundingBox, Kernel};
+use crate::kernel::{BoundingBox, Kernel, SectionCurve};
 use crate::sketch::project::{Projected, project, section_plane, transform_curve};
 use crate::topo::TopoName;
+
+/// The sections of single bodies made by the reads of sketch sections
+/// (mitcad#4098), each by what it was made from ([`section_key`]: the body,
+/// the version of its shape and the plane where it is cut, in the body's
+/// own coordinates). A side cache of the document: it changes no state. A
+/// read keeps what it made, also when a cancel stops it, and drops the
+/// sections it no longer needs: those of bodies changed, moved against the
+/// plane, hidden or no longer crossing it, and of another plane.
+#[derive(Default)]
+pub(crate) struct SectionCache {
+    kept: Mutex<HashMap<u128, Arc<Vec<SectionCurve>>>>,
+}
+
+impl SectionCache {
+    fn kept(&self) -> std::sync::MutexGuard<'_, HashMap<u128, Arc<Vec<SectionCurve>>>> {
+        match self.kept.lock() {
+            Ok(kept) => kept,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+
+    fn get(&self, key: u128) -> Option<Arc<Vec<SectionCurve>>> {
+        self.kept().get(&key).cloned()
+    }
+
+    fn put(&self, key: u128, pieces: Arc<Vec<SectionCurve>>) {
+        self.kept().insert(key, pieces);
+    }
+
+    /// Keeps only the sections of `wanted`.
+    fn retain(&self, wanted: &HashSet<u128>) {
+        self.kept().retain(|key, _| wanted.contains(key));
+    }
+}
+
+/// What a body's section is made from: the body, the version of its shape
+/// (a changed shape has another) and the plane in the body's coordinates
+/// (a sketch plane moved, or the body's occurrence moved against it, gives
+/// another).
+fn section_key<S>(body: &Seen<'_, S>, local: &DatumPlane) -> u128 {
+    let mut key = Fingerprint::new("plane_section");
+    key.str(&body.body.to_string()).u128(body.version);
+    for v in [local.origin, local.x_axis, local.y_axis] {
+        for x in v {
+            key.f64(x);
+        }
+    }
+    key.finish()
+}
 
 impl<K: Kernel> Document<K> {
     /// The curves where the plane of `sketch` cuts the visible bodies before
@@ -30,7 +91,9 @@ impl<K: Kernel> Document<K> {
     /// names, and B-splines joined across faces (no single face's section
     /// gives them), are left out: nothing could follow them. A body the
     /// kernel cannot cut gives nothing. A job that reads it in the
-    /// background stops at a cancel between bodies.
+    /// background stops at a cancel between bodies and inside a body's
+    /// section (mitcad#4098); the sections of the bodies it finished are
+    /// kept for the next read ([`SectionCache`]).
     pub fn plane_section(&self, sketch: FeatureUid) -> Result<Vec<PlaneItem>, ModelError> {
         let Inputs { frame, seen, .. } = self.plane_inputs(sketch)?;
         let normal = unit(cross(frame.x_axis, frame.y_axis));
@@ -40,9 +103,14 @@ impl<K: Kernel> Document<K> {
             y_axis: frame.y_axis,
         };
         let kernel = &self.kernel;
-        let mut items = Vec::new();
+        let monitor = self.monitor();
+        let cancelled = || monitor.is_some_and(|m| m.is_cancelled());
+        // The bodies the plane can cut, each with the plane where it is
+        // (the sketch's plane moved back by the link) and the key of its
+        // section.
+        let mut cut = Vec::new();
         for body in &seen {
-            if self.monitor().is_some_and(|m| m.is_cancelled()) {
+            if cancelled() {
                 return Err(ModelError::Cancelled);
             }
             let to_sketch = body.to_sketch.as_ref();
@@ -52,26 +120,54 @@ impl<K: Kernel> Document<K> {
             };
             // The cheap enclosing box first, as for the edges in the plane;
             // the tight one only for a body that can reach the plane.
-            let cut = match kernel.enclosing_box(body.shape) {
+            let crosses = match kernel.enclosing_box(body.shape) {
                 Ok(Some(b)) if !reaches(&b) => false,
                 _ => match kernel.bounding_box(body.shape) {
                     Ok(Some(b)) => reaches(&b),
                     _ => true,
                 },
             };
-            if !cut {
+            if !crosses {
                 continue;
             }
-            // Cut where the body is: the sketch's plane moved back by the
-            // link, the curves moved into the sketch's coordinates.
             let local = match to_sketch {
                 Some(t) => section_plane(&crate::assembly::inverse(t), &plane),
                 None => plane,
             };
-            let Ok(pieces) = kernel.section_curves(body.shape, None, &local) else {
-                continue;
+            let key = section_key(body, &local);
+            cut.push((body, local, key));
+        }
+        // What the earlier reads made for bodies or planes this one does
+        // not look at goes.
+        let cache = self.side_cache::<SectionCache>();
+        cache.retain(&cut.iter().map(|(_, _, key)| *key).collect());
+        let mut items = Vec::new();
+        for (body, local, key) in cut {
+            if cancelled() {
+                return Err(ModelError::Cancelled);
+            }
+            let pieces = match cache.get(key) {
+                Some(pieces) => pieces,
+                None => {
+                    let section = || kernel.section_curves(body.shape, None, &local);
+                    let made = match monitor {
+                        Some(m) => kernel.interruptible(m, section),
+                        None => section(),
+                    };
+                    // A section stopped by the cancel is no answer and is
+                    // not kept; one the kernel cannot make is kept as
+                    // nothing, as it answers each time.
+                    let pieces = match made {
+                        Ok(pieces) => Arc::new(pieces),
+                        Err(_) if cancelled() => return Err(ModelError::Cancelled),
+                        Err(_) => Arc::new(Vec::new()),
+                    };
+                    cache.put(key, Arc::clone(&pieces));
+                    pieces
+                }
             };
-            for piece in pieces {
+            let to_sketch = body.to_sketch.as_ref();
+            for piece in pieces.iter() {
                 let Some(face) = piece.faces.first() else {
                     continue;
                 };
@@ -80,7 +176,7 @@ impl<K: Kernel> Document<K> {
                 }
                 let curve = match to_sketch {
                     Some(t) => transform_curve(t, &piece.curve),
-                    None => piece.curve,
+                    None => piece.curve.clone(),
                 };
                 let Some(Projected::Curve(c)) = project(std::slice::from_ref(&curve), &frame)
                     .into_iter()

@@ -1,0 +1,174 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers across a tangent edge (SetTangentEdges, port patch 3038): the
+first section's guess put on each face, not by a sign that is rounding
+noise there (follow-up of mitcad#3038, found by 0.87.0's Windows release
+gate).
+
+ChFi3d_ChBuilder::PerformFirstSection guesses the first section from the
+guide's point, a distance along TgF on the first face and along TgL on the
+second, each across the edge, and orients them by the sign of
+(TgF ^ guide) . TgL with the side Choix gives. Where the faces meet
+tangentially the two directions are parallel and that sign is rounding
+noise: 1e-14 either way. A sphere of 1200 cut at z = 720 and rounded 96
+(since port patch 4174 the rounding is the exact torus) chamfered 192
+across the flat and 60 down the rounding with SetTangentEdges: in the
+Windows build the sign came out +3.5e-14, the guess on the flat went 192
+outward, past the face, every start of the walk failed ("StartSol echec")
+and no chamfer was made (geometry.port.3038's sphere cases); the cylinder's
+and the cone's rounded rims came out -6e-17 and built.
+
+Now, for a builder taking tangent edges and directions parallel within
+1e-9, each direction is kept or reversed so that a short step along it
+from the guide's point (a hundredth of its distance) projects inside its
+own face (the face's classifier), in all three kinds of chamfer (one
+distance, two distances, distance and angle; for the last the second leg
+is the first's, the faces being in line there). Other chamfers are not
+changed.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3038b.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -54,6 +54,10 @@
+ #include <TopoDS_Vertex.hxx>
+ #include <TopOpeBRepBuild_HBuilder.hxx>
+ #include <TopOpeBRepDS_HDataStructure.hxx>
++#include <algorithm>
++#include <cmath>
++#include <gp.hxx>
++#include <gp_Pnt2d.hxx>
+ #include <memory>
+ 
+ #ifdef OCCT_DEBUG
+@@ -61,6 +65,55 @@
+ #endif
+ 
+ //=======================================================================
++// function : ChFi3d_TangentIntoFace
++// purpose  : A chamfer across an edge whose faces meet tangentially
++//            (SetTangentEdges, mitcad#3038): the directions TgF and TgL
++//            of the first section's guess, across the edge on each face,
++//            are parallel there, so the sign of (TgF ^ guide) . TgL that
++//            orients them is rounding noise (1e-14 either way: a sphere
++//            cap's rim rounded with a torus took the guess on the flat
++//            outward, past the face, and every section failed). Each
++//            direction is then kept or reversed so that a short step along
++//            it from the guide's point lies inside its own face.
++//=======================================================================
++
++static void ChFi3d_TangentIntoFace(const occ::handle<BRepAdaptor_Surface>&  theS,
++                                   const occ::handle<Adaptor3d_TopolTool>& theI,
++                                   const gp_Pnt&                           thePnt,
++                                   const double                            theDist,
++                                   const double                            theU,
++                                   const double                            theV,
++                                   const double                            theTol,
++                                   gp_Vec&                                 theDir)
++{
++  const double aStep = std::max(1.e-2 * std::abs(theDist), 1.e2 * theTol);
++  const auto   anInside = [&](const gp_Vec& theD) {
++    const gp_Pnt           aP = thePnt.Translated(aStep * theD);
++    Extrema_GenLocateExtPS aProj(*theS, theTol, theTol);
++    aProj.Perform(aP, theU, theV);
++    if (!aProj.IsDone())
++    {
++      return false;
++    }
++    double u, v;
++    aProj.Point().Parameter(u, v);
++    return theI->Classify(gp_Pnt2d(u, v), Precision::PConfusion()) == TopAbs_IN;
++  };
++  if (!anInside(theDir) && anInside(theDir.Reversed()))
++  {
++    theDir.Reverse();
++  }
++}
++
++// Whether the first section's guess directions are parallel (the faces
++// tangent across the edge) for a builder taking such edges.
++static bool ChFi3d_TangentGuess(const bool theTangentEdges, const gp_Vec& theTgF, const gp_Vec& theTgL)
++{
++  return theTangentEdges && theTgF.Magnitude() > gp::Resolution() && theTgL.Magnitude() > gp::Resolution()
++         && theTgF.Crossed(theTgL).Magnitude() <= 1.e-9 * theTgF.Magnitude() * theTgL.Magnitude();
++}
++
++//=======================================================================
+ // function : SearchCommonFaces
+ // purpose  : search the 2 common faces <F1> and <F2> of the edge <E>
+ //           uses the EFMap and take the 2 first good faces
+@@ -1395,12 +1448,17 @@
+       TgL.Reverse();
+     }
+ 
++    double tol = tolesp * 1.e2;
++    if (ChFi3d_TangentGuess(TangentEdges(), TgF, TgL))
++    {
++      ChFi3d_TangentIntoFace(S1, I1, ptgui, dis, SolDep(1), SolDep(2), tol, TgF);
++      ChFi3d_TangentIntoFace(S2, I2, ptgui, dis, SolDep(3), SolDep(4), tol, TgL);
++    }
+     temp = (TgF.XYZ()).Multiplied(dis);
+     pt1.SetXYZ((ptgui.XYZ()).Added(temp));
+     temp = (TgL.XYZ()).Multiplied(dis);
+     pt2.SetXYZ((ptgui.XYZ()).Added(temp));
+ 
+-    double tol = tolesp * 1.e2;
+     //    double u,v;
+     Extrema_GenLocateExtPS proj1(*S1, tol, tol);
+     proj1.Perform(pt1, SolDep(1), SolDep(2));
+@@ -1510,12 +1568,17 @@
+       */
+     }
+ 
++    double tol = tolesp * 1.e2;
++    if (ChFi3d_TangentGuess(TangentEdges(), TgF, TgL))
++    {
++      ChFi3d_TangentIntoFace(S1, I1, ptgui, aDist1, SolDep(1), SolDep(2), tol, TgF);
++      ChFi3d_TangentIntoFace(S2, I2, ptgui, aDist2, SolDep(3), SolDep(4), tol, TgL);
++    }
+     temp = (TgF.XYZ()).Multiplied(aDist1);
+     pt1.SetXYZ((ptgui.XYZ()).Added(temp));
+     temp = (TgL.XYZ()).Multiplied(aDist2);
+     pt2.SetXYZ((ptgui.XYZ()).Added(temp));
+ 
+-    double tol = tolesp * 1.e2;
+     //    double u,v;
+ 
+     Extrema_GenLocateExtPS proj1(*S1, tol, tol);
+@@ -1584,19 +1647,27 @@
+       TgL.Reverse();
+     }
+ 
+-    temp = (TgF.XYZ()).Multiplied(dis1);
+-    pt1.SetXYZ((ptgui.XYZ()).Added(temp));
+-
+     double dis2, tmpcos, tmpsin;
+     tmpcos = TgF.Dot(TgL);
+     tmpsin = sqrt(1. - tmpcos * tmpcos);
+ 
+     dis2 = dis1 / (tmpcos + tmpsin / tan(angle));
+ 
++    double tol = tolesp * 1.e2;
++    if (ChFi3d_TangentGuess(TangentEdges(), TgF, TgL))
++    {
++      // (Across a tangent edge the faces are in line: the bevel's leg on
++      // the second face its first leg's length.)
++      dis2 = std::abs(dis1);
++      ChFi3d_TangentIntoFace(S1, I1, ptgui, dis1, SolDep(1), SolDep(2), tol, TgF);
++      ChFi3d_TangentIntoFace(S2, I2, ptgui, dis2, SolDep(3), SolDep(4), tol, TgL);
++    }
++    temp = (TgF.XYZ()).Multiplied(dis1);
++    pt1.SetXYZ((ptgui.XYZ()).Added(temp));
++
+     temp = (TgL.XYZ()).Multiplied(dis2);
+     pt2.SetXYZ((ptgui.XYZ()).Added(temp));
+ 
+-    double tol = tolesp * 1.e2;
+     //      double u,v;
+     Extrema_GenLocateExtPS proj1(*S1, tol, tol);
+     proj1.Perform(pt1, SolDep(1), SolDep(2));

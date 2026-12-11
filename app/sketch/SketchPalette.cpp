@@ -22,8 +22,10 @@
 #include <QPixmap>
 #include <QPoint>
 #include <QAbstractButton>
+#include <QPalette>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStyleOptionButton>
@@ -63,6 +65,37 @@
 
 namespace mitcad::sketch {
 namespace {
+
+// What the sketch lies on, beside the title (mitcad#4296): one line cut
+// with "…" to the room the title row leaves, the whole line in its
+// tooltip. It asks for no width and no row of its own, so a long line
+// makes the palette neither wider nor taller (the Create buttons stay
+// where the UI tests and the eye find them).
+class PlaneLine : public QLabel {
+public:
+  PlaneLine() {
+    setTextFormat(Qt::PlainText);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  }
+  void setFullText(const QString& text) {
+    m_full = text;
+    setToolTip(text);
+    showElided();
+  }
+  QSize sizeHint() const override { return {0, QLabel::sizeHint().height()}; }
+  QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
+
+protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QLabel::resizeEvent(event);
+    showElided();
+  }
+
+private:
+  void showElided() { setText(fontMetrics().elidedText(m_full, Qt::ElideRight, std::max(0, width()))); }
+
+  QString m_full;
+};
 
 // A titled section of the palette: a group box; in a floating card a flat
 // caption (semibold, small, subdued) over the widgets, without a frame.
@@ -274,7 +307,20 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   m_status->setOpenExternalLinks(false);
   m_status->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
   connect(m_status, &QLabel::linkActivated, this, [this](const QString&) { selectConflicts(); });
-  layout->addWidget(m_title);
+  // What the sketch lies on (mitcad#4296), on the title's row after the
+  // sketch's name (PlaneLine): a row of its own under the title made the
+  // palette taller and pushed the Create buttons partly out of a short
+  // card's sight.
+  m_plane = new PlaneLine;
+  m_plane->setObjectName(QStringLiteral("palettePlane"));
+  m_plane->hide();
+  {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(m_title);
+    row->addWidget(m_plane, 1);
+    layout->addLayout(row);
+  }
   // Show Unconstrained at the status's right (mitcad#2026, GitHub
   // mitcad/Mitcad#413): the curves and points that are not fully
   // constrained selected, as the command of the same name does. On the
@@ -1314,6 +1360,21 @@ void SketchPalette::refreshTitle() {
                             .arg(secondary.alpha());
   m_title->setText(tr("<b>Sketch Palette</b> <span style='color:%2'>%1</span>")
                        .arg(m_c.model().name.toHtmlEscaped(), color));
+  // What the sketch lies on (mitcad#4296), in the title's subdued colour;
+  // a plane or face that is gone in the warning colour.
+  const SketchPlaneText plane = m_planeText && m_c.isActive() ? m_planeText(m_c.uid()) : SketchPlaneText();
+  QPalette planeColors = m_plane->palette();
+  planeColors.setColor(QPalette::WindowText, plane.lost ? warningColor(palette()) : secondary);
+  m_plane->setPalette(planeColors);
+  static_cast<PlaneLine*>(m_plane)->setFullText(plane.text);
+  m_plane->setVisible(!plane.text.isEmpty());
+  const QString line = plane.text.isEmpty() ? QString() : QStringLiteral("%1: %2").arg(m_c.model().name, plane.text);
+  if (line != m_loggedPlane) {
+    m_loggedPlane = line;
+    if (!line.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette sketch plane: %1").arg(line);
+    }
+  }
 }
 
 void SketchPalette::refresh() {
@@ -1745,7 +1806,7 @@ void SketchPalette::logRows() const {
            m_construction, m_signed, m_grid, m_extensions, m_dimensions, m_constraints, m_points, m_profiles,
            m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText, m_lookAt,
            m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
-           m_symbolFilterClear}) {
+           m_symbolFilterClear, m_title, m_plane}) {
     check(row, view);
   }
   for (const QCheckBox* box : std::as_const(m_autoChecks)) {

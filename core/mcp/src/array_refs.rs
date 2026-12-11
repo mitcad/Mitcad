@@ -590,4 +590,33 @@ mod tests {
         ];
         assert_eq!(resolved(&fillet, 1, &results).unwrap()["a"], "c3");
     }
+
+    /// An open spline's result names its ends (mitcad#4247): `s.start` and
+    /// `s.end` take them; a closed spline's has none, and `s.end` is refused.
+    #[test]
+    fn a_splines_ends_are_taken_by_name_and_a_closed_ones_are_refused() {
+        let entries = [
+            json!({"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [10, 8], [20, 0]],
+                   "as": "s"}),
+            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": {"ref": "s.end"},
+                   "end": {"ref": "s.start"}}),
+        ];
+        assert_eq!(refs(&entries), Ok(()));
+        let open = json!({"made": ["c4"],
+                          "inputs": {"points": ["p1", "p2", "p3"], "start": "p1", "end": "p3"}});
+        let line = resolved(&entries, 1, &[open]).unwrap();
+        assert_eq!(line["start"], "p3");
+        assert_eq!(line["end"], "p1");
+        let to_end = [
+            entries[0].clone(),
+            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": {"ref": "s.end"},
+                   "end": [20, -10]}),
+        ];
+        let closed = json!({"made": ["c4"], "inputs": {"points": ["p1", "p2", "p3"]}});
+        let error = resolved(&to_end, 1, &[closed]).unwrap_err();
+        assert!(
+            error.contains("the result of entry 0 has no end"),
+            "{error}"
+        );
+    }
 }

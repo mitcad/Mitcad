@@ -717,6 +717,10 @@ fn relocate_links(
                 for (body, link) in &mut curve.links {
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
+                // Its ends at what other components hold (mitcad#4183).
+                for (datum, link) in &mut curve.datum_links {
+                    follow(link, &BTreeSet::from([*datum]), own);
+                }
             }
             FeatureDef::SplitBody(split) => {
                 for (body, link) in &mut split.tool_links {

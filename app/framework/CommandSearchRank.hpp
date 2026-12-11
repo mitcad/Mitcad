@@ -138,4 +138,19 @@ void rememberRecentListCommand(const QString& id);
 Listing listRecent(const std::vector<Candidate>& candidates, const QString& text, const QStringList& used,
                    const QStringList& recent = {});
 
+// Recent Commands in a sketch (mitcad#4127): the commands the user started
+// while a 2D or 3D sketch was edited (also over a sketch command's panel),
+// the newest first, each once, at most kRecentCommandList, kept in the
+// local settings ("recentSketchCommands", their ids), apart from the
+// model's list above, which stays as it is. Recent Commands opened in a
+// sketch lists these instead of the model's.
+// Whether a start that MainWindow::trigger takes goes into it: in sketch
+// editing, not Command Search and not Recent Commands themselves, and not
+// Finish Sketch (sketch.finish), which ends every sketch and would head
+// the next one's list.
+bool recordsRecentSketchStart(const QString& id, bool sketchEditing);
+QStringList recentSketchCommandList();
+// Puts a command just started in a sketch first in the settings' list.
+void rememberRecentSketchCommand(const QString& id);
+
 } // namespace mitcad::search

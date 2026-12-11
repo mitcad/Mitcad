@@ -208,7 +208,7 @@ ui_expect_new "Browser selected: Root/Construction/Datum" "Find in Browser"
 ui_mark
 ui_step "double-click Extrude1"          ui_double_click_logged "Timeline Extrude1"
 ui_expect_new "Editing F2 with Extrude" "editing Extrude1"
-ui_step "type 20"                        xdotool type --delay 40 "20"
+ui_step "type 20"                        ui_type_in "Panel Extrude input distance" "20"
 ui_expect_new "Preview Extrude: ok" "previewed"
 ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Edited F2" "edited"
