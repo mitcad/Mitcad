@@ -96,16 +96,42 @@
 //!   there, and the occurrences of the path above the part are made
 //!   flexible before the set is added, so that its solve moves the part
 //!   inside them and not the whole copy.
+//! - **Parts inside a copy where the file has them (mitcad#4305).** The
+//!   copy starts a part that the design's captured positions place inside
+//!   it where they leave it at the end; a row that does not hold there is
+//!   first measured with the part where the file has it inside at the
+//!   item ([`At::Inside`]: its last captured placement up to the item,
+//!   else where its document stores it), then as above *(the frame
+//!   assembly's relationship between a profile and a T-nut inside an
+//!   inserted belt idler, measured with the T-nut where the last captured
+//!   position has it, 43.08 mm off and turned over)*.
+//! - **Occurrences the file puts back (mitcad#4303).** The file's solve at
+//!   a relationship item may drop what the last captured position before it
+//!   moved: it then records the occurrences at the item where it had them
+//!   before that captured position, turned as then or as right before the
+//!   item (`Captures::put_back`). MitCad's solves
+//!   keep a captured position's moves (`commands.md`, "Later solves leave
+//!   rows moved off where the Move put them"), and where every row on them
+//!   leaves the direction of the move free, no row tells the two places
+//!   apart. Where the replay has such occurrences elsewhere, a
+//!   `capture_position` of the item puts them where the file has them, and
+//!   then the set is added; where the set does not come in so (or others
+//!   would move with them), both are taken back and the item is replayed
+//!   without it. An occurrence a row names whose next placement in the
+//!   file is such a putting back may end, as before a captured position
+//!   (mitcad#4233), wherever the set's rows hold.
 //! - **Tangent relationships.** A `tangent` row between the planar,
 //!   cylindrical or spherical faces of the sides' components that the
 //!   file's points lie on (`flip` where the bodies touch inside), added as
 //!   a set is; else left out with the reason (MitCad's tangent rows take
 //!   only those faces).
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
 use mitcad_dump::{Reference as ParamRef, TimelineItem};
-use mitcad_model::assembly::inverse;
+use mitcad_model::assembly::{inverse, matrix_rows};
 use mitcad_model::constraints::{Geo, RowReference};
 use mitcad_model::datum::{CurveGeometry, Datum, DatumPoint, SurfaceGeometry};
 use mitcad_model::features::{FrameOverride, GeomRef};
@@ -235,6 +261,12 @@ pub enum At {
     After,
     Next,
     End,
+    /// As `After`, with each part inside a copy of another document where
+    /// the file has it inside at the item (mitcad#4305,
+    /// [`Captures::inside_after`]).
+    ///
+    /// [`Captures::inside_after`]: mitcad_import_replay::captures::Captures::inside_after
+    Inside,
 }
 
 /// A row's reference (`Reference::origin`) as the model checks it: the
@@ -296,6 +328,37 @@ fn negated(v: &Value) -> Value {
 pub trait Relationships<K: ImportKernel> {
     /// A relationship item: its constraints as one constraint set.
     fn relationship_item(&mut self, at: usize, index: i64, item: &TimelineItem);
+
+    /// The occurrences the file puts back at the relationship item at
+    /// `index` where it had them before the last captured position, each
+    /// with that placement in its parent, where the replay has them
+    /// elsewhere (mitcad#4303, [`Captures::put_back`]).
+    ///
+    /// [`Captures::put_back`]: mitcad_import_replay::captures::Captures::put_back
+    fn put_back(&self, index: i64) -> Vec<(OccurrenceUid, Transform)>;
+
+    /// Puts `back` there by a captured position of the item (one per
+    /// component they are placed in); its features where every one is
+    /// there and nothing else moved, else None (the caller takes them
+    /// back).
+    fn capture_back(
+        &mut self,
+        item: &TimelineItem,
+        index: i64,
+        back: &[(OccurrenceUid, Transform)],
+    ) -> Option<Vec<mitcad_model::FeatureUid>>;
+
+    /// The relationship item's constraint set (see the module
+    /// documentation), after the captured positions `captured` of the item
+    /// that put `back` occurrences back (mitcad#4303; none: `(&[], 0)`).
+    /// Whether the set came in.
+    fn relationship_set(
+        &mut self,
+        at: usize,
+        index: i64,
+        item: &TimelineItem,
+        captured: (&[mitcad_model::FeatureUid], usize),
+    ) -> bool;
 
     /// A row's definition in its component, or why it is left out; the
     /// item is at timeline index `index`. With `next`, a side inside a
@@ -371,7 +434,9 @@ pub trait Relationships<K: ImportKernel> {
     /// [`Captures::next_step`]), and a part inside a copy of another
     /// document where the design's captured positions next place it inside
     /// (mitcad#4041, [`Captures::next_in_copy`]); at [`At::End`], each where
-    /// the file places it at the end of its timeline (mitcad#4233).
+    /// the file places it at the end of its timeline (mitcad#4233); at
+    /// [`At::Inside`], as right after the item with each part inside a copy
+    /// where the file has it inside then (mitcad#4305).
     ///
     /// [`Captures::next_step`]: mitcad_import_replay::captures::Captures::next_step
     /// [`Captures::next_in_copy`]: mitcad_import_replay::captures::Captures::next_in_copy
@@ -456,6 +521,105 @@ fn make_flexible<K: ImportKernel>(importer: &mut Importer<'_, K>, rows: &[&(usiz
 
 impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
     fn relationship_item(&mut self, at: usize, index: i64, item: &TimelineItem) {
+        // Occurrences the file puts back at the item where it had them
+        // before the last captured position (mitcad#4303): a captured
+        // position of the item puts them there before its set. Where the
+        // set does not come in so, the item is replayed without it.
+        let back = self.put_back(index);
+        if !back.is_empty() {
+            let depth = self.doc.undo_depth();
+            let kept = (
+                self.report.relationships.clone(),
+                self.report.items[at].clone(),
+            );
+            if let Some(captured) = self.capture_back(item, index, &back)
+                && self.relationship_set(at, index, item, (&captured, back.len()))
+            {
+                return;
+            }
+            self.undo_to(depth);
+            self.report.relationships = kept.0;
+            self.report.items[at] = kept.1;
+        }
+        self.relationship_set(at, index, item, (&[], 0));
+    }
+
+    fn put_back(&self, index: i64) -> Vec<(OccurrenceUid, Transform)> {
+        let a = self.doc.assembly();
+        a.occurrences
+            .iter()
+            .filter(|o| !o.grounded && o.pattern.is_none())
+            .filter_map(|o| {
+                let t = self.captures.put_back(o.uid, index)?;
+                let now = self.doc.placement(o.uid)?;
+                (!same_place(&now, &t)).then_some((o.uid, t))
+            })
+            .collect()
+    }
+
+    fn capture_back(
+        &mut self,
+        item: &TimelineItem,
+        index: i64,
+        back: &[(OccurrenceUid, Transform)],
+    ) -> Option<Vec<mitcad_model::FeatureUid>> {
+        let before = self.placements();
+        let mut groups: BTreeMap<ComponentUid, Vec<Value>> = BTreeMap::new();
+        for (o, t) in back {
+            let Some(parent) = self.doc.assembly().occurrence(*o).map(|x| x.parent) else {
+                continue;
+            };
+            groups
+                .entry(parent)
+                .or_default()
+                .push(json!({"occurrence": o.to_string(), "transform": matrix_rows(t)}));
+        }
+        let mut uids = Vec::new();
+        for (component, positions) in groups {
+            let def = json!({"type": "capture_position", "positions": positions});
+            match self.add_in(&def, item.name(), component) {
+                Ok(uid) => uids.push(uid),
+                Err(e) => {
+                    if mitcad_import_replay::tracing() {
+                        eprintln!("import: item {index}: the occurrences put back: {e}");
+                    }
+                    return None;
+                }
+            }
+        }
+        // Each where the file has it after the item, and nothing else moved
+        // (a rigid group would carry others along).
+        let placed = back
+            .iter()
+            .all(|(o, t)| self.doc.placement(*o).is_some_and(|p| same_place(&p, t)))
+            && before.iter().all(|(u, b)| {
+                back.iter().any(|(o, _)| o == u)
+                    || self.doc.placement(*u).is_some_and(|p| same_place(&p, b))
+            });
+        if mitcad_import_replay::tracing() {
+            let a = self.doc.assembly();
+            let names: Vec<String> = back.iter().map(|(o, _)| a.occurrence_name(*o)).collect();
+            eprintln!(
+                "import: item {index}: the file puts back {} where it had them before the last \
+                 captured position: {}",
+                names.join(", "),
+                if placed {
+                    "a captured position of the item places them there"
+                } else {
+                    "others moved with them"
+                }
+            );
+        }
+        placed.then_some(uids)
+    }
+
+    fn relationship_set(
+        &mut self,
+        at: usize,
+        index: i64,
+        item: &TimelineItem,
+        (captured, back): (&[mitcad_model::FeatureUid], usize),
+    ) -> bool {
         let d = detail(item);
         let rows = d["rows"].as_array().cloned().unwrap_or_default();
         self.report.relationships.rows += rows.len();
@@ -464,7 +628,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 .relationships
                 .skipped("its constraints were not decoded");
             self.note(at, Outcome::Skipped, "its constraints were not decoded");
-            return;
+            return false;
         }
         // The rows' occurrences, to start where the file has them at the
         // item where the set does not hold where they are (mitcad#4040).
@@ -510,7 +674,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         }
         let Some(component) = component else {
             self.note(at, Outcome::Skipped, reasons.join("; "));
-            return;
+            return false;
         };
         // All rows, else as many as hold together (in order).
         let name = item.name();
@@ -576,7 +740,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         }
         let Some(uid) = uid else {
             self.note(at, Outcome::Skipped, reasons.join("; "));
-            return;
+            return false;
         };
         let r = &mut self.report.relationships;
         r.sets += 1;
@@ -596,6 +760,20 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             );
         }
         notes.extend(reasons.iter().cloned());
+        // The occurrences the file puts back where they were before the
+        // last captured position (mitcad#4303).
+        match back {
+            0 => {}
+            1 => notes.push(
+                "the file puts an occurrence back where it was before the captured position \
+                 before the item: a captured position of the item places it there"
+                    .to_owned(),
+            ),
+            n => notes.push(format!(
+                "the file puts {n} occurrences back where they were before the captured \
+                 position before the item: a captured position of the item places them there"
+            )),
+        }
         let def = set(&kept);
         // The rows' kinds, sides and values are the file's; the flip of a
         // row and the sign of an offset are chosen by where the file places
@@ -603,10 +781,13 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         let candidate = Candidate::new(def)
             .with_note(notes.join("; "))
             .with_provenance(InputProvenance::Inferred);
-        self.accepted(at, index, &[uid], &candidate, None);
+        let mut uids = vec![uid];
+        uids.extend_from_slice(captured);
+        self.accepted(at, index, &uids, &candidate, None);
         if fixed > 0 || kept.len() < rows.len() {
             self.report.items[at].outcome = Outcome::Partial;
         }
+        true
     }
 
     fn relation_row(
@@ -887,24 +1068,37 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                             || self.captures.next_in_copy(*o, index).is_some()
                     })
                 });
+                // A part inside a copy of another document that the
+                // design's captured positions place inside: the copy starts
+                // it where they leave it at the end, so where the row does
+                // not hold there it is measured where the file has the part
+                // inside at the item (its last captured placement up to the
+                // item, else where its document stores it; mitcad#4305).
+                let inside = [&sides[a].path, &sides[b].path].iter().any(|p| {
+                    p.iter()
+                        .any(|o| self.captures.inside_after(*o, index).is_some())
+                });
                 let more = match measured(At::After) {
                     Ok(more) => more,
-                    Err(why) if unrecorded => {
-                        let more = measured(At::Next).map_err(|_| why)?;
-                        // Held only with a part inside a copy where the file
-                        // next places it inside: the set moves that part
-                        // inside the copy's occurrence, as the file's
-                        // relationship does.
-                        for side in &sides {
-                            for o in self.moved_inside(&side.path, index) {
-                                if !flex.contains(&o) {
-                                    flex.push(o);
+                    Err(why) => match inside.then(|| measured(At::Inside).ok()).flatten() {
+                        Some(more) => more,
+                        None if unrecorded => {
+                            let more = measured(At::Next).map_err(|_| why)?;
+                            // Held only with a part inside a copy where the
+                            // file next places it inside: the set moves that
+                            // part inside the copy's occurrence, as the
+                            // file's relationship does.
+                            for side in &sides {
+                                for o in self.moved_inside(&side.path, index) {
+                                    if !flex.contains(&o) {
+                                        flex.push(o);
+                                    }
                                 }
                             }
+                            more
                         }
-                        more
-                    }
-                    Err(why) => return Err(why),
+                        None => return Err(why),
+                    },
                 };
                 // The row holds where the file places the occurrences at
                 // its end too, the same way (mitcad#4233: `add_held` may
@@ -1279,6 +1473,15 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                         .and_then(|i| self.captures.placement_after(a, *o, i))
                         .or_else(|| self.captures.next_in_copy(*o, index))
                         .or_else(|| self.captures.placement_after(a, *o, index))
+                        .or_else(|| self.doc.placement(*o))
+                        .unwrap_or(Transform::IDENTITY);
+                    t.after(&at)
+                }),
+                At::Inside => path.iter().fold(Transform::IDENTITY, |t, o| {
+                    let at = self
+                        .captures
+                        .placement_after(a, *o, index)
+                        .or_else(|| self.captures.inside_after(*o, index))
                         .or_else(|| self.doc.placement(*o))
                         .unwrap_or(Transform::IDENTITY);
                     t.after(&at)

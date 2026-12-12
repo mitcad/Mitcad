@@ -20,8 +20,19 @@
 # a center row on the plane that halves the faces' angle, the two sides on
 # the mirrored faces. With the sets that move a part inside an inserted
 # occurrence's copy (mitcad#4041), one of the two relationships on the
-# mirrored bearings after a captured position also comes in; the other one
-# is left out (mitcad#4303). Skipped when the design is not there.
+# mirrored bearings after a captured position also comes in.
+#
+# mitcad#4303: a captured position slides both bearing housings and the
+# threaded rods in them 20.13 mm along their profiles (a direction every
+# row on them leaves free); the next relationship puts a mirrored bearing
+# on a moved rod, and the file's solve at the one after it has them all
+# back where they were before the captured position. Before, one of the
+# two relationships putting the mirrored bearings on the rods was left out
+# (it moved its bearing 20.13 mm from where it ends) and the rods ended
+# 20.13 mm from where the file has them; now that item comes in with a
+# captured position putting the five occurrences back, and both
+# relationships come in: 26 parametric, 24 skipped, 38 of 38 rows.
+# Skipped when the design is not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-mirrored-assembly-test.cmake
 
@@ -74,20 +85,28 @@ if(NOT out MATCHES "documents referred to: 5 linked from their files, 0 not")
   string(REGEX MATCH "documents referred to:[^\n]*" found "${out}")
   string(APPEND failed "\n  the documents: ${found}")
 endif()
-if(NOT out MATCHES "50 timeline items: 25 parametric, 0 partial, 0 fallback, 25 skipped")
+if(NOT out MATCHES "50 timeline items: 26 parametric, 0 partial, 0 fallback, 24 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" found "${out}")
   string(APPEND failed "\n  the summary: ${found}")
 endif()
-if(NOT out MATCHES "relationships: 17 constraint sets, 37 of 38 constraints as rows \\(0 sides on fixed geometry")
+if(NOT out MATCHES "relationships: 18 constraint sets, 38 of 38 constraints as rows \\(0 sides on fixed geometry")
   string(REGEX MATCH "relationships:[^\n]*" found "${out}")
   string(APPEND failed "\n  the relationships: ${found}")
 endif()
-foreach(item MirrorComponent1 GeometricRelationship6 GeometricRelationship13 GeometricRelationship16)
+foreach(item MirrorComponent1 GeometricRelationship6 GeometricRelationship12
+    GeometricRelationship13 GeometricRelationship15 GeometricRelationship16)
   if(NOT out MATCHES "${item} +[A-Za-z]+ +parametric")
     string(REGEX MATCH "[^\n]*${item} [^\n]*" found "${out}")
     string(APPEND failed "\n  ${item}: ${found}")
   endif()
 endforeach()
+# mitcad#4303: the file puts the two bearing housings, the two rods and
+# the first mirrored bearing back where they were before the captured
+# position at GeometricRelationship13.
+if(NOT out MATCHES "GeometricRelationship13 +[A-Za-z]+ +parametric[^\n]*puts 5 occurrences back")
+  string(REGEX MATCH "[^\n]*GeometricRelationship13 [^\n]*" found "${out}")
+  string(APPEND failed "\n  the occurrences put back: ${found}")
+endif()
 # The mirror's three features in each of the six new components with
 # bodies.
 string(REGEX MATCHALL "MirrorComponent1 \\(mirror\\): ok" mirrors "${out}")

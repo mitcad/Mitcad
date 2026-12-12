@@ -9,8 +9,11 @@
 #include <QCursor>
 #include <QPixmap>
 #include <QPoint>
+#include <QPointF>
 #include <QRect>
 #include <QString>
+
+class QPainter;
 
 namespace mitcad {
 
@@ -122,20 +125,52 @@ struct ViewCursorState {
   // The sketch tool's next pick makes construction geometry (mitcad#3652):
   // the precision cursor's construction badge.
   bool construction = false;
-  // Preferences › Display › Sketch pen pointer (mitcad#3911, on by
-  // default): off, a sketch being edited shows the idle arrow of the
-  // chosen contrast instead of the pen.
-  bool sketchPen = true;
+  // Preferences › Display › Sketch pen pointer (mitcad#3911, off by
+  // default since mitcad#4442): on, a sketch being edited shows the pen
+  // instead of the idle arrow of the chosen contrast.
+  bool sketchPen = false;
+  // Preferences › Display › Sketch precision cross (mitcad#4442, off by
+  // default): on, a sketch tool shows its precision cross; off, the idle
+  // arrow of the chosen contrast (never Qt's CrossCursor), its badges drawn
+  // beside it by the sketch overlay (paintPointerBadges).
+  bool sketchCross = false;
 };
 // The 3D view's cursor for `state` on a screen of ratio `dpr`: in a sketch
-// tool its precision cursor (high-contrast with the preference, with the
-// construction badge while `construction`, mitcad#3652); else the
-// hand while one is shown, the move cursor over a body a drag would move,
-// in a sketch being created or edited the pen (high-contrast with the
-// preference; only while `sketchPen`, mitcad#3911), and otherwise the arrow: the system's, or with the
-// preference the high-contrast arrow. The hand and the move cursor stay
-// the system's.
+// tool its precision cursor while `sketchCross` (high-contrast with the
+// preference, with the construction badge while `construction`,
+// mitcad#3652), without it the arrow below (mitcad#4442); else the hand
+// while one is shown, the move cursor over a body a drag would move, in a
+// sketch being created or edited the pen (high-contrast with the
+// preference; only while `sketchPen`, mitcad#3911), and otherwise the
+// arrow: the system's, or with the preference the high-contrast arrow. The
+// hand and the move cursor stay the system's.
 QCursor viewCursor(const ViewCursorState& state, qreal dpr);
+
+// A sketch tool's badges beside the arrow (mitcad#4442), when Sketch
+// precision cross is off: the tool's icon on its light plate and, while
+// the tool's next pick makes construction geometry, the Construction
+// badge right of it, drawn as the precision cross draws them (the same
+// 12 px plates at the standard size, `scale` times larger with a larger
+// system pointer). They sit above right of the arrow's hot spot: clear of
+// the arrow's picture (which lies below right of its tip, up to 2 times
+// the standard size), of the typed value fields and the auto constraints'
+// marks (below right), of the inferred constraint glyph (above left) and of
+// the 3D sketch's hover text (below right).
+struct PointerBadgeLayout {
+  // In logical pixels from the hot spot; `construction` empty without it.
+  QRect badge;
+  QRect construction;
+};
+PointerBadgeLayout pointerBadgeLayout(qreal scale = 1.0, bool construction = false);
+// The badges' picture at device pixel ratio `dpr` (drawn at that ratio),
+// its top left at the layout's `badge` top left; a null pixmap when there
+// is nothing to show (no known icon and no construction badge).
+QPixmap pointerBadgesPixmap(const QString& toolIcon, qreal dpr, qreal scale = 1.0, bool construction = false);
+// Paints the badges for the arrow whose hot spot is at `hotSpot` (the
+// painter's logical coordinates, the pointer's position over the view) at
+// the system's pointer size and the painter's device ratio; cached by
+// icon, ratio and the construction badge.
+void paintPointerBadges(QPainter& painter, const QPointF& hotSpot, const QString& toolIcon, bool construction);
 
 // The system's pointer size against the standard one, where it can be
 // read: XCURSOR_SIZE on Linux (24 standard), the pointer size of Windows'

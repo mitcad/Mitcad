@@ -51,6 +51,7 @@
 //! of these keys as the slicer's text.
 
 mod bambu;
+pub use bambu::STALE_PRESET;
 /// The slicer version the 3MF project files name, for tests (mitcad#777).
 #[cfg(any(test, feature = "testing"))]
 pub use bambu::version as bambu_version;
@@ -656,10 +657,51 @@ pub struct ExportOutput {
     /// values it does not share with the other parts.
     pub own_values: Vec<usize>,
     pub warnings: Vec<String>,
+    /// The warnings of `warnings` about slicer keys (mitcad#4397), with
+    /// their keys as data.
+    pub keyed_warnings: Vec<KeyedWarning>,
     /// The filament changes and pauses written (mitcad#1596).
     pub layer_events: Vec<WrittenEvent>,
     /// Geometry only or a print project (mitcad#2008).
     pub delivery: Delivery,
+}
+
+/// A warning of a slicer's export about the slicer's keys (mitcad#4397,
+/// `docs/ui-conventions.md` "What a text says"): `text` is the warning as
+/// the export's `warnings` give it to agents, which names the keys;
+/// `message` says the same in plain words without them, and `keys` are
+/// the keys it is about, which the application shows by their plain names
+/// and counts where they have none, never as raw keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyedWarning {
+    pub text: String,
+    pub message: String,
+    pub keys: Vec<String>,
+}
+
+/// At most this many keys are named in a [`KeyedWarning`]'s `text`; the
+/// rest are counted (its `keys` has them all).
+const NAMED_KEYS: usize = 8;
+
+impl KeyedWarning {
+    /// A warning about `keys`, its text for agents the keys (the first
+    /// [`NAMED_KEYS`], then how many more) before the message.
+    pub(crate) fn new(keys: Vec<String>, message: String) -> Self {
+        let mut named = keys
+            .iter()
+            .take(NAMED_KEYS)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        if keys.len() > NAMED_KEYS {
+            named.push_str(&format!(" and {} more", keys.len() - NAMED_KEYS));
+        }
+        Self {
+            text: format!("{named}: {message}"),
+            message,
+            keys,
+        }
+    }
 }
 
 /// A part of an export: its name, settings, number of triangles and of

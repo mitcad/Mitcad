@@ -103,3 +103,21 @@ mod finish_symbol_tests;
 // Snap to Grid: views on the sheet's grid, annotations on their view's
 // (mitcad#4137).
 mod grid_snap_tests;
+// Tangent Near and Tangent Far of circles and arcs for a dimension from a
+// straight edge (mitcad#4285).
+mod tangent_tests;
+// The ends of center marks' lines and of centerlines as a dimension's
+// points (mitcad#4289).
+mod center_end_tests;
+// Auto on the two outlines of a round face seen from the side: its
+// diameter, written with Ø (mitcad#4356).
+mod round_outline_tests;
+// A drawing's View Label Height for its views' labels and their section
+// and detail letters (mitcad#4360).
+mod label_height_tests;
+// Edges a detail view's circle cuts: dimensions from the ends it draws and
+// the points where it cuts them (mitcad#4411).
+mod detail_cut_tests;
+// A drawing's Extension Line Gap and extension lines from a marked hole
+// centre (mitcad#4359).
+mod extension_gap_tests;

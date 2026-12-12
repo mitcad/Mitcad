@@ -361,7 +361,8 @@ fn an_edge_end_and_a_sketch_curve_end_are_joined_and_stray_links_refused() {
         .unwrap_err()
         .to_string();
     assert!(
-        refused.contains("a blend curve joins ends of sketch curves or model edges"),
+        refused
+            .contains("a blend curve joins ends of sketch curves, model edges or curve features"),
         "{refused}"
     );
 }

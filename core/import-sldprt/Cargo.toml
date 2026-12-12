@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-import-sldprt"
+description = "The .sldasm import's mates as joints of the model, on any geometry kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_import_sldprt"
+
+[dependencies]
+mitcad-model.workspace = true
+# The .sldprt/.sldasm reader (mitcad#2929): the mates, their sides and the
+# stored faces their records name.
+mitcad-sldprt = { path = "../sldprt" }
+# The stored bodies' faces in the neutral B-rep model.
+mitcad-asm = { path = "../asm" }
+serde_json.workspace = true

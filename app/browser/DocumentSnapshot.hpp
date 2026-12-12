@@ -282,6 +282,9 @@ struct DocumentSnapshot {
     // numbers (empty: none or a face); printBedError says why it cannot be
     // used, as for a face.
     QVector<double> printDown;
+    // A grain direction of its own (mitcad#4366, the `bodies` query's
+    // `grain_own`): its wood textures run along a chosen direction.
+    bool ownGrain = false;
     // Bindings (mitcad#800): the expressions its appearance, material and
     // visibility follow (empty: none), its faces' ({face: expression}),
     // and why one gives no value.
@@ -409,6 +412,11 @@ struct DocumentSnapshot {
   // operation's setup).
   QJsonArray camSetups;
   QJsonArray camMachines;
+  // Mounted components whose holes are out of date (mitcad#4374, the
+  // build_mounts query: a later step moved the component): the component's
+  // uid, the model's message in words. Their rows are marked and their
+  // menu offers Bring the Holes Along.
+  QHash<QString, QString> staleMounts;
   // The design's tools whose machine's crib has other values (Tool
   // Library…'s "crib changed"), by machine id: set by the window, which
   // reads the crib files only when the design's machines change or a

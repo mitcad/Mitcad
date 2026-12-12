@@ -4,11 +4,15 @@
 // conical one, or projected onto any face (mitcad#1091). A wrap can be moved
 // from where the sketch puts it (mitcad#1259): Along Axis, Around and
 // Rotation, each with a handle in the view. Taper Angle (mitcad#1547) tilts
-// the walls from the face's normals, with a ring in the view.
+// the walls from the face's normals, with a ring in the view. Profiles of
+// a sketch on a curved face take the offsets too, moved on that face
+// (mitcad#4312).
 #include <cmath>
+#include <exception>
 #include <optional>
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -43,6 +47,40 @@ bool wrappable(const Selection& face) {
 // Whether the profiles are wrapped: a cylinder or a cone with Wrap chosen.
 bool wraps(const CommandState& state) {
   return wrappable(state.items(QStringLiteral("face"))) && state.choice(QStringLiteral("method")) != kProjection;
+}
+
+// Profiles of a sketch on a curved face (mitcad#1768), which the model
+// embosses on that face, no face of the panel's: the `sketch` query's
+// `surface`, kept in the state as the profiles change.
+const QString kCurvedProfile = QStringLiteral("curved_profile");
+
+bool onCurvedFace(const Selection& profiles, const CommandContext& context) {
+  for (const SelectionItem& item : profiles) {
+    if (item.kind != SelectKind::Profile) {
+      continue;
+    }
+    try {
+      return context
+          .queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), item.owner}})
+          .value(QStringLiteral("surface"))
+          .isObject();
+    } catch (const std::exception&) {
+      return false; // a sketch just taken back
+    }
+  }
+  return false;
+}
+
+void followCurvedProfile(CommandState& state, const CommandContext& context) {
+  state.setChecked(kCurvedProfile, onCurvedFace(state.items(QStringLiteral("profiles")), context));
+}
+
+// Whether Along Axis, Around and Rotation apply: profiles wrapped onto a
+// picked cylinder or cone, or embossed on the curved face their sketch
+// lies on (mitcad#4312: a general cone's or cylinder's too, moved in the
+// development).
+bool offsetsApply(const CommandState& state) {
+  return wraps(state) || (state.checked(kCurvedProfile) && state.items(QStringLiteral("face")).isEmpty());
 }
 
 // Whether the profiles are projected: a face that is neither planar,
@@ -295,7 +333,8 @@ QString taperText(const CommandState& state) {
 // The offsets for the log: ", along axis 10, around 90 deg, rotation 0
 // deg"; empty without any.
 QString offsetsText(const CommandState& state) {
-  if (!wraps(state) || !(offsetGiven(state, kAlong) || offsetGiven(state, kAround) || offsetGiven(state, kRotation))) {
+  if (!offsetsApply(state) ||
+      !(offsetGiven(state, kAlong) || offsetGiven(state, kAround) || offsetGiven(state, kRotation))) {
     return QString();
   }
   return QStringLiteral(", along axis %1, around %2 deg, rotation %3 deg")
@@ -319,18 +358,26 @@ CommandDef embossCommand(const CommandContext& context) {
       // A click on a sketch curve, an open spline or any other, takes
       // nothing and says why in the status bar (mitcad#2730): Emboss raises
       // areas, and an open curve bounds none. A curve that bounds a profile
-      // passes the click to the profile behind it.
+      // passes the click to the profile behind it. A click on a text's
+      // outline takes the whole text as one profile that follows the text
+      // (mitcad#4339, wholeTextProfile); inside a letter, that region alone.
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile | SelectKind::SketchCurve,
                      1, 0)
-          .withTooltip(QObject::tr("Profiles of one sketch; a text's letters are profiles too"))
-          .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::SketchCurve; })
+          .withTooltip(QObject::tr("Profiles of one sketch; click a text's outline for the whole text"))
+          .withAccepts([](const SelectionItem& item) {
+            return item.kind != SelectKind::SketchCurve || isTextOutlinePick(item);
+          })
+          .withConvert(wholeTextProfile)
+          // Inside a letter, that letter, not the outline around it.
+          .withTextOutlinesBehindLetters()
           .withRefusedHint([](const SelectionItem& item, const CommandState&) {
             if (item.kind == SelectKind::SketchCurve) {
               return QObject::tr("Emboss raises the areas that closed curves bound: click inside one. For a wall "
                                  "along a curve, use Thin Extrude or Web.");
             }
             return QString();
-          }),
+          })
+          .withOnChange([](CommandState& state, const CommandContext& model) { followCurvedProfile(state, model); }),
       selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane"))
           .withoutMeshes(),
@@ -351,23 +398,26 @@ CommandDef embossCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("mode"), QObject::tr("Raise or Sink"), kModes, QStringLiteral("raise"))
           .withTooltip(QObject::tr("Out of the material (joined) or into it (cut)")),
       valueInput(kAlong, QObject::tr("Along Axis"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withTooltip(QObject::tr("Moves the wrapped profiles along the face's axis from where the sketch puts them"))
+          .withTooltip(QObject::tr("Moves the profiles along the face's axis; on a free-form face, along its straight lines"))
           .withManipulator(alongHandle)
-          .withVisible(wraps),
+          .withVisible(offsetsApply),
       valueInput(kAround, QObject::tr("Around"), ValueKind::Angle, QStringLiteral("0 deg"))
-          .withTooltip(QObject::tr("Turns the wrapped profiles about the face's axis"))
+          .withTooltip(QObject::tr("Turns the profiles about the face's axis; on a free-form face, the axis that fits it best"))
           .withManipulator(aroundHandle)
-          .withVisible(wraps),
+          .withVisible(offsetsApply),
       valueInput(kRotation, QObject::tr("Rotation"), ValueKind::Angle, QStringLiteral("0 deg"))
-          .withTooltip(QObject::tr("Turns the wrapped profiles on the face about their center"))
+          .withTooltip(QObject::tr("Turns the profiles on the face about their center"))
           .withManipulator(rotationHandle)
-          .withVisible(wraps),
+          .withVisible(offsetsApply),
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
           .withTooltip(QObject::tr("The bodies it joins or cuts; none: the face's body, or all"))
           .withoutMeshes()
           .withTargetScope(), // none picked: every eligible body (mitcad#3545)
   };
-  def.init = [](CommandState& state, const CommandContext& model) { newestProfile(state, model); };
+  def.init = [](CommandState& state, const CommandContext& model) {
+    newestProfile(state, model);
+    followCurvedProfile(state, model);
+  };
   def.enabled = [&context] { return hasProfiles(context) && hasBodies(context); };
 
   def.build = [](const CommandState& state, const CommandContext& model) {
@@ -384,6 +434,15 @@ CommandDef embossCommand(const CommandContext& context) {
       result.def.insert(kTaper, state.expression(kTaper));
     }
     const Selection& face = state.items(QStringLiteral("face"));
+    // On the curved face the sketch lies on (mitcad#4312), the offsets
+    // move the profiles there.
+    if (face.isEmpty() && offsetsApply(state)) {
+      for (const QString& key : {kAlong, kAround, kRotation}) {
+        if (offsetGiven(state, key)) {
+          result.def.insert(key, state.expression(key));
+        }
+      }
+    }
     if (!face.isEmpty()) {
       result.def.insert(QStringLiteral("face"), face.first().reference());
       // A cylinder or a cone takes the projection only when asked; other
@@ -416,6 +475,7 @@ CommandDef embossCommand(const CommandContext& context) {
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
+    followCurvedProfile(state, context);
     const SelectionItem face = itemOf(feature.value(QStringLiteral("face")), context);
     if (face.isValid()) {
       state.setItems(QStringLiteral("face"), {face});

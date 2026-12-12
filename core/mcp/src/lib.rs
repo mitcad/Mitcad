@@ -70,6 +70,14 @@ pub mod api_reference;
 // What each query is for, a sentence or two (mitcad#2636): the API
 // reference's query pages and model_reference's `purpose`.
 pub mod query_purposes;
+// model_import (mitcad#4405): a mesh or CAD file read into the design,
+// by path or as its bytes inline; both servers check the call here, and
+// write inline bytes to a private file with it (mitcad#4433).
+pub mod model_import;
+
+// model_export's plan (mitcad#689, mitcad#4333): the model command a call
+// runs, the same in both servers; here, where its tests run (mitcad#4444).
+pub mod export_plan;
 
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -1256,6 +1264,8 @@ fn bounded_response(response: Value) -> Value {
 mod api_reference_tests;
 #[cfg(test)]
 mod guide_tests;
+#[cfg(test)]
+mod model_import_tests;
 #[cfg(test)]
 mod reference_tests;
 #[cfg(test)]

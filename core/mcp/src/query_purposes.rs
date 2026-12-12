@@ -845,6 +845,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives the contour a lathe setup's points profile rows make, in work coordinates, or why the rows cannot make one, without changing the design.",
     ),
     (
+        "cam_holes",
+        "Lists the holes and bosses of a milling setup's bodies along its Z: their faces, centers, diameters, tops, bottoms and steps, whether through, partial, countersunk or open from the setup's side, and the groups of alike holes; with a drilling, the holes it picks and its Hole Selection adds.",
+    ),
+    (
         "cam_auto_bottom",
         "Gives the depth a milling contour or drilling operation cuts to with its Bottom left empty, and where that depth comes from, before the operation is added or changed.",
     ),
@@ -1043,6 +1047,19 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "copy_bodies",
         "Copies bodies and the visible bodies of occurrences as they are placed now, each with its shape data, name, material and appearances, for the paste_bodies command of this design or another. Nothing changes.",
+    ),
+    // Mount Component (mitcad#4345).
+    (
+        "build_mount_preview",
+        "Previews mounting a component on a BUILD profile's side: where it goes, each hole the profile gets with its size, depth and screw length, and the warnings, without changing the design.",
+    ),
+    (
+        "build_mount_holes",
+        "Lists the holes of a component's mount face with their centres and diameters (with like, those of a picked hole's size) and tells whether the component has its mount setup.",
+    ),
+    (
+        "build_mounts",
+        "Lists the mounted components with how each is mounted and whether its holes are out of date because a later step moved it.",
     ),
 ];
 

@@ -77,3 +77,11 @@ mod connector_holes_tests;
 mod connector_side_slot_tests;
 // Carriages in a rigid group across levels follow the first (mitcad#4036).
 mod carriages_across_levels_4036_tests;
+// Mount Component: any component on a profile, its holes linked into it
+// (mitcad#4345).
+mod mount_component_4345_tests;
+// Mount Component's Rivet nut holes in a tube's wall (mitcad#4373).
+mod mount_rivet_nut_4373_tests;
+// Mount Component follow-up: the slot nut of the profile's system, a
+// repeated set edited as one (mitcad#4374).
+mod mount_component_4374_tests;

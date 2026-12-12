@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "UpdateInstaller.hpp"
+#include "framework/EndRoutines.hpp"
 
 #include <cstdio>
 #include <string>
@@ -151,7 +152,8 @@ bool updateIsForThisBundle(const QSettings& settings) {
 }
 #endif
 
-// From QCoreApplication's destructor (qAddPostRoutine): the window, its
+// From QCoreApplication's destructor (addEndRoutine: qAddPostRoutine; before
+// it in a run that kept its document windows, mitcad#4344): the window, its
 // document and the session's autosave are gone by then.
 void launchStaged() {
   const std::optional<Staged> update = staged();
@@ -501,7 +503,7 @@ bool stageUpdate(const Installation& installation, const QString& file, const QS
   settings.sync();
   static bool routineAdded = false;
   if (!routineAdded) {
-    qAddPostRoutine(launchStaged);
+    addEndRoutine(launchStaged);
     routineAdded = true;
   }
   staged() = update;

@@ -14,8 +14,15 @@ publish.workspace = true
 # waiting for their code, as it must for a static library.
 [lib]
 name = "mitcad_ffi_bridges"
-# The bridge needs the C++ geometry library to link, so it is tested through
-# the application build (ctest) instead of `cargo test`.
+# No test binary (mitcad#4433): a program of this crate links only with the
+# bridges' C++ side, the geometry library and OCCT. The Rust functions the
+# C++ side calls (the `extern "Rust"` blocks) stay in every program and call
+# into C++, and the crates' test builds (core.cargo_build) must not wait for
+# the C++ build, so `cargo test` cannot link this crate. The bridges are
+# tested through the application build (ctest: the C++ bridge tests,
+# cli.*, the UI tests). Logic of its own with a unit test goes into a crate
+# below it, where the test runs (the private file of `model_import`'s inline
+# bytes: `mitcad_mcp::model_import`, core.mcp); a `#[test]` here never runs.
 test = false
 doctest = false
 
@@ -74,3 +81,6 @@ mitcad-preview = { path = "../preview" }
 # bodies and the component tree.
 mitcad-sldprt = { path = "../sldprt" }
 mitcad-xt = { path = "../xt" }
+# The .sldasm import's mates as joints, below the bridges where their tests
+# run (mitcad#4444).
+mitcad-import-sldprt = { path = "../import-sldprt" }

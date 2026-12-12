@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: MIT
+#include "CamPatterns.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include <QCoreApplication>
+#include <QRegularExpression>
+#include <QStringList>
+
+namespace mitcad::cam {
+namespace {
+
+QString tr(const char* text) { return QCoreApplication::translate("CamPatterns", text); }
+
+// A length in mm as the tooltip shows it: at most 3 decimals, no trailing
+// zeros.
+QString mm(double value) {
+  QString text = QString::number(value, 'f', 3);
+  while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
+    text.chop(1);
+  }
+  return QStringLiteral("%1 mm").arg(text);
+}
+
+// The keys a pattern keeps in the design (core/model/src/cam/pattern.rs's
+// CamPattern): the rest of a cam_setups row is worked out.
+const char* const kStored[] = {"name", "operations", "kind", "order", "skipped", "suppressed", "work_offsets"};
+
+QJsonObject stored(const QJsonObject& row) {
+  QJsonObject out;
+  for (const char* key : kStored) {
+    const QString name = QString::fromLatin1(key);
+    if (row.contains(name)) {
+      out.insert(name, row.value(name));
+    }
+  }
+  return out;
+}
+
+QJsonArray storedPatterns(const QJsonObject& setup) {
+  QJsonArray out;
+  for (const QJsonValue& row : setup.value(QStringLiteral("patterns")).toArray()) {
+    out.append(stored(row.toObject()));
+  }
+  return out;
+}
+
+bool near(double a, double b) { return std::abs(a - b) < 1e-9; }
+
+} // namespace
+
+QString patternDirectionChoice(const QJsonArray& direction) {
+  const double x = direction.at(0).toDouble(1.0);
+  const double y = direction.at(1).toDouble(0.0);
+  const double length = std::hypot(x, y);
+  if (!(length > 1e-12)) {
+    return QStringLiteral("other");
+  }
+  const double ux = x / length;
+  const double uy = y / length;
+  if (near(ux, 1.0) && near(uy, 0.0)) {
+    return QStringLiteral("x");
+  }
+  if (near(ux, 0.0) && near(uy, 1.0)) {
+    return QStringLiteral("y");
+  }
+  if (near(ux, -1.0) && near(uy, 0.0)) {
+    return QStringLiteral("-x");
+  }
+  if (near(ux, 0.0) && near(uy, -1.0)) {
+    return QStringLiteral("-y");
+  }
+  return QStringLiteral("other");
+}
+
+QJsonArray patternDirection(const QString& choice) {
+  if (choice == QStringLiteral("y")) {
+    return {0.0, 1.0};
+  }
+  if (choice == QStringLiteral("-x")) {
+    return {-1.0, 0.0};
+  }
+  if (choice == QStringLiteral("-y")) {
+    return {0.0, -1.0};
+  }
+  return {1.0, 0.0};
+}
+
+QString patternDirectionWords(const QJsonArray& direction) {
+  const QString choice = patternDirectionChoice(direction);
+  if (choice == QStringLiteral("x")) {
+    return QStringLiteral("X");
+  }
+  if (choice == QStringLiteral("y")) {
+    return QStringLiteral("Y");
+  }
+  if (choice == QStringLiteral("-x")) {
+    return QStringLiteral("−X");
+  }
+  if (choice == QStringLiteral("-y")) {
+    return QStringLiteral("−Y");
+  }
+  return QStringLiteral("[%1, %2]")
+      .arg(QString::number(direction.at(0).toDouble()), QString::number(direction.at(1).toDouble()));
+}
+
+QString patternWords(const QJsonObject& pattern) {
+  const QJsonObject kind = pattern.value(QStringLiteral("kind")).toObject();
+  const bool grid = kind.value(QStringLiteral("type")).toString() == QStringLiteral("grid");
+  const QJsonArray first = kind.contains(QStringLiteral("direction")) ? kind.value(QStringLiteral("direction")).toArray()
+                                                                      : QJsonArray{1.0, 0.0};
+  const QJsonArray second = kind.contains(QStringLiteral("direction2"))
+                                ? kind.value(QStringLiteral("direction2")).toArray()
+                                : QJsonArray{0.0, 1.0};
+  const int count = kind.value(QStringLiteral("count")).toInt(2);
+  const int count2 = kind.value(QStringLiteral("count2")).toInt(2);
+  const QJsonArray spacings = pattern.value(QStringLiteral("spacings")).toArray();
+  QString words;
+  if (grid) {
+    words = tr("%1 × %2 copies").arg(count).arg(count2);
+    if (spacings.size() == 2) {
+      words += QStringLiteral(", ") + tr("%1 along %2 and %3 along %4")
+                                          .arg(mm(spacings.at(0).toDouble()), patternDirectionWords(first),
+                                               mm(spacings.at(1).toDouble()), patternDirectionWords(second));
+    }
+  } else {
+    words = count == 1 ? tr("1 copy") : tr("%1 copies").arg(count);
+    if (spacings.size() == 1) {
+      words += QStringLiteral(", ") +
+               tr("%1 apart along %2").arg(mm(spacings.at(0).toDouble()), patternDirectionWords(first));
+    }
+  }
+  const QString order = pattern.value(QStringLiteral("order")).toString();
+  words += QStringLiteral(", ") + (order == QStringLiteral("preserve_order") ? tr("preserve order")
+                                   : order == QStringLiteral("by_tool")      ? tr("order by tool")
+                                                                             : tr("order by operation"));
+  const QJsonArray skipped = pattern.value(QStringLiteral("skipped")).toArray();
+  if (skipped.size() == 1) {
+    words += QStringLiteral(", ") + tr("copy %1 skipped").arg(skipped.at(0).toInt());
+  } else if (skipped.size() > 1) {
+    words += QStringLiteral(", ") + tr("copies %1 skipped").arg(skippedCopiesText(skipped));
+  }
+  if (pattern.value(QStringLiteral("work_offsets")).toBool()) {
+    words += QStringLiteral(", ") + tr("a work offset each");
+  }
+  return words;
+}
+
+int patternOfOperation(const QJsonObject& setup, int operation) {
+  const QJsonArray patterns = setup.value(QStringLiteral("patterns")).toArray();
+  for (int p = 0; p < patterns.size(); ++p) {
+    for (const QJsonValue& member : patterns.at(p).toObject().value(QStringLiteral("operations")).toArray()) {
+      if (member.toInt() == operation) {
+        return p;
+      }
+    }
+  }
+  return -1;
+}
+
+QList<int> patternOperations(const QJsonObject& setup, int pattern) {
+  QList<int> out;
+  const QJsonArray patterns = setup.value(QStringLiteral("patterns")).toArray();
+  if (pattern < 0 || pattern >= patterns.size()) {
+    return out;
+  }
+  const QJsonArray members = patterns.at(pattern).toObject().value(QStringLiteral("operations")).toArray();
+  // In the setup's order.
+  for (const QJsonValue& op : setup.value(QStringLiteral("operations")).toArray()) {
+    const int id = op.toObject().value(QStringLiteral("id")).toInt();
+    if (members.contains(id)) {
+      out.append(id);
+    }
+  }
+  return out;
+}
+
+QJsonArray patternsWith(const QJsonObject& setup, int index, const QJsonObject& pattern) {
+  QJsonArray out = storedPatterns(setup);
+  if (index >= 0 && index < out.size()) {
+    out.replace(index, stored(pattern));
+  } else {
+    out.append(stored(pattern));
+  }
+  return out;
+}
+
+QJsonArray patternsWithout(const QJsonObject& setup, int index) {
+  QJsonArray out = storedPatterns(setup);
+  if (index >= 0 && index < out.size()) {
+    out.removeAt(index);
+  }
+  return out;
+}
+
+QJsonArray patternsSuppressed(const QJsonObject& setup, int index, bool suppressed) {
+  QJsonArray out = storedPatterns(setup);
+  if (index >= 0 && index < out.size()) {
+    QJsonObject pattern = out.at(index).toObject();
+    if (suppressed) {
+      pattern.insert(QStringLiteral("suppressed"), true);
+    } else {
+      pattern.remove(QStringLiteral("suppressed"));
+    }
+    out.replace(index, pattern);
+  }
+  return out;
+}
+
+QJsonArray patternsWithoutOperation(const QJsonObject& setup, int operation) {
+  QJsonArray out;
+  for (const QJsonValue& value : storedPatterns(setup)) {
+    QJsonObject pattern = value.toObject();
+    QJsonArray members = pattern.value(QStringLiteral("operations")).toArray();
+    for (int k = static_cast<int>(members.size()) - 1; k >= 0; --k) {
+      if (members.at(k).toInt() == operation) {
+        members.removeAt(k);
+      }
+    }
+    if (members.isEmpty()) {
+      continue;
+    }
+    pattern.insert(QStringLiteral("operations"), members);
+    out.append(pattern);
+  }
+  return out;
+}
+
+bool canLeavePattern(const QJsonObject& setup, int operation) {
+  const QList<int> members = patternOperations(setup, patternOfOperation(setup, operation));
+  return members.size() > 1 && (members.first() == operation || members.last() == operation);
+}
+
+QList<int> skippedCopies(const QString& text, QString* why) {
+  QList<int> out;
+  const QStringList words =
+      text.split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
+  for (const QString& word : words) {
+    bool ok = false;
+    const int number = word.toInt(&ok);
+    if (!ok || number < 1) {
+      *why = tr("Skipped Copies: give copy numbers, like 3, 5 (copy 1 is the operations where they are).");
+      return {};
+    }
+    if (!out.contains(number)) {
+      out.append(number);
+    }
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+QString skippedCopiesText(const QJsonArray& skipped) {
+  QStringList words;
+  for (const QJsonValue& number : skipped) {
+    words << QString::number(number.toInt());
+  }
+  return words.join(QStringLiteral(", "));
+}
+
+namespace {
+
+QString toolChanges(int n) { return n == 1 ? tr("1 tool change") : tr("%1 tool changes").arg(n); }
+
+QString operationName(const QJsonObject& setup, int id) {
+  for (const QJsonValue& op : setup.value(QStringLiteral("operations")).toArray()) {
+    if (op.toObject().value(QStringLiteral("id")).toInt() == id) {
+      return op.toObject().value(QStringLiteral("name")).toString();
+    }
+  }
+  return QString::number(id);
+}
+
+} // namespace
+
+QString sortByToolWords(const QJsonObject& result, const QJsonObject& setup) {
+  const int now = result.value(QStringLiteral("tool_changes")).toInt();
+  const int before = result.value(QStringLiteral("tool_changes_before")).toInt();
+  const QJsonArray kept = result.value(QStringLiteral("kept")).toArray();
+  QString words;
+  if (result.value(QStringLiteral("changed")).toBool()) {
+    words = tr("Sorted by tool: %1, was %2.").arg(toolChanges(now), QString::number(before));
+  } else if (kept.isEmpty()) {
+    words = tr("The operations are in tool order already: %1.").arg(toolChanges(now));
+  } else {
+    words = tr("Nothing could move: %1.").arg(toolChanges(now));
+  }
+  if (kept.isEmpty()) {
+    return words;
+  }
+  const QJsonObject first = kept.first().toObject();
+  const QString op = operationName(setup, first.value(QStringLiteral("operation")).toInt());
+  const QString after = operationName(setup, first.value(QStringLiteral("after")).toInt());
+  const QString why = first.value(QStringLiteral("why")).toString();
+  QString reason;
+  if (why == QStringLiteral("rest")) {
+    reason = tr("%1 stays after %2: it is a rest machining of it.");
+  } else if (why == QStringLiteral("manual_code")) {
+    reason = tr("%1 stays after %2: nothing moves past the manual G-code after it.");
+  } else if (why == QStringLiteral("suppressed")) {
+    reason = tr("%1 stays after %2: nothing moves past a suppressed operation.");
+  } else if (why == QStringLiteral("rest_previous")) {
+    reason = tr("%1 stays after %2: nothing moves past a rest machining of the previous operations.");
+  } else {
+    reason = tr("%1 stays after %2: it cuts where %2 cuts.");
+  }
+  words += QLatin1Char(' ') + reason.arg(op, after);
+  const qsizetype more = kept.size() - 1;
+  if (more == 1) {
+    words += QLatin1Char(' ') + tr("1 more operation is kept apart from its tool.");
+  } else if (more > 1) {
+    words += QLatin1Char(' ') + tr("%1 more operations are kept apart from their tools.").arg(more);
+  }
+  return words;
+}
+
+} // namespace mitcad::cam

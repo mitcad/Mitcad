@@ -92,17 +92,21 @@ public:
   // grid), a tool's first click shows its line or box to it.
   void moveTo(const QPointF& sheet);
   // The button released: a move ends. What moved, for the log ("" for
-  // nothing).
+  // nothing, also when the move was cancelled or its item is gone).
   QString release(const QPointF& sheet);
   bool moving() const { return m_moving; }
-  // Esc: a first click dropped, else the tool back to Select; false when
-  // there was nothing to end.
+  // Esc: a move under way cancelled (its item back where the move started,
+  // mitcad#4402), else a first click dropped, else the tool back to
+  // Select, else the selection cleared; false when there was nothing to
+  // end.
   bool escape();
   // Deletes what is selected; what went, for the log ("" for nothing).
   QString deleteSelected();
 
   Kind selectedKind() const { return m_selectedKind; }
   int selectedIndex() const { return m_selectedIndex; }
+  // Another selection (or none, for an index outside its list) cancels a
+  // move under way, as Esc does.
   void select(Kind kind, int index);
   const QVector<QLineF>& lines() const { return m_lines; }
   const QVector<BlockField>& fields() const { return m_fields; }
@@ -135,6 +139,11 @@ private:
   QRectF boxOf(const QPointF& a, const QPointF& b) const;
   // The thing under a block point; Kind::None for nothing.
   std::pair<Kind, int> itemAt(const QPointF& block, double reach) const;
+  // Whether the selection names an item of its list (mitcad#4402: a move
+  // never reads or writes outside the lists).
+  bool selectionValid() const;
+  // The move under way ended with its item back where it started.
+  void cancelMove();
 
   QJsonObject m_layout;
   double m_width = 180.0;

@@ -227,6 +227,18 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     snapshot.camMachines = cam.value(QStringLiteral("machines")).toArray();
   } catch (const std::exception&) {
   }
+  // Mounted components whose holes a later step left behind (mitcad#4374).
+  try {
+    const QJsonObject mounts = model.queryObject({{QStringLiteral("query"), QStringLiteral("build_mounts")}});
+    for (const QJsonValue& value : mounts.value(QStringLiteral("mounts")).toArray()) {
+      const QJsonObject mount = value.toObject();
+      if (mount.value(QStringLiteral("out_of_date")).toBool()) {
+        snapshot.staleMounts.insert(mount.value(QStringLiteral("component")).toString(),
+                                    mount.value(QStringLiteral("message")).toString());
+      }
+    }
+  } catch (const std::exception&) {
+  }
   const QJsonObject display = document.value(QStringLiteral("display")).toObject();
   snapshot.originShown = display.value(QStringLiteral("origin")).toBool();
   // View › Show (mitcad#1287).
@@ -507,6 +519,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
       body.printDown = {down.at(0).toDouble(), down.at(1).toDouble(), down.at(2).toDouble()};
       body.printBedError = modelMessage(orientation.value(QStringLiteral("error")).toString());
     }
+    // A grain direction of its own (mitcad#4366).
+    body.ownGrain = b.value(QStringLiteral("grain_own")).toBool();
     // Bindings (mitcad#800, mitcad#809).
     body.appearanceExpr = text(b, "appearance_expr");
     body.materialExpr = text(b, "material_expr");

@@ -301,6 +301,8 @@ qt_add_executable(mitcad
   framework/TypedTextLog.cpp
   framework/TypedTextLog.hpp
   # Automatic updates (mitcad#9).
+  update/ReleaseNotesWindow.cpp
+  update/ReleaseNotesWindow.hpp
   update/UpdateClient.cpp
   update/UpdateClient.hpp
   update/UpdateController.cpp
@@ -510,6 +512,11 @@ target_link_libraries(mitcad PRIVATE
   mitcad_ffi mitcad_geometry
   TKService TKV3d TKOpenGl TKMesh
   mitcad_warnings)
+# MainWindow.cpp has more sections than MSVC's default object format holds
+# (C1128, mitcad#4400); only that file, so the rest of the cache stays valid.
+if(MSVC)
+  set_source_files_properties(MainWindow.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()
 # The view's meshes of large curved faces (mitcad#398): mesh.hpp's
 # bounded meshing, also on the model's worker thread at the end of jobs.
 target_link_libraries(mitcad PRIVATE mitcad_geometry_io)
@@ -2199,6 +2206,7 @@ target_sources(mitcad PRIVATE sketch/PaletteCreateTools.cpp sketch/PaletteCreate
 # "Remembered values"): a new Fillet or Chamfer starts with the sizes of
 # the last OK, kept in the local settings.
 target_sources(mitcad PRIVATE framework/RememberedValues.cpp framework/RememberedValues.hpp)
+target_sources(mitcad PRIVATE framework/PanelDefaults.cpp framework/PanelDefaults.hpp)
 # The Configuration panel (mitcad#1020, app/COMMANDS.md "The left column"):
 # the Configuration bar in a left panel of its own between Projects and the
 # browser, a Floating card or a Docked dock.
@@ -2639,6 +2647,10 @@ target_sources(mitcad PRIVATE
   cam/CamToolLibraryDialog.hpp
   cam/CamManualCode.cpp
   cam/CamManualCode.hpp
+  cam/CamHoles.cpp
+  cam/CamHoles.hpp
+  cam/CamPatterns.cpp
+  cam/CamPatterns.hpp
   cam/CamPlayback.cpp
   cam/CamPlayback.hpp
   cam/CamToolSolid.cpp
@@ -2667,6 +2679,8 @@ target_sources(mitcad PRIVATE cam/CamToolFit.cpp cam/CamToolFit.hpp)
 # Router Edge milling (mitcad#2604, step 7): the CNC group's panel that mills
 # a Router Edge's cut with its own router bit.
 target_sources(mitcad PRIVATE cam/MainWindowCamRouter.cpp)
+# Toolpath patterns (PT2): the Pattern panel on a mill setup's operations.
+target_sources(mitcad PRIVATE cam/MainWindowCamPattern.cpp)
 # Machines and Tools…' libraries edited in place and its tool table
 # (mitcad#2839, app/COMMANDS.md "The CNC group"): search, sort, several
 # tools copied, moved, renumbered and edited at once, tool files.
@@ -4185,7 +4199,37 @@ endif()
 # link_lines.
 target_sources(mitcad PRIVATE files/LinkLines.cpp files/LinkLines.hpp)
 
+# A drawing tool's value fields kept off the geometry it previews, with a
+# leader to their value when moved (mitcad#4283, GitHub
+# mitcad/Mitcad#1439); read by the unit test sketch_field_clearance.
+target_sources(mitcad PRIVATE sketch/FieldClearance.cpp sketch/FieldClearance.hpp)
+
+# The drawing Dimension tool's right-click menu over a circle, an arc or a
+# round face (mitcad#4285, GitHub mitcad/Mitcad#1402, app/COMMANDS.md
+# "Drawing Dimension: Tangent Near and Tangent Far"): Center, Tangent Near
+# and Tangent Far, as a sketch's Dimension offers them.
+target_sources(mitcad PRIVATE drawings/DrawingTangentMenu.cpp)
+
 # BUILD's lists' tables (the cut list, the Sheet Metal list, the Welds
 # list) in the design's length unit (mitcad#4287, GitHub mitcad/Mitcad#1455):
 # plain Qt Core, read by the unit test list_tables.
 target_sources(mitcad PRIVATE build/CutListTables.cpp build/CutListTables.hpp)
+
+# BUILD's Mount Component: any component on a profile, its holes cut into
+# the profile (mitcad#4345, app/COMMANDS.md "Mount Component").
+target_sources(mitcad PRIVATE commands/BuildMountCommand.cpp commands/BuildMountCommand.hpp)
+
+# Preferences › Sketch › Add constraints while drawing (mitcad#4341): the
+# setting SketchOp reads; plain Qt Core, read by the unit test
+# sketch_drawing_constraints.
+target_sources(mitcad PRIVATE sketch/DrawingConstraints.cpp sketch/DrawingConstraints.hpp)
+
+# The sketch snap markers (mitcad#4442, docs/ui-conventions.md "Sketch snap
+# markers"): their shape per snap kind, thin and of one scale, for the 2D
+# and 3D sketch overlays; read by the unit test sketch_snap_markers.
+target_sources(mitcad PRIVATE sketch/SnapMarkers.cpp sketch/SnapMarkers.hpp)
+
+# Where a component's finished sketch is drawn and picked (mitcad#4455,
+# app/COMMANDS.md "A finished sketch stays where it was made"): where it
+# was made, inside the isolation; read by the unit test sketch_place.
+target_sources(mitcad PRIVATE browser/SketchPlace.cpp browser/SketchPlace.hpp)

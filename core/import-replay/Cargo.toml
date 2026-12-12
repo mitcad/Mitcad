@@ -24,6 +24,9 @@ mitcad-import-base = { path = "../import-base" }
 mitcad-vec3 = { path = "../vec3" }
 serde.workspace = true
 serde_json.workspace = true
+# The stored bodies of the .f3d import as the ASM reader gives them, for
+# what tells them apart (`f3d_stored`, mitcad#4444).
+mitcad-asm = { path = "../asm" }
 
 [dev-dependencies]
 # The mock geometry kernel of the model tests.

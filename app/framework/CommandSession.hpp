@@ -1344,6 +1344,11 @@ private:
   void clearHoverMarker();
   std::optional<PreviewMarker> m_hoverMarker;
   SelectionItem m_hoverMarkerItem; // the item it is of
+  // The item and the active input the marker was last asked for
+  // (CommandDef::hoverMarkerByItem, mitcad#4350): not asked again while the
+  // pointer stays on it.
+  SelectionItem m_hoverAskedItem;
+  QString m_hoverAskedInput;
   // The pick markers as last logged (CommandDef::pickMarkers), for UI tests.
   QString m_loggedPickMarkers;
   // The preview a move of the pointer asks for: the command's light one
@@ -1392,6 +1397,13 @@ private:
   void finishItemDrag(const SelectionItem& under);
   SelectionItem itemUnder(const QPointF& position);
   bool m_itemDragHeld = false;
+  // The kinds a held item drag also picks (CommandDef::itemDragKinds,
+  // mitcad#4413): asked at its first move; the view's filter widened to
+  // them until the drag ends.
+  void widenItemDrag();
+  void narrowItemDrag();
+  bool m_itemDragKindsAsked = false;
+  bool m_itemDragWidened = false;
 
   // Visibility changes while the panel is open (mitcad#295;
   // CommandSessionVisibility.cpp), in their order, to run again where the

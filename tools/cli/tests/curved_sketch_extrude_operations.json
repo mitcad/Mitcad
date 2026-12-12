@@ -43,7 +43,7 @@
     "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
     "extent": {"type": "symmetric", "distance": 14}, "operation": "cut", "participants": ["F2.b0"]}},
   {"expect": {"feature": "Extrude2", "status": "error",
-    "error_contains": "goes a distance along the face's normals, without a taper"}},
+    "error_contains": "goes a distance along the face's normals"}},
   {"cmd": "undo"},
   {"expect": {"feature": "Extrude2", "status": "ok", "bodies": 1, "world_volume": 3220, "tolerance": 1e-4}},
 

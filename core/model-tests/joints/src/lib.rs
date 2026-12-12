@@ -135,3 +135,9 @@ mod rigid_group_across_levels_4036_tests;
 // A joint's X Offset and Y Offset beside Offset: a part slid along the
 // joint's x and y, flush on two faces (mitcad#4298).
 mod joint_side_offsets_4298_tests;
+// Deleting a joint keeps the body its part brings into an automatic-scope
+// cut: the cut leaves it whole and says so (mitcad#4329).
+mod joint_delete_keeps_body_4329_tests;
+// A constraint set moves only the parts on its own rows: one whose rows
+// already hold moves nothing (mitcad#4315).
+mod holding_set_not_solved_4315_tests;

@@ -1,0 +1,13 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for a text whose Height and Position X are formulas (mitcad#4328): two free points that frame the view's fit at (-20, -15) and (20, 15), the user parameters TextH 4 mm and PosX 5 mm, and a text \"I\" at the origin, 5 mm high."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-20,-15]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[20,15]},
+  {"cmd":"add_parameter","name":"TextH","expression":"4 mm"},
+  {"cmd":"add_parameter","name":"PosX","expression":"5 mm"},
+  {"comment":"For the QR Code tool's step (mitcad#4390): QrM 0.5 mm for Module Size, QrX -15 mm for Corner X and Y."},
+  {"cmd":"add_parameter","name":"QrM","expression":"0.5 mm"},
+  {"cmd":"add_parameter","name":"QrX","expression":"-15 mm"},
+  {"cmd":"sketch.add_text","sketch":"F1","text":"I","at":[0,0],"height":5}
+]

@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+# Material for several components on the selection card's Component row
+# (mitcad#4398, follow-up of mitcad#4355; docs/user-guide.md "The
+# selection card") through the real UI, on
+# tools/ui-scripts/material-components.json: Base (C1, F1.b0) and Lid (C2,
+# F2.b0) both Test oak, Lid's block in an appearance set by hand; bracket
+# (C3) linked, its materials set in its design under the root's Assembly
+# policy.
+#   1. Base and Lid: Material ▸ Test steel asks first about the appearance
+#      set by hand; Cancel changes nothing.
+#   1b. Lid alone: the same question from its own Material ▸; Cancel.
+#   2. Base made of Test glass: Material ▸ Test steel asks once for both
+#      components (their bodies differ); Cancel changes nothing.
+#   3. Assign to All, then Replace: both bodies Test steel in one undo
+#      step; Undo.
+#   4. Base and bracket: the menu says the linked one is set in its linked
+#      design; Material ▸ Test steel gives Base's body alone, and the
+#      bracket's bodies in this design are not changed.
+wait-idle
+focus-main
+expect-ever '^Browser Root/Base:1 at '
+expect-ever '^Browser Root/Lid:1 at '
+expect-ever '^Browser Root/bracket:1 at '
+capture-undo-depth start
+
+# 1. The appearance set by hand: asked first, Cancel changes nothing.
+mark
+click-logged '^Browser Root/Base:1 at '
+wait-log '^Selected: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/Lid:1 at ' left ctrl
+wait-log '^Selected: 2 components'
+wait-log '^Selection card component Material at '
+wait-idle
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Material for 2 components: bodies F1[.]b0, F2[.]b0$'
+wait-log '^Context menu Material: .*Test steel'
+expect-no-log '^Context menu Material: linked left out: '
+popup 'Test steel'
+focus-dialog '^Replace Appearance$'
+expect-log '^Material: replace the appearance of [^,]+[?]$'
+button '^Cancel$'
+focus-main
+wait-log '^Material cancelled$'
+wait-idle
+expect-no-log '^Material assigned from menu: '
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material' '^test_oak$'
+expect-model-text '{"query":"material_targets","component":"C2"}' 'bodies.0.material' '^test_oak$'
+expect-model-text '{"query":"body_material","body":"F2.b0"}' 'appearance_set_by_hand' '^true$'
+
+# 1b. Lid alone from the card: its own Material ▸, the same question;
+# Cancel changes nothing (the card's menu, deleted as it hides, outlives
+# no pick: the pick runs after it has closed).
+mark
+click-logged '^Browser Root/Lid:1 at '
+wait-log '^Selected: 1 component '
+wait-log '^Selection card component Material at '
+wait-idle
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Selection card component chose Material for 1 components$'
+wait-log '^Context menu Material: .*Test steel.* [|] More… [|] Default Material…$'
+popup 'Test steel'
+focus-dialog '^Replace Appearance$'
+expect-log '^Material: replace the appearance of [^,]+[?]$'
+button '^Cancel$'
+focus-main
+wait-log '^Material cancelled$'
+wait-idle
+expect-no-log '^Material assigned from menu: '
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"material_targets","component":"C2"}' 'bodies.0.material' '^test_oak$'
+
+# 2. Base made of Test glass: the bodies differ, asked once for both;
+# Cancel changes nothing.
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"test_glass"}'
+wait-idle
+capture-undo-depth mixed
+mark
+click-logged '^Browser Root/Base:1 at '
+wait-log '^Selected: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/Lid:1 at ' left ctrl
+wait-log '^Selected: 2 components'
+wait-log '^Selection card component Material at '
+wait-idle
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Material for 2 components: bodies F1[.]b0, F2[.]b0$'
+wait-log '^Context menu Material: .*Test steel'
+popup 'Test steel'
+focus-dialog '^Material$'
+expect-log '^Material for 2 components asks: Test glass \(1 body\), Test oak \(1 body\)$'
+button '^Cancel$'
+focus-main
+wait-log '^Material for 2 components cancelled$'
+wait-idle
+expect-no-log '^Material assigned from menu: '
+expect-no-log '^Material: replace the appearance of '
+expect-undo-depth ${mixed} 0
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material' '^test_glass$'
+expect-model-text '{"query":"material_targets","component":"C2"}' 'bodies.0.material' '^test_oak$'
+
+# 3. Assign to All, then Replace the appearance set by hand: both bodies
+# Test steel, one undo step; Undo.
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Context menu Material: .*Test steel'
+popup 'Test steel'
+focus-dialog '^Material$'
+expect-log '^Material for 2 components asks: '
+button '^Assign to All$'
+focus-dialog '^Replace Appearance$'
+expect-log '^Material: replace the appearance of [^,]+[?]$'
+button '^Replace$'
+focus-main
+wait-log '^Material assigned from menu: Test steel to 2 bodies$'
+wait-idle
+expect-undo-depth ${mixed} 1
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material' '^test_steel$'
+expect-model-text '{"query":"material_targets","component":"C2"}' 'bodies.0.material' '^test_steel$'
+command edit.undo
+wait-idle
+expect-undo-depth ${mixed} 0
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material' '^test_glass$'
+expect-model-text '{"query":"material_targets","component":"C2"}' 'bodies.0.material' '^test_oak$'
+expect-model-text '{"query":"body_material","body":"F2.b0"}' 'appearance_set_by_hand' '^true$'
+
+# 4. A local component and a linked one: the linked one is set in its
+# linked design; the pick gives Base's body alone.
+mark
+click-logged '^Browser Root/Base:1 at '
+wait-log '^Selected: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/bracket:1 at ' left ctrl
+wait-log '^Selected: 2 components'
+wait-log '^Selection card component Material at '
+wait-idle
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Material for 2 components: bodies F1[.]b0$'
+wait-log '^Material for 2 components: set in the linked design: bracket$'
+wait-log '^Context menu Material: linked left out: bracket: 1 linked component: its material is set in its linked design [|] Edit in Place [|] Open Linked Design$'
+wait-log '^Context menu Material: .*Test steel'
+popup 'Test steel'
+wait-log '^Material assigned from menu: Test steel to 1 bodies$'
+wait-idle
+expect-no-log '^Material for 2 components asks: '
+expect-no-log '^Material sent to the source: '
+expect-undo-depth ${mixed} 1
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material' '^test_steel$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.material' '^test_nylon$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.override' '^false$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.1.material' '^test_birch$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.1.override' '^false$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'overrides' '^0$'
+expect-never 'TestDriver: FAIL'
+quit

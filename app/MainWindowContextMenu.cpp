@@ -281,6 +281,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // Those the menu offers at its top level (mitcad#735: Move/Copy).
   QVector<const CommandDef*> atTop;
   for (const auto& def : m_registry->commands()) {
+    // Hidden in the UI (mitcad#4451): never offered.
+    if (def->hiddenInUi) {
+      continue;
+    }
     if (def->kind == CommandDef::Kind::Feature && def->offeredAtTop && isAvailable(*def) &&
         def->offeredAtTop(selection)) {
       atTop.append(def.get());

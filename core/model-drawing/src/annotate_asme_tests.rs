@@ -21,6 +21,8 @@ fn frame(map: &ViewMap, standard: Standard) -> Frame<'_> {
         text: DIMENSION_TEXT,
         standard,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     }
 }
 
@@ -357,10 +359,26 @@ fn a_retrieved_vertical_sketch_dimension_is_horizontal_under_asme() {
         value: 40.0,
         normal: [0.0, 0.0, 1.0],
     };
-    let iso = sketch_dimension(&dim, &spec, &map, "40", Standard::Iso).unwrap();
+    let iso = sketch_dimension(
+        &dim,
+        &spec,
+        &map,
+        "40",
+        Standard::Iso,
+        crate::compose::EXTENSION_GAP,
+    )
+    .unwrap();
     assert!((texts(&iso)[0].0 - FRAC_PI_2).abs() < 1e-9);
     assert_eq!(along_lines(&iso, [0.0, 1.0]).len(), 1);
-    let asme = sketch_dimension(&dim, &spec, &map, "40", Standard::Asme).unwrap();
+    let asme = sketch_dimension(
+        &dim,
+        &spec,
+        &map,
+        "40",
+        Standard::Asme,
+        crate::compose::EXTENSION_GAP,
+    )
+    .unwrap();
     assert_eq!(texts(&asme)[0].0, 0.0);
     let (low, high) = gap(&along_lines(&asme, [0.0, 1.0]), [0.0, 1.0]);
     assert!(low < 120.0 && 120.0 < high);

@@ -275,8 +275,9 @@ bool edgeJoins(const SelectionItem& item, const Selection& held) {
 
 // Profiles of a sketch on a cylindrical or conical face (mitcad#3593): the
 // model raises or sinks them along the face's normals by a signed Distance
-// on one side, from the face, without a taper, thin walls, a wrap or a
-// profile offset (`developed_output`); Flip and every operation apply. The
+// on one side, from the face, without thin walls, a wrap or a profile
+// offset (`developed_output`), with a taper or not (mitcad#4312); Flip and
+// every operation apply. The
 // panel keeps to those settings while such profiles are picked: a profile
 // change that brings them sets the rows back to them, and each such row is
 // hidden while it holds its supported setting. A stored or repeated
@@ -309,7 +310,7 @@ bool onCurvedFace(const Selection& profiles, const CommandContext& context) {
 // Follows the profiles (mitcad#3593): whether they lie on a curved face,
 // and with `reset` (a new Extrude, a profile change) the settings such
 // profiles take: Extrude, One Side, from the profile plane, Distance, no
-// taper, no wrap and no profile offset. An edit keeps what it loaded.
+// wrap and no profile offset. An edit keeps what it loaded.
 void followCurvedProfile(CommandState& state, const CommandContext& context, bool reset) {
   const bool curved = onCurvedFace(state.items(QStringLiteral("profiles")), context);
   if (curved != curvedProfile(state)) {
@@ -341,7 +342,6 @@ void followCurvedProfile(CommandState& state, const CommandContext& context, boo
       changed << row;
     }
   };
-  zero(QStringLiteral("taper"), QStringLiteral("0 deg"), QStringLiteral("Taper Angle"));
   zero(kProfileOffset, defaultLengthText(QStringLiteral("0 mm"), context.lengthUnit()),
        QStringLiteral("Profile Offset"));
   if (!state.items(QStringLiteral("wrap")).isEmpty()) {
@@ -885,16 +885,15 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
   const auto when = [shown, extent](const QString& kind) {
     return [shown, extent, kind](const CommandState& s) { return shown(s) && s.choice(extent) == kind; };
   };
-  // The first side's Extent and Taper Angle hide while the profiles lie on
-  // a curved face and hold Distance and no taper (mitcad#3593).
+  // The first side's Extent hides while the profiles lie on a curved face
+  // and hold Distance (mitcad#3593); Taper Angle stays, as such profiles
+  // take a taper (mitcad#4312).
   const bool first = suffix.isEmpty();
   const auto extentShown = [shown, first, curvedAt = unlessCurvedAt(extent, kDistance)](const CommandState& s) {
     return shown(s) && (!first || curvedAt(s));
   };
   const QString taper = QStringLiteral("taper") + suffix;
-  const auto taperShown = [shown, first, taper](const CommandState& s) {
-    return shown(s) && (!first || !curvedProfile(s) || s.value(taper) != 0.0);
-  };
+  const auto taperShown = shown;
   QVector<InputDef> inputs = {
       choiceInput(extent, name.isEmpty() ? QObject::tr("Extent") : QObject::tr("Extent %1").arg(name),
                   kExtents, kDistance)
@@ -1100,11 +1099,25 @@ CommandDef extrudeCommand(const CommandContext& context) {
                 if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
                   return false;
                 }
+                // A text's outline is the whole text (mitcad#4339,
+                // wholeTextProfile), as a profile.
+                if (isTextOutlinePick(item) && !thin(state)) {
+                  return profilesTake(item, held) && planeCurveTakes(item, context);
+                }
                 if (item.kind == SelectKind::SketchCurve && !thin(state)) {
                   return planeCurveTakes(item, context) && boundsNoProfile(item, context);
                 }
                 return profilesTake(item, held) && planeCurveTakes(item, context);
               })
+          // With Type Extrude, a click on a text's outline is the whole text
+          // as one profile that follows the text (mitcad#4339); inside a
+          // letter, that region alone, as before.
+          .withConvertNow([thin](const SelectionItem& item, const CommandState& state, const CommandContext&) {
+            return thin(state) ? item : wholeTextProfile(item);
+          })
+          // Inside a letter, that letter, not the outline around it (a
+          // stroke can be thinner than the outline's pick width).
+          .withTextOutlinesBehindLetters()
           .withRefusedHint([&context, thin](const SelectionItem& item, const CommandState& state) {
             if (const QString why = planeCurveRefusal(item, context); !why.isEmpty()) {
               return why;

@@ -1,0 +1,365 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The inward offset (BRepOffset_MakeOffset, the intersection join) of a block
+whose top edge loop is rounded with a variable radius (mitcad#4423, follow-up
+of mitcad#4393): a plate 1000 x 200 x 1, each top edge rounded 0.28 at its
+ends and 0.56 at its middle, offset 0.24 inside, failed with
+BRepOffset_UnknownError (no shell closed). Three causes, one after another:
+
+1. BRepOffset_Inter2d::ExtentEdge. The offset of a rounding's tangential
+   edge is the edge built on the offset of the planar face beside it, its
+   3D curve the B-spline of its curve on the plane (a variable rounding's
+   contact with the plane is not a line), bounded where the edge ends. The
+   extension of the edge's curves on its faces (one unit past each end)
+   went past that curve's bounds, and BRepLib::SameParameter took the 3D
+   range within the bounds and mapped the longer range of the curves on the
+   faces onto it linearly: they slipped along the edge by up to a unit,
+   1.05 mm on the 200 mm edge, which became the edge's tolerance and that
+   of the vertices put on it. FuseVertices then fused three corners of the
+   offset (the bottom one and both ends of the rounding's section) into one
+   vertex of 1.29 mm. New: a 3D curve that is open, not periodic and ends
+   before the extended range is built anew over it from the edge's curve on
+   a face (from its curve on a plane, exactly, where it has one), as for an
+   edge with no 3D curve, and only as far as its curves agree (mitcad#3527).
+
+2. At a corner of the loop four faces meet (the side, the end, the two
+   roundings) and two tangential edges. The roundings' radii vary at
+   different rates there, so their offsets touch the offsets of the faces
+   they are tangent to at different heights on the offsets' common edge:
+   0.0007 mm apart at the plate's corners. The images of the corner on one
+   edge stayed two vertices, and the section of the two roundings' offsets
+   ended 0.0007 mm beside the other rounding's tangential edge, with no
+   crossing found (the exact offset has an edge that short there). New
+   (TangentCornerGap, EndNearEdge): where two tangential edges or more meet
+   at the vertex and two edges of a face have no crossing, an edge whose end
+   lies within 5 % of the offset of the other one meets it at that end; the
+   vertex there gets the gap as its tolerance.
+
+3. BRepAlgo_Loop's closure of a wire (SamePnt2d) compared its ends on the
+   surface with a hundred times the vertex's tolerance in parameters. The
+   offset of the short rounding runs about 3300 parameter units per mm
+   across it: ends 0.0007 mm apart lay 2.36 units apart and the wire was
+   taken as open, the face kept whole. New: ends farther apart than that
+   meet where both lie within the vertex's tolerance of it and the surface's
+   first derivatives there turn their parametric distance into no more than
+   twice that tolerance in each direction (a jump across a periodic
+   surface's seam, or along a pole, does not).
+
+Nothing else changes: an edge whose 3D curve reaches the extended range, a
+vertex with fewer than two tangential edges, and wires whose ends meet in
+the parameters as before are treated as they were.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4423.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 0219d0e3..67825031 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -26,6 +26,7 @@
+ #include <GeomLib.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Vec.hxx>
+ #include <gp_Ax2.hxx>
+ #include <Precision.hxx>
+ #include <TopExp.hxx>
+@@ -45,6 +46,7 @@
+ #include <NCollection_Map.hxx>
+ #include <NCollection_Sequence.hxx>
+ 
++#include <cmath>
+ #include <cstdio>
+ // #define OCCT_DEBUG_ALGO
+ #ifdef OCCT_DEBUG_ALGO
+@@ -327,7 +329,38 @@ static bool SamePnt2d(const TopoDS_Vertex& V, TopoDS_Edge& E1, TopoDS_Edge& E2,
+   }
+   double Tol  = 100 * BRep_Tool::Tolerance(V);
+   double Dist = P1.Distance(P2);
+-  return Dist < Tol;
++  if (Dist < Tol)
++  {
++    return true;
++  }
++  // (mitcad#4423) The ends are as far apart in space as on the surface
++  // near them: on a surface whose parameters run thousands of units per
++  // millimetre (across a thin rounding's offset), ends a fraction of the
++  // vertex's tolerance apart lay farther apart in the parameters than a
++  // hundred times that tolerance, and the wire was taken as open. They meet
++  // where both lie within the vertex's tolerance of it and the surface is
++  // regular there, its first derivatives turning their parametric distance
++  // into no more than twice that tolerance in each direction (a jump across
++  // a periodic surface's seam, or along a pole, is no meeting).
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(FF);
++  if (aS.IsNull())
++  {
++    return false;
++  }
++  const double aTolV = BRep_Tool::Tolerance(V);
++  gp_Pnt       aP2;
++  gp_Vec       aDU, aDV;
++  aS->D1(P2.X(), P2.Y(), aP2, aDU, aDV);
++  const double aDu = std::abs(P1.X() - P2.X());
++  const double aDv = std::abs(P1.Y() - P2.Y());
++  if (aDU.Magnitude() < Precision::Confusion() || aDV.Magnitude() < Precision::Confusion()
++      || aDu * aDU.Magnitude() > 2. * aTolV || aDv * aDV.Magnitude() > 2. * aTolV)
++  {
++    return false;
++  }
++  const gp_Pnt aPV = BRep_Tool::Pnt(V);
++  return aS->Value(P1.X(), P1.Y()).Distance(aPV) <= aTolV + Precision::Confusion()
++         && aP2.Distance(aPV) <= aTolV + Precision::Confusion();
+ }
+ 
+ //=======================================================================
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 7c29d3e0..ededf301 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -52,6 +52,7 @@
+ #include <Geom_CylindricalSurface.hxx>
+ #include <Geom_Line.hxx>
+ #include <Geom_Plane.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+@@ -886,6 +887,92 @@ static bool EndOnSeam(const TopoDS_Face&              theF,
+   return isFound;
+ }
+ 
++//=======================================================================
++// function : EndNearEdge
++// purpose  : (mitcad#4423) Where the offsets of the faces round theVref do
++//            not meet in one point (TangentCornerGap), an edge of the face
++//            may end beside the other one instead of crossing it: the
++//            section of two variable roundings' offsets ends where it
++//            meets the offset of the face tangent to one of them, a little
++//            apart from the other's tangential edge, the two met there
++//            exactly before the offset. The end of either edge nearest to
++//            theVref that lies within theGapTol of the other edge is where
++//            they meet; the vertex there gets the gap as its tolerance.
++//=======================================================================
++static bool EndNearEdge(const TopoDS_Edge&              theE1,
++                        const TopoDS_Edge&              theE2,
++                        const TopAbs_Orientation        theOr1,
++                        const TopAbs_Orientation        theOr2,
++                        const double                    theGapTol,
++                        const TopoDS_Vertex&            theVref,
++                        const double                    theTol,
++                        NCollection_List<TopoDS_Shape>& theLV1,
++                        NCollection_List<TopoDS_Shape>& theLV2)
++{
++  if (theVref.IsNull() || BRep_Tool::Degenerated(theE1) || BRep_Tool::Degenerated(theE2))
++  {
++    return false;
++  }
++  const gp_Pnt  aPRef  = BRep_Tool::Pnt(theVref);
++  double        aBest  = RealLast();
++  int           aWhich = -1;
++  TopoDS_Vertex aBestV;
++  double        aTEnd = 0., aTOther = 0., aDist = 0.;
++  for (int i = 0; i < 2; ++i)
++  {
++    const TopoDS_Edge&            aE  = i == 0 ? theE1 : theE2;
++    const TopoDS_Edge&            aEO = i == 0 ? theE2 : theE1;
++    double                        aFO = 0., aLO = 0., aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aCO = BRep_Tool::Curve(aEO, aFO, aLO);
++    if (aCO.IsNull())
++    {
++      continue;
++    }
++    BRep_Tool::Range(aE, aF, aL);
++    TopoDS_Vertex aV[2];
++    TopExp::Vertices(aE, aV[0], aV[1]);
++    for (int k = 0; k < 2; ++k)
++    {
++      if (aV[k].IsNull())
++      {
++        continue;
++      }
++      const gp_Pnt aP     = BRep_Tool::Pnt(aV[k]);
++      const double aToRef = aP.Distance(aPRef);
++      if (aToRef >= aBest)
++      {
++        continue;
++      }
++      GeomAPI_ProjectPointOnCurve aProj(aP, aCO, aFO, aLO);
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > theGapTol)
++      {
++        continue;
++      }
++      aBest   = aToRef;
++      aWhich  = i;
++      aBestV  = aV[k];
++      aTEnd   = k == 0 ? aF : aL;
++      aTOther = aProj.LowerDistanceParameter();
++      aDist   = aProj.LowerDistance();
++    }
++  }
++  if (aWhich < 0)
++  {
++    return false;
++  }
++  const TopoDS_Edge& aE  = aWhich == 0 ? theE1 : theE2;
++  const TopoDS_Edge& aEO = aWhich == 0 ? theE2 : theE1;
++  BRep_Builder       aBB;
++  TopoDS_Vertex      aNV = BRepLib_MakeVertex(BRep_Tool::Pnt(aBestV));
++  aNV.Orientation(TopAbs_INTERNAL);
++  aBB.UpdateVertex(aNV, aTEnd, aE, theTol);
++  aBB.UpdateVertex(aNV, aTOther, aEO, theTol);
++  aBB.UpdateVertex(aNV, std::max(aDist, BRep_Tool::Tolerance(aBestV)));
++  theLV1.Append(aNV.Oriented(theOr1 != TopAbs_EXTERNAL ? theOr1 : TopAbs_INTERNAL));
++  theLV2.Append(aNV.Oriented(theOr2 != TopAbs_EXTERNAL ? theOr2 : TopAbs_INTERNAL));
++  return true;
++}
++
+ static void RefEdgeInter(
+   const TopoDS_Face&                 F,
+   const BRepAdaptor_Surface&         BAsurf,
+@@ -899,8 +986,9 @@ static void RefEdgeInter(
+   const TopoDS_Vertex&               theVref,
+   BRepAlgo_Image&                    theImageVV,
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+-        aDMVV,
+-  bool& theCoincide)
++               aDMVV,
++  bool&        theCoincide,
++  const double theGapTol = 0.)
+ {
+   //
+   theCoincide = false;
+@@ -986,8 +1074,12 @@ static void RefEdgeInter(
+   {
+     theCoincide = (Inter2d.NbSegments() && (GAC1.GetType() == GeomAbs_Line)
+                    && (GAC2.GetType() == GeomAbs_Line));
+-    // (mitcad#3725) an edge ending on the seam's image meets it there
+-    if (theCoincide || !EndOnSeam(F, E1, E2, Tol, LV1, LV2))
++    // (mitcad#3725) an edge ending on the seam's image meets it there;
++    // (mitcad#4423) one ending beside the other at a corner of tangential
++    // edges, within the gap between the faces' offsets there, too
++    if (theCoincide
++        || (!EndOnSeam(F, E1, E2, Tol, LV1, LV2)
++            && !(theGapTol > 0. && EndNearEdge(E1, E2, theOr1, theOr2, theGapTol, theVref, Tol, LV1, LV2))))
+     {
+       return;
+     }
+@@ -1482,6 +1574,59 @@ static double CurvesApart(const TopoDS_Edge& theE, const double theF, const doub
+   return aMax;
+ }
+ 
++//=======================================================================
++// function : ShortOfRange
++// purpose  : Whether theC, an open curve that is not periodic, ends before
++//            theF or theL, the range the edge's curves on its faces are
++//            extended to (mitcad#4423).
++//=======================================================================
++static bool ShortOfRange(const occ::handle<Geom_Curve>& theC, const double theF, const double theL)
++{
++  if (Precision::IsInfinite(theF) || Precision::IsInfinite(theL) || theC->IsPeriodic() || theC->IsClosed())
++  {
++    return false;
++  }
++  const occ::handle<Geom_TrimmedCurve> aTC = occ::down_cast<Geom_TrimmedCurve>(theC);
++  if (!aTC.IsNull() && aTC->BasisCurve()->IsPeriodic())
++  {
++    return false;
++  }
++  return theF < theC->FirstParameter() - Precision::PConfusion()
++         || theL > theC->LastParameter() + Precision::PConfusion();
++}
++
++//=======================================================================
++// function : TangentCornerGap
++// purpose  : How far an edge of a face may end beside another one at the
++//            image of theV and still meet it there (EndNearEdge,
++//            mitcad#4423): zero but where two tangential edges or more meet
++//            at theV. There the offsets of the faces round theV need not
++//            meet in one point: at the corner of a loop of variable
++//            roundings, the roundings' radii vary at different rates, and
++//            the offset of each touches the offset of the face it is
++//            tangent to at another height on the offsets' common edge
++//            (0.7 micrometres apart, the wall 0.24 mm). An end within 5 % of
++//            the offset of the other edge meets it, as the edges' curves
++//            agreeing within 5 % of the offset are one edge (ExtentEdge,
++//            mitcad#3527).
++//=======================================================================
++static double TangentCornerGap(const TopoDS_Vertex&      theV,
++                               const BRepOffset_Analyse& theAnalyse,
++                               const double              theOffset)
++{
++  if (theV.IsNull() || !theAnalyse.HasAncestor(theV))
++  {
++    return 0.;
++  }
++  NCollection_List<TopoDS_Shape> aLT;
++  theAnalyse.Edges(theV, ChFiDS_Tangential, aLT);
++  if (aLT.Extent() < 2)
++  {
++    return 0.;
++  }
++  return 5.e-2 * std::abs(theOffset);
++}
++
+ //! Whether the two images (an edge or a compound of edges) are the same
+ //! shape or hold the same edges (mitcad#3527: two consecutive edges of a
+ //! face across a vanishing face from one face beyond got its one section,
+@@ -1737,6 +1882,47 @@ bool BRepOffset_Inter2d::ExtentEdge(const TopoDS_Edge& E, TopoDS_Edge& NE, const
+ 
+   double                  f, l;
+   occ::handle<Geom_Curve> C3d = BRep_Tool::Curve(NE, f, l);
++  // (mitcad#4423) A 3D curve that ends where the edge ends (a B-spline: the
++  // offset on a plane of a variable rounding's tangential edge, whose curve
++  // on the plane is a B-spline) does not reach the extended range of the
++  // edge's curves on its faces. BRepLib::SameParameter then took the 3D range
++  // within the curve's own bounds and mapped the longer range of the curves
++  // on the faces onto it linearly: they slipped along the edge by up to the
++  // extension (1 mm on a 200 mm edge), which became the edge's tolerance and
++  // that of the vertices put on it, and the corners of the offset at both
++  // ends of the edge were fused into one. Such a 3D curve is built anew over
++  // the extended range from the edge's curve on a face, as for an edge with
++  // no 3D curve below: from its curve on a plane where it has one (exactly),
++  // and only as far as its curves agree.
++  if (NbPCurves && !C3d.IsNull() && !BRep_Tool::Degenerated(E) && !MinPC.IsNull() && !MinPC->IsClosed()
++      && ShortOfRange(C3d, FirstParOnPC, LastParOnPC))
++  {
++    C3d.Nullify();
++    for (itr.Initialize((occ::down_cast<BRep_TEdge>(NE.TShape()))->ChangeCurves()); itr.More(); itr.Next())
++    {
++      const occ::handle<BRep_CurveRepresentation>& aRep = itr.Value();
++      const occ::handle<BRep_GCurve>               aGC  = occ::down_cast<BRep_GCurve>(aRep);
++      if (aGC.IsNull() || !aRep->IsCurveOnSurface() || aRep->IsCurveOnClosedSurface()
++          || aGC->First() > FirstParOnPC + Precision::PConfusion()
++          || aGC->Last() < LastParOnPC - Precision::PConfusion())
++      {
++        continue;
++      }
++      occ::handle<Geom_Surface>                         aS  = aRep->Surface();
++      const occ::handle<Geom_RectangularTrimmedSurface> aRT = occ::down_cast<Geom_RectangularTrimmedSurface>(aS);
++      if (!aRT.IsNull())
++      {
++        aS = aRT->BasisSurface();
++      }
++      if (aS->IsKind(STANDARD_TYPE(Geom_Plane)))
++      {
++        MinPC   = aRep->PCurve();
++        MinSurf = aRep->Surface();
++        MinLoc  = aRep->Location();
++        break;
++      }
++    }
++  }
+   if (NbPCurves)
+   {
+     MinLoc = E.Location() * MinLoc;
+@@ -3460,7 +3646,8 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+                        Vref,
+                        theImageVV,
+                        theDMVV,
+-                       bCoincide);
++                       bCoincide,
++                       TangentCornerGap(Vref, Analyse, Offset));
+         }
+         if (aTraceSeam)
+         {

@@ -191,6 +191,13 @@ pub struct CutTargetRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls: Option<String>,
     pub bodies: Vec<CutBody>,
+    /// An automatic scope leaves a body of this row as it is because the
+    /// cut would take it away whole (mitcad#4329): the Affected components
+    /// list lets the row be checked, which turns the scope explicit with
+    /// it, as a row that moves through joints (mitcad#1789). Left out when
+    /// false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept_whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -677,6 +684,20 @@ pub(crate) const MACHINE_SHARED: &str = "Placed more than once, so it is left ou
 /// (mitcad#2131: after Update Link brought other geometry, or a move).
 pub(crate) const MACHINED_MISSED: &str = "The cut no longer reaches a component it machines in this assembly; that component is left as it is.";
 
+/// The warning of an automatic scope's cut that would take away a whole
+/// body of another component, which is left as it is (mitcad#4329: a part
+/// that came to lie in the tool when its joint was deleted).
+pub const KEPT_WHOLE: &str =
+    "The cut would take away a whole body of another component, so that body is left as it is.";
+
+/// The failure of an automatic scope's cut whose only bodies to cut are
+/// whole bodies of other components (mitcad#4329).
+pub const KEPT_WHOLE_ONLY: &str = "The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.";
+
+/// The reason on the row of a component with a body an automatic scope's
+/// cut would take away whole (mitcad#4329).
+pub const KEPT_WHOLE_ROW: &str = "Lies wholly inside the cut, so it is left as it is.";
+
 /// What an automatic scope leaves alone that moves against the cut's own
 /// occurrence through joints (mitcad#1667), as its row's reason.
 pub(crate) const MOVES_THROUGH_JOINTS: &str =
@@ -995,6 +1016,7 @@ fn row(assembly: &Assembly, target: &ComponentTarget, reason: Option<String>) ->
         assembly_cut: false,
         walls: None,
         bodies: Vec::new(),
+        kept_whole: false,
     }
 }
 
@@ -1269,6 +1291,10 @@ impl CutScope {
         let mut plain_included = false;
         // Bodies picked by name that the cut does not reach (mitcad#3230).
         let mut unreached = 0usize;
+        // Other components' bodies an automatic scope leaves as they are
+        // because the cut would take them away whole (mitcad#4329).
+        let mut kept_whole = 0usize;
+        let automatic = matches!(&self.targets, TargetScope::Automatic { .. });
         for mut candidate in discovery.candidates {
             if matches!(&self.targets, TargetScope::Explicit { included, .. } if included.contains(&candidate.target))
                 && let Some(reason) = &candidate.row.reason
@@ -1359,7 +1385,32 @@ impl CutScope {
             let mut machined_now: BTreeMap<BodyUid, Vec<BodyUid>> = BTreeMap::new();
             let mut machined_cut: Vec<BodyUid> = Vec::new();
             for (body, result) in touched {
-                let checked = selected && self.takes(&candidate, body);
+                let mut checked = selected && self.takes(&candidate, body);
+                let pieces: Vec<K::Shape> = result
+                    .pieces
+                    .into_iter()
+                    .filter(|p| p.sources.contains(&0))
+                    .map(|p| p.shape)
+                    .collect();
+                // An automatic scope finds its targets again at every
+                // recompute, so a part that comes to lie in the tool (its
+                // joint deleted, mitcad#4329) would be taken away whole
+                // without anyone choosing it: another component's body the
+                // cut leaves nothing of stays as it is, said below.
+                if checked
+                    && automatic
+                    && pieces.is_empty()
+                    && !candidate.machined
+                    && candidate.target.component != self.context.component
+                {
+                    checked = false;
+                    kept_whole += 1;
+                    candidate.row.kept_whole = true;
+                    candidate
+                        .row
+                        .reason
+                        .get_or_insert_with(|| KEPT_WHOLE_ROW.to_owned());
+                }
                 candidate.row.bodies.push(CutBody {
                     body,
                     name: body.to_string(),
@@ -1369,12 +1420,6 @@ impl CutScope {
                     continue;
                 }
                 report.selected_bodies += 1;
-                let pieces: Vec<K::Shape> = result
-                    .pieces
-                    .into_iter()
-                    .filter(|p| p.sources.contains(&0))
-                    .map(|p| p.shape)
-                    .collect();
                 if candidate.machined {
                     // An assembly cut (mitcad#2131): the occurrence shows
                     // pieces of its own; the definition stays.
@@ -1466,6 +1511,15 @@ impl CutScope {
             report.can_commit = true;
             ctx.cut_targets = Some(report);
             return Ok(output);
+        }
+        // A whole body of another component left as it is (mitcad#4329):
+        // said on the cut; a cut that takes nothing else fails with it.
+        if kept_whole > 0 && failed.is_none() {
+            if report.selected_bodies == 0 && self.picked_bodies().is_empty() {
+                failed = Some(KEPT_WHOLE_ONLY.to_owned());
+            } else {
+                ctx.warn(KEPT_WHOLE);
+            }
         }
         // Picked bodies the tool misses are left as they are, as a one-body
         // Combine leaves its target (mitcad#2810): said, the cut kept.

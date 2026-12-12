@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design tools/ui-scripts/move-curve-no-bodies.mitcad-ui saved after Move/Copy moved HelixCurve1 (F2) 20 mm along Z from its Browser row (mitcad#4332): the move (F3) takes F2's curve and no body, evaluates, and its curve starts 20 mm above the helix's start (-25, 43.30, 0). Still no body."},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"type": "move", "curves": ["F2"]}}}},
+  {"expect": {"query": {"query": "sketch_curve_ends", "curve": {"feature": "F3"}},
+              "result": {"start": [-25, 43.30127018922193, 20]}, "tolerance": 1e-6}},
+  {"expect": {"bodies": 0}}
+]

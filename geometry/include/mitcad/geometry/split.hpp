@@ -19,7 +19,10 @@ namespace mitcad::geometry {
 // order of their centre along the plane's normal for a planar tool, else in
 // geometric order; fails when the tool does not divide the body. The cut
 // faces are named <feature>:split, after a face tool's face
-// <feature>:split(<tool face>); the body's faces keep their names.
+// <feature>:split(<tool face>); the body's faces keep their names. Each part
+// of a tool body (a shell, face or solid of its compound) is a tool of its
+// own, so that parts that cross each other all cut (mitcad#4456); the same
+// holds for split_faces and trim_surface.
 std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, const Tool& tool,
                                  bool extend = true);
 

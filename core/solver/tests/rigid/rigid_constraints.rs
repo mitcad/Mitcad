@@ -755,6 +755,189 @@ fn rows_that_hold_as_well_as_they_agree_leave_free_parts_where_they_are() {
     }
 }
 
+/// A loop of three free bodies, none grounded, joined by plane constraints
+/// on planes at z = 300 (mitcad#4389), the loop's size 1000 mm: A and B,
+/// B and C, and four between C and A, at x = 1000 and 500 with z planes, at
+/// x = 0 with a plane 1e-3 rad from them about y, which leaves the bodies
+/// one translation along x nearly free. C's sides of its constraints with
+/// B and A are `off` higher than the other sides, and the one at x = 500
+/// another `disagree` higher, so that the rows disagree by `disagree`.
+/// The constraints and the frames of each body's sides.
+fn nearly_free_loop(off: f64, disagree: f64) -> (RigidSystem, Vec<JointId>, Vec<(BodyId, Pose)>) {
+    let tilt = 1e-3;
+    let k = (1.0_f64 + tilt * tilt).sqrt();
+    let (n, along) = ([tilt / k, 0.0, 1.0 / k], [1.0 / k, 0.0, -tilt / k]);
+    let up = [0.0, 0.0, 1.0];
+    let down = [0.0, 0.0, -1.0];
+    let x = [1.0, 0.0, 0.0];
+    let plane = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let mut s = RigidSystem::new();
+    let a = s.add_body(false);
+    let b = s.add_body(false);
+    let c = s.add_body(false);
+    let sides = [
+        (
+            a,
+            frame([250.0, 0.0, 300.0], up, x),
+            b,
+            frame([250.0, 0.0, 300.0], down, x),
+        ),
+        (
+            b,
+            frame([750.0, 0.0, 300.0], up, x),
+            c,
+            frame([750.0, 0.0, 300.0 + off], down, x),
+        ),
+        (
+            c,
+            frame([1000.0, 0.0, 300.0 + off], up, x),
+            a,
+            frame([1000.0, 0.0, 300.0], down, x),
+        ),
+        (
+            c,
+            frame([0.0, 0.0, 300.0 + off], n, along),
+            a,
+            frame([0.0, 0.0, 300.0], [-n[0], -n[1], -n[2]], along),
+        ),
+        (
+            c,
+            frame([500.0, 0.0, 300.0 + off + disagree], up, x),
+            a,
+            frame([500.0, 0.0, 300.0], down, x),
+        ),
+    ];
+    let mut ids = Vec::new();
+    let mut frames = Vec::new();
+    for (body_a, frame_a, body_b, frame_b) in sides {
+        ids.push(
+            s.add_constraint(constraint(
+                Some(body_a),
+                frame_a,
+                Some(body_b),
+                frame_b,
+                &plane,
+            ))
+            .unwrap(),
+        );
+        frames.extend([(body_a, frame_a), (body_b, frame_b)]);
+    }
+    (s, ids, frames)
+}
+
+/// How far the solve moved each body's sides of its constraints at most
+/// (mm; the bodies start where they were made).
+fn moved_most(s: &RigidSystem, frames: &[(BodyId, Pose)]) -> f64 {
+    frames
+        .iter()
+        .map(|(body, f)| {
+            let p = now(s, *body, f).translation;
+            (0..3)
+                .map(|i| (p[i] - f.translation[i]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// A loop of free bodies whose rows disagree by 0.8e-6 of its size and
+/// leave one translation nearly free, every row holding where the bodies
+/// are as well as the rows agree (mitcad#4389): the solve is `Converged`
+/// and leaves every body where it is. Before, placing snapped the rows in
+/// turn and moved bodies by as much as the rows disagree, and in the
+/// reported frame assembly, where that left rows farther off than they
+/// disagree, the run from there slid the frames 19 µm along -z.
+#[test]
+fn rows_that_agree_where_a_free_loop_is_leave_every_body_there() {
+    let disagree = 8e-4;
+    let (mut s, ids, frames) = nearly_free_loop(0.0, disagree);
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(r.conflicts.is_empty(), "{r:?}");
+    for j in &ids {
+        let (d, angle) = s.joint_error(*j);
+        assert!(
+            d <= disagree * 1.001 && angle < 1e-9,
+            "{j:?}: {d} mm, {angle} rad"
+        );
+    }
+    let moved = moved_most(&s, &frames);
+    assert!(moved < 1e-9, "moved {moved} mm");
+}
+
+/// The same loop with C 0.4e-3 mm off its constraints with A and B, so
+/// that the row at x = 500 is 1.2e-3 mm off, more than the conflict
+/// tolerance (mitcad#4389). Without placing, the iteration cannot make
+/// the disagreeing rows hold, and the run from the start towards where
+/// they agree within that tolerance moves the bodies about as far as the
+/// rows are off. Before, its nearly Gauss-Newton step went to the rows'
+/// least-squares place and slid A and C apart along x to keep the tilted
+/// plane's row. The run before it, which cannot converge, spreads the
+/// bodies; the start's residual is measured against the tolerance at the
+/// start's size, not at the spread bodies' larger one.
+#[test]
+fn the_run_to_where_rows_agree_does_not_slide_along_a_nearly_free_translation() {
+    let disagree = 8e-4;
+    let (mut s, ids, frames) = nearly_free_loop(4e-4, disagree);
+    let r = s.solve(&RigidOptions {
+        place: false,
+        ..opts()
+    });
+    assert!(r.is_ok(), "{r:?}");
+    assert!(r.conflicts.is_empty(), "{r:?}");
+    // Within the conflict tolerance, 1e-6 of the loop's size.
+    assert!(r.residual <= 1.01e-3, "{r:?}");
+    for j in &ids {
+        let (d, angle) = s.joint_error(*j);
+        assert!(d < 1.1e-3 && angle < 1e-5, "{j:?}: {d} mm, {angle} rad");
+    }
+    let moved = moved_most(&s, &frames);
+    assert!(moved <= disagree, "moved {moved} mm");
+}
+
+/// Two free bodies joined by two plane constraints 1000 mm apart whose
+/// rows disagree by 4e-4 mm, within the conflict tolerance, both turned
+/// the wrong way where the bodies are: their planes face the same way, the
+/// constraints ask for opposite (mitcad#4389). Parallel rows hold as well
+/// half a turn over, so every row holds there as well as the rows agree;
+/// the bodies must not stay there. Before, the solve kept them there and
+/// the constraints stayed half a turn off (in a mirrored frame assembly,
+/// the next rigid relationships on a square profile turned it half a turn
+/// about its edge).
+#[test]
+fn rows_that_agree_half_a_turn_over_are_turned_back() {
+    let disagree = 4e-4;
+    let up = [0.0, 0.0, 1.0];
+    let x = [1.0, 0.0, 0.0];
+    let plane = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let mut s = RigidSystem::new();
+    let a = s.add_body(false);
+    let b = s.add_body(false);
+    let ids: Vec<JointId> = [(0.0, 0.0), (1000.0, disagree)]
+        .into_iter()
+        .map(|(at_x, off)| {
+            s.add_constraint(constraint(
+                Some(a),
+                frame([at_x, 0.0, 300.0], up, x),
+                Some(b),
+                frame([at_x, 0.0, 300.0 + off], up, x),
+                &plane,
+            ))
+            .unwrap()
+        })
+        .collect();
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(r.conflicts.is_empty(), "{r:?}");
+    for j in &ids {
+        let (d, angle) = s.joint_error(*j);
+        assert!(
+            d <= disagree * 1.001 && angle < 1e-6,
+            "{j:?}: {d} mm, {angle} rad"
+        );
+    }
+}
+
 /// A constraint between a frame that an earlier constraint places and a
 /// part no constraint has placed yet moves the part (mitcad#4006): the
 /// frame stays where it is. The new constraint's planes are across the

@@ -1373,9 +1373,14 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     let result = result_of(item, at);
     resolve_bodies(item, at, result, out);
     resolve_path_edges(item, at, out);
+    let replace_face = item.object_type() == Some("ReplaceFaceFeature");
     let Some(detail) = item.detail.as_mut() else {
         return;
     };
+    if replace_face && let Detail::Other(map) = detail {
+        resolve_replace_faces(map, at, result, out);
+        return;
+    }
     if let Detail::ConstructionPlane(p) = detail {
         // Where the file stores the plane (cm): its origin in mm and unit
         // normal.
@@ -1463,6 +1468,51 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     // its inputs saw can be one edge, and each input takes it.)
     if matches!(detail, Detail::Fillet(_) | Detail::Chamfer(_)) && !at.suppressed {
         drop_conflicting(detail, out);
+    }
+}
+
+/// A replace face's faces (mitcad#4376): the faces it replaces
+/// (`sourceFaces`, on the bodies it changes) and the faces it replaces them
+/// by (`targetFaces`, which may be another component's), lists of its
+/// detail's map, looked for as other items' faces are. A list with an entry
+/// that is no reference stays as it is.
+fn resolve_replace_faces(
+    map: &mut Map<String, Value>,
+    at: &At,
+    result: Option<i32>,
+    out: &mut Resolved,
+) {
+    for (key, others) in [("sourceFaces", false), ("targetFaces", true)] {
+        let Some(Value::Array(list)) = map.get(key) else {
+            continue;
+        };
+        let Some(mut refs) = list
+            .iter()
+            .map(|v| match v {
+                Value::Object(m) => Some(Reference::from_map(m.clone())),
+                _ => None,
+            })
+            .collect::<Option<Vec<Reference>>>()
+        else {
+            continue;
+        };
+        let named: Vec<&mut Fingerprint> = refs
+            .iter_mut()
+            .filter_map(|r| match r {
+                Reference::Face(fp) if fp.point_on_face.is_none() && fp.f3d.is_some() => {
+                    Some(&mut **fp)
+                }
+                _ => None,
+            })
+            .collect();
+        if named.is_empty() {
+            continue;
+        }
+        find_named(at, result, named, None, others, false, out);
+        map.insert(
+            key.to_owned(),
+            serde_json::to_value(&refs).expect("serializes"),
+        );
     }
 }
 

@@ -5,11 +5,11 @@
 (feed, with a hand on the emergency stop, before cutting.)
 (Holes)
 (T3 5 mm drill, D5 mm)
-G17 G90 G94 G40 G49 G80
+G17 G90 G94 G40 G80
 G21
 G64 P0.01
 G54
-G0 Z15
+G53 G0 Z0
 (Drill)
 T3 M6
 G43 H3

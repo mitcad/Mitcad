@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# A hook of two bodies (93 items, mitcad#4314, mitcad#4353): Fillet44 (#87)
+# rounds the underside's edges with the wall and rolls on past its end
+# (port patch 4314); Fillet45 (#88) then rounds the edges along the wall,
+# its chain ending past Fillet44's end where the replay's faces are split
+# otherwise than the file's. The geometry kernel looked for the faces at
+# that end round the end vertex and failed; it now finds them along the
+# blend's cut (port patch 4353). Fillet45's chain no longer turns through
+# the crease that fades out at that end into the underside's nearly flat
+# crease with the bottom, which the file leaves sharp (the larger
+# selection crashed the kernel's corner of two stripes). Every item
+# parametric but the suppressed Fillet11 (#35), Fillet42 (#84) and
+# Fillet43 (#92), whose edges lie on faces of no history state; the inputs
+# of the construction axis (#32) and of an extrusion's profiles (#50)
+# inferred, as before. The second body the file stores as its final body
+# is its last history state (128 faces; mitcad#4452). The replay's second
+# body is 20 mm3 (7.3e-4) larger than it, with one face more, the first
+# within 1e-5; both differences come from items MitCad reads (mitcad#4452,
+# core/import/docs/f3d-rounds-4.md), none from the items after Fillet45
+# (#88) or the suppressed ones. Fillet22 (#59) rounds with 4 a wall's
+# two long edges with the bottom and the top, each a tangent chain on
+# past a short edge with a face that meets the bottom in a 2.2 degree
+# crease. The crease meets the chain at its turn and runs back at 18
+# degrees, so the ball's contact crosses it 12.3 mm before the turn: the
+# file ends the plain rounding there and rolls on over the creased face
+# (two cylinders per edge, meeting on one curve). The geometry kernel's
+# two pieces do not meet there: the plain one runs on to 12.3 mm before
+# the turn, the other starts 12.8 mm before it, the joint bridged by the
+# edges' tolerance (its changed faces' slack 57 mm3 against the file's
+# 1), its new faces 6 mm2 larger than the file's. It removes 280.0 mm3
+# against the file's 300.3, the same on the file's own state before the
+# item (280.1), while every face lies on the file's within 0.01 mm: the
+# item is taken, and the bodies stay 8e-4 off the file's states from it
+# on (2.6e-6 before it; mitcad#4460). The extra face comes from Extrude25
+# (#71): the ring's inner wall, a cylinder in the file, is a B-spline in
+# the replay already before Fillet22, and the cut's new piece of that
+# wall, an exact cylinder, stays a face of its own beside it
+# (mitcad#4461).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#85,#86,#87,#88,#89,#90,#91
+inferred: #32,#50
+volume tolerance: 1e-3

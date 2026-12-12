@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# A floating panel's title follows its design's name (mitcad#4330, GitHub
+# mitcad/Mitcad#1489), Docked, no panel layout captured, first.mitcad open,
+# designs as tabs:
+#   1. The Browser floated: its title and its own title row name first; the
+#      docked Timeline's title names no design.
+#   2. Save As renamed.mitcad: the floating Browser's title and title row
+#      name renamed at once, as the tab does; its View › Panels entry stays
+#      Browser; the docked Timeline's title unchanged.
+#   3. File › New Design: the new design's floating Browser names it; its
+#      first save (Save As fresh.mitcad) renames the title too.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+window-resize 1000 800
+window-move 10 10
+sleep 300
+wait-idle
+expect-dock-area browserDock left
+
+# 1. The Browser floated: "Browser — first".
+mark
+dock-float browserDock 1100 40 300 400
+expect-dock-float browserDock 1100 40 300 400
+wait-log "^Design cue: 'first' .*; floating: browserDock$" 10
+expect-widget-property browserDock windowTitle 'Browser — first'
+expect-widget-property browserDock mitcadDesignName first
+expect-widget-property timelineDock windowTitle Timeline
+expect-dock browserDock shown
+
+# 2. Save As: the title follows the new name at once.
+mark
+command file.save_as
+focus-dialog '^Save As$' 30
+key ctrl+a
+type '${MITCAD_TEST_WORK}/renamed.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/renamed[.]mitcad$' 20
+wait-log "^Design cue: 'renamed' .*; floating: browserDock$" 10
+wait-log "^Document tab colors: .*'renamed' " 10
+expect-no-log "^Design cue: 'first' "
+expect-widget-property browserDock windowTitle 'Browser — renamed'
+expect-widget-property browserDock mitcadDesignName renamed
+expect-widget-property browserDock mitcadPanelTitle Browser
+expect-widget-property timelineDock windowTitle Timeline
+expect-dock-area browserDock floating
+expect-dock browserDock shown
+
+# 3. A new design keeps the floating Browser (mitcad#3900); its first save
+# names it.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log "^Design cue: 'Untitled[^']*' .*; floating: browserDock$" 10
+wait-idle
+expect-dock-area browserDock floating
+mark
+command file.save_as
+focus-dialog '^Save As$' 30
+key ctrl+a
+type '${MITCAD_TEST_WORK}/fresh.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/fresh[.]mitcad$' 20
+wait-log "^Design cue: 'fresh' .*; floating: browserDock$" 10
+expect-widget-property browserDock windowTitle 'Browser — fresh'
+expect-widget-property browserDock mitcadDesignName fresh
+expect-dock browserDock shown
+expect-never 'TestDriver: FAIL'

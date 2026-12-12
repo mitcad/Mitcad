@@ -48,3 +48,6 @@ mod sweep_points_4115_tests;
 // A surface loft from sketch curves, a chain of edges or a 3D sketch's
 // curve to a point (mitcad#4290).
 mod loft_point_4290_tests;
+// Surface Loft's Reverse Edge Pairing and Tangent to Face at a chain of
+// edges (mitcad#4438).
+mod loft_pairing_4438_tests;

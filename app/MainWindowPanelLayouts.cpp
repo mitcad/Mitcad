@@ -162,11 +162,12 @@ QString MainWindow::designCueName() const {
 }
 
 void MainWindow::updateDesignCue() {
+  m_designCueShownName = designCueName();
   if (m_nativeUi) {
     return;
   }
   if (m_floating == nullptr) {
-    const QString name = designCueName();
+    const QString& name = m_designCueShownName;
     QStringList floating;
     for (QDockWidget* dock : docksOf(*this)) {
       // Floated or docked again: its title follows.

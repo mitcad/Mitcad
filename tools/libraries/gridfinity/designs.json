@@ -1,5 +1,5 @@
 {
-  "comment": "SPDX-License-Identifier: MIT. MitCad's Gridfinity designs (mitcad#2691): configurable library designs kept as command scripts, built into the library by script_designs.py; their pictures upright, in blue plastic (the case open). Each design is a plain command script: edit it, and try it with mitcad-cli run <script> --save <design>. Dimensions and logic from gridfinity-rebuilt-openscad (MIT); see SOURCES.md.",
+  "comment": "SPDX-License-Identifier: MIT. MitCad's Gridfinity designs (mitcad#2691): configurable library designs kept as command scripts, built by script_designs.py into the library that MitCad Cloud's Community library publishes (not the parts library: make-parts-library.py leaves this folder out, mitcad#4435); their pictures upright, in blue plastic (the case open). Each design is a plain command script: edit it, and try it with mitcad-cli run <script> --save <design>. Dimensions and logic from gridfinity-rebuilt-openscad (MIT); see SOURCES.md.",
   "categories": [{"id": "gridfinity", "name": "Workshop/Gridfinity"}],
   "sources": "SOURCES.md",
   "components": [

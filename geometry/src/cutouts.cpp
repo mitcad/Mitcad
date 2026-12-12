@@ -2764,6 +2764,45 @@ std::string overflow_tangent(const Shape& body, const std::vector<int>& owner,
   }
 }
 
+namespace {
+
+// How far past a narrow face's far edge a dressup may reach into a wall's
+// foot and still count as meeting the wall at that edge (put_walls_back,
+// mitcad#4440; the slack of a strip exactly as wide as a bevel, as
+// mitcad#4420's), in millimetres.
+constexpr double kMetAtFarEdge = 1.0e-3;
+
+// How wide a part of a wall is on the narrow face's surface `surface`: the
+// widest of its faces on that surface (twice its area over its boundary's
+// length), the stretch of the wall's foot a dressup's surface runs over
+// past the far edge; 0 where the part meets the surface only along an edge
+// (mitcad#4440).
+double foot_width(const TopoDS_Shape& part, const occ::handle<Geom_Surface>& surface, double tolerance) {
+  double widest = 0.0;
+  for (TopExp_Explorer fx(part, TopAbs_FACE); fx.More(); fx.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(fx.Current());
+    if (!on_surface(samples(face), surface, tolerance)) {
+      continue;
+    }
+    GProp_GProps area;
+    BRepGProp::SurfaceProperties(face, area, 1.0e-9);
+    double boundary = 0.0;
+    for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+      if (!BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) {
+        GProp_GProps length;
+        BRepGProp::LinearProperties(ex.Current(), length);
+        boundary += length.Mass();
+      }
+    }
+    if (boundary > 0.0) {
+      widest = std::max(widest, 2.0 * std::abs(area.Mass()) / boundary);
+    }
+  }
+  return widest;
+}
+
+} // namespace
+
 bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string& generated, const Shape& input) {
   if (cutouts.rising.empty()) {
     return true;
@@ -2803,6 +2842,10 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
       if (open) {
         ShapeList cut;
         bool closed = true;
+        // (Whether a part on the open side touches the narrow face, cut or
+        // met at its far edge only.)
+        bool any_part = false;
+        const occ::handle<Geom_Surface> foot = BRep_Tool::Surface(input.face(wall.face));
         const TopoDS_Shape parts = boolean<BRepAlgoAPI_Common>(wall.solid, *open);
         // (How much of the wall lies on the open side.)
         double open_volume = 0.0;
@@ -2820,6 +2863,19 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
             closed = closed && b[i] > wall.within[i] + 10.0 * tolerance &&
                      b[i + 3] < wall.within[i + 3] - 10.0 * tolerance;
           }
+          any_part = true;
+          // A part the dressup's surface meets only along the narrow face's
+          // far edge (no wider on the face's surface than
+          // kMetAtFarEdge): the dressup reaches exactly to the far edge
+          // and does not run on into the wall there, so it is not cut
+          // away (mitcad#4440: a band's bottom edges bevelled 0.5 across a
+          // strip 0.5 wide above a rim; the bevel's plane, continued past
+          // its contact, ran through the rim and out of its bottom, and
+          // the rim lost a prism along the one side the nearest of the
+          // bevel's faces lies on).
+          if (foot_width(px.Current(), foot, tolerance) <= kMetAtFarEdge) {
+            continue;
+          }
           cut.Append(px.Current());
         }
         // The dressup comes out of the wall again only where its surface
@@ -2834,9 +2890,16 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
         // the rounding's surface curves away under them past its contacts,
         // and the earlier roundings, cut away whole, were lost).
         const bool passes_through = open_volume < (1.0 - 1.0e-6) * absolute_volume_of(wall.solid);
-        if (!cut.IsEmpty() && closed && passes_through) {
-          BRepAlgoAPI_Cut operation;
-          back = boolean(wall.solid, cut, operation);
+        // (Where every such part is met at the far edge only, the wall is
+        // put back as it stood, as where parts are cut: the dressup ends on
+        // its foot, mitcad#4440.)
+        if (any_part && closed && passes_through) {
+          if (cut.IsEmpty()) {
+            back = wall.solid;
+          } else {
+            BRepAlgoAPI_Cut operation;
+            back = boolean(wall.solid, cut, operation);
+          }
         }
       }
       builder.Add(rejoin, back);

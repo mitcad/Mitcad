@@ -46,6 +46,9 @@ QStringList MainWindow::dockArrangementLeftOut() const {
   names << QStringLiteral("tutorialDock");
   // And the Drawings dock, while a drawing is open (mitcad#2620).
   names << QStringLiteral("drawingsDock");
+  // And CAM Simulate's player: shown by Simulate only, for the design that
+  // has the run, never by a kept or default arrangement (mitcad#4343).
+  names << QStringLiteral("camPlayerDock");
   return names;
 }
 

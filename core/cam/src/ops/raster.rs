@@ -323,6 +323,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
                         travel(&mut b, start.xy, op.heights.clearance);
                     }
                     travel(&mut b, start.xy, op.heights.retract);
+                    b.rapid([start.xy[0], start.xy[1], op.heights.approach()]);
                     b.line([start.xy[0], start.xy[1], start.z], op.cutting.plunge_feed);
                 }
                 for p in &run[1..] {
@@ -438,6 +439,7 @@ pub(crate) mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 5.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: cutting(),
@@ -495,6 +497,7 @@ pub(crate) mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 5.0,
+                feed: None,
             },
             stock_to_leave: 0.5,
             cutting: cutting(),
@@ -545,6 +548,7 @@ pub(crate) mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 5.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: cutting(),

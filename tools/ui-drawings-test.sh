@@ -1019,7 +1019,9 @@ ui_focus_main
 ui_expect_new '"cmd":"add_drawing_revision"' "a revision asked for"
 ui_expect_new "Drawing revisions: A First release" "the drawing's revision table has it"
 ui_expect_new "REV=A" "the title block shows the latest revision"
-ui_expect_new "Drawing panel drawingRevision_A at" "the sheet's panel lists it"
+# Its row in sight or below the Drawing settings the panel scrolls past
+# (mitcad#4359 added Extension Line Gap): listed either way.
+ui_expect_new "Drawing panel drawingRevision_A " "the sheet's panel lists it"
 no_refusal
 ui_mark
 ui_step "Export…"                          ui_click_logged "Drawing Export"

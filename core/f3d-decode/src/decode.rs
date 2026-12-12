@@ -1397,6 +1397,33 @@ pub fn slot_contexts(seg: &Segment) -> &HashMap<u64, [[f64; 4]; 4]> {
                 out.entry(input).or_insert(matrix);
             }
         }
+        // A frame input ([`FRAME_INPUT`], a sketch's plane) holds the one
+        // face it was built on and a key of the same kind (mitcad#4313: a
+        // sketch on a switch's top face in a board document that places the
+        // switch several times; the frame's key carries the placement of the
+        // switch the sketch was drawn on, as the slot of the face the sketch
+        // projects does).
+        for o in seg.objects_of(FRAME_INPUT) {
+            let d = seg.data(o);
+            let refs = seg.refs_in(d, 0, d.len());
+            let mut faces: Vec<u64> = refs
+                .iter()
+                .filter(|(_, r)| seg.guid_of(r.id) == Some(FACE_REF))
+                .map(|(_, r)| r.id)
+                .collect();
+            faces.dedup();
+            let [face] = faces.as_slice() else {
+                continue;
+            };
+            let Some(matrix) = refs
+                .iter()
+                .find(|(_, r)| seg.guid_of(r.id) == Some(SLOT_KEY))
+                .and_then(|(_, r)| slot_matrix(seg, r.id))
+            else {
+                continue;
+            };
+            out.entry(*face).or_insert(matrix);
+        }
         out
     })
 }

@@ -19,12 +19,15 @@ struct FaceRulingsOutput;
 // geometry::face_rulings.
 FaceRulingsOutput face_rulings(const geometry::Shape& shape, rust::Str face);
 
-// geometry::face_emboss of the regions as the Rust side lists them.
+// geometry::face_emboss of the regions as the Rust side lists them; `tops`
+// empty, or a tapered region's top curves (mitcad#4312) as many as
+// `curves` in the same order.
 std::shared_ptr<geometry::Shape> face_emboss(rust::Str feature, const geometry::Shape& body, rust::Str face,
                                              rust::Slice<const rust::String> keys,
                                              rust::Slice<const std::uint32_t> loops,
                                              rust::Slice<const std::uint32_t> sizes,
-                                             rust::Slice<const SweepCurve> curves, double offset);
+                                             rust::Slice<const SweepCurve> curves,
+                                             rust::Slice<const SweepCurve> tops, double offset);
 
 // geometry::ruled_bands.
 std::shared_ptr<geometry::Shape> ruled_bands(rust::Str feature, rust::Slice<const rust::String> names,

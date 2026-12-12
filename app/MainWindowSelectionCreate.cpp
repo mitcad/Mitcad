@@ -7,12 +7,15 @@
 // rule is framework/SelectionCreate.cpp's; here the window gives it the
 // commands' definitions and whether they are enabled, and logs the row.
 // The Make tab has no row: the Make section takes its place (mitcad#1178).
+// Under it, the Component row (mitcad#4355) for selected placed components.
 #include "MainWindow.hpp"
 
 #include <utility>
 
 #include <QAction>
+#include <QCursor>
 #include <QDebug>
+#include <QMenu>
 #include <QPoint>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -23,6 +26,7 @@
 #include <QVector>
 #include <QtLogging>
 
+#include "browser/BrowserController.hpp"
 #include "framework/AutoselectPanel.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -64,25 +68,45 @@ void MainWindow::updateSelectionCreate() {
     m_loggedSelectionCreate = logged;
     qDebug().noquote() << QStringLiteral("Selection card create: %1").arg(logged);
   }
-  if (!changed) {
+  // The Component row under it (mitcad#4355), on the same terms.
+  const bool componentChanged = updateSelectionComponent(m_mode == Mode::Idle && !m_selection.isEmpty() && !makeTab);
+  // The same buttons for another selection may stand elsewhere: the
+  // selection's text above them is another (two components' lines after
+  // one's, mitcad#4355), so their places are logged again.
+  const bool rowsShown = !m_selectionCreate->entries().isEmpty() ||
+                         (m_selectionComponent != nullptr && !m_selectionComponent->entries().isEmpty());
+  const bool placesDue = changed || componentChanged || (rowsShown && m_selection != m_selectionCardPlacesOf);
+  if (!placesDue) {
     return;
   }
+  m_selectionCardPlacesOf = m_selection;
   // Where each button is, for UI tests, once the card has laid it out:
-  // "Selection card create Extrude at x,y".
+  // "Selection card create Extrude at x,y", "Selection card component
+  // Copy at x,y".
   TestSync::singleShot(300, m_selectionCreate, [this] {
-    for (int i = 0; i < m_selectionCreate->entries().size(); ++i) {
-      const QToolButton* button = m_selectionCreate->button(i);
-      if (button == nullptr || !button->isVisible()) {
+    const std::pair<const char*, const SelectionCreatePanel*> rows[] = {{"create", m_selectionCreate},
+                                                                        {"component", m_selectionComponent}};
+    for (const auto& [row, panel] : rows) {
+      if (panel == nullptr) {
         continue;
       }
-      const QPoint at = GlassCard::mapToHost(button, button->rect().center());
-      qDebug().noquote() << QStringLiteral("Selection card create %1 at %2,%3")
-                                .arg(m_selectionCreate->entries().at(i).name)
-                                .arg(at.x())
-                                .arg(at.y());
+      for (int i = 0; i < panel->entries().size(); ++i) {
+        const QToolButton* button = panel->button(i);
+        if (button == nullptr || !button->isVisible()) {
+          continue;
+        }
+        const QPoint at = GlassCard::mapToHost(button, button->rect().center());
+        qDebug().noquote() << QStringLiteral("Selection card %1 %2 at %3,%4")
+                                  .arg(QLatin1String(row), panel->entries().at(i).name)
+                                  .arg(at.x())
+                                  .arg(at.y());
+      }
     }
     logSelectionCardSections();
   });
+  if (!changed && !componentChanged) {
+    return; // the rows as they were: only their places logged again
+  }
   updateCommandCard();
 #ifdef MITCAD_MACOS_NATIVE_UI
   refreshNativeInspector();
@@ -106,7 +130,10 @@ void MainWindow::logSelectionCardSections() {
     return GlassCard::mapToHost(widget, QPoint(widget->width() - 1, 0)).x();
   };
   const std::pair<const char*, const QWidget*> sections[] = {
-      {"Make", m_makeCard}, {"Create", m_selectionCreate}, {"Autoselect", m_autoselect}};
+      {"Make", m_makeCard},
+      {"Create", m_selectionCreate},
+      {"Component", m_selectionComponent},
+      {"Autoselect", m_autoselect}};
   for (const auto& [name, section] : sections) {
     if (section == nullptr || !section->isVisible()) {
       continue;
@@ -119,6 +146,110 @@ void MainWindow::logSelectionCardSections() {
                               .arg(right(card))
                               .arg(right(visible))
                               .arg(scrolled ? QStringLiteral(", scrolled") : QString());
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The Component row (mitcad#4355, GitHub mitcad/Mitcad#1419): the commands
+// of the selected components' context menus, each for the whole selection.
+
+bool MainWindow::updateSelectionComponent(bool shown) {
+  if (m_selectionComponent == nullptr) {
+    return false;
+  }
+  QVector<SelectionCreatePanel::Entry> entries;
+  const Selection selection = m_selection;
+  if (shown && m_controller != nullptr) {
+    const bool readOnly = windowReadOnly();
+    for (const QString& id : selectionComponentCommands(selection, m_controller->allGrounded(selection))) {
+      SelectionCreatePanel::Entry entry;
+      entry.id = id;
+      if (id == QLatin1String(kComponentCopy)) {
+        entry.name = tr("Copy");
+        entry.icon = QStringLiteral("copy");
+        entry.tooltip = tr("Copies the selected components for a Paste in this design or another open one");
+      } else if (readOnly) {
+        continue; // Copy alone in a window that changes nothing
+      } else if (id == QLatin1String(kComponentMoveCopy)) {
+        // Enabled as the ribbon shows it, for this selection as its
+        // context menu offers it.
+        const CommandDef* def = m_registry->find(id);
+        const QAction* action = def != nullptr ? m_registry->action(id) : nullptr;
+        if (action == nullptr || !action->isEnabled() || (def->offeredAtTop && !def->offeredAtTop(selection))) {
+          continue;
+        }
+        entry.name = def->name;
+        entry.icon = def->icon;
+        entry.tooltip = def->tooltip;
+      } else if (id == QLatin1String(kComponentMaterial)) {
+        entry.name = tr("Material");
+        entry.icon = QStringLiteral("material");
+        entry.tooltip = tr("Assigns a material to the selected components' bodies");
+      } else if (id == QLatin1String(kComponentGround)) {
+        entry.name = tr("Ground", "assembly: fix an occurrence in place");
+        entry.icon = QStringLiteral("ground");
+        entry.tooltip = tr("Fixes the selected components in place");
+      } else if (id == QLatin1String(kComponentUnground)) {
+        entry.name = tr("Unground");
+        entry.icon = QStringLiteral("ground");
+        entry.tooltip = tr("Lets the selected components move again");
+      } else if (id == QLatin1String(kComponentSelectable)) {
+        entry.name = tr("Selectable");
+        entry.icon = QStringLiteral("select");
+        entry.tooltip = tr("Whether the view picks the selected components; off, it passes them by");
+        entry.checked = m_controller->allSelectable(selection) ? 1 : 0;
+      }
+      entries.append(entry);
+    }
+  }
+  const bool changed = m_selectionComponent->setEntries(entries);
+  QStringList names;
+  for (const SelectionCreatePanel::Entry& entry : std::as_const(entries)) {
+    names << (entry.checked == 1 ? entry.name + QStringLiteral(" (checked)") : entry.name);
+  }
+  const QString logged = selectionCreateLogText(names);
+  if (logged != m_loggedSelectionComponent) {
+    m_loggedSelectionComponent = logged;
+    qDebug().noquote() << QStringLiteral("Selection card component: %1").arg(logged);
+  }
+  return changed;
+}
+
+void MainWindow::selectionComponentChosen(const QString& id) {
+  if (m_mode != Mode::Idle || m_controller == nullptr || modelBusy()) {
+    return;
+  }
+  const Selection selection = m_selection;
+  if (selectionCreateKind(selection) != SelectionCreateKind::Components) {
+    return;
+  }
+  const QVector<SelectionCreatePanel::Entry>& entries = m_selectionComponent->entries();
+  int index = -1;
+  for (int i = 0; i < entries.size(); ++i) {
+    if (entries.at(i).id == id) {
+      index = i;
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Selection card component chose %1 for %2 components")
+                            .arg(index >= 0 ? entries.at(index).name : id)
+                            .arg(static_cast<int>(selection.size()));
+  if (id == QLatin1String(kComponentCopy)) {
+    m_controller->copyItems(selection);
+  } else if (id == QLatin1String(kComponentMoveCopy)) {
+    // As the ribbon starts it: the selection goes to its inputs.
+    trigger(id);
+  } else if (id == QLatin1String(kComponentMaterial)) {
+    // Material ▸ of the selected components under its button, as their
+    // rows' (filled as it opens).
+    QToolButton* button = m_selectionComponent->button(index);
+    QMenu* menu = m_controller->componentMaterialMenu(this, selection);
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    const QPoint at = button != nullptr ? button->mapToGlobal(QPoint(0, button->height())) : QCursor::pos();
+    menu->popup(at);
+  } else if (id == QLatin1String(kComponentGround) || id == QLatin1String(kComponentUnground)) {
+    m_controller->groundOccurrences(selection, id == QLatin1String(kComponentGround));
+  } else if (id == QLatin1String(kComponentSelectable)) {
+    m_controller->setSelectable(selection, !m_controller->allSelectable(selection));
   }
 }
 

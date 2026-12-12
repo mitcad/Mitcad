@@ -430,6 +430,15 @@ pub struct Extent {
     /// (format 59), which cap answers to `start`.
     #[serde(default)]
     pub one_sided_direction: Option<Direction>,
+    /// Through All as designs before format 52 read it: the reach goes to
+    /// the side Direction names, whatever the sign of the saved distance.
+    /// Without it a negative saved distance turns Through All over, as it
+    /// turns an entered distance. Designs of format 51 and older get it on
+    /// every Through All extrude as they are read
+    /// ([`crate::SolidcraftFile::from_value`], as SolidCraft's format 76
+    /// marks them; mitcad#4458).
+    #[serde(default)]
+    pub through_all_by_direction: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

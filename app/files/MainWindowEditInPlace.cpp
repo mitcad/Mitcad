@@ -49,6 +49,7 @@
 #include "../WindowManager.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/SavedState.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
@@ -65,11 +66,6 @@ namespace mitcad {
 namespace {
 
 QString fileNameOf(const QString& path) { return QFileInfo(path).fileName(); }
-
-// The document is its design file's, as saved or read (P8).
-void markSaved(Document& document) {
-  document.command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
-}
 
 // The document's `modified`, read on the UI thread while it is idle.
 bool documentModified(const Document& document) {
@@ -461,7 +457,9 @@ void MainWindow::editInPlace(const QString& component) {
           document->command(rustStr(links));
           document->command(rustStr(recompute));
         }
-        markSaved(*document);
+        // As read: its design file's (P8); not marked (logged,
+        // mitcad#4281), it shows as changed.
+        markSavedState(*document, fileNameOf(file));
         linked.emplace(std::move(document));
       }
       job.setStage(tr("Showing the assembly around %1").arg(name));
@@ -864,7 +862,14 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
       tab->rememberVersionBase(**project, file);
     }
   }
-  markSaved(document);
+  // The document is its design file's, as saved (P8). The file is
+  // written: a refused mark only leaves its state as changed, and the
+  // status line says so (mitcad#4281).
+  if (const QString notMarked = markSavedState(document, file); !notMarked.isEmpty()) {
+    const QString failure = savedStateFailureText(QDir::toNativeSeparators(file), notMarked);
+    status = problem ? status + QLatin1Char('\n') + failure : failure;
+    problem = true;
+  }
   release();
   if (tab && tab->m_locks != nullptr) {
     // Its lock's base is the version just recorded.

@@ -229,6 +229,11 @@ fn pick_level<K: Kernel>(
             (CurveGeometry::Other { .. }, Some(PickPoint::Center) | None) => {
                 Err(DepthFault::Unsupported)
             }
+            // Where a detail's circle cuts an edge (mitcad#4411) gives no
+            // depth of its own.
+            (_, Some(PickPoint::DetailStart | PickPoint::DetailEnd)) => {
+                Err(DepthFault::Unsupported)
+            }
         };
     }
     let face = pick.face.as_ref().ok_or(DepthFault::Unsupported)?;

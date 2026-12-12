@@ -133,6 +133,9 @@ pub mod ffi {
         /// Direction ends by quarters round a whole circle (mitcad#2794).
         start_quarters: bool,
         end_quarters: bool,
+        /// Reverse Edge Pairing of open chains (mitcad#4438); the faces
+        /// above are a Tangent end's at a chain too.
+        reverse_pairing: bool,
     }
 
     /// `section` 0 circular, 1 square, 2 triangular; `thickness` 0 for a
@@ -593,6 +596,7 @@ pub fn loft(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<SharedPtr<Shape>, K
         end_face,
         start_quarters: spec.start.quarters,
         end_quarters: spec.end.quarters,
+        reverse_pairing: spec.reverse_pairing,
     };
     // OCCT's lofts (through sections, the pipe shell along a centerline) do
     // not look at their progress range (mitcad#1922).

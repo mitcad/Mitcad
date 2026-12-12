@@ -2,18 +2,21 @@
 # Construction (X) at the sketch cursor (mitcad#3652, GitHub
 # mitcad/Mitcad#1252; app/COMMANDS.md "Construction (X) at the sketch
 # cursor") on construction-cursor.json (Sketch1 F1 with two lines at
-# y = 20 and y = -20, x -40..40, and 3DSketch1 F2, empty, last). Read from
+# y = 20 and y = -20, x -40..40, and 3DSketch1 F2, empty, last), with
+# Sketch pen pointer and Sketch precision cross at their defaults (off,
+# mitcad#4442): the view keeps the system's arrow and the sketch overlay
+# draws the tool's badge and the construction badge beside it. Read from
 # the view's cursor lines (OcctViewer::updateCursor: "Sketch cursor:
-# bitmap WxH, hot spot X,Y, ratio R, icon I[, construction]"); the badge
-# makes the picture 46 x 46 logical pixels, the hot spot stays 10,10:
-#   1. Sketch1, Construction off: Line's plain cursor, no badge.
-#   2. X before the first pick: the badge at once; the hot spot unchanged.
+# arrow, icon I[, construction]"; the cross's own lines, "bitmap WxH, ...",
+# are the precision cross's, with the preference on):
+#   1. Sketch1, Construction off: Line's arrow, no construction badge.
+#   2. X before the first pick: the badge at once.
 #   3. Mid-command (Line's start placed, its value fields have the
 #      keyboard): X toggles the badge and palette without editing the
 #      measurement. An expression already being typed takes X as text.
 #   4. Another tool: Point (its geometry ignores Construction) shows no
 #      badge, Center Diameter Circle shows it again; Esc leaves the tool
-#      and the sketch's idle pen is back (mitcad#3609), without the badge.
+#      and the sketch's idle arrow is back, without the badges.
 #   5. Selected curves: X converts the selected line, the mode for new
 #      geometry stays on and Line's next cursor still has the badge; with
 #      nothing selected the box turns the mode off and Line is plain.
@@ -38,7 +41,7 @@ wait-idle
 mark
 command sketch.line
 wait-log '^Sketch tool Line$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-log '^Sketch cursor: arrow, icon line$'
 wait-idle
 
 # 2. X before the first pick: the badge at once.
@@ -46,7 +49,7 @@ mark
 focus-main
 key x
 wait-log '^Construction mode on$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 expect-no-log '^Sketch tool ended: Line'
 wait-idle
 
@@ -60,11 +63,11 @@ mark
 key x
 wait-log '^Construction mode off$'
 wait-log '^Sketch Palette construction: new geometry off$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-log '^Sketch cursor: arrow, icon line$'
 key x
 wait-log '^Construction mode on$'
 wait-log '^Sketch Palette construction: new geometry on$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 expect-no-log '^Sketch value length:'
 mark
 type +
@@ -82,12 +85,12 @@ expect-no-log '^Sketch tool ended: Line'
 mark
 command sketch.construction
 wait-log '^Construction mode off$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-log '^Sketch cursor: arrow, icon line$'
 wait-idle
 mark
 click-logged '^Palette paletteConstruction at '
 wait-log '^Construction mode on$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 expect-no-log '^Sketch tool ended: Line'
 wait-idle
 
@@ -96,18 +99,18 @@ wait-idle
 mark
 command sketch.point
 wait-log '^Sketch tool Point$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon point$'
+wait-log '^Sketch cursor: arrow, icon point$'
 wait-idle
 mark
 command sketch.circle
 wait-log '^Sketch tool Center Diameter Circle$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon circle, construction$'
+wait-log '^Sketch cursor: arrow, icon circle, construction$'
 wait-idle
 mark
 focus-main
 key Escape
 wait-log '^Sketch tool ended: Center Diameter Circle$'
-wait-log '^Sketch cursor: pen, hot spot '
+wait-log '^Sketch cursor: arrow$'
 wait-idle
 
 # 5. Selected curves: X converts the line, the mode stays on.
@@ -127,7 +130,7 @@ wait-log '^Sketch Palette construction: new geometry on'
 mark
 command sketch.line
 wait-log '^Sketch tool Line$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 wait-idle
 mark
 focus-main
@@ -141,7 +144,7 @@ wait-log '^Sketch Palette construction: new geometry off'
 mark
 command sketch.line
 wait-log '^Sketch tool Line$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-log '^Sketch cursor: arrow, icon line$'
 wait-idle
 mark
 focus-main
@@ -162,7 +165,7 @@ wait-idle
 mark
 command sketch.line
 wait-log '^3D sketch tool Line: started'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-log '^Sketch cursor: arrow, icon line$'
 wait-log '^3D sketch control Construction at '
 wait-idle
 mark
@@ -174,7 +177,7 @@ focus-widget 'sketch3dField dx'
 mark
 key x
 wait-log '^3D sketch construction: on$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 expect-widget-property sketch3dConstruction checked true
 expect-widget-property 'sketch3dField dx' text ''
 mark
@@ -193,22 +196,22 @@ wait-idle
 mark
 click-logged '^3D sketch control Construction at '
 wait-log '^3D sketch construction: on$'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$'
+wait-log '^Sketch cursor: arrow, icon line, construction$'
 wait-idle
 mark
 command sketch.point
 wait-log '^3D sketch tool Point: started'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon point$'
+wait-log '^Sketch cursor: arrow, icon point$'
 wait-idle
 mark
 command sketch.arc
 wait-log '^3D sketch tool 3-Point Arc: started'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon arc-3pt, construction$'
+wait-log '^Sketch cursor: arrow, icon arc-3pt, construction$'
 wait-idle
 mark
 command sketch.spline
 wait-log '^3D sketch tool Fit Point Spline: started'
-wait-log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon spline-fit, construction$'
+wait-log '^Sketch cursor: arrow, icon spline-fit, construction$'
 wait-log '^3D sketch control Construction at '
 wait-idle
 wheel-logged '^3D sketch control Plane XY at ' -10
@@ -216,14 +219,14 @@ wait-idle
 mark
 click-logged '^3D sketch control Construction at '
 wait-log '^3D sketch construction: off$'
-wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon spline-fit$'
+wait-log '^Sketch cursor: arrow, icon spline-fit$'
 wait-idle
 mark
 # Escape in the view leaves the tool. A palette field takes its own Escape.
 focus-widget modelView
 key Escape
 wait-log '^3D sketch tool Fit Point Spline: stopped'
-wait-log '^Sketch cursor: pen, hot spot '
+wait-log '^Sketch cursor: arrow$'
 wait-idle
 mark
 command sketch.finish

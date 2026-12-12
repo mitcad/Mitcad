@@ -25,12 +25,23 @@
 //! published dimensions, the source named in the data file: M2 to M10 and
 //! the inch 1/4 and 3/8 ([`InchSize::insert`], mitcad#3865), each with the
 //! Fit's tighter and looser holes ([`InsertHole::hole`]).
+//!
+//! Blind rivet nuts (mitcad#4346, [`RivetNut`]): the mounting hole, the
+//! heads and the grip ranges of M4 to M10, for the Hole's Rivet Nut option,
+//! Mount Component's tube walls and the component library's rivet nuts.
 
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
 use super::thread_table::{self, ThreadStandard};
+
+// Blind rivet nuts (mitcad#4346): their mounting holes, heads and grips.
+mod rivet_nut;
+pub use rivet_nut::{
+    RIVET_NUT_GRIP_TOLERANCE, RivetNut, RivetNutGrip, RivetNutHead, RivetNutMaterial, rivet_nut,
+    rivet_nut_sizes, rivet_nut_source, rivet_nuts,
+};
 
 /// ISO 273's series of clearance holes: Fine, Normal (the medium series)
 /// and Coarse. An inch screw's (mitcad#3034) are ASME B18.2.8's close,

@@ -530,7 +530,7 @@ pub(crate) fn evaluated_bodies<K: Kernel>(
 
 /// What a piece of a connector's hardware is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Hardware {
+pub(crate) enum Hardware {
     Nut,
     Screw,
     Washer,
@@ -540,11 +540,11 @@ enum Hardware {
 /// whether it is held by its `slot` frame (a nut), whether its own frame's
 /// z points towards what it bears on ([`bears_along_z`]), and its box in
 /// its own coordinates.
-struct Held {
-    kind: Hardware,
-    in_slot: bool,
-    along: bool,
-    bounds: Option<BoundingBox>,
+pub(crate) struct Held {
+    pub(crate) kind: Hardware,
+    pub(crate) in_slot: bool,
+    pub(crate) along: bool,
+    pub(crate) bounds: Option<BoundingBox>,
 }
 
 /// A connector's fastener as `build_upgrade` reads it: its component, its
@@ -566,7 +566,7 @@ type HeldJoint = (ComponentUid, FeatureUid, JointDef<ValueInput>, Held);
 /// is not flipped and its frame is shifted along its +z; held by its
 /// design's origin (a fastener without mount frames: z out of the head),
 /// it is flipped and its frame is shifted along its -z.
-fn holds<K: Kernel>(
+pub(crate) fn holds<K: Kernel>(
     doc: &Document<K>,
     bodies: &[K::Shape],
     frame: &Transform,
@@ -623,7 +623,7 @@ fn holds<K: Kernel>(
 /// frame's plane ([`Kernel::segment_crossings`]: the `.f3d` import's,
 /// mitcad#68), those that enter the material at the frame's plane, the
 /// nearest point where one leaves it. None when none enters there.
-fn wall_behind<K: Kernel>(
+pub(crate) fn wall_behind<K: Kernel>(
     doc: &Document<K>,
     bodies: &[K::Shape],
     frame: &Transform,
@@ -671,7 +671,7 @@ fn wall_behind<K: Kernel>(
 /// without mount frames is held by its design's origin, its head's
 /// underside (a washer's face) with z out of the head (mitcad#1115); a
 /// Build `bore` frame, which has no side, is read so too.
-fn bears_along_z(used: &SourceUse, own: Option<&str>) -> bool {
+pub(crate) fn bears_along_z(used: &SourceUse, own: Option<&str>) -> bool {
     let Some(name) = own else {
         return false;
     };
@@ -684,7 +684,10 @@ fn bears_along_z(used: &SourceUse, own: Option<&str>) -> bool {
 
 /// The own frame a fastener source is held by, and whether it is its
 /// `slot` frame (a nut).
-fn own_hold(used: &SourceUse, mounts: &BTreeMap<String, Transform>) -> (Option<String>, bool) {
+pub(crate) fn own_hold(
+    used: &SourceUse,
+    mounts: &BTreeMap<String, Transform>,
+) -> (Option<String>, bool) {
     let own = crate::place::own_frame(&used.meta, mounts, &["slot", "hole", "face"])
         .or_else(|| mounts.keys().next().cloned());
     let in_slot = own.as_deref().is_some_and(|name| {
@@ -704,7 +707,7 @@ const ON_FACE: f64 = 0.5;
 /// the profile, z out of it) and the profile's placement there, half the
 /// slot's opening and the profile's extent along its axis (its own z).
 #[derive(Debug, Clone)]
-struct HostSlot {
+pub(crate) struct HostSlot {
     frame: Transform,
     profile: Transform,
     half: f64,
@@ -712,7 +715,7 @@ struct HostSlot {
 }
 
 /// The slots of the profiles in the BUILD host, in its coordinates.
-fn host_slots<K: Kernel>(doc: &Document<K>) -> Vec<HostSlot> {
+pub(crate) fn host_slots<K: Kernel>(doc: &Document<K>) -> Vec<HostSlot> {
     let mut out = Vec::new();
     for info in doc.build_parts_info() {
         // A nut's own `slot` frame is no slot to fasten to.
@@ -753,7 +756,7 @@ fn host_slots<K: Kernel>(doc: &Document<K>) -> Vec<HostSlot> {
 /// across it and along the profile's body. The turn about the hole's z
 /// that lays a nut along that slot: a quarter turn when the hole's x runs
 /// across it.
-fn over_slot(hole: &Transform, slots: &[HostSlot]) -> Option<f64> {
+pub(crate) fn over_slot(hole: &Transform, slots: &[HostSlot]) -> Option<f64> {
     let [h, hx, _, hz] = parts(hole);
     slots.iter().find_map(|slot| {
         let [o, sx, sy, sz] = parts(&slot.frame);
@@ -3061,6 +3064,14 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                         &side.occurrence.0,
                     )
                     .is_ok_and(|c| components.contains(&c))
+                    // On a frame of a component inside one that goes (a
+                    // mounted STEP assembly's, mitcad#4345).
+                    || side
+                        .occurrence
+                        .0
+                        .first()
+                        .and_then(|o| self.assembly().occurrence(*o))
+                        .is_some_and(|o| components.contains(&o.component))
             };
             let (a_goes, b_goes) = (goes(&j.a), goes(&j.b));
             if !a_goes && !b_goes {

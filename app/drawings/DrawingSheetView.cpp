@@ -248,17 +248,25 @@ bool isDimensionType(const QString& type) {
          type == QStringLiteral("radius") || type == QStringLiteral("diameter");
 }
 
+// A text item's width on the sheet (mm) as it is painted (mitcad#4412):
+// the model's `width`, else as wide as the font writes it at that height.
+double textWidth(const QJsonObject& item) {
+  const QJsonValue width = item.value(QStringLiteral("width"));
+  if (width.isDouble()) {
+    return width.toDouble();
+  }
+  const double height = item.value(QStringLiteral("height")).toDouble();
+  return sheetTextFace(item.value(QStringLiteral("text")).toString(), 100.0, 0.0).advance / 100.0 * height /
+         kCapHeight;
+}
+
 // A text item's area on the sheet: from its baseline up to its height,
-// as wide as Helvetica writes it at that height (as it is painted).
+// as wide as it is painted (mitcad#4412: the model's width).
 QPolygonF textArea(const QJsonObject& item) {
-  const QString text = item.value(QStringLiteral("text")).toString();
   const double height = item.value(QStringLiteral("height")).toDouble();
   const double angle = item.value(QStringLiteral("angle")).toDouble();
   const QString anchor = item.value(QStringLiteral("anchor")).toString();
-  QFont face(QStringLiteral("Helvetica"));
-  face.setStyleHint(QFont::SansSerif);
-  face.setPixelSize(100);
-  const double width = QFontMetricsF(face).horizontalAdvance(text) / 100.0 * height / kCapHeight;
+  const double width = textWidth(item);
   double start = 0.0;
   if (anchor == QStringLiteral("middle")) {
     start = -width / 2.0;
@@ -273,6 +281,29 @@ QPolygonF textArea(const QJsonObject& item) {
 }
 
 } // namespace
+
+SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device) {
+  SheetTextFace face;
+  const int size = std::max(1, static_cast<int>(std::lround(pixels)));
+  face.font = QFont(QStringLiteral("Helvetica"));
+  face.font.setStyleHint(QFont::SansSerif);
+  // Advances as the font's outlines have them, not snapped to pixels, and
+  // no pairs moved closer: as the PDF writes Helvetica.
+  face.font.setHintingPreference(QFont::PreferNoHinting);
+  face.font.setKerning(false);
+  face.font.setPixelSize(size);
+  face.stretchY = pixels / size;
+  const double natural = (device != nullptr ? QFontMetricsF(face.font, device) : QFontMetricsF(face.font))
+                             .horizontalAdvance(text);
+  if (width > 0.0 && natural > 0.0) {
+    face.stretchX = width / natural;
+    face.advance = width;
+  } else {
+    face.stretchX = face.stretchY;
+    face.advance = natural * face.stretchY;
+  }
+  return face;
+}
 
 DrawingSheetView::DrawingSheetView(QWidget* parent) : QWidget(parent) {
   setObjectName(QStringLiteral("drawingSheet"));
@@ -1266,6 +1297,10 @@ void DrawingSheetView::setPointSnap(std::function<std::optional<QPointF>(int vie
 
 void DrawingSheetView::setPickHold(std::function<bool(int view, const QPointF& at, const QPoint& pointer)> hold) {
   m_pickHold = std::move(hold);
+}
+
+void DrawingSheetView::setToolMenu(std::function<bool(int view, const QPointF& at, const QPoint& global)> menu) {
+  m_toolMenu = std::move(menu);
 }
 
 void DrawingSheetView::armHold(const QPointF& position) {
@@ -2661,6 +2696,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
   struct Label {
     QPointF at;
     double height;
+    double width; // the model's (mm), 0 or less: none (mitcad#4412)
     double angle;
     QString anchor;
     QString text;
@@ -2755,6 +2791,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
         // Written in the widget's coordinates below: scaled here.
         const QPointF at = pointOf(item.value(QStringLiteral("at")));
         labels.append({place + (at - place) * factor, item.value(QStringLiteral("height")).toDouble() * factor,
+                       item.value(QStringLiteral("width")).toDouble(-1.0) * factor,
                        item.value(QStringLiteral("angle")).toDouble(), item.value(QStringLiteral("anchor")).toString(),
                        item.value(QStringLiteral("text")).toString(), dim ? kUpdatingInk : ink});
       }
@@ -2765,28 +2802,29 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
   }
   painter.restore();
   // Texts upright in the widget's own coordinates, at their size on the
-  // paper.
+  // paper and as wide as the model lays them out (mitcad#4412: a font
+  // wider than Helvetica's advances, or hinted wider at a small size, ran
+  // a dimension's value into its tolerance stack, laid out after it).
   for (const Label& label : std::as_const(labels)) {
     const double pixels = label.height / kCapHeight * m_zoom;
     if (pixels < 2.0) {
       continue; // too small to read
     }
-    QFont face(QStringLiteral("Helvetica"));
-    face.setStyleHint(QFont::SansSerif);
-    face.setPixelSize(std::max(1, static_cast<int>(std::lround(pixels))));
-    painter.setFont(face);
-    const double advance = QFontMetricsF(face).horizontalAdvance(label.text);
+    const SheetTextFace face = sheetTextFace(label.text, pixels, label.width * m_zoom, painter.device());
+    painter.setFont(face.font);
     double x = 0.0;
     if (label.anchor == QStringLiteral("middle")) {
-      x = -advance / 2.0;
+      x = -face.advance / 2.0;
     } else if (label.anchor == QStringLiteral("end")) {
-      x = -advance;
+      x = -face.advance;
     }
     painter.save();
     painter.setPen(label.color);
     painter.translate(toWidget(label.at));
     painter.rotate(-label.angle * 180.0 / kPi);
-    painter.drawText(QPointF(x, 0.0), label.text);
+    painter.translate(x, 0.0);
+    painter.scale(face.stretchX, face.stretchY);
+    painter.drawText(QPointF(0.0, 0.0), label.text);
     painter.restore();
   }
 }
@@ -3229,12 +3267,18 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     // (mitcad#1404, as a sketch's, mitcad#1085): the picks so far (a
     // line's first end, an annotation's picks, the placing click), else
     // the tool. A right drag is not a click. A middle pan or a left drag
-    // under way goes on.
+    // under way goes on. Where the tool has a menu of its own there (the
+    // Dimension tool over a circle or an arc, mitcad#4285), that menu.
     if (m_rightPressTool && m_pick != SheetPick::None) {
       const QPointF moved = event->position() - m_rightPressAt;
       if (std::hypot(moved.x(), moved.y()) <= kRightClickPixels) {
-        qDebug().noquote() << QStringLiteral("Drawing right-click: Esc of the tool");
-        emit toolCancelled();
+        const QPointF at = toSheet(event->position());
+        if (m_toolMenu && m_toolMenu(viewAt(at), at, event->globalPosition().toPoint())) {
+          qDebug().noquote() << QStringLiteral("Drawing right-click: the tool's menu");
+        } else {
+          qDebug().noquote() << QStringLiteral("Drawing right-click: Esc of the tool");
+          emit toolCancelled();
+        }
       } else {
         qDebug().noquote() << QStringLiteral("Drawing right drag: not a click");
       }

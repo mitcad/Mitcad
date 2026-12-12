@@ -61,12 +61,15 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../commands/BuildMountCommand.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
 #include "../files/FileDialogs.hpp"
 #include "../files/Libraries.hpp"
 #include "../files/LibraryDialogs.hpp"
 #include "../cam/CamManualCode.hpp"
+#include "../cam/CamPatterns.hpp"
 #include "../library/PartOptions.hpp"
+#include "../print/MaterialTargets.hpp"
 #include "../sketch/ProjectionIcons.hpp"
 #include "DocumentHost.hpp"
 #include "AppearanceDialog.hpp"
@@ -1922,6 +1925,17 @@ void BrowserController::rename(const BrowserNode& node, const QString& name) {
     command = cmd("cam_operation_edit", {{QStringLiteral("operation"), node.uid.toInt()},
                                          {QStringLiteral("changes"), QJsonObject{{QStringLiteral("name"), name}}}});
     break;
+  case BrowserNode::Type::CamPattern: { // PT2: one edit of its setup's patterns
+    const QJsonObject setup = m_snapshot.camSetup(node.camSetup.toInt());
+    const int index = node.uid.section(QLatin1Char(':'), 1).toInt();
+    QJsonObject pattern = setup.value(QStringLiteral("patterns")).toArray().at(index).toObject();
+    pattern.insert(QStringLiteral("name"), name);
+    command = cmd("cam_setup_edit",
+                  {{QStringLiteral("setup"), node.camSetup.toInt()},
+                   {QStringLiteral("changes"),
+                    QJsonObject{{QStringLiteral("patterns"), cam::patternsWith(setup, index, pattern)}}}});
+    break;
+  }
   // A folder of bodies or of components (mitcad#2103): refused when the
   // component has a folder of that name.
   case BrowserNode::Type::BodyFolder:
@@ -2107,6 +2121,9 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
   case BrowserNode::Type::CamPointsProfile: // mitcad#2767: Points Profile on it
     m_host.editCamPointsProfile(node.camSetup.toInt(), node.uid.section(QLatin1Char(':'), 1).toInt());
     break;
+  case BrowserNode::Type::CamPattern: // PT2: Pattern on it
+    m_host.editCamPattern(node.camSetup.toInt(), node.uid.section(QLatin1Char(':'), 1).toInt());
+    break;
   default:
     break;
   }
@@ -2232,6 +2249,11 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
   QStringList latheNames;
   // The operations deleted, by setup id, in the order they go.
   QMap<int, QVector<int>> operationsGone;
+  // Toolpath patterns deleted (PT2), by setup id: their places in its
+  // `patterns`, taken out by one edit of the setup before any operation
+  // goes; their operations stay, cut once.
+  QMap<int, QVector<int>> patternsGone;
+  QStringList patternNames;
   for (const BrowserNode& node : nodes) {
     if (node.type == BrowserNode::Type::CamSetup) {
       camSetups << node.uid;
@@ -2350,6 +2372,19 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
       }
       continue;
     }
+    case BrowserNode::Type::CamPattern: { // PT2: one edit of its setup, below
+      bool known = false;
+      const int pattern = node.uid.section(QLatin1Char(':'), 1).toInt(&known);
+      if (camSetups.contains(node.camSetup) || !known) {
+        continue;
+      }
+      QVector<int>& gone = patternsGone[node.camSetup.toInt()];
+      if (!gone.contains(pattern)) {
+        gone.append(pattern);
+        patternNames.append(tr("pattern %1 (its operations stay)").arg(node.name));
+      }
+      continue;
+    }
     case BrowserNode::Type::CamPointsProfile: { // mitcad#2817: with the blocks, one edit of its setup
       bool known = false;
       const int profile = node.uid.section(QLatin1Char(':'), 1).toInt(&known);
@@ -2394,7 +2429,7 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
           cam::latheWithout(setup, it->blocks, it->profiles, afterOperations ? gone : QVector<int>{});
       (afterOperations ? last : first)
           .append(cmd("cam_setup_edit", {{QStringLiteral("setup"), it.key()},
-                                         {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}}));
+                                         {QStringLiteral("changes"), cam::manualChanges(setup, lathe)}}));
     }
     for (const QJsonValue& command : std::as_const(commands)) {
       first.append(command);
@@ -2404,6 +2439,28 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
     }
     commands = first;
     names = latheNames + names;
+  }
+  if (!patternsGone.isEmpty()) {
+    // Each setup's patterns out by one cam_setup_edit, first: an operation
+    // deleted with its pattern is in no pattern by then.
+    QJsonArray first;
+    for (auto it = patternsGone.cbegin(); it != patternsGone.cend(); ++it) {
+      QJsonObject setup = m_snapshot.camSetup(it.key());
+      QVector<int> places = it.value();
+      std::sort(places.begin(), places.end(), std::greater<int>());
+      for (const int place : std::as_const(places)) {
+        setup.insert(QStringLiteral("patterns"), cam::patternsWithout(setup, place));
+      }
+      first.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), it.key()},
+                                          {QStringLiteral("changes"),
+                                           QJsonObject{{QStringLiteral("patterns"),
+                                                        setup.value(QStringLiteral("patterns")).toArray()}}}}));
+    }
+    for (const QJsonValue& command : std::as_const(commands)) {
+      first.append(command);
+    }
+    commands = first;
+    names = patternNames + names;
   }
   if (!bodies.isEmpty() && features.isEmpty() && commands.isEmpty() && skipped.isEmpty()) {
     deleteBodies(bodyItems); // Delete Body's undo step and log
@@ -2484,8 +2541,7 @@ void BrowserController::moveCamManualCode(const BrowserNode& node, const Browser
     return;
   }
   const QJsonArray commands{cmd("cam_setup_edit", {{QStringLiteral("setup"), setupId},
-                                                   {QStringLiteral("changes"),
-                                                    QJsonObject{{QStringLiteral("lathe"), lathe}}}})};
+                                                   {QStringLiteral("changes"), cam::manualChanges(setup, lathe)}})};
   if (!m_host.runNamedModelCommands(commands, tr("Move %1").arg(node.name))) {
     return;
   }
@@ -3463,7 +3519,7 @@ void BrowserController::moveHistory(const QString& uid) {
 // or a copy that would contain itself is its refusal, which
 // runModelCommand shows.
 void BrowserController::paste(bool asNew, const QString& target, const QString& targetName) {
-  if (m_clipboard.isEmpty() || !canChange()) {
+  if (m_clipboardOccurrences.isEmpty() || !canChange()) {
     return;
   }
   if (target != m_snapshot.activeComponent) {
@@ -3478,6 +3534,11 @@ void BrowserController::paste(bool asNew, const QString& target, const QString& 
     qDebug().noquote() << QStringLiteral("%1 of %2 into %3 refused: not the active component")
                               .arg(asNew ? QStringLiteral("Paste New") : QStringLiteral("Paste"), m_clipboardName,
                                    shown);
+    return;
+  }
+  // Several copied components (mitcad#4355): each placed again.
+  if (m_clipboardOccurrences.size() > 1) {
+    pasteOccurrences(asNew);
     return;
   }
   const auto undoDepth = [this] {
@@ -3564,6 +3625,116 @@ void BrowserController::paste(bool asNew, const QString& target, const QString& 
   });
 }
 
+// Paste and Paste New of several copied components (mitcad#4355, GitHub
+// mitcad/Mitcad#1419): as one of them is pasted (paste above), each is
+// placed again in the active component (`copy_occurrence`), or as a new
+// component (`paste_new`), where its original is, so they keep their
+// places relative to one another; Move/Copy then opens on all of them. OK
+// leaves each where it was moved to, as its own placement; the pastes and
+// the placements are one undo step. Cancel, or a paste the model refuses,
+// takes back what was made.
+void BrowserController::pasteOccurrences(bool asNew) {
+  const auto undoDepth = [this] {
+    return m_host.model()
+        .queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+        .value(QStringLiteral("undo_depth"))
+        .toInt();
+  };
+  const int depth = undoDepth();
+  const QString what = asNew ? QStringLiteral("Paste New") : QStringLiteral("Paste");
+  QStringList uids;
+  QStringList names;
+  for (const QString& source : std::as_const(m_clipboardOccurrences)) {
+    QJsonObject result;
+    if (!m_host.runModelCommand(cmd(asNew ? "paste_new" : "copy_occurrence", {{QStringLiteral("occurrence"), source}}),
+                                &result)) {
+      const QString error = m_host.lastError();
+      while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
+      }
+      qDebug().noquote() << QStringLiteral("%1 of %2 refused: %3").arg(what, m_clipboardName, error);
+      return;
+    }
+    uids << result.value(QStringLiteral("occurrence")).toString();
+    names << result.value(QStringLiteral("name")).toString();
+  }
+  const auto count = static_cast<int>(uids.size());
+  const QString label = asNew ? tr("Paste New %n Component(s)", nullptr, count)
+                              : tr("Paste %n Component(s)", nullptr, count);
+  qDebug().noquote() << QStringLiteral("Pasted %1%2 as %3")
+                            .arg(m_clipboardName, asNew ? QStringLiteral(" (new components)") : QString(),
+                                 names.join(QStringLiteral(", ")));
+  // The occurrences in the browser's form: their paths and components.
+  Selection items;
+  const std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> collect =
+      [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+        for (const DocumentSnapshot::Occurrence& placed : level) {
+          if (uids.contains(placed.uid)) {
+            SelectionItem item;
+            item.kind = SelectKind::Component;
+            item.occurrence = placed.path;
+            item.owner = placed.component;
+            items.append(item);
+          }
+          collect(placed.children);
+        }
+      };
+  collect(m_snapshot.occurrences);
+  if (items.isEmpty()) {
+    m_host.runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}));
+    return;
+  }
+  const QString shown = names.join(QStringLiteral(", "));
+  m_host.startCommand(QStringLiteral("solid.move"), items,
+                      [this, depth, uids, names, shown, label, count, undoDepth](bool committed) {
+                        if (!committed) {
+                          while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
+                          }
+                          qDebug().noquote() << QStringLiteral("Paste of %1 cancelled").arg(shown);
+                          return;
+                        }
+                        // Where Move/Copy put each, then the move feature
+                        // taken back and the placements set instead.
+                        QHash<QString, QJsonArray> transforms;
+                        const std::function<void(const QJsonArray&)> look = [&](const QJsonArray& level) {
+                          for (const QJsonValue& value : level) {
+                            const QJsonObject placed = value.toObject();
+                            const QString uid = placed.value(QStringLiteral("uid")).toString();
+                            if (uids.contains(uid)) {
+                              transforms.insert(uid, placed.value(QStringLiteral("transform")).toArray());
+                            }
+                            look(placed.value(QStringLiteral("children")).toArray());
+                          }
+                        };
+                        look(m_host.model()
+                                 .queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                                 .value(QStringLiteral("occurrences"))
+                                 .toArray());
+                        const bool found = std::all_of(uids.begin(), uids.end(), [&transforms](const QString& uid) {
+                          return !transforms.value(uid).isEmpty();
+                        });
+                        if (undoDepth() > depth + count && found && m_host.runModelCommand(cmd("undo"))) {
+                          for (const QString& uid : uids) {
+                            m_host.runModelCommand(cmd("set_occurrence_transform",
+                                                       {{QStringLiteral("occurrence"), uid},
+                                                        {QStringLiteral("transform"), transforms.value(uid)}}));
+                          }
+                        }
+                        m_host.runModelCommand(
+                            cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}));
+                        for (qsizetype i = 0; i < uids.size(); ++i) {
+                          QStringList at;
+                          for (const QJsonValue& row : transforms.value(uids.at(i))) {
+                            at << QString::number(row.toArray().at(3).toDouble(), 'g', 6);
+                          }
+                          qDebug().noquote() << QStringLiteral("Placed %1 at (%2)")
+                                                    .arg(names.value(i), at.join(QStringLiteral(", ")));
+                        }
+                        qDebug().noquote() << QStringLiteral("Pasted %1 components as one step: %2")
+                                                  .arg(count)
+                                                  .arg(label);
+                      });
+}
+
 // Copy and Paste of a planar sketch (mitcad#2904, commands.md "Paste a
 // sketch as a new sketch"): Copy keeps the sketch, and replaces a copied
 // occurrence (one thing copied at a time); Paste adds a sketch of its own
@@ -3578,6 +3749,7 @@ void BrowserController::copySketch(const QString& uid) {
   m_sketchClipboard = uid;
   m_sketchClipboardName = sketch->name;
   m_clipboard.clear();
+  m_clipboardOccurrences.clear();
   m_clipboardName.clear();
   // Nor bodies this window copied before (mitcad#4094).
   if (!m_ownCopy.isEmpty() && bodyClip().value(QStringLiteral("copy")).toString() == m_ownCopy) {
@@ -3646,11 +3818,27 @@ void BrowserController::copyItems(const Selection& items) {
   if (bodies.isEmpty() && occurrences.isEmpty()) {
     return;
   }
-  // One occurrence alone: Paste and Paste New in this design place it
-  // again as before (mitcad#3658), also one that shows no bodies (nothing
-  // for another design then); one thing copied at a time, so a sketch
-  // copied before is not pasted any more (mitcad#2904).
-  const bool single = bodies.isEmpty() && occurrences.size() == 1;
+  // An occurrence inside another one copied goes with that one
+  // (mitcad#4355): pasted once, not twice.
+  QStringList paths;
+  for (const QJsonValue& value : std::as_const(occurrences)) {
+    paths << value.toString();
+  }
+  QStringList outer;
+  for (const QString& path : std::as_const(paths)) {
+    const bool inside = std::any_of(paths.begin(), paths.end(), [&path](const QString& other) {
+      return path.startsWith(other + QLatin1Char('/'));
+    });
+    if (!inside) {
+      outer << path;
+    }
+  }
+  // Only occurrences: Paste and Paste New in this design place them again
+  // (one as before, mitcad#3658; several each, mitcad#4355), also ones that
+  // show no bodies (nothing for another design then); one thing copied at
+  // a time, so a sketch copied before is not pasted any more (mitcad#2904).
+  const bool onlyOccurrences = bodies.isEmpty();
+  const bool single = onlyOccurrences && outer.size() == 1;
   QJsonObject copied;
   try {
     copied = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("copy_bodies")},
@@ -3658,28 +3846,33 @@ void BrowserController::copyItems(const Selection& items) {
                                          {QStringLiteral("occurrences"), occurrences}});
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Copy of bodies refused: %1").arg(QString::fromUtf8(e.what()));
-    if (!single) {
+    if (!onlyOccurrences) {
       m_host.showStatus(tr("Could not copy: %1").arg(modelMessage(QString::fromUtf8(e.what()))),
                         NoticeLevel::Error);
       return;
     }
   }
-  m_clipboard = single ? occurrences.first().toString() : QString();
+  m_clipboard = single ? outer.first() : QString();
+  m_clipboardOccurrences = onlyOccurrences ? outer : QStringList();
   m_clipboardName.clear();
-  if (single) {
-    const std::function<QString(const QVector<DocumentSnapshot::Occurrence>&)> nameOf =
-        [&](const QVector<DocumentSnapshot::Occurrence>& level) -> QString {
+  if (onlyOccurrences) {
+    const std::function<QString(const QString&, const QVector<DocumentSnapshot::Occurrence>&)> nameOf =
+        [&](const QString& path, const QVector<DocumentSnapshot::Occurrence>& level) -> QString {
       for (const DocumentSnapshot::Occurrence& placed : level) {
-        if (placed.path == m_clipboard) {
+        if (placed.path == path) {
           return placed.name;
         }
-        if (const QString inside = nameOf(placed.children); !inside.isEmpty()) {
+        if (const QString inside = nameOf(path, placed.children); !inside.isEmpty()) {
           return inside;
         }
       }
       return QString();
     };
-    m_clipboardName = nameOf(m_snapshot.occurrences);
+    QStringList names;
+    for (const QString& path : std::as_const(m_clipboardOccurrences)) {
+      names << nameOf(path, m_snapshot.occurrences);
+    }
+    m_clipboardName = names.join(QStringLiteral(", "));
   }
   m_sketchClipboard.clear();
   m_sketchClipboardName.clear();
@@ -3688,6 +3881,7 @@ void BrowserController::copyItems(const Selection& items) {
   clip.insert(QStringLiteral("copy"), m_ownCopy);
   clip.insert(QStringLiteral("design"), m_host.designId());
   clip.insert(QStringLiteral("occurrence"), m_clipboard);
+  clip.insert(QStringLiteral("occurrences"), QJsonArray::fromStringList(m_clipboardOccurrences));
   auto* data = new QMimeData;
   data->setData(bodiesMime(), QJsonDocument(clip).toJson(QJsonDocument::Compact));
   QGuiApplication::clipboard()->setMimeData(data);
@@ -3697,10 +3891,21 @@ void BrowserController::copyItems(const Selection& items) {
   const int count = copied.value(QStringLiteral("count")).toInt();
   if (single) {
     qDebug().noquote() << QStringLiteral("Copied %1").arg(m_clipboardName);
+  } else if (onlyOccurrences) {
+    qDebug().noquote() << QStringLiteral("Copied components: %1").arg(m_clipboardName);
   }
   qDebug().noquote() << QStringLiteral("Copied bodies for a paste: %1 (%2)")
                             .arg(count)
                             .arg(shown.join(QStringLiteral(", ")));
+  if (onlyOccurrences && !single) {
+    // Several components (mitcad#4355): placed again here, their bodies
+    // in another design.
+    m_host.showStatus(tr("Copied %n component(s): Paste places them again in this design, or puts their bodies "
+                         "into another open design.",
+                         nullptr, static_cast<int>(m_clipboardOccurrences.size())),
+                      NoticeLevel::Information);
+    return;
+  }
   if (count == 0) {
     return;
   }
@@ -3721,13 +3926,16 @@ QJsonObject BrowserController::bodyClip() {
 BrowserController::PasteKind BrowserController::pasteKind() const {
   const QJsonObject clip = bodyClip();
   if (clip.isEmpty()) {
-    // Nothing of ours there (text copied since): the occurrence copied
+    // Nothing of ours there (text copied since): the occurrences copied
     // here, as before.
-    return m_clipboard.isEmpty() ? PasteKind::None : PasteKind::Occurrence;
+    return m_clipboardOccurrences.isEmpty() ? PasteKind::None : PasteKind::Occurrence;
   }
-  // This window's own copy of one occurrence: placed again as before.
-  if (!m_clipboard.isEmpty() && clip.value(QStringLiteral("copy")).toString() == m_ownCopy &&
-      clip.value(QStringLiteral("occurrence")).toString() == m_clipboard) {
+  // This window's own copy of one occurrence: placed again as before; of
+  // several occurrences only, each placed again (mitcad#4355).
+  if (!m_clipboardOccurrences.isEmpty() && clip.value(QStringLiteral("copy")).toString() == m_ownCopy &&
+      clip.value(QStringLiteral("occurrence")).toString() == m_clipboard &&
+      (m_clipboardOccurrences.size() == 1 ||
+       clip.value(QStringLiteral("occurrences")).toArray() == QJsonArray::fromStringList(m_clipboardOccurrences))) {
     return PasteKind::Occurrence;
   }
   return clip.value(QStringLiteral("bodies")).toArray().isEmpty() ? PasteKind::None : PasteKind::Bodies;
@@ -4397,6 +4605,24 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
           qDebug().noquote() << QStringLiteral("Release from Pattern of %1: done").arg(node.name);
         });
       }
+      // A mounted component whose holes a later step left behind
+      // (mitcad#4374): one click moves its linked points and holes after
+      // that step, so that they are cut where it is now.
+      if (placed != nullptr && m_snapshot.staleMounts.contains(placed->component)) {
+        const QString component = placed->component;
+        menu.add(QStringLiteral("build-mount"), tr("Bring the Holes Along"), [this, node, component] {
+          if (!canChange()) {
+            return;
+          }
+          if (!m_host.runModelCommand(cmd("build_mount_refresh", {{QStringLiteral("component"), component}}))) {
+            qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1 refused: %2")
+                                      .arg(node.name, m_host.lastError());
+            m_host.showStatus(mitcad::modelMessage(m_host.lastError()), NoticeLevel::Warning);
+            return;
+          }
+          qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1: done").arg(node.name);
+        });
+      }
       visibility();
       // Shown while a condition holds (mitcad#809).
       menu.add(QStringLiteral("eye"), tr("Show When…"), [this, node] { showOccurrenceWhen(node.occurrence); });
@@ -4913,6 +5139,11 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
                          {QStringLiteral("features"), QJsonArray{node.uid}},
                          {QStringLiteral("source_occurrence"), node.occurrence}});
       });
+    }
+    // Move/Copy on a curve feature's row (mitcad#4332: a Helix Curve), as
+    // on a body's.
+    if (isFeatureCurve(item)) {
+      moveEntry();
     }
     menu.separator();
     visibility();
@@ -5437,6 +5668,24 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"),
              [this, id] { m_host.runCamAction(QStringLiteral("simulate"), id); });
     menu.add(QStringLiteral("cnc-post"), tr("Post Process…"), [this, id] { m_host.runCamAction(QStringLiteral("post"), id); });
+    // Sort by Tool (PT3): its operations grouped by tool, never one ahead
+    // of what it depends on; one undo step; the status line says what moved
+    // and what could not.
+    const bool turning = m_snapshot.camSetup(id).value(QStringLiteral("turning")).toBool();
+    menu.add(
+        QStringLiteral("cnc-tool-library"), tr("Sort by Tool"),
+        [this, id, name = node.name] {
+          QJsonObject result;
+          if (canChange() &&
+              m_host.runModelCommand(cmd("cam_setup_sort_by_tool", {{QStringLiteral("setup"), id}}), &result)) {
+            const QString words = cam::sortByToolWords(result, m_snapshot.camSetup(id));
+            qDebug().noquote() << QStringLiteral("CAM setup %1 sorted by tool: %2 %3")
+                                      .arg(name, words,
+                                           QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+            m_host.showStatus(words, NoticeLevel::Information);
+          }
+        },
+        turning ? tr("A lathe setup keeps its order") : QString());
     // Its machine's tools against their crib (Tool Library…): the changes
     // shown, the design's tools updated when agreed.
     menu.add(QStringLiteral("cnc-tool-library"), tr("Update Tools from Crib…"),
@@ -5461,6 +5710,41 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     const int setup = node.camSetup.toInt();
     menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup] { m_host.editCamSetup(setup); });
     menu.separator();
+    menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+    break;
+  }
+  // A mill setup's toolpath pattern (PT2): Edit opens Pattern on it;
+  // Simulate and Post Process… take its operations (with every copy);
+  // Suppress cuts them once, where they are; Rename; Delete takes the
+  // pattern away, its operations stay.
+  case BrowserNode::Type::CamPattern: {
+    const int setup = node.camSetup.toInt();
+    const int index = node.uid.section(QLatin1Char(':'), 1).toInt();
+    const QJsonObject about = m_snapshot.camSetup(setup).value(QStringLiteral("patterns")).toArray().at(index).toObject();
+    const bool suppressed = about.value(QStringLiteral("suppressed")).toBool();
+    const QList<int> members = cam::patternOperations(m_snapshot.camSetup(setup), index);
+    menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup, index] { m_host.editCamPattern(setup, index); });
+    menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"),
+             [this, setup, members] { m_host.simulateCamOperations(setup, members, false); });
+    menu.add(QStringLiteral("cnc-simulate"), tr("Simulate from Raw Stock"),
+             [this, setup, members] { m_host.simulateCamOperations(setup, members, true); });
+    menu.add(QStringLiteral("cnc-post"), tr("Post Process…"),
+             [this, setup, members] { m_host.postCamOperations(setup, members); });
+    menu.add(QStringLiteral("suppress"), suppressed ? tr("Unsuppress") : tr("Suppress"),
+             [this, node, setup, index, suppressed] {
+               if (canChange() &&
+                   m_host.runModelCommand(cmd(
+                       "cam_setup_edit",
+                       {{QStringLiteral("setup"), setup},
+                        {QStringLiteral("changes"),
+                         QJsonObject{{QStringLiteral("patterns"),
+                                      cam::patternsSuppressed(m_snapshot.camSetup(setup), index, !suppressed)}}}}))) {
+                 qDebug().noquote() << QStringLiteral("CAM pattern %1 %2").arg(
+                     node.name, suppressed ? QStringLiteral("unsuppressed") : QStringLiteral("suppressed"));
+               }
+             });
+    menu.separator();
+    renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     break;
   }
@@ -5518,6 +5802,55 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // A program of its own (mitcad#2806).
     menu.add(QStringLiteral("cnc-post"), tr("Post Process…"),
              [this, node, chosen] { m_host.postCamOperations(node.camSetup.toInt(), chosen()); });
+    // Toolpath patterns (PT2): Add to New Pattern on the
+    // chosen operations (in the
+    // setup's order), a new pattern of them; on one in a pattern, Edit
+    // Pattern… and Remove from Pattern (its first or last operation only:
+    // one in between would split it).
+    {
+      const QJsonObject setup = m_snapshot.camSetup(node.camSetup.toInt());
+      const int inPattern = cam::patternOfOperation(setup, id);
+      if (inPattern >= 0) {
+        const int setupId = node.camSetup.toInt();
+        menu.add(QStringLiteral("rectangular-pattern"), tr("Edit Pattern…"),
+                 [this, setupId, inPattern] { m_host.editCamPattern(setupId, inPattern); });
+        const QString stays = cam::canLeavePattern(setup, id)
+                                  ? QString()
+                                  : cam::patternOperations(setup, inPattern).size() == 1
+                                        ? tr("It is the pattern's only operation: Delete the pattern instead")
+                                        : tr("Only the pattern's first or last operation can leave it");
+        menu.add(QStringLiteral("rectangular-pattern"), tr("Remove from Pattern"),
+                 [this, node, id] {
+                   const QJsonObject current = m_snapshot.camSetup(node.camSetup.toInt());
+                   if (canChange() &&
+                       m_host.runModelCommand(cmd(
+                           "cam_setup_edit",
+                           {{QStringLiteral("setup"), node.camSetup.toInt()},
+                            {QStringLiteral("changes"),
+                             QJsonObject{{QStringLiteral("patterns"), cam::patternsWithoutOperation(current, id)}}}}))) {
+                     qDebug().noquote() << QStringLiteral("CAM operation %1 out of its pattern").arg(node.name);
+                   }
+                 },
+                 stays);
+      } else {
+        const bool turning = setup.value(QStringLiteral("turning")).toBool();
+        menu.add(QStringLiteral("rectangular-pattern"), tr("Add to New Pattern"),
+                 [this, node, chosen] {
+                   // In the setup's order, as the pattern cuts them.
+                   const QList<int> picked = chosen();
+                   QList<int> ordered;
+                   for (const QJsonValue& op :
+                        m_snapshot.camSetup(node.camSetup.toInt()).value(QStringLiteral("operations")).toArray()) {
+                     const int opId = op.toObject().value(QStringLiteral("id")).toInt();
+                     if (picked.contains(opId)) {
+                       ordered.append(opId);
+                     }
+                   }
+                   m_host.patternCamOperations(node.camSetup.toInt(), ordered);
+                 },
+                 turning ? tr("A lathe setup has no patterns") : QString());
+      }
+    }
     menu.add(QStringLiteral("suppress"), suppressed ? tr("Unsuppress") : tr("Suppress"), [this, node, suppressed] {
       if (canChange() &&
           m_host.runModelCommand(cmd("cam_operation_edit",
@@ -6976,6 +7309,111 @@ void BrowserController::setSelectable(const Selection& items, bool selectable) {
   }
 }
 
+// The selection card's Component row (mitcad#4355): the placed components
+// of a selection, each once, in its order.
+namespace {
+QStringList selectedOccurrences(const Selection& items) {
+  QStringList paths;
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Component && !item.occurrence.isEmpty() && !paths.contains(item.occurrence)) {
+      paths << item.occurrence;
+    }
+  }
+  return paths;
+}
+} // namespace
+
+bool BrowserController::allGrounded(const Selection& items) const {
+  const QStringList paths = selectedOccurrences(items);
+  return !paths.isEmpty() && std::all_of(paths.begin(), paths.end(), [this](const QString& path) {
+    const DocumentSnapshot::Occurrence* placed = occurrence(path);
+    return placed != nullptr && placed->grounded;
+  });
+}
+
+void BrowserController::groundOccurrences(const Selection& items, bool grounded) {
+  if (!canChange()) {
+    return;
+  }
+  // Those already so are left out: one undo step for what changes, each
+  // the row's ground_occurrence.
+  QJsonArray commands;
+  QStringList names;
+  for (const QString& path : selectedOccurrences(items)) {
+    const DocumentSnapshot::Occurrence* placed = occurrence(path);
+    if (placed == nullptr || placed->grounded == grounded) {
+      continue;
+    }
+    commands.append(cmd("ground_occurrence",
+                        {{QStringLiteral("occurrence"), path}, {QStringLiteral("grounded"), grounded}}));
+    names << placed->name;
+  }
+  if (commands.isEmpty()) {
+    return;
+  }
+  const auto count = static_cast<int>(commands.size());
+  const bool done =
+      count == 1 ? m_host.runModelCommand(commands.first().toObject())
+                 : m_host.runModelCommands(commands, grounded ? tr("Ground %n Component(s)", nullptr, count)
+                                                              : tr("Unground %n Component(s)", nullptr, count));
+  if (done) {
+    // "Ground Base:1, Lid:1", as a row's "Ground Base:1".
+    qDebug().noquote() << QStringLiteral("%1 %2").arg(grounded ? QStringLiteral("Ground") : QStringLiteral("Unground"),
+                                                      names.join(QStringLiteral(", ")));
+  }
+}
+
+QMenu* BrowserController::componentMaterialMenu(QWidget* owner, const Selection& items) {
+  QStringList components;
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Component && !item.owner.isEmpty() && !components.contains(item.owner)) {
+      components << item.owner;
+    }
+  }
+  // One component, placed once or more: its row's Material ▸.
+  if (components.size() == 1) {
+    // The card shows it with popup and deletes it as it hides: its picks
+    // run after it has closed (mitcad#4398).
+    QMenu* menu = materialMenu(owner, {}, components.first());
+    queueMaterialPicks(menu);
+    return menu;
+  }
+  // Several: the bodies each owns, as each row's Material ▸ assigns them
+  // (asked about once for all of them, mitcad#4398). A linked one whose
+  // material the Assembly policy sets in its linked design (mitcad#3365)
+  // is left out, as its own Material ▸ changes nothing here.
+  QStringList bodies;
+  ComponentsMaterial several;
+  for (const QString& component : std::as_const(components)) {
+    const MaterialTargets targets = materialTargetsOf({}, component);
+    if (targets.routesToSource()) {
+      several.linked << component;
+      continue;
+    }
+    several.components << component;
+    for (const QString& uid : targets.uids()) {
+      if (!bodies.contains(uid)) {
+        bodies << uid;
+      }
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Material for %1 components: bodies %2")
+                            .arg(components.size())
+                            .arg(bodies.join(QStringLiteral(", ")));
+  if (!several.linked.isEmpty()) {
+    QStringList names;
+    for (const QString& uid : std::as_const(several.linked)) {
+      names << m_snapshot.componentName(uid);
+    }
+    qDebug().noquote() << QStringLiteral("Material for %1 components: set in the linked design: %2")
+                              .arg(components.size())
+                              .arg(names.join(QStringLiteral(", ")));
+  }
+  QMenu* menu = materialMenu(owner, bodies, QString(), false, several);
+  queueMaterialPicks(menu);
+  return menu;
+}
+
 QJsonArray BrowserController::removeBodyCommands(const QStringList& bodies, QStringList& names) const {
   // A feature works on its own component's bodies: one remove_body in each.
   QStringList components;
@@ -8035,6 +8473,20 @@ void BrowserController::openReplaceComponent(const QString& path) {
     return;
   }
   const QJsonObject result = dialog.result();
+  // A mounted component's replacement without a mount setup (mitcad#4374):
+  // the preview stays while Mount Setup asks for its face and holes, then
+  // replaces again with them; its Cancel keeps the old component.
+  if (!dialog.pendingToken().isEmpty()) {
+    PendingMountReplace pending;
+    pending.token = dialog.pendingToken();
+    pending.command = dialog.command();
+    pending.component = result.value(QStringLiteral("component")).toString();
+    pending.name = result.value(QStringLiteral("name")).toString();
+    setPendingMountReplace(pending);
+    qDebug().noquote() << QStringLiteral("Replace Component: %1 needs its mount setup").arg(pending.name);
+    m_host.startCommand(QStringLiteral("build.mount_setup"), Selection(), nullptr);
+    return;
+  }
   const int occurrences = static_cast<int>(result.value(QStringLiteral("occurrences")).toArray().size());
   const int unmatched = result.value(QStringLiteral("unmatched")).toInt();
   qDebug().noquote() << QStringLiteral("Replace Component: %1 replaced by %2 in %3 occurrences, %4 unmatched")

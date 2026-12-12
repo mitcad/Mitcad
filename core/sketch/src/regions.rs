@@ -1945,6 +1945,39 @@ impl Layout {
         curve.is_face_edge() || self.automatic.contains(curve)
     }
 
+    /// The regions as like a key that traces no outline as the best
+    /// ([`best_matches`]), the curves the user drew counting first
+    /// (mitcad#4410): the most of the key's own curves on the region's
+    /// boundary (its holes' too), then the most curves in common at all,
+    /// for a key that names an automatic boundary ([`Layout::is_automatic`]). The supporting face's edges and its
+    /// projected outline move with the face, and a change of the face can
+    /// take them off the user's curves they cut: a piece of a circle across
+    /// the face's edge, its key naming that edge, then lies in the circle's
+    /// area, not in the face's leftover that now holds the edge and a piece
+    /// of the circle's rim.
+    pub fn best_matches<'a>(
+        &self,
+        regions: impl IntoIterator<Item = &'a Region>,
+        key: &RegionKey,
+    ) -> Vec<&'a Region> {
+        // A key of the user's curves alone is ranked as in any sketch.
+        let automatic = |c: &CurveId| self.is_automatic(c);
+        let ranked = key.segments().any(|s| automatic(&s.curve));
+        ranked_matches(
+            regions,
+            key,
+            ranked.then_some(&automatic as &dyn Fn(&CurveId) -> bool),
+        )
+    }
+
+    /// Whether `curve` is one of the curves the regions were found among,
+    /// the automatic boundaries of a face sketch included: a supporting
+    /// face's edge that lies wholly inside an area of the user's curves
+    /// bounds no region, yet the face still has it (mitcad#4410).
+    pub fn has_curve(&self, curve: &CurveId) -> bool {
+        self.automatic.contains(curve) || self.edges.iter().any(|e| &e.curve == curve)
+    }
+
     /// `key` with each supporting face edge that a stored curve on it
     /// stands for now ([`Layout::aliases`]) named as that curve, at the
     /// segments' ends too: the key of the same region when the face's
@@ -2388,6 +2421,20 @@ pub fn best_matches<'a>(
     regions: impl IntoIterator<Item = &'a Region>,
     key: &RegionKey,
 ) -> Vec<&'a Region> {
+    ranked_matches(regions, key, None)
+}
+
+/// [`best_matches`], with `automatic` (the supporting face's edges and the
+/// outline projected when the sketch was made, [`Layout::is_automatic`])
+/// the curves the user drew ranked first (mitcad#4410): the most of the
+/// key's drawn curves on the region's boundary, its holes' too (a ring's
+/// key names its outer circle alone), then the likeness of
+/// [`best_matches`].
+fn ranked_matches<'a>(
+    regions: impl IntoIterator<Item = &'a Region>,
+    key: &RegionKey,
+    automatic: Option<&dyn Fn(&CurveId) -> bool>,
+) -> Vec<&'a Region> {
     let wanted: Vec<CurveId> = key.segments().map(|s| s.curve.clone()).collect();
     let wanted_segments: Vec<&SegmentKey> = key.segments().collect();
     let mut scored: Vec<_> = regions
@@ -2395,6 +2442,16 @@ pub fn best_matches<'a>(
         .map(|r| {
             let curves: Vec<CurveId> = r.profile.key.segments().map(|s| s.curve.clone()).collect();
             let common = curves.iter().filter(|c| wanted.contains(c)).count();
+            let drawn = automatic.map_or(0, |automatic| {
+                r.profile
+                    .loops
+                    .iter()
+                    .flat_map(|l| &l.segments)
+                    .map(|s| &s.key.curve)
+                    .filter(|c| wanted.contains(c) && !automatic(c))
+                    .collect::<BTreeSet<_>>()
+                    .len()
+            });
             let exact = r
                 .profile
                 .key
@@ -2402,9 +2459,9 @@ pub fn best_matches<'a>(
                 .filter(|s| wanted_segments.contains(s))
                 .count();
             let extra = curves.len() - common;
-            ((common, exact, std::cmp::Reverse(extra)), r)
+            ((drawn, common, exact, std::cmp::Reverse(extra)), r)
         })
-        .filter(|((common, ..), _)| *common > 0)
+        .filter(|((_, common, ..), _)| *common > 0)
         .collect();
     // Best first: the likeness, then the largest, then the first key.
     scored.sort_by(|a, b| {

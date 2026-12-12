@@ -61,6 +61,12 @@ void noteAction(const char* action);
 // uncaught exception's. Several are joined.
 void noteMessage(const char* message, std::size_t length);
 
+// The display platform this run draws on (Linux: the start-up's "Display
+// platform:" text, e.g. "wayland (a Wayland session: ...)"), written as the
+// report's "display:" line, so that the report of a crash in the window
+// system says where it ran (mitcad#4344). Not set: no line.
+void setDisplay(const char* display);
+
 // For tests (MITCAD_TEST_CRASH, ReportCenter.hpp): whether the variable
 // names `where` ("app", "app-exception", "model-worker", "import-worker",
 // "render-worker").

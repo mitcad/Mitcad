@@ -10,7 +10,8 @@
 # (mitcad#900), its smallest and largest rows inserted, with the inch hex
 # cap screws, hex nuts and plain washers (mitcad#3195): the 1/4-20 UNC
 # screw of 2 in (50.8 mm) and its nut and washer seated in a plate's hole
-# by their mount frames. Nothing goes over the network.
+# by their mount frames, and a blind rivet nut M5 (mitcad#4346) with its
+# screw in a sheet's mounting hole. Nothing goes over the network.
 #
 # cmake -DCLI=<mitcad-cli> -DGIT=<git> -DPYTHON=<python3> -DGENERATOR=<make-fastener-library.py>
 #       -DWORK=<folder> -P library-test.cmake
@@ -196,7 +197,8 @@ expect("is a copy of a library part" "an update of a copy")
 # perimeter c^2 / 2 - 2 sqrt(3) c^3 / 3), the nuts' and washers' exact.
 # A DIN-only row of each kind (mitcad#949) is named by its DIN standard:
 # DIN 912 M6x8, DIN 933's own head M10x20, DIN 934's M10. The inch
-# fasteners (mitcad#3195) are made with them (8 components): the hex cap
+# fasteners (mitcad#3195) and the blind rivet nuts (mitcad#4346) are made
+# with them (10 components): the hex cap
 # screws' volumes as ISO 4017's (their thread's tip chamfer from d -
 # 1.182532 P, P = 1 in / threads per inch), the nuts' and washers' exact,
 # all in inches times 25.4 mm.
@@ -208,9 +210,9 @@ execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed with every size (${status}):\n${out}${err}")
 endif()
-expect("mitcad-parts 1.0.0: 8 components" "the generator's summary with every size")
+expect("mitcad-parts 1.0.0: 10 components" "the generator's summary with every size")
 cli(ok library check "${all}")
-expect("mitcad-parts: 8 components, no errors" "the check of every size")
+expect("mitcad-parts: 10 components, no errors" "the check of every size")
 cli(ok library fetch "${all}")
 cli(ok library show mitcad-parts --rev v1.0.0)
 expect("iso4762 Hexagon socket head cap screw \\(ISO 4762 / DIN 912\\): screws/iso4762.mitcad, 448 sizes \\(default M5x16\\)"
@@ -229,6 +231,12 @@ expect("inch-hex-nut Hex nut, inch \\(ASME B18\\.2\\.2\\): nuts/inch-hex-nut\\.m
        "the inch hex nuts' sizes")
 expect("inch-plain-washer Plain washer, inch \\(ASME B18\\.22\\.1\\): washers/inch-plain-washer\\.mitcad, 14 sizes \\(default 1/4 Narrow\\)"
        "the inch plain washers' sizes")
+# The blind rivet nuts (mitcad#4346): M4 to M10, two grips each, steel and
+# aluminum.
+expect("rivet-nut-flat Blind rivet nut, flat head: rivet-nuts/rivet-nut-flat\\.mitcad, 20 sizes \\(default M5 0\\.5-3 Steel\\)"
+       "the flat head rivet nuts' sizes")
+expect("rivet-nut-reduced Blind rivet nut, reduced head: rivet-nuts/rivet-nut-reduced\\.mitcad, 20 sizes \\(default M5 0\\.5-3 Steel\\)"
+       "the reduced head rivet nuts' sizes")
 file(TO_CMAKE_PATH "${all}" url)
 set(part "\"id\": \"mitcad-parts\", \"url\": \"${url}\", \"rev\": \"v1.0.0\"")
 file(WRITE "${WORK}/all-sizes.json" "[
@@ -316,3 +324,32 @@ file(WRITE "${WORK}/inch-mounts.json" "[
                {\"kind\": \"rigid\", \"solved\": true}, {\"kind\": \"rigid\", \"solved\": true}]}}}
 ]")
 cli(ok run "${WORK}/inch-mounts.json" --save "${WORK}/inch-mounts.mitcad")
+
+# The blind rivet nuts (mitcad#4346): the flat head M5 for walls 0.5 to 3
+# mm seated by its frame `seat` in a 2 mm sheet's 7 mm mounting hole (the
+# Hole's Rivet Nut M5), its head on the sheet's top; an ISO 4762 M5x16
+# screw in the same hole, its head on the rivet nut's (1 mm higher). The
+# rivet nut's volume: the head (10 x 1), the body (7 x 11.5) less the
+# bore (5 through 12.5).
+file(WRITE "${WORK}/rivet-nut-mounts.json" "[
+  {\"cmd\": \"create_component\", \"name\": \"Sheet\"},
+  {\"cmd\": \"add_feature\", \"def\": {\"type\": \"box\", \"plane\": \"xy\", \"corner\": [0, 0], \"length\": 40, \"width\": 40,
+   \"height\": 2, \"operation\": \"new_body\"}},
+  {\"cmd\": \"add_feature\", \"def\": {\"type\": \"cylinder\", \"plane\": \"xy\", \"center\": [20, 20], \"diameter\": 7,
+   \"height\": 2, \"operation\": \"cut\", \"participants\": [\"F1.b0\"]}},
+  {\"cmd\": \"activate_component\", \"component\": \"Root\"},
+  {\"cmd\": \"insert_component\", \"name\": \"Rivet nut\",
+   \"library\": {${part}, \"component\": \"rivet-nut-flat\", \"config\": \"M5 0.5-3 Steel\"},
+   \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Sheet:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
+                                       \"toward\": [0, 0, 1]}}},
+  {\"cmd\": \"insert_component\", \"name\": \"Screw\",
+   \"library\": {${part}, \"component\": \"iso4762\", \"config\": \"M5x16\"},
+   \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Sheet:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
+                                       \"toward\": [0, 0, 1]}, \"offset\": 1}},
+  {\"expect\": {\"bodies\": 3}},
+  {\"expect\": {\"body\": \"Blind rivet nut M5 flat head, grip 0.5-3 mm, Steel\", \"volume\": 275.67475539,
+               \"tolerance\": 1e-4}},
+  {\"expect\": {\"query\": {\"query\": \"joints\"}, \"result\": {\"joints\": [{\"kind\": \"rigid\", \"solved\": true},
+               {\"kind\": \"rigid\", \"solved\": true}]}}}
+]")
+cli(ok run "${WORK}/rivet-nut-mounts.json" --save "${WORK}/rivet-nut-mounts.mitcad")

@@ -62,6 +62,8 @@ const TOOL: &[&str] = &["tool", "name", "name_q", "length", "diameter"];
 const TABLE: &[&str] = &["tool", "name", "name_q", "length", "diameter", "radius"];
 const PROBE: &[&str] = &["work_offset", "work_offset_number"];
 const LENGTH: &[&str] = &["tool", "length"];
+/// The length offset's values with the post's clearance (mitcad#4319).
+const LENGTH_CLEARANCE: &[&str] = &["tool", "length", "clearance"];
 const MESSAGE: &[&str] = &["message", "message_q"];
 const RPM: &[&str] = &["rpm"];
 const SECONDS: &[&str] = &["seconds"];
@@ -175,6 +177,28 @@ pub struct MillTemplate {
     /// it, and a setup that asks for it is refused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preload: Vec<String>,
+    /// The move up before the first tool change, in machine coordinates
+    /// (`G53 G0 Z0`). Empty (a copy saved before it, and the copies of the dialects
+    /// that have none): up to the safe height in the work offset.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub first_retract: Vec<String>,
+    // No first move up, and the first tool's clearance (mitcad#4319).
+    /// The first move up disabled: no move at all before the first tool
+    /// change, not even to the safe height (the controller's change or the
+    /// length offset brings the tool up). Kept apart from empty
+    /// `first_retract` lines, which go up to the safe height; a post with
+    /// both is refused. Left out of the file when off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub first_retract_disabled: bool,
+    /// The height (mm, in the work offset) the tool length offset takes
+    /// the tool to, written in its lines as `{clearance}` (`G43 H{tool}
+    /// Z{clearance}`). After the first tool's length offset the program
+    /// then goes across to the first operation's entry at this height and
+    /// down there, with no move to the safe height between; later tool
+    /// changes go up to the safe height as before. None (left out of the
+    /// file): no such value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_clearance: Option<f64>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -209,6 +233,7 @@ impl MillTemplate {
             );
         }
         check_lines(&self.start, NONE, "start")?;
+        check_lines(&self.first_retract, NONE, "first move up")?;
         // The tool table's and the probing's places stand alone on their
         // lines; elsewhere they are values the header does not have.
         let header: Vec<String> = self
@@ -253,7 +278,37 @@ impl MillTemplate {
         check_lines(&self.tool_change, TOOL, "tool change")?;
         check_lines(&self.manual_first, TOOL, "first manual tool")?;
         check_lines(&self.manual_change, TOOL, "manual tool change")?;
-        check_lines(&self.length_offset, LENGTH, "tool length offset")?;
+        // The first move up disabled, and the clearance named where the
+        // length offset goes to it (mitcad#4319).
+        if self.first_retract_disabled && !self.first_retract.is_empty() {
+            return Err(
+                "The post's first move up is disabled but has lines: clear its lines or turn \
+                 Disabled off."
+                    .to_owned(),
+            );
+        }
+        let length_values = if self.offset_clearance.is_some() {
+            LENGTH_CLEARANCE
+        } else {
+            LENGTH
+        };
+        check_lines(&self.length_offset, length_values, "tool length offset")?;
+        if let Some(z) = self.offset_clearance {
+            if !z.is_finite() {
+                return Err("The post's length offset height must be a number.".to_owned());
+            }
+            let goes_there = self.length_offset.iter().any(|l| {
+                comment_text(l.trim()).is_none()
+                    && placeholders(l).is_ok_and(|names| names.contains(&"clearance"))
+            });
+            if !goes_there {
+                return Err(
+                    "The post's length offset height is where its tool length offset takes the \
+                     tool: name {clearance} in a code line of the tool length offset."
+                        .to_owned(),
+                );
+            }
+        }
         check_lines(&self.preload, TOOL, "next tool")?;
         check_lines(&self.pause, MESSAGE, "pause")?;
         for line in self.spindle_cw.iter().chain(&self.spindle_ccw) {
@@ -365,6 +420,8 @@ struct Values<'a> {
     rpm: Option<f64>,
     seconds: Option<f64>,
     at: Option<P3>,
+    /// The length offset's height (mitcad#4319).
+    clearance: Option<f64>,
 }
 
 fn missing() -> CamError {
@@ -406,6 +463,7 @@ fn fill(line: &str, v: &Values, out: &Output, code: bool) -> Result<String, CamE
             "x" => out.len(v.at.ok_or_else(missing)?[0]),
             "y" => out.len(v.at.ok_or_else(missing)?[1]),
             "z" => out.len(v.at.ok_or_else(missing)?[2]),
+            "clearance" => out.len(v.clearance.ok_or_else(missing)?),
             _ => {
                 return Err(CamError::new(
                     "A line of this post names a value it does not know in braces.",
@@ -590,9 +648,29 @@ impl PostProcessor for MillPost<'_> {
     fn length_offset(&self, out: &mut Output, tool: &Tool) -> Result<(), CamError> {
         let v = Values {
             tool: Some(tool),
+            clearance: self.0.offset_clearance,
             ..Values::default()
         };
         emit_all(out, &self.0.length_offset, &v)
+    }
+    fn length_offset_height(&self) -> Option<f64> {
+        self.0.offset_clearance
+    }
+    fn retract_before_first_tool(&self, out: &mut Output, safe_z: f64) {
+        if self.0.first_retract_disabled {
+            // Disabled (mitcad#4319): no move before the first change.
+            return;
+        }
+        if self.0.first_retract.is_empty() {
+            out.rapid_z(safe_z);
+        } else {
+            // It names no values (checked with the post).
+            let _ = emit_all(out, &self.0.first_retract, &Values::default());
+            out.forget_position();
+        }
+    }
+    fn keeps_length_offset(&self) -> bool {
+        !self.0.first_retract.is_empty() && !self.0.header.iter().any(|l| l.contains("G49"))
     }
     fn preloads_next_tool(&self) -> bool {
         !self.0.preload.is_empty()
@@ -722,6 +800,9 @@ fn defaults() -> MillTemplate {
         notices_mm: Vec::new(),
         notices_inch: Vec::new(),
         preload: Vec::new(),
+        first_retract: Vec::new(),
+        first_retract_disabled: false,
+        offset_clearance: None,
     }
 }
 
@@ -741,6 +822,7 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
         canned_cycles: CycleMark::Modal,
         tool_length_offset: true,
         header: lines(&["G90 G94 G91.1 G40 G49 G17", "{units}", "{work_offset}"]),
+        first_retract: lines(&["G53 G0 Z0"]),
         ..defaults()
     };
     let carvera = |announce: bool| {
@@ -790,7 +872,7 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
             tool_length_offset: true,
             start: lines(&["%"]),
             header: lines(&[
-                "G17 G90 G94 G40 G49 G80",
+                "G17 G90 G94 G40 G80",
                 "{units}",
                 "G64 P{arc_tolerance}",
                 "{work_offset}",
@@ -799,6 +881,7 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
             footer: lines(&["%"]),
             // The next tool selected ahead of its change (mitcad#3014).
             preload: lines(&["T{tool}"]),
+            first_retract: lines(&["G53 G0 Z0"]),
             ..d
         },
         "reprapfirmware" => MillTemplate {

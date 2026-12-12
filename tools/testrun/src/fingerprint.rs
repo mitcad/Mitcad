@@ -17,7 +17,9 @@
 //!   targets it is built from, through their dependencies (CMake's file
 //!   API, codemodel-v2): each target's folder (less the folders of other
 //!   CMake directories and Rust crates, and less the files tests name), its
-//!   listed sources, and for a crate Corrosion builds its Rust closure;
+//!   listed sources, and for a crate Corrosion builds its Rust closure (for
+//!   the bridge, which may link the Rust library by its file, the closure
+//!   of `mitcad_ffi`: `RUST_LINKED`);
 //!   with them the build files (`BUILD_FILES`: the top-level CMake files,
 //!   `cmake/`, `triplets/`, `third_party/` with the OCCT port and its
 //!   patches, `vcpkg.json`, `rust-toolchain.toml`), the compiler and its
@@ -79,6 +81,11 @@ pub const BUILD_FILES: [&str; 7] = [
 ];
 /// What every Rust build depends on beyond its crates.
 const RUST_FILES: [&str; 3] = ["rust-toolchain.toml", "core/Cargo.toml", "core/.cargo"];
+/// The CMake targets that link a Rust library, with the library's crate.
+/// With mold the bridge links the library by its file
+/// (`MITCAD_RUST_LINK_ONLY`, `core/CMakeLists.txt`), and no target of its
+/// closure depends on `cargo-build_mitcad_ffi` (mitcad#4428).
+const RUST_LINKED: [(&str, &str); 1] = [("mitcad_bridge", "mitcad_ffi")];
 
 /// The SHA-256 of the data, in hex.
 pub fn digest(data: &[u8]) -> String {
@@ -1030,7 +1037,11 @@ impl Fingerprints {
                 }
             }
             let name = t.name.strip_prefix('_').unwrap_or(&t.name);
-            if let Some(crate_name) = name.strip_prefix("cargo-build_") {
+            let linked = RUST_LINKED
+                .iter()
+                .find(|(target, _)| *target == t.name)
+                .map(|(_, crate_name)| *crate_name);
+            if let Some(crate_name) = name.strip_prefix("cargo-build_").or(linked) {
                 match self.crate_closure(crate_name, false) {
                     Some(crate_lines) => lines.extend(crate_lines),
                     None => {
@@ -1684,6 +1695,66 @@ mod tests {
         };
         let first = sheet(&build, &listing("--a"));
         assert_ne!(sheet(&build, &listing("--b")), first);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_program_with_the_bridge_follows_the_rust_library() {
+        // mitcad-cli links the bridge, which links the Rust library by its
+        // file: no target depends on cargo-build_mitcad_ffi (mitcad#4428).
+        let root = scratch("fp-bridge");
+        let (build, _) = checkout(&root, "13.2.0");
+        let b = text(&build);
+        write(&root.join("src/core/CMakeLists.txt"), "add_library(b)\n");
+        write(
+            &root.join("src/core/cpp/kernel.cpp"),
+            "int k() { return 1; }\n",
+        );
+        write(&root.join("src/core/model/Cargo.toml"), "[package]\n");
+        write(&root.join("src/core/model/src/lib.rs"), "pub fn m() {}\n");
+        let reply = build.join(".cmake/api/v1/reply");
+        write(
+            &reply.join("codemodel-v2-1.json"),
+            r#"{ "configurations": [ {
+                "directories": [ { "source": "." }, { "source": "geometry" }, { "source": "app" },
+                                 { "source": "core" } ],
+                "targets": [
+                  { "jsonFile": "target-geometry.json", "directoryIndex": 1 },
+                  { "jsonFile": "target-test.json", "directoryIndex": 1 },
+                  { "jsonFile": "target-app.json", "directoryIndex": 2 },
+                  { "jsonFile": "target-bridge.json", "directoryIndex": 3 },
+                  { "jsonFile": "target-cli.json", "directoryIndex": 3 } ] } ] }"#,
+        );
+        write(
+            &reply.join("target-bridge.json"),
+            r#"{ "id": "mitcad_bridge::@3", "name": "mitcad_bridge", "type": "STATIC_LIBRARY",
+                 "sources": [ { "path": "core/cpp/kernel.cpp" } ],
+                 "artifacts": [ { "path": "core/libmitcad_bridge.a" } ] }"#,
+        );
+        write(
+            &reply.join("target-cli.json"),
+            r#"{ "id": "mitcad-cli::@3", "name": "mitcad-cli", "type": "EXECUTABLE",
+                 "dependencies": [ { "id": "mitcad_bridge::@3" } ],
+                 "artifacts": [ { "path": "core/mitcad-cli" } ] }"#,
+        );
+        let listing = format!(
+            r#"{{ "tests": [
+              {{ "name": "geometry.sheet", "command": [ "{b}/geometry/test_sheet" ] }},
+              {{ "name": "geometry.cli", "command": [ "{b}/core/mitcad-cli", "run" ] }} ] }}"#
+        );
+        let both = || {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(None);
+            (
+                fingerprints.fingerprint("geometry.cli").unwrap(),
+                fingerprints.fingerprint("geometry.sheet").unwrap(),
+            )
+        };
+        let (cli, sheet) = both();
+        write(&root.join("src/core/model/src/lib.rs"), "pub fn m2() {}\n");
+        let (cli_after, sheet_after) = both();
+        assert_ne!(cli_after, cli);
+        assert_eq!(sheet_after, sheet);
         let _ = fs::remove_dir_all(root);
     }
 

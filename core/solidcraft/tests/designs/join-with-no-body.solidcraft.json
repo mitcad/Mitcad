@@ -1,0 +1,95 @@
+{
+  "format": "solidcraft/36",
+  "name": "Join with no body",
+  "units": "mm",
+  "params": [],
+  "components": [
+    {"id": 101, "name": "Plate"}
+  ],
+  "occurrences": [
+    {"id": 201, "component": 101, "name": "Plate:1",
+     "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [100, 0, 0, 1]]}
+  ],
+  "features": [
+    {
+      "id": 1, "name": "Sketch1", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p0", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [12.5, 0.0], "fixed": true},
+          {"id": "p2", "pos": [0.0, 12.5], "fixed": true},
+          {"id": "p3", "pos": [8.838834764831844, -8.838834764831844], "fixed": true}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "a1", "type": "arc", "c": 1, "a": 2, "b": 3},
+          {"id": "l2", "type": "line", "a": 3, "b": 1},
+          {"id": "l3", "type": "line", "a": 1, "b": 4, "construction": true}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 2, "name": "Revolve1", "type": "revolve", "body_names": ["Turned"],
+      "sketch": 1, "profiles": {"type": "all"},
+      "axis": {"type": "sketch_line", "curve": "l3"},
+      "angle": "360 deg",
+      "operation": "join"
+    },
+    {
+      "id": 3, "name": "Sketch2", "type": "sketch", "component": 101,
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p2", "pos": [20.0, 0.0], "fixed": true},
+          {"id": "p3", "pos": [20.0, 10.0], "fixed": true},
+          {"id": "p4", "pos": [0.0, 10.0], "fixed": true}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "l2", "type": "line", "a": 2, "b": 3},
+          {"id": "l3", "type": "line", "a": 3, "b": 4},
+          {"id": "l4", "type": "line", "a": 4, "b": 1}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 4, "name": "Extrude1", "type": "extrude", "component": 101, "body_names": ["Plate"],
+      "sketch": 3, "profiles": {"type": "all"},
+      "extent": {"distance": "5", "direction": "positive"},
+      "operation": "join", "targets": ["*"]
+    },
+    {
+      "id": 5, "name": "Sketch3", "type": "sketch", "component": 101,
+      "plane": {"type": "offset", "base": {"type": "origin", "name": "XY"}, "distance": "4"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p2", "pos": [20.0, 0.0], "fixed": true},
+          {"id": "p3", "pos": [20.0, 10.0], "fixed": true},
+          {"id": "p4", "pos": [0.0, 10.0], "fixed": true}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "l2", "type": "line", "a": 2, "b": 3},
+          {"id": "l3", "type": "line", "a": 3, "b": 4},
+          {"id": "l4", "type": "line", "a": 4, "b": 1}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 6, "name": "Extrude2", "type": "extrude", "component": 101,
+      "sketch": 5, "profiles": {"type": "all"},
+      "extent": {"distance": "6", "direction": "positive"},
+      "operation": "join"
+    }
+  ],
+  "next_id": 7
+}

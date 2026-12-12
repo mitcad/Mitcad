@@ -37,6 +37,17 @@ mod standard_tool_library_tests;
 // with their tangential extension.
 #[path = "open_contour_tests.rs"]
 mod open_contour_tests;
+// H2a drilling cycles.
+#[path = "drill_cycle_h2a_tests.rs"]
+mod drill_cycle_h2a_tests;
+// Toolpath patterns (PT1).
+#[path = "pattern_pt1_tests.rs"]
+mod pattern_pt1_tests;
+#[path = "sort_pt3_tests.rs"]
+mod sort_pt3_tests;
+// Hole selection: the holes of a setup's bodies (H1a).
+#[path = "holes_h1a_tests.rs"]
+mod holes_h1a_tests;
 
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";

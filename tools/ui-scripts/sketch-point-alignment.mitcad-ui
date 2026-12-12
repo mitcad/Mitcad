@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# Resting the pointer on a sketch point acquires it while Snap to point
+# alignment is on, and a drawing tool then snaps level or plumb with it; a
+# point placed so gets Horizontal or Vertical with it (mitcad#4282, GitHub
+# mitcad/Mitcad#1438), on sketch-point-alignment.json (Sketch1: a slanted
+# line c1 from (10, 10) to (30, 20) with its end p3 at (30, 20); free
+# points p4 at (50, 40) and p5 at (70, 15)):
+#   1. Point alignment is off by default; checked, a Center Diameter
+#      Circle's pointer rests on c1's end p3 (acquired), and the centre
+#      clicked beside p3's plumb guide lands on it and gets Vertical with
+#      p3, in the circle's one undo step, highlighted for a moment; the
+#      point placed releases p3.
+#   2. 2-Point Rectangle: the pointer rests on p4, then on p5 (both
+#      acquired); the first corner clicked beside (70, 40), where p4's
+#      level guide crosses p5's plumb one, gets Horizontal with p4 and
+#      Vertical with p5.
+#   3. Point alignment unchecked: the pointer resting on p3, p4 and p5
+#      acquires nothing, and the same kind of clicks add no Horizontal or
+#      Vertical.
+# The pointer rests by a move without a click (sketch-move); the dwell is
+# 0.4 s, and each step waits for the acquisition's log line. The clicks
+# stay off the view's top right corner (the orientation cube).
+# Run by tools/ui-sketch-point-alignment-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+expect-widget-property paletteAlignment checked false
+button '^Point alignment$' paletteAlignment
+wait-log '^Snap to point alignment on$'
+expect-widget-property paletteAlignment checked true
+capture-undo-depth baseline
+
+# 1. A circle's centre plumb with the line's end the pointer rested on.
+mark
+command sketch.circle
+wait-log '^Sketch tool Center Diameter Circle$'
+wait-idle
+sketch-move 30 20
+wait-log '^Sketch point p3 acquired: its alignment guides snap$'
+sketch-click 30.3 45
+expect-log '^Sketch points released \(a point placed on a guide\): p3$'
+sketch-click 36 45
+wait-log '^Added circle, diameter '
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p3 \(alignment\)$'
+expect-log '^Sketch constraints highlighted: k[0-9]+$'
+wait-log '^Sketch constraints no longer highlighted: k[0-9]+$'
+key Escape
+wait-log '^Sketch tool ended: Center Diameter Circle'
+expect-no-log ' not added: '
+expect-no-log 'Auto constraint skipped: [a-z_]+ p[0-9]+ p3 \(alignment\)'
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# 2. A rectangle's corner where two acquired points' guides cross.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-move 50 40
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-move 70 15
+wait-log '^Sketch point p5 acquired: its alignment guides snap$'
+sketch-click 70.3 40.3
+expect-log '^Sketch points released \(a point placed on a guide\): p4 p5$'
+sketch-click 85 55
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+expect-log '^Constraint added automatically: horizontal_points p[0-9]+ p4 \(alignment\)$'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p5 \(alignment\)$'
+expect-log '^Sketch constraints highlighted: k[0-9]+ k[0-9]+$'
+wait-log '^Sketch constraints no longer highlighted: k[0-9]+ k[0-9]+$'
+expect-no-log ' not added: '
+expect-no-log 'dropped: a third point acquired'
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# 3. Snap to point alignment off: nothing acquired, nothing aligned.
+mark
+button '^Point alignment$' paletteAlignment
+wait-log '^Snap to point alignment off$'
+expect-widget-property paletteAlignment checked false
+command sketch.circle
+wait-log '^Sketch tool Center Diameter Circle$'
+wait-idle
+sketch-move 30 20
+sleep 1200
+sketch-click 30.3 60
+sketch-click 36 60
+wait-log '^Added circle, diameter '
+key Escape
+wait-log '^Sketch tool ended: Center Diameter Circle'
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-move 50 40
+sleep 1200
+sketch-move 70 15
+sleep 1200
+sketch-click 50.3 15.3
+# The fitted fixture starts at y=10 mm. Place the other corner inside the view.
+sketch-click 60 28
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+expect-no-log 'acquired: its alignment guides snap'
+expect-no-log '\(alignment\)'
+expect-no-log 'Sketch constraints highlighted'
+expect-undo-depth ${baseline} 4
+wait-idle
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

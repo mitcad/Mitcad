@@ -3,10 +3,12 @@
 // PaintWatch.hpp.
 #include "framework/PaintWatch.hpp"
 
+#include <QBrush>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QOpenGLWidget>
+#include <QPalette>
 #include <QRect>
 #include <QScreen>
 #include <QStringList>
@@ -61,6 +63,127 @@ PaintWatch::~PaintWatch() {
   if (m_filtering && QCoreApplication::instance() != nullptr) {
     QCoreApplication::instance()->removeEventFilter(this);
   }
+  if (!m_repaintWindow.isNull()) {
+    m_repaintWindow->removeEventFilter(this);
+  }
+}
+
+bool PaintWatch::paintsOpaque(const QWidget* widget) {
+  if (widget == nullptr || widget->graphicsEffect() != nullptr) {
+    return false;
+  }
+  if (widget->testAttribute(Qt::WA_OpaquePaintEvent) || widget->testAttribute(Qt::WA_PaintOnScreen)) {
+    return true;
+  }
+  const QPalette& palette = widget->palette();
+  if (widget->autoFillBackground()) {
+    const QBrush& fill = palette.brush(widget->backgroundRole());
+    if (fill.style() != Qt::NoBrush && fill.isOpaque()) {
+      return true;
+    }
+  }
+  if (widget->isWindow() && !widget->testAttribute(Qt::WA_NoSystemBackground)) {
+    const QBrush& fill = palette.brush(QPalette::Window);
+    if (fill.style() != Qt::NoBrush && fill.isOpaque()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+QRegion PaintWatch::opaqueChildren(const QWidget* widget, std::vector<const QWidget*>* covering) {
+  QRegion region;
+  if (widget == nullptr) {
+    return region;
+  }
+  for (const QObject* object : widget->children()) {
+    const auto* child = qobject_cast<const QWidget*>(object);
+    if (child == nullptr || !child->isVisible() || child->isWindow()) {
+      continue;
+    }
+    QRegion part;
+    if (paintsOpaque(child)) {
+      part = QRegion(child->rect());
+      if (!child->mask().isEmpty()) {
+        part &= child->mask();
+      }
+      if (!part.isEmpty() && covering != nullptr) {
+        covering->push_back(child);
+      }
+    } else {
+      part = opaqueChildren(child, covering);
+      if (!child->mask().isEmpty()) {
+        part &= child->mask();
+      }
+    }
+    if (!part.isEmpty()) {
+      region += part.translated(child->geometry().topLeft());
+    }
+  }
+  return region & widget->rect();
+}
+
+std::vector<const QWidget*> PaintWatch::opaqueCover(const QWidget* window) {
+  std::vector<const QWidget*> covering;
+  if (window == nullptr || window->rect().isEmpty()) {
+    return covering;
+  }
+  const QRegion opaque = opaqueChildren(window, &covering);
+  if (!QRegion(window->rect()).subtracted(opaque).isEmpty()) {
+    covering.clear();
+  }
+  return covering;
+}
+
+QString PaintWatch::widgetName(const QWidget* widget) const {
+  const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(),
+                                  [widget](const Entry& candidate) { return candidate.widget == widget; });
+  if (entry != m_entries.cend()) {
+    return entry->name;
+  }
+  return widget->objectName().isEmpty() ? QString::fromLatin1(widget->metaObject()->className())
+                                        : widget->objectName();
+}
+
+void PaintWatch::watchWindowRepaints() {
+  QWindow* window = viewWindow();
+  if (window == m_repaintWindow.data()) {
+    return;
+  }
+  if (!m_repaintWindow.isNull()) {
+    m_repaintWindow->removeEventFilter(this);
+  }
+  m_repaintWindow = window;
+  if (window != nullptr) {
+    window->installEventFilter(this);
+  }
+}
+
+void PaintWatch::windowRepaintRequested() {
+  // Qt repaints the whole window right after this request (QWidgetWindow's
+  // UpdateRequest): the round starts now, before those paints.
+  const QWidget* top = topWidget();
+  if (top == nullptr || !top->isVisible()) {
+    return;
+  }
+  QStringList shown;
+  for (const Entry& entry : m_entries) {
+    if (!entry.widget.isNull() && entry.widget->isVisible()) {
+      shown << entry.name;
+    }
+  }
+  QStringList cover;
+  for (const QWidget* widget : opaqueCover(top)) {
+    cover << widgetName(widget);
+  }
+  // Once for each set of widgets shown and covering: a hover over the
+  // title bar's buttons asks for a frame at each button.
+  const QString key = shown.join(QLatin1Char(',')) + QLatin1Char('|') + cover.join(QLatin1Char(','));
+  if (m_repaintRounds.contains(key)) {
+    return;
+  }
+  m_repaintRounds.insert(key);
+  start(QStringLiteral("after a repaint of the whole window"), false);
 }
 
 void PaintWatch::watch(QWidget* widget, const QString& name) {
@@ -83,7 +206,7 @@ void PaintWatch::arm(const QString& reason) {
   QTimer::singleShot(0, this, [this, reason] { start(reason); });
 }
 
-void PaintWatch::start(const QString& reason) {
+void PaintWatch::start(const QString& reason, bool repaint) {
   if (m_armed) {
     finish(); // the earlier round as far as it came
   }
@@ -96,13 +219,29 @@ void PaintWatch::start(const QString& reason) {
     QCoreApplication::instance()->installEventFilter(this);
     m_filtering = true;
   }
+  watchWindowRepaints();
+  // Whether opaque widgets cover the whole window (mitcad#4349).
+  const QWidget* top = topWidget();
+  const std::vector<const QWidget*> covering = opaqueCover(top);
+  m_cover.clear();
+  for (const QWidget* widget : covering) {
+    m_cover << widgetName(widget);
+  }
+  // What Qt paints again of the window: all of it but its opaque widgets,
+  // or all of it when they cover the window.
+  const QRegion kept = covering.empty() && top != nullptr ? opaqueChildren(top) : QRegion();
   for (Entry& entry : m_entries) {
     entry.painted = false;
     entry.presented = false;
     entry.expected = entry.widget->isVisible();
-    if (entry.expected) {
+    if (entry.expected && repaint) {
       // Painted again whether or not its content changed.
       entry.widget->update();
+    } else if (entry.expected && top != nullptr) {
+      // A repaint of the whole window: a widget inside an opaque one is
+      // kept as it was drawn, unless the opaque ones cover the window.
+      const QRect place(entry.widget->mapTo(top, QPoint(0, 0)), entry.widget->size());
+      entry.expected = !QRegion(place).subtracted(kept).isEmpty();
     }
   }
   m_exposed = -1;
@@ -112,6 +251,15 @@ void PaintWatch::start(const QString& reason) {
 }
 
 bool PaintWatch::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::UpdateRequest && watched == m_repaintWindow.data()) {
+    // The window's own request for a frame (the title bar's buttons on
+    // native Wayland): Qt repaints the whole window for it. Not while a
+    // round runs, which sees that repaint already; never taken from Qt.
+    if (!m_armed) {
+      windowRepaintRequested();
+    }
+    return false;
+  }
   if (!m_armed) {
     return false;
   }
@@ -240,6 +388,12 @@ void PaintWatch::finish() {
   if (parts.isEmpty()) {
     parts << QStringLiteral("nothing shown");
   }
+  // Opaque widgets over all of the window, which a repaint of the whole
+  // window leaves blank (mitcad#4349).
+  const QString coverText = QStringLiteral("opaque widgets cover the whole window: %1");
+  if (!m_cover.isEmpty()) {
+    parts << coverText.arg(m_cover.join(QStringLiteral(", ")));
+  }
   QStringList named;
   const auto name = [&named](const QString& what, const QStringList& names) {
     if (!names.isEmpty()) {
@@ -250,6 +404,9 @@ void PaintWatch::finish() {
   name(QStringLiteral("not painted"), notPaintedNames);
   name(QStringLiteral("painted, not presented"), notPresented);
   name(QStringLiteral("shown but covered"), coveredNames);
+  if (!m_cover.isEmpty()) {
+    named << coverText.arg(m_cover.join(QStringLiteral(", ")));
+  }
   lastCheckText() = QStringLiteral("%1: %2").arg(
       m_reason, named.isEmpty() ? QStringLiteral("nothing shown") : named.join(QStringLiteral("; ")));
   qInfo().noquote() << QStringLiteral("Paint check %1: %2 (%3)")
@@ -258,7 +415,19 @@ void PaintWatch::finish() {
 
 QString PaintWatch::lastCheck() { return lastCheckText(); }
 
-QWindow* PaintWatch::viewWindow() const {
+bool PaintWatch::requestWindowRepaint() {
+  watchWindowRepaints();
+  if (m_repaintWindow.isNull()) {
+    return false;
+  }
+  m_repaintRounds.clear();
+  // Qt's QWidgetWindow answers the request with a repaint of the whole
+  // window, after the event filter has started the round.
+  m_repaintWindow->requestUpdate();
+  return true;
+}
+
+const QWidget* PaintWatch::topWidget() const {
   const QWidget* reference = m_view.data();
   if (reference == nullptr) {
     for (const Entry& entry : m_entries) {
@@ -268,7 +437,12 @@ QWindow* PaintWatch::viewWindow() const {
       }
     }
   }
-  return reference != nullptr ? reference->window()->windowHandle() : nullptr;
+  return reference != nullptr ? reference->window() : nullptr;
+}
+
+QWindow* PaintWatch::viewWindow() const {
+  const QWidget* top = topWidget();
+  return top != nullptr ? top->windowHandle() : nullptr;
 }
 
 QString PaintWatch::windowText() const {

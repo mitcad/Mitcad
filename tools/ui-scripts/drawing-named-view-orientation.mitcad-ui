@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# A base view's Orientation along the design's named views (mitcad#4361,
+# GitHub #1466) on drawing-named-view-orientation.json: a block with the
+# named views A (oblique, saved in Perspective) and B (from above), its
+# front view (view 1) and the view projected to its right (view 2).
+#   1. Base View: its Orientation lists the ten fixed directions, Current
+#      View, then A and B (13 entries). A chosen and the sheet clicked:
+#      add_drawing_view with A's direction as the camera (toward the eye
+#      (1, -1, 1)/√3, up (-1, 1, 2)/√6), no 3D view's camera; view 3 added.
+#   2. The front view's panel Orientation set to B: edit_drawing_view with
+#      B's camera (toward the eye +Z, up +Y), one undo step; the view and
+#      the one projected from it drawn again, the view's direction given.
+#      Its panel then reads Given.
+#   3. Undo: the front view is Front again.
+# Run by tools/ui-drawing-named-view-orientation-test.sh in the Docked and
+# the Floating layout.
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 2 at '
+wait-idle
+
+# 1. Base View along A.
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-log '^Drawing Base View Orientation: 2 named view[(]s[)]$'
+wait-log '^Drawing panel drawingOption_direction at '
+wait-idle
+expect-widget-property drawingOption_direction count 13
+expect-widget-property drawingOption_direction currentText 'Front'
+mark
+qt-choice drawingOption_direction 'A'
+wait-log '^Drawing option direction: named:A$'
+wait-idle
+mark
+drawing-sheet-click 300 80
+wait-log '^Drawing named view A: \{"toward_eye":\[0[.]57735026918962[0-9]*,-0[.]57735026918962[0-9]*,0[.]57735026918962[0-9]*\]'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"camera":\{"toward_eye":\[0[.]577[0-9]*,-0[.]577[0-9]*,0[.]577[0-9]*\],"up":\[-0[.]408[0-9]*,0[.]408[0-9]*,0[.]816[0-9]*\]\})'
+wait-log '^Drawing view 3 at '
+expect-no-log '^Drawing command refused'
+expect-no-log 'The 3D view has no direction to take'
+wait-idle
+expect-model-text ${Q} sheets.0.views.2.direction '"toward_eye":\[0[.]577'
+key Escape
+wait-idle
+
+# 2. The front view's Orientation: B, one undo step.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewOrientation at '
+wait-idle
+expect-widget-property drawingViewOrientation currentText 'Front'
+expect-widget-property drawingViewOrientation count 13
+capture-undo-depth before
+mark
+qt-choice drawingViewOrientation 'B'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"camera":\{"toward_eye":\[0,0,1\],"up":\[0,1,0\]\})(?=.*"view":1)'
+wait-log '^Drawing sheet drawn: 3 views'
+expect-no-log '^Drawing command refused'
+# The panel filled again (its fields' places, unchanged, are not logged
+# again): its Scale line comes after its Orientation.
+wait-log '^Drawing view 1 scale: '
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text ${Q} sheets.0.views.0.direction '"toward_eye":\['
+expect-widget-property drawingViewOrientation currentText 'Given'
+
+# 3. Undo: Front again.
+mark
+key Escape
+wait-idle
+key ctrl+z
+wait-log '^Drawing sheet drawn: 3 views'
+wait-idle
+expect-model-text ${Q} sheets.0.views.0.direction '^front$'
+expect-undo-depth ${before} 0
+expect-never 'TestDriver: FAIL'

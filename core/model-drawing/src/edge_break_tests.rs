@@ -167,6 +167,8 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         text: H,
         standard: crate::Standard::Iso,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     }
 }
 
@@ -272,6 +274,8 @@ fn the_limits_take_the_drawings_decimal_separator() {
     annotation.edge_break = Some(sharp);
     let comma = Frame {
         separator: Comma,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
         ..frame(&map)
     };
     let laid = annotate::lay_out(&annotation, &seen, &comma, None, &[]).unwrap();

@@ -169,12 +169,38 @@ void TitleBlockEditor::select(Kind kind, int index) {
                     : kind == Kind::Image ? static_cast<int>(m_images.size())
                                           : 0;
   if (index < 0 || index >= count) {
-    m_selectedKind = Kind::None;
-    m_selectedIndex = -1;
-    return;
+    kind = Kind::None;
+    index = -1;
+  }
+  // The item moved so far goes back before the selection leaves it
+  // (mitcad#4402).
+  if (m_moving && (kind != m_selectedKind || index != m_selectedIndex)) {
+    cancelMove();
   }
   m_selectedKind = kind;
   m_selectedIndex = index;
+}
+
+bool TitleBlockEditor::selectionValid() const {
+  const int count = m_selectedKind == Kind::Line    ? static_cast<int>(m_lines.size())
+                    : m_selectedKind == Kind::Field ? static_cast<int>(m_fields.size())
+                    : m_selectedKind == Kind::Image ? static_cast<int>(m_images.size())
+                                                    : 0;
+  return m_selectedIndex >= 0 && m_selectedIndex < count;
+}
+
+void TitleBlockEditor::cancelMove() {
+  if (m_moving && selectionValid()) {
+    if (m_selectedKind == Kind::Line) {
+      m_lines[m_selectedIndex] = m_lineBefore;
+    } else if (m_selectedKind == Kind::Field) {
+      m_fields[m_selectedIndex].cell = m_boxBefore;
+    } else {
+      m_images[m_selectedIndex].box = m_boxBefore;
+    }
+  }
+  m_moving = false;
+  m_moved = false;
 }
 
 QRectF TitleBlockEditor::boxOf(const QPointF& a, const QPointF& b) const {
@@ -292,6 +318,12 @@ void TitleBlockEditor::moveTo(const QPointF& sheet) {
   if (!m_moving) {
     return;
   }
+  // Nothing (left) to move: the move ends (mitcad#4402).
+  if (!selectionValid()) {
+    m_moving = false;
+    m_moved = false;
+    return;
+  }
   // By whole grid steps, kept inside the block.
   QPointF delta = m_pointer - m_moveFrom;
   if (m_selectedKind == Kind::Line) {
@@ -323,10 +355,14 @@ QString TitleBlockEditor::release(const QPointF& sheet) {
     return QString();
   }
   moveTo(sheet);
+  // The move ended by moveTo (its item gone) reads nothing (mitcad#4402).
+  const bool ended = !m_moving;
   m_moving = false;
-  if (!m_moved) {
+  if (ended || !m_moved || !selectionValid()) {
+    m_moved = false;
     return QString();
   }
+  m_moved = false;
   m_changed = true;
   if (m_selectedKind == Kind::Line) {
     const QLineF& l = m_lines.at(m_selectedIndex);
@@ -341,6 +377,13 @@ QString TitleBlockEditor::release(const QPointF& sheet) {
 }
 
 bool TitleBlockEditor::escape() {
+  // A move with the button still held: the item goes back where the move
+  // started and the move ends; the selection stays for the next Esc
+  // (mitcad#4402).
+  if (m_moving) {
+    cancelMove();
+    return true;
+  }
   if (m_first) {
     m_first.reset();
     return true;
@@ -378,6 +421,7 @@ QString TitleBlockEditor::deleteSelected() {
     return QString();
   }
   m_moving = false;
+  m_moved = false;
   m_changed = true;
   select(Kind::None, -1);
   return what;

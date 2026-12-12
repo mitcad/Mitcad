@@ -274,6 +274,16 @@ public:
   // or "Feedback screenshot WxH".
   void setScreenshot(const QImage& screenshot, bool empty);
 
+  // A picture on the clipboard (a screenshot of the system's tool, an image
+  // copied elsewhere; mitcad#4354) as the report's screenshot, in place of
+  // the window's or the region's: Screenshot on, its crop undone, Whole
+  // Picture undoing a crop of it. Paste Image and the Paste key (outside a
+  // text field) call it; `how` says which, for the log ("the button", "the
+  // key"). Logs "Feedback: picture pasted from the clipboard (WxH, <how>)",
+  // or "Feedback: no picture on the clipboard to paste (<how>)" and keeps the
+  // screenshot as it was.
+  void pasteImage(const QString& how);
+
 signals:
   // Try Again on an empty region screenshot: pick the region again, the
   // form's draft kept (ReportCenter hides the form meanwhile).
@@ -370,6 +380,16 @@ private:
   QWidget* m_body = nullptr;
   QWidget* m_buttonRow = nullptr;
   bool m_scrolls = false;
+  // Paste Image (mitcad#4354): Add Files… beside it (MitCad Cloud only),
+  // Whole Window (Region, Picture) under the crop view, and whether the
+  // screenshot is a pasted picture.
+  QPushButton* m_addFiles = nullptr;
+  QPushButton* m_paste = nullptr;
+  QPushButton* m_reset = nullptr;
+  bool m_pasted = false;
+  // Paste Image enabled while the clipboard holds a picture, its tooltip
+  // saying why not otherwise.
+  void updatePaste();
 };
 
 // The preview's MitCad Cloud part (mitcad#1961): who sees each part. With

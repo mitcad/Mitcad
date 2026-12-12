@@ -28,7 +28,39 @@ TIMEOUT = 20
 PROTOCOL = "2025-11-25"
 TOOLS = {"document_create", "document_open", "document_list", "document_close",
          "model_command", "model_query", "document_save", "model_export", "model_reference",
-         "model_render", "model_insert_board"}
+         "model_render", "model_insert_board", "model_import"}
+# A tetrahedron of 10 mm edges along the axes, as ASCII STL (mitcad#4405).
+TETRAHEDRON_STL = """solid part
+facet normal 0 0 -1
+ outer loop
+  vertex 0 0 0
+  vertex 0 10 0
+  vertex 10 0 0
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+  vertex 0 0 0
+  vertex 10 0 0
+  vertex 0 0 10
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+  vertex 0 0 0
+  vertex 0 0 10
+  vertex 0 10 0
+ endloop
+endfacet
+facet normal 0.57735 0.57735 0.57735
+ outer loop
+  vertex 10 0 0
+  vertex 0 10 0
+  vertex 0 0 10
+ endloop
+endfacet
+endsolid part
+"""
 CYLINDER = {"cmd": "add_feature", "def": {
     "type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
     "center": [45, 10], "diameter": 16, "height": 25, "operation": "new_body"}}
@@ -815,6 +847,18 @@ class McpTest(unittest.TestCase):
                 "drawing": {"sheet": "A3", "views": ["front", "top", "right", "iso"]}})["result"]
             self.assertEqual((drawing["pages"], drawing["views"], drawing["sheet"]), (1, 4, "A3"))
             self.assertTrue((self.workspace / "box.pdf").read_bytes().startswith(b"%PDF-1.4"))
+            # Fields at the schema's defaults, as a client fills them in, are
+            # not refused (mitcad#4333); labels true without cut_sheet is.
+            client.tool("model_export", {
+                "document": first, "path": "box.pdf", "format": "pdf", "overwrite": True,
+                "labels": False, "points": True, "center": True, "spacing": 5,
+                "drawing": {"sheet": "A3", "views": ["front"]}})
+            self.assertTrue((self.workspace / "box.pdf").read_bytes().startswith(b"%PDF-1.4"))
+            refused = client.tool("model_export", {
+                "document": first, "path": "labels.pdf", "format": "pdf", "labels": True,
+                "drawing": {"sheet": "A3", "views": ["front"]}}, error=True)
+            self.assertIn("labels is only accepted with cut_sheet", refused["error"])
+            self.assertFalse((self.workspace / "labels.pdf").exists())
             client.tool("model_export", {"document": first, "path": "box.svg", "format": "svg",
                                          "drawing": {"path": "other.svg"}}, error=True)
             self.assertFalse((self.workspace / "box.svg").exists())
@@ -1127,6 +1171,73 @@ class McpTest(unittest.TestCase):
                 "format": "svg", "drawing": {"per_body": True, "views": ["front"]}})["result"]
             self.assertEqual(result["sheets"], 2)
             self.assertEqual(len(result["files"]), 2)
+            client.finish()
+
+    def test_model_import_by_path_and_inline(self):
+        # mitcad#4405: a user's STL of an existing part read into the
+        # design, from the workspace and as its bytes inline: one mesh body
+        # in one undo step each, the private file of the inline bytes gone
+        # after; a path outside the workspace or with '..', a format
+        # import_file does not read and data over 4 MiB refused.
+        (self.workspace / "parts").mkdir()
+        stl = self.workspace / "parts" / "ramp.stl"
+        stl.write_text(TETRAHEDRON_STL, encoding="ascii")
+        outside = tempfile.TemporaryDirectory(prefix="outside-", dir=WORK)
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / "elsewhere.stl").write_text(TETRAHEDRON_STL, encoding="ascii")
+        inline = base64.b64encode(stl.read_bytes()).decode("ascii")
+        with Session(self.workspace) as client:
+            client.initialize()
+            tools = {tool["name"]: tool for tool in client.request("tools/list")["result"]["tools"]}
+            self.assertEqual(set(tools["model_import"]["inputSchema"]["properties"]),
+                             {"document", "path", "data", "filename", "name", "unit_mm", "wrap"})
+            for arguments, named in (({"path": "parts/ramp.stl"}, None),
+                                     ({"data": inline, "filename": "ramp.stl"}, "ramp.stl")):
+                document = client.tool("document_create", {})["document"]
+                state = client.tool("model_query", {"document": document, "query": {"query": "document"}})["result"]
+                imported = client.tool("model_import", dict(arguments, document=document))
+                made = imported["result"]["bodies"]
+                self.assertEqual([body["kind"] for body in made], ["mesh"], imported)
+                if named is None:
+                    self.assertTrue(os.path.samefile(imported["path"], stl), imported)
+                else:
+                    self.assertEqual(imported["filename"], named, imported)
+                    self.assertNotIn("path", imported)
+                bodies = client.tool("model_query", {"document": document, "query": {
+                    "query": "bodies", "properties": True}})["result"]
+                self.assertEqual(len(bodies), 1, bodies)
+                self.assertEqual((bodies[0]["uid"], bodies[0]["kind"]), (made[0]["uid"], "mesh"))
+                after = client.tool("model_query", {"document": document, "query": {"query": "document"}})["result"]
+                self.assertEqual(after["undo_depth"], state["undo_depth"] + 1)
+                self.assertEqual(after["undo"], "Import ramp.stl")
+                client.tool("model_command", {"document": document, "command": {"cmd": "undo"}})
+                self.assertEqual(client.tool("model_query", {"document": document, "query": {
+                    "query": "bodies"}})["result"], [])
+                client.tool("document_close", {"document": document, "discard": True})
+            # The inline bytes' private folder is gone.
+            left = list(Path(tempfile.gettempdir()).glob("mitcad-mcp-import-%d-*" % client.process.pid))
+            self.assertEqual(left, [])
+            document = client.tool("document_create", {})["document"]
+            depth = client.tool("model_query", {"document": document, "query": {
+                "query": "document"}})["result"]["undo_depth"]
+            for arguments, words in (
+                    ({"path": "../%s/elsewhere.stl" % Path(outside.name).name}, "'..'"),
+                    ({"path": str(Path(outside.name) / "elsewhere.stl")}, "leaves the MCP workspace"),
+                    ({"path": "parts/ramp.f3d"}, "a .f3d file is not one of them"),
+                    ({"data": inline, "filename": "../ramp.stl"}, "plain file name"),
+                    ({"data": inline}, "data needs filename"),
+                    ({"path": "parts/ramp.stl", "data": inline, "filename": "ramp.stl"}, "not both"),
+                    ({"data": base64.b64encode(bytes(4 * 1024 * 1024 + 1)).decode("ascii"),
+                      "filename": "big.stl"}, "at most 4 MiB can be sent inline")):
+                refused = client.tool("model_import", dict(arguments, document=document), error=True)
+                self.assertIn(words, refused["error"])
+            self.assertEqual(client.tool("model_query", {"document": document, "query": {
+                "query": "document"}})["result"]["undo_depth"], depth)
+            client.tool("document_close", {"document": document, "discard": True})
+            client.finish()
+        with Session(self.workspace, read_only=True) as client:
+            client.initialize()
+            client.tool("model_import", {"document": "D1", "path": "parts/ramp.stl"}, error=True)
             client.finish()
 
     def print_import_state(self, client, document):

@@ -558,6 +558,9 @@ private:
   QString shapeHint() const;
   QStringList shapeFields() const;
   int sides() const;
+  // Control Point Spline's degree (mitcad#4358): the one typed in its
+  // Degree field, 3 until one is typed; it stays for the next spline.
+  int splineDegree() const;
   void afterCommit(const QString& endPoint);
   PlacedPoint fromPoint() const;
   bool usesOffsets() const;
@@ -677,6 +680,11 @@ private:
   TypedValue m_size;
   TypedValue m_size2;
   TypedValue m_sidesField;
+  // Control Point Spline's Degree (mitcad#4358), kept as the sides are,
+  // and what the last spline's degree was lowered to for fewer points
+  // (said in the hint until the next point is placed).
+  TypedValue m_degreeField;
+  QString m_splineDegreeNote;
   TypedValue m_textField;
   TypedValue m_textHeight;
   std::optional<Xyz> m_textFrame; // a text's frame corner, dragged

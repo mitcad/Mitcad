@@ -248,6 +248,7 @@ fn the_lathe_check_knows_the_sub_spindle_s_body_and_zones() {
 fn turned_program() -> TurningProgram {
     let mut program = sub_program();
     let hole = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([0.0, 6.0, 5.0]),
             rapid([0.0, 6.0, 1.0]),
@@ -258,6 +259,7 @@ fn turned_program() -> TurningProgram {
             rapid([0.0, 6.0, 5.0]),
         ],
         cycles: vec![DrillCycle {
+            dwell: 0.0,
             first: 1,
             count: 3,
             kind: CycleKind::Drill,
@@ -396,6 +398,7 @@ M30
 #[test]
 fn the_mirrored_live_operation_turns_y_round() {
     let arc = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([5.0, 2.0, 3.0]),
             Move::Arc {

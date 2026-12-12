@@ -1290,6 +1290,7 @@ impl<S: Clone> Recomputed<S> {
             datums: self.datums.clone(),
             placements: self.placements.clone(),
             as_built: self.as_built.clone(),
+            unposed: self.unposed.clone(),
             evaluated: Vec::new(),
             times: Vec::new(),
             restored: Vec::new(),
@@ -1341,6 +1342,8 @@ impl<S: Clone> Recomputed<S> {
             changed_pieces: self.changed_pieces.clone(),
             gone_pieces: self.gone_pieces.clone(),
             machined: self.machined.clone(),
+            // Where the posed occurrences are built (mitcad#4340).
+            unposed: self.unposed.clone(),
             ..Self::default()
         }
     }
@@ -1567,6 +1570,10 @@ pub struct Recomputed<S> {
     /// was before the first of them moved it (mitcad#3494: where it is
     /// built, shown while its Assembly Pose is off).
     pub as_built: BTreeMap<OccurrenceUid, Transform>,
+    /// Where the posed occurrences are built (mitcad#4340): what the
+    /// features that build geometry read in place of the poses, so that a
+    /// pose changes no shape (`assembly_pose::Unposed`).
+    pub(crate) unposed: crate::assembly_pose::Unposed,
     /// Features evaluated by this recompute (cache misses), in order.
     pub evaluated: Vec<FeatureUid>,
     /// How long each of `evaluated` took (P10: which features make a
@@ -1629,6 +1636,7 @@ impl<S> Default for Recomputed<S> {
             datums: BTreeMap::new(),
             placements: BTreeMap::new(),
             as_built: BTreeMap::new(),
+            unposed: crate::assembly_pose::Unposed::default(),
             evaluated: Vec::new(),
             times: Vec::new(),
             restored: Vec::new(),
@@ -1709,6 +1717,7 @@ impl<S> Recomputed<S> {
                 .entry(occurrence.uid)
                 .or_insert(occurrence.transform);
         }
+        self.unposed.rebuild(&self.placements);
         // (Results of an older assembly, which a command changed without a
         // recompute in another way, keep it: a later recompute then goes
         // through the timeline and checks each feature's reads.)
@@ -1809,6 +1818,9 @@ pub(crate) fn recompute_after<K: Kernel>(
                     (o.uid, start.unwrap_or(o.transform))
                 })
                 .collect();
+            // Where the posed ones are built, which the features that
+            // build geometry read (mitcad#4340): a pose changes no shape.
+            let unposed = crate::assembly_pose::Unposed::start(&state.assembly, &placements);
             // The free parts of flexible occurrences where drags left
             // them (mitcad#2016).
             let joints = crate::joints::JointsState {
@@ -1818,6 +1830,7 @@ pub(crate) fn recompute_after<K: Kernel>(
             Walk {
                 done: Recomputed {
                     placements,
+                    unposed,
                     joints,
                     ..Recomputed::default()
                 },
@@ -2151,7 +2164,7 @@ fn step<K: Kernel>(
     // The result from the cache or the result store; else the definition's
     // fingerprint, to evaluate it with.
     let found = {
-        let env = walk.env(state, &own, run.written_from);
+        let env = walk.env(state, entry, &own, run.written_from);
         match cache.lookup(entry, &env) {
             Some(output) => Ok((output, Came::Cache)),
             None => {
@@ -2190,7 +2203,7 @@ fn step<K: Kernel>(
     };
     // (An evaluation unpacks what it reads of bodies whose restored shapes
     // are still packed as it reads them, mitcad#886: `EvalContext::body`.)
-    let env = walk.env(state, &own, run.written_from);
+    let env = walk.env(state, entry, &own, run.written_from);
     let (output, came) = match found {
         Ok(found) => found,
         Err(def_fp) => {
@@ -2292,9 +2305,13 @@ fn step<K: Kernel>(
 impl<'s, S> Walk<'s, S> {
     /// What the feature evaluated next reads: `own`, its component's
     /// bodies, and what the timeline before it made.
+    /// What the feature `entry` evaluates in: the occurrences where they
+    /// are built, or where they are posed for a feature that places
+    /// occurrences (mitcad#4340, `assembly_pose::reads_pose`).
     fn env<'a>(
         &'a self,
         state: &'a DocState,
+        entry: &FeatureEntry,
         own: &'a BodyState<S>,
         written_from: &'a [(Brep, S)],
     ) -> Env<'a, S> {
@@ -2312,7 +2329,10 @@ impl<'s, S> Walk<'s, S> {
             index: &state.feature_index,
             history: &self.done.results,
             components: &self.components,
-            placements: &self.done.placements,
+            placements: self
+                .done
+                .unposed
+                .placements(&entry.def, &self.done.placements),
             flexed: &self.done.joints.flexed,
             written_from,
             join_tolerance: state.join_tolerance,
@@ -2452,6 +2472,9 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
         // of each is where it is built.
         let joint_family = crate::joints::applies(&entry.def);
         let before_joints = joint_family.then(|| done.placements.clone());
+        // Where the occurrences are before the feature, while one is posed:
+        // where the posed ones are built follows its Moves (mitcad#4340).
+        let before_unposed = (!done.unposed.is_empty()).then(|| done.placements.clone());
         if status.is_ok()
             && let Err(message) = place(state, entry, &placements, &mut done.placements)
         {
@@ -2513,6 +2536,9 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                     done.as_built.insert(*uid, *was);
                 }
             }
+        }
+        if let Some(before) = before_unposed {
+            done.unposed.follow(&before, &placements, &done.placements);
         }
         let mut left_sheet_list: Vec<String> = Vec::new();
         if status.is_ok() || (output.placements.is_empty() && output.pocket_joint.is_none()) {

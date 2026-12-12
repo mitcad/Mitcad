@@ -104,8 +104,17 @@ fn pause(out: &mut Output, message: &str) {
 }
 
 impl PostProcessor for Carvera {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "carvera"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::Fanuc)
     }
     fn label(&self) -> &'static str {
         "Makera Carvera"
@@ -157,8 +166,17 @@ impl PostProcessor for Carvera {
 }
 
 impl PostProcessor for CarveraAir {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "carvera_air"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::Fanuc)
     }
     fn label(&self) -> &'static str {
         "Makera Carvera Air"

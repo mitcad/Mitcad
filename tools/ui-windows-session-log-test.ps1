@@ -4,7 +4,8 @@
 # The session log, the hang marker and the notice of an unexpected end
 # (mitcad#1896) in the build VM, as tools/ui-session-log-test.sh on Linux:
 # the shared steps tools/ui-scripts/session-log.mitcad-ui (a few commands,
-# a test hang of 3 s with MITCAD_HANG_WATCHDOG_MS=1000, killed) and
+# a test hang of 3 s with MITCAD_HANG_WATCHDOG_MS=1000 and its minidump,
+# killed) and
 # session-log-ended.mitcad-ui (the notice, Open Log Folder, a clean end),
 # then the files of the test's own log folder.
 #
@@ -67,6 +68,12 @@ File-Has 'Create Sketch: select a plane' 'Create Sketch''s line' $first
 File-Has 'warning +\[hang watchdog\] UI not responding for \d+ s \(last action: test step freeze-ui 3000 ms' `
   'the hang''s line, from the watchdog''s thread' $first
 File-Has 'info +UI responding again after \d+\.\d s$' 'how long it lasted' $first
+# The first hang's minidump beside the log (mitcad#2874).
+File-Has 'warning +.*Hang dump written: .*\\hang-\d+-\d+\.dmp$' 'the hang''s minidump, logged' $first
+$dumps = @(Get-ChildItem -Path $logs -Filter 'hang-*.dmp')
+if ($dumps.Count -ne 1) { Ui-Fail "not one hang dump in ${logs}: $($dumps.Name -join ', ')" }
+if ($dumps[0].Length -le 0) { Ui-Fail "the hang dump is empty: $($dumps[0].Name)" }
+Write-Host "ok   one hang dump: $($dumps[0].Name)"
 if ((File-Text $first) -match '(?m)^--- The session ended') { Ui-Fail 'a killed session has a clean end' }
 $lock = [System.IO.Path]::ChangeExtension($first, '.lock')
 if (-not (Test-Path $lock)) { Ui-Fail "the killed session's lock is gone: $lock" }

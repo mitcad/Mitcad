@@ -329,4 +329,18 @@ bool linkProjectionsByDefault() { return QSettings().value(QLatin1String(kLinkPr
 
 void saveLinkProjectionsByDefault(bool on) { QSettings().setValue(QLatin1String(kLinkProjectedSetting), on); }
 
+// Show axes for the session (mitcad#4352).
+namespace {
+
+bool& sessionAxes() {
+  static bool axes = true;
+  return axes;
+}
+
+} // namespace
+
+bool sessionShowAxes() { return sessionAxes(); }
+
+void setSessionShowAxes(bool on) { sessionAxes() = on; }
+
 } // namespace mitcad::sketch

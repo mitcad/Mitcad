@@ -447,6 +447,8 @@ CrashReport parseCrashReport(const QByteArray& text) {
       report.address = value;
     } else if (key == QStringLiteral("message")) {
       report.message = value;
+    } else if (key == QStringLiteral("display")) {
+      report.display = value;
     }
   }
   // A report the handler could not finish still says what crashed.
@@ -859,6 +861,19 @@ QString windowDiagnosticsLine(const QString& layout, int width, int height, doub
       .arg(width)
       .arg(height)
       .arg(ratio);
+}
+
+QString displayPlatformDiagnosticsLine(const QString& current, bool crash, const QString& recorded) {
+  if (crash && !recorded.isEmpty()) {
+    return QStringLiteral("Display platform: %1").arg(recorded);
+  }
+  if (current.isEmpty()) {
+    return QString();
+  }
+  if (crash) {
+    return QStringLiteral("Display platform: not recorded by the run that crashed; this run: %1").arg(current);
+  }
+  return QStringLiteral("Display platform: %1").arg(current);
 }
 
 } // namespace mitcad::report

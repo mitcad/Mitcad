@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# A sketch made on one occurrence of a component placed several times
+# (mitcad#4455, Cloud #1731), on isolated-occurrence-sketch.json: Bolt:1
+# (O1), Bolt:2 (O2) and Bolt:3 (O3), one definition with a box (F1), Bolt
+# active.
+#   1. Bolt:2 isolated from its Browser row; Create Sketch on the top of
+#      its box: the sketch (F2) is Bolt's, edited at O2.
+#   2. A circle drawn and the sketch finished: it stays drawn at O2
+#      ("Sketches placed: F2 at O2"), not at Bolt:1, which Isolate hides
+#      (before, it went to O1 and nothing was drawn).
+#   3. Unisolate: still drawn at O2, where it was made; Bolt:2 isolated
+#      again.
+#   4. Extrude: the circle's area clicked at O2, where the view draws it,
+#      5 mm, OK.
+# Run by tools/ui-isolated-occurrence-sketch-test.sh.
+wait-idle 30
+command view.iso
+wait-idle
+expect-ever '^Browser Root/Bolt:2 at ' 30
+
+# 1. Bolt:2 isolated; a sketch on its box's top.
+mark
+context-menu-logged '^Browser Root/Bolt:2 at ' 'Isolate'
+wait-log '^Isolated '
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.create
+wait-log '^Pick places:' 20
+click-pick 'face F1[.]b0/F1:top in O2 at '
+wait-log '^Sketch started on \{"body":"F1[.]b0","face":"F1:top"\} in O2, ' 20
+wait-log '^Sketch Sketch1 is in Bolt$'
+expect-log '^Sketch frame in the design \(at O2\): origin \(40[.]0+, 0[.]0+, 10[.]0+\)'
+wait-idle
+
+# 2. A circle; Finish Sketch: drawn where it was made.
+command sketch.circle
+sketch-click 0 0
+sketch-click 0 -3
+wait-log '^Added circle, diameter 6 mm at [(]0, 0[)]'
+key Escape
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+# Shown during its edit already ("Sketches shown: F2", logged when it
+# changes); placed once it is no longer edited.
+wait-log '^Sketches placed: F2 at O2$' 20
+wait-idle
+expect-no-log '^Sketches placed: .*F2 at O1'
+
+# 3. Unisolate: it stays at O2; Bolt:2 isolated again.
+mark
+command view.unisolate
+wait-log '^Unisolated'
+wait-idle
+sleep 300
+expect-no-log '^Sketches placed: '
+mark
+context-menu-logged '^Browser Root/Bolt:2 at ' 'Isolate'
+wait-log '^Isolated '
+wait-idle
+expect-no-log '^Sketches placed: '
+
+# 4. Extrude takes the circle's area where it is drawn.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-idle 30
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+mark
+click-pick 'profile F2/'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude [(](New Body|Join)[)], distance 5' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

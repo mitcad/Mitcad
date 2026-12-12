@@ -278,6 +278,39 @@ impl<K: Kernel> Importer<'_, K> {
                 found = Err(Unsettled::NotProduced(uid));
             }
         }
+        // (mitcad#4207) No body of the replay is the stored body any more
+        // where features of items suppressed in the file have built on it
+        // since an earlier input found it by the same record in the same
+        // state: still that body (a suppressed cut into the material that
+        // suppressed revolutions before it join to the body).
+        let cursor = self.oracle.cursor;
+        if matches!(found, Err(Unsettled::NoBody))
+            && self.suppressed.any_built(&*self.doc)
+            && let Some(&(_, _, uid, id)) = self
+                .suppressed
+                .recorded
+                .borrow()
+                .iter()
+                .find(|(s, at, _, _)| *s == source && *at == cursor)
+            && crate::body_scope::shape(self.doc, uid).is_some()
+        {
+            if crate::tracing() {
+                eprintln!(
+                    "import: a body by its record {source}: {uid}, found by it before the features \
+                     of items suppressed in the file built on it"
+                );
+            }
+            found = Ok((uid, id));
+        }
+        if let Ok((uid, id)) = found {
+            let mut recorded = self.suppressed.recorded.borrow_mut();
+            if !recorded
+                .iter()
+                .any(|(s, at, _, _)| *s == source && *at == cursor)
+            {
+                recorded.push((source.clone(), cursor, uid, id));
+            }
+        }
         if crate::tracing() {
             match &found {
                 Ok((uid, _)) => eprintln!("import: a body by its record {source}: {uid}"),

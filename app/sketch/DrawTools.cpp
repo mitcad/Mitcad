@@ -11,10 +11,12 @@
 #include <QObject>
 #include <QtLogging>
 
+#include "DrawingConstraints.hpp"
 #include "LineArcs.hpp"
 #include "LineAxisAngle.hpp"
 #include "SketchController.hpp"
 #include "SketchTool.hpp"
+#include "SplineDegree.hpp"
 #include "TextCommands.hpp"
 #include "ToolSupport.hpp"
 
@@ -415,7 +417,9 @@ public:
         fieldAngle(preview, m_c, m_start, m_prevDir, m_end - m_start, dist(m_start, m_end) * 0.65);
       }
       preview.points.push_back(m_end);
-      if (m_inference) {
+      // Not while Add constraints while drawing is off (mitcad#4341):
+      // nothing would be added.
+      if (m_inference && addConstraintsWhileDrawing()) {
         preview.glyph = m_inference->type;
         preview.glyphAt = (m_start + m_end) / 2.0;
       }
@@ -1125,7 +1129,8 @@ public:
       fieldSweep(preview, m_c, Curve2::arc(middle, dist(middle, end) * 0.4, 0.0, angleOf(end - middle)), angle);
     }
     const QString inferred = inference(m_snap.at);
-    if (!inferred.isEmpty()) {
+    // Not while Add constraints while drawing is off (mitcad#4341).
+    if (!inferred.isEmpty() && addConstraintsWhileDrawing()) {
       preview.glyph = inferred;
       preview.glyphAt = (middle + end) / 2.0;
     }
@@ -1951,13 +1956,20 @@ protected:
     }
     // Clicks on the circle that snapped to points keep it through them
     // (when the auto constraints left it there); through a body corner, its
-    // projection (mitcad#1967).
+    // projection (mitcad#1967). Not while Add constraints while drawing is
+    // off (mitcad#4341).
     const int first = m_mode == QStringLiteral("center") ? 1 : 0;
     if (!tangent()) {
       for (int i = first; i < clicked(); ++i) {
         const Snap& s = snapOf(i);
         const bool on = !placed || std::abs(dist(s.at, placed->center) - placed->radius) <= 1e-6;
         if (!on) {
+          continue;
+        }
+        if (!op.addsDrawingConstraints()) {
+          if (s.atPoint() || s.kind == Snap::Kind::Origin || s.kind == Snap::Kind::BodyVertex) {
+            SketchOp::logDrawingConstraintSkipped(circle, s.describe());
+          }
           continue;
         }
         QString point;
@@ -2308,6 +2320,11 @@ private:
     }
     const Snap& last = snapOf(2);
     if (m_mode == QStringLiteral("three_point") && (last.atPoint() || last.kind == Snap::Kind::Origin)) {
+      // Not while Add constraints while drawing is off (mitcad#4341).
+      if (!op.addsDrawingConstraints()) {
+        SketchOp::logDrawingConstraintSkipped(arc, last.describe());
+        return;
+      }
       const QString point = pointAtSnap(op, last);
       if (point.isEmpty() || arc.isEmpty()) {
         return;
@@ -3214,6 +3231,13 @@ private:
 // ---------------------------------------------------------------------------
 // Spline
 
+// The degree Control Point Spline's Degree field last took (mitcad#4358):
+// the next Control Point Spline starts with it.
+int& rememberedSplineDegree() {
+  static int degree = kSplineDegreeDefault;
+  return degree;
+}
+
 class SplineTool : public SketchTool {
 public:
   SplineTool(SketchController& c, bool control) : SketchTool(c), m_control(control) {}
@@ -3226,7 +3250,8 @@ public:
 
   void start() override {
     if (m_control) {
-      m_c.hint(QObject::tr("%1: click points; double-click or Enter finishes.").arg(name()));
+      showDegree();
+      controlHint();
     } else {
       m_c.hint(QObject::tr("%1: click points, or drag to set a point's tangent; double-click or Enter "
                            "finishes; click the first point to close.")
@@ -3270,6 +3295,26 @@ public:
     m_pressing = !m_control;
     m_tangentDrag = false;
     m_pressScreen = snap.screen;
+    if (m_control) {
+      controlHint(); // the degree these points make
+    }
+  }
+
+  void fieldsEdited() override {
+    if (!m_control) {
+      return;
+    }
+    // A whole degree from 1 to 5 is kept for this spline and the next
+    // ones; another value leaves the last one and the hint says why.
+    if (const auto typed = m_c.fieldValue(QStringLiteral("degree"))) {
+      if (const auto degree = splineDegreeOf(*typed)) {
+        if (*degree != rememberedSplineDegree()) {
+          qDebug().noquote() << QStringLiteral("%1: degree %2").arg(name()).arg(*degree);
+        }
+        rememberedSplineDegree() = *degree;
+      }
+    }
+    controlHint();
   }
 
   void release(const Snap& snap) override {
@@ -3314,6 +3359,9 @@ public:
     m_drags.pop_back();
     m_pressing = false;
     m_tangentDrag = false;
+    if (m_control) {
+      controlHint();
+    }
     return true;
   }
 
@@ -3348,7 +3396,7 @@ public:
       }
       if (m_control) {
         preview.add(points, Style::Guide);
-        preview.add(controlSplinePreview(points, 3));
+        preview.add(controlSplinePreview(points, madeSplineDegree(degree(), points.size())));
       } else if (tangents) {
         preview.add(tangentFitSplinePreview(points, ownTangents(points, false), false));
       } else {
@@ -3361,6 +3409,48 @@ public:
   }
 
 private:
+  // The Degree field (mitcad#4358), showing the degree last chosen, with
+  // the keyboard: at the start and again after each spline, as Conic
+  // Curve's Rho field.
+  void showDegree() {
+    m_c.setFields({{QStringLiteral("degree"), QObject::tr("Degree"), FieldSpec::Kind::Count,
+                    static_cast<double>(kSplineDegreeMin)}});
+    m_c.setLive(QStringLiteral("degree"), rememberedSplineDegree());
+  }
+
+  // The degree chosen (mitcad#4358): the one typed in the Degree field when
+  // it is a whole number from 1 to 5, else the one last chosen.
+  int degree() const {
+    if (const auto typed = m_c.fieldValue(QStringLiteral("degree"))) {
+      if (const auto chosen = splineDegreeOf(*typed)) {
+        return *chosen;
+      }
+    }
+    return rememberedSplineDegree();
+  }
+
+  // Control Point Spline's prompt, with what the degree does: a typed
+  // value out of its range, or fewer points than the degree needs, which
+  // make a spline of a lower degree (mitcad#4358).
+  void controlHint() {
+    QString text = QObject::tr("%1: click control points; double-click or Enter finishes (Tab: Degree).").arg(name());
+    // A value that does not evaluate shows its own error in the field.
+    const auto typed = m_c.fieldValue(QStringLiteral("degree"));
+    const int chosen = degree();
+    const std::size_t placed = m_points.size();
+    if (typed && !splineDegreeOf(*typed)) {
+      text += QLatin1Char(' ') + QObject::tr("The degree is a whole number from 1 to 5; it stays %1.").arg(chosen);
+    } else if (placed >= 2 && splineDegreeLowered(chosen, placed)) {
+      text += QLatin1Char(' ') + QObject::tr("With %1 points the spline is of degree %2: degree %3 needs at least "
+                                             "%4 points.")
+                                     .arg(placed)
+                                     .arg(madeSplineDegree(chosen, placed))
+                                     .arg(chosen)
+                                     .arg(chosen + 1);
+    }
+    m_c.hint(text);
+  }
+
   // Whether a click at `snap` closes a fit point spline (mitcad#783): on
   // its first point, after at least three points.
   bool closes(const Snap& snap) const {
@@ -3406,8 +3496,12 @@ private:
       points.append(op.pointInput(s));
     }
     cmd.insert(QStringLiteral("points"), points);
+    // The degree chosen in the Degree field, lowered to the points' count
+    // less one when fewer points were placed (mitcad#4358).
+    const int chosen = degree();
+    const int madeDegree = madeSplineDegree(chosen, m_points.size());
     if (m_control) {
-      cmd.insert(QStringLiteral("degree"), std::min(3, static_cast<int>(m_points.size()) - 1));
+      cmd.insert(QStringLiteral("degree"), madeDegree);
     }
     if (closed) {
       cmd.insert(QStringLiteral("closed"), true);
@@ -3443,9 +3537,23 @@ private:
       holdPoint(op, result, s.at, s, true);
     }
     op.commit();
-    qDebug().noquote() << QStringLiteral("Added %1spline %2 through %3 points")
+    qDebug().noquote() << QStringLiteral("Added %1spline %2 through %3 points%4")
                               .arg(closed ? QStringLiteral("closed ") : QString(), made(result).value(0))
-                              .arg(count);
+                              .arg(count)
+                              .arg(m_control ? QStringLiteral(", degree %1").arg(madeDegree) : QString());
+    if (m_control) {
+      // Fewer points than the degree needs made a lower degree: said in
+      // front of the next prompt (mitcad#4358).
+      if (madeDegree < chosen) {
+        m_c.notice(QObject::tr("%1: made of degree %2, as degree %3 needs at least %4 points")
+                       .arg(name())
+                       .arg(madeDegree)
+                       .arg(chosen)
+                       .arg(chosen + 1));
+      }
+      showDegree();
+      controlHint();
+    }
   }
 
   // How far (pixels) a press moves before it drags a tangent.
@@ -3505,8 +3613,10 @@ public:
       return; // a point is there already
     }
     // The origin is one fixed point of the sketch, made when something
-    // first snaps there (mitcad#355): not a free point held on it.
-    if (snap.kind == Snap::Kind::Origin) {
+    // first snaps there (mitcad#355): not a free point held on it. While
+    // Add constraints while drawing is off (mitcad#4341), a free point
+    // there, as below.
+    if (snap.kind == Snap::Kind::Origin && addConstraintsWhileDrawing()) {
       if (!m_c.model().originPoint().isEmpty()) {
         return; // the origin's point is there already
       }
@@ -3532,9 +3642,11 @@ public:
     }
     SketchOp op(m_c);
     // A body corner or edge is projected first (linked, or an existing
-    // projection taken), then the point is added and held on it.
+    // projection taken), then the point is added and held on it; while
+    // Add constraints while drawing is off (mitcad#4341), only added there.
     ProjectedItem projected;
-    if (body(snap)) {
+    const bool held = op.addsDrawingConstraints();
+    if (body(snap) && held) {
       projected = op.projectBody(snap.bodyItem);
       if (projected.empty()) {
         refuse(m_c, op, name());
@@ -3552,6 +3664,9 @@ public:
     op.constrain(point, snap);
     op.commit();
     qDebug().noquote() << QStringLiteral("Added point %1 at %2").arg(point, text(snap.at));
+    if (!held) {
+      return;
+    }
     if (snap.kind == Snap::Kind::BodyVertex) {
       qDebug().noquote() << QStringLiteral("Point %1 coincident with %2, the projected corner %3")
                                 .arg(point, projected.point, snap.bodyItem.source);
@@ -3633,7 +3748,14 @@ public:
     // A frame's text at its top, wrapped to its width (mitcad#2029); a
     // click's at its point.
     insertNewTextPlace(cmd, m_at, m_diagonal, m_framed);
-    cmd.insert(QStringLiteral("height"), height);
+    // The typed Height as its expression, so that a parameter or a formula
+    // stays with the text (mitcad#4328); the default without one.
+    const QString heightExpression = m_c.fieldExpression(QStringLiteral("height"));
+    if (!m_c.typed(QStringLiteral("height")) || heightExpression.trimmed().isEmpty()) {
+      cmd.insert(QStringLiteral("height"), height);
+    } else {
+      cmd.insert(QStringLiteral("height"), heightExpression);
+    }
     QJsonObject result;
     m_placed = false;
     m_c.clearFields();

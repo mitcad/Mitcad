@@ -151,6 +151,8 @@ pub mod symmetry_check;
 pub mod vertex_chamfer;
 // Sketches on general cones and cylinders (mitcad#4290).
 pub mod face_rulings;
+// Replace face carrying its tangent chain (mitcad#4429).
+pub mod replace_carried;
 
 use std::sync::Arc;
 
@@ -4400,6 +4402,26 @@ impl Kernel for OcctKernel {
         bands: &[mitcad_model::kernel::RuledBand],
     ) -> Result<Self::Shape, KernelError> {
         face_rulings::ruled_bands(feature, bands)
+    }
+
+    // Replace face carrying its tangent chain (mitcad#4429;
+    // replace_carried.rs).
+    fn replace_faces_carrying_tangent(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        target: &ToolInput<'_, Self::Shape>,
+    ) -> Result<Self::Shape, KernelError> {
+        let target = Tool::new(target)?;
+        replace_carried::ffi::replace_faces_carrying_tangent(
+            &feature.to_string(),
+            occt(body)?,
+            &face_names(faces),
+            &target.spec,
+            &target.shapes,
+        )
+        .map_err(failed)
     }
 }
 

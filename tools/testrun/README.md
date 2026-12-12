@@ -647,7 +647,9 @@ on, found from the build itself:
   is built from, through their dependencies, from CMake's file API in the
   build folder (codemodel-v2): each target's folder (less the folders of
   other CMake directories and Rust crates, and less the files tests name),
-  its listed sources, a Corrosion crate's Rust closure (`cargo metadata`);
+  its listed sources, a Corrosion crate's Rust closure (`cargo metadata`;
+  for the bridge, which may link the Rust library by its file, the closure
+  of `mitcad_ffi`, mitcad#4428);
   the build files (the top-level `CMakeLists.txt` and `CMakePresets.json`,
   `cmake/`, `triplets/`, `third_party/` with the OCCT port and its patches,
   `vcpkg.json`, `rust-toolchain.toml`); the compiler and its version (the

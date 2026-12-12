@@ -90,8 +90,13 @@ struct DockRestore {
 // listed in `misplaced`, for placeDocksAtTheirAreas() once the window has
 // shown. With `keepFloating` (the first window of a start, a window opened
 // from another, a panel layout) a floating dock stays at its kept frame
-// when floatingPlaceStays() says so, else (its screen gone) it goes back
-// into its dock; without it every floating dock goes back into its dock.
+// when floatingPlaceStays() says so, else (its screen gone, or the frame
+// off its screen's available area: "<dock> docked: screen gone", "<dock>
+// docked: off its screen at x,y wxh") it goes back into its dock; without
+// it every floating dock goes back into its dock. A floating dock with
+// FloatingPanelWindow's behaviour is made the system's window before it
+// shows and is shown once, at its place (mitcad#4334): Qt's own restore
+// does not show it as a tool window first.
 DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
                              const QHash<QString, Qt::DockWidgetArea>& defaultAreas, const QStringList& leftOut,
                              bool keepFloating);

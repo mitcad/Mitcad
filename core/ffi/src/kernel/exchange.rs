@@ -248,6 +248,12 @@ pub mod ffi {
         /// with it (`import_f3d`'s `dump`), the extrusion gives the file's
         /// cube and the rounding removes less than the file's bevel.
         fn f3d_write_test_deviation(dir: &str) -> Result<()>;
+        /// Writes the synthetic design with a mesh body to `path`
+        /// (`mitcad_f3d::testmeshes::mesh_file`, mitcad#1366): its mesh
+        /// body placed 20 mm along X with its material and appearance, and
+        /// a mesh container no record places (the C++ bridge test
+        /// `core.f3d_mesh_bodies`, mitcad#4444).
+        fn f3d_write_test_meshes(path: &str) -> Result<()>;
 
         // .ipt import (mitcad#60).
         /// Writes a small .ipt part file for tests (`mitcad_ipt::testdata`):
@@ -419,6 +425,16 @@ fn f3d_write_test_deviation(dir: &str) -> Result<(), String> {
     let path = dir.join("Rounding.dump.json");
     let text = serde_json::to_string_pretty(&dump).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The file of [`ffi::f3d_write_test_meshes`].
+fn f3d_write_test_meshes(path: &str) -> Result<(), String> {
+    if let Some(parent) = std::path::Path::new(path).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(path, mitcad_f3d::testmeshes::mesh_file()).map_err(|e| format!("{path}: {e}"))
 }
 
 /// The part of [`ffi::ipt_write_test_file`].

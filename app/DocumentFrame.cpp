@@ -4,6 +4,7 @@
 #include "WindowManager.hpp"
 #include "framework/DesignTags.hpp"
 #include "framework/Dialogs.hpp"
+#include "framework/DisplayPlatform.hpp"
 #include "framework/FitToScreen.hpp"
 #include "framework/Icons.hpp"
 #include "framework/InterfaceSize.hpp"
@@ -477,7 +478,7 @@ protected:
       if (!self || !frame) return;
       qApp->removeEventFilter(self);
       frame->setProperty("documentTabDragActive", false);
-      frame->setAttribute(Qt::WA_DeleteOnClose, true);
+      frame->setAttribute(Qt::WA_DeleteOnClose, !keptDocumentWindows());
       if (result == Qt::IgnoreAction && document && !self->m_dragCancelled && self->m_manager) {
         // Escape cancels; a release outside all tab bars detaches.
         if (!(QApplication::keyboardModifiers() & Qt::ControlModifier) &&
@@ -485,7 +486,7 @@ protected:
           frame->moveDocument(document);
         }
       }
-      if (frame && (!self || !self->m_manager || frame->documents().isEmpty())) frame->deleteLater();
+      if (frame && (!self || !self->m_manager || frame->documents().isEmpty())) frame->retire();
       return;
     }
     QTabBar::mouseMoveEvent(event);
@@ -529,10 +530,15 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
     if (property("documentTabDragActive").toBool()) {
       QDrag::cancel();
       hide(); // the guarded drag continuation finishes deleting this frame
+    } else if (keptDocumentWindows()) {
+      // Hidden, not destroyed: the run ends before its native window would
+      // be (mitcad#4344, endWithKeptDocumentWindows).
+      retire();
     } else delete this;
   });
   setObjectName(QStringLiteral("documentFrame"));
-  setAttribute(Qt::WA_DeleteOnClose);
+  // A frame kept for reuse (mitcad#4344) is hidden by a close, not deleted.
+  setAttribute(Qt::WA_DeleteOnClose, !keptDocumentWindows());
   auto* root = new QWidget;
   auto* layout = new QVBoxLayout(root);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -592,6 +598,57 @@ DocumentFrame::~DocumentFrame() {
   placeTabs(nullptr);
 }
 
+namespace {
+// The frames kept hidden for the next document window (mitcad#4344).
+QList<QPointer<DocumentFrame>>& keptFrames() {
+  static QList<QPointer<DocumentFrame>> frames;
+  return frames;
+}
+} // namespace
+
+DocumentFrame* DocumentFrame::make(WindowManager& manager) {
+  if (keptDocumentWindows()) {
+    QList<QPointer<DocumentFrame>>& kept = keptFrames();
+    kept.removeIf([](const QPointer<DocumentFrame>& frame) { return frame.isNull(); });
+    for (qsizetype index = 0; index < kept.size(); ++index) {
+      DocumentFrame* frame = kept.at(index).data();
+      if (frame->m_manager != &manager || !frame->documents().isEmpty() || frame->isVisible() ||
+          frame->property("documentTabDragActive").toBool()) {
+        continue;
+      }
+      kept.removeAt(index);
+      // As a new frame starts: not maximized, at the start size.
+      frame->setWindowState(Qt::WindowNoState);
+      frame->resize(startWindowSize());
+      qInfo().noquote() << QStringLiteral("Document frame: a kept window used again (%1 kept)").arg(keptCount());
+      return frame;
+    }
+  }
+  return new DocumentFrame(manager);
+}
+
+int DocumentFrame::keptCount() {
+  QList<QPointer<DocumentFrame>>& kept = keptFrames();
+  kept.removeIf([](const QPointer<DocumentFrame>& frame) { return frame.isNull(); });
+  return int(kept.size());
+}
+
+void DocumentFrame::retire() {
+  if (!keptDocumentWindows()) {
+    deleteLater();
+    return;
+  }
+  // Native Wayland with NVIDIA's EGL (mitcad#4344): destroying the frame's
+  // EGL window crashed in the driver, so the frame stays, hidden, for the
+  // next document window; the run ends without destroying it.
+  hide();
+  m_pendingClose.clear();
+  if (!keptFrames().contains(this)) keptFrames().append(this);
+  qInfo().noquote() << QStringLiteral("Document frame: kept hidden for reuse (%1 kept%2)")
+                           .arg(keptCount())
+                           .arg(m_manager ? QString() : QStringLiteral(", the run ends"));
+}
+
 void DocumentFrame::install(WindowManager& manager) {
   connect(&manager, &WindowManager::windowAdded, &manager,
           [](MainWindow* document, MainWindow*, bool separate) {
@@ -609,7 +666,7 @@ void DocumentFrame::install(WindowManager& manager) {
     DocumentFrame* frame = !separate ? containing(source) : nullptr;
     const bool tabs = QSettings().value(QStringLiteral("documents/openDesignsIn"), QStringLiteral("tabs")).toString() != QStringLiteral("windows");
     if (!tabs || separate) frame = nullptr;
-    if (!frame) frame = new DocumentFrame(manager);
+    if (!frame) frame = make(manager);
     frame->addDocument(document);
   });
   connect(&manager, &WindowManager::windowRemoved, &manager, [](MainWindow* document) {
@@ -688,7 +745,7 @@ void DocumentFrame::removeDocument(MainWindow* document) {
   updateActiveDocument();
   if (!m_stack->count()) {
     hide();
-    if (!property("documentTabDragActive").toBool()) deleteLater();
+    if (!property("documentTabDragActive").toBool()) retire();
   }
 }
 void DocumentFrame::activateDocument(MainWindow* document) {
@@ -721,9 +778,15 @@ void DocumentFrame::updateDocument(MainWindow* document) {
   m_tabs->setTabIcon(index, dot.isValid() ? QIcon(designDotPixmap(dot, uiIconSize(12), devicePixelRatioF())) : QIcon());
   logTabColors();
   if (document == activeDocument()) {
-    setWindowTitle(document->windowTitle());
-    setWindowModified(document->isWindowModified());
+    followDocumentTitle(document);
   }
+}
+void DocumentFrame::followDocumentTitle(MainWindow* document) {
+  // Only what changed goes to the window system: Qt passes the title to the
+  // platform window again at every setWindowModified() call, which cost up
+  // to 50 ms on a native Wayland session (mitcad#4322).
+  if (windowTitle() != document->windowTitle()) setWindowTitle(document->windowTitle());
+  if (isWindowModified() != document->isWindowModified()) setWindowModified(document->isWindowModified());
 }
 void DocumentFrame::updateActiveDocument() {
   MainWindow* document = activeDocument();
@@ -733,8 +796,7 @@ void DocumentFrame::updateActiveDocument() {
   updateChrome();
   if (!document) return;
   for (QAction* action : document->menuBar()->actions()) menuBar()->addAction(action);
-  setWindowTitle(document->windowTitle());
-  setWindowModified(document->isWindowModified());
+  followDocumentTitle(document);
   if (m_manager) m_manager->setActiveWindow(document);
 }
 void DocumentFrame::logShownTab() {
@@ -873,7 +935,7 @@ void DocumentFrame::moveDocument(MainWindow* document, DocumentFrame* destinatio
     return;
   }
   if (!destination) {
-    destination = new DocumentFrame(*m_manager);
+    destination = make(*m_manager);
     destination->resize(size());
     destination->move(QCursor::pos());
   }
@@ -966,7 +1028,11 @@ void DocumentFrame::showTabMenu(int index, const QPoint& point) {
   else if (chosen == detach) moveDocument(document);
 }
 void DocumentFrame::closeEvent(QCloseEvent* event) {
-  if (documents().isEmpty()) { event->accept(); return; }
+  if (documents().isEmpty()) {
+    event->accept();
+    if (keptDocumentWindows()) retire(); // hidden and kept, not deleted (mitcad#4344)
+    return;
+  }
   event->ignore();
   closeDocuments(documents());
 }

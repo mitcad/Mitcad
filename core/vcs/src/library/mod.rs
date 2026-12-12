@@ -1412,6 +1412,16 @@ impl LinkResolver for LibraryResolver {
         Ok(api::installed_libraries(&self.cache))
     }
 
+    /// The fetched libraries' Build parts of a role and system
+    /// (mitcad#4374), as the pickers read them.
+    fn build_parts(
+        &self,
+        role: &str,
+        system: Option<&mitcad_model::build::System>,
+    ) -> Result<Vec<mitcad_model::library::LibraryBuildPart>, String> {
+        api::build_parts(&self.cache, role, system)
+    }
+
     fn library_texture(&self, request: &LibraryRequest, path: &str) -> Result<Vec<u8>, String> {
         use mitcad_model::appearance::{MAX_EMBEDDED_IMAGE, image_format};
 

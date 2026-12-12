@@ -34,25 +34,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "description": "Moves an occurrence that no joint, constraint or rigid group holds from where it is shown, for this session only: its pose. Its Assembly Pose turns on. Not saved, no undo step, no timeline feature; refused for a joined, grounded, patterned or linked occurrence. Result: occurrence, assembly_pose {on, posed, joined}.",
             "properties": {
                 "occurrence": {"type": "string", "description": OCCURRENCE},
-                "by": {
-                    "description": "The motion in the design's coordinates: 3 or 4 rows of 4 numbers (a rotation and a translation in mm), or {\"translation\": [x, y, z] (mm, default 0), \"rotation\": {\"axis\": [x, y, z], \"angle\": radians, right-handed}} (the rotation about an axis through the origin, applied first)",
-                    "oneOf": [
-                        {"type": "array", "minItems": 3, "maxItems": 4,
-                         "items": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}}},
-                        {"type": "object",
-                         "properties": {
-                             "translation": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
-                             "rotation": {"type": "object",
-                                          "properties": {
-                                              "axis": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
-                                              "angle": {"type": "number"}
-                                          },
-                                          "required": ["axis", "angle"],
-                                          "additionalProperties": false}
-                         },
-                         "additionalProperties": false}
-                    ]
-                }
+                // The placement schema of `transform` (mitcad#4403: an
+                // angle with its unit too).
+                "by": super::assembly::transform("The motion in the design's coordinates")
             },
             "required": ["occurrence", "by"],
             "examples": [{"cmd": "pose_occurrence", "occurrence": "Arm:1", "by": {"translation": [0, 40, 0]}}]

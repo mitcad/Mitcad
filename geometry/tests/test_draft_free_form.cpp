@@ -30,7 +30,9 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepTools_Modifier.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -39,6 +41,7 @@
 #include <Geom2d_BSplineCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_HArray1.hxx>
+#include <ShapeCustom_ConvertToBSpline.hxx>
 #include <TopAbs_State.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -219,7 +222,29 @@ Region outline() {
   return region;
 }
 
-void test_spline_side_drafted_with_its_rounding() {
+// The body with its surfaces of linear extrusion stored as B-spline
+// surfaces (linear along the extrusion), as a file stores an extruded side,
+// its faces keeping their names (mitcad#4457).
+ShapePtr extrusions_as_bsplines(const Shape& body) {
+  occ::handle<ShapeCustom_ConvertToBSpline> conversion = new ShapeCustom_ConvertToBSpline();
+  conversion->SetExtrusionMode(true);
+  conversion->SetRevolutionMode(false);
+  conversion->SetOffsetMode(false);
+  conversion->SetPlaneMode(false);
+  BRepTools_Modifier modifier(body.occt(), conversion);
+  CHECK(modifier.IsDone());
+  std::vector<Shape::NamedFace> faces;
+  for (int i = 0; i < body.face_count(); ++i) {
+    faces.push_back({modifier.ModifiedShape(body.face(i)), body.face_names(i)});
+  }
+  return std::make_shared<Shape>(modifier.ModifiedShape(body.occt()), faces);
+}
+
+// The bracelet drafted with its rounding; `as_bspline`: its spline side
+// stored as a B-spline surface before the draft (mitcad#4457), which the
+// draft tilts and the tangent chain takes as the side it is (not as a
+// rounding) all the same.
+void spline_side_drafted_with_its_rounding(bool as_bspline) {
   ExtrudeSpec spec;
   spec.feature = "F2";
   spec.regions = {outline()};
@@ -245,6 +270,16 @@ void test_spline_side_drafted_with_its_rounding() {
     body = joined(*body, *cylinder("F" + std::to_string(10 + k), pins[k][0], pins[k][1], 25, 3, 10));
   }
   CHECK(!inside(*body, gp_Pnt(60.5, 0, 20)));
+  if (as_bspline) {
+    body = extrusions_as_bsplines(*body);
+    const std::vector<int> side = body->find_faces("F2:side(c9)");
+    CHECK(side.size() == 1);
+    if (side.size() != 1) {
+      return;
+    }
+    CHECK(BRepAdaptor_Surface(body->face(side.front())).GetType() == GeomAbs_BSplineSurface);
+    CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  }
 
   DraftSpec draft_spec;
   draft_spec.faces = {"F2:side(c9)"};
@@ -282,12 +317,17 @@ void test_spline_side_drafted_with_its_rounding() {
   CHECK_NEAR_TOL(volume_of(*drafted) - volume_of(*body), swept + rounded_before - rounded_after, 5e-3);
 }
 
+void test_spline_side_drafted_with_its_rounding() { spline_side_drafted_with_its_rounding(false); }
+
+void test_bspline_side_drafted_with_its_rounding() { spline_side_drafted_with_its_rounding(true); }
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(draft_free_form) {
   test::guarded("cone drafted into holes", test::test_cone_drafted_into_holes);
   test::guarded("spline side drafted with its rounding", test::test_spline_side_drafted_with_its_rounding);
+  test::guarded("B-spline side drafted with its rounding", test::test_bspline_side_drafted_with_its_rounding);
   if (test::failures == 0) {
     std::puts("test_draft_free_form: all checks passed");
   }

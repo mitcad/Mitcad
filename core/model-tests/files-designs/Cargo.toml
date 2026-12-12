@@ -19,5 +19,8 @@ serde_json.workspace = true
 mitcad-dxf = { path = "../../dxf" }
 # The reporters' designs, read from their zips.
 mitcad-zip = { path = "../../zip" }
+# A reporter's design read from its .tar.gz (mitcad#4340): the inflater
+# the model and the zip crate use.
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

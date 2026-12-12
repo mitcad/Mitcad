@@ -18,9 +18,19 @@
 //! occurrence where the view shows it. Joints and constraints placed after
 //! that move it as they always do: the pose is only where they start from
 //! (where a free motion of theirs stays), never a limit of theirs.
+//!
+//! A pose never changes a shape (mitcad#4340, GitHub mitcad/Mitcad#1508):
+//! a posed occurrence keeps its as-built shape and the pose moves it
+//! rigidly. The features that build geometry from another occurrence (a
+//! cut through it, linked geometry, a pattern of it, an envelope) read
+//! every occurrence where it is built ([`Unposed`]); only the features
+//! that place occurrences ([`reads_pose`]: Move of components, captured
+//! positions, joints, constraints, rigid groups, motion links) read the
+//! poses, so that they start from where the view shows them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::features::{FeatureDef, PlacementChange};
 use crate::ids::OccurrenceUid;
 use crate::transform::Transform;
 
@@ -183,6 +193,144 @@ impl AssemblyPoses {
     }
 }
 
+/// Whether a feature reads the occurrences where they are posed
+/// (mitcad#4340): one that places occurrences, which starts from where
+/// the view shows them (mitcad#3494). Every other feature reads them where
+/// they are built ([`Unposed`]), so that a pose changes no shape.
+pub(crate) fn reads_pose(def: &FeatureDef) -> bool {
+    matches!(
+        def,
+        FeatureDef::MoveOccurrence(_) | FeatureDef::CapturePosition(_)
+    ) || crate::joints::applies(def)
+}
+
+/// Where the posed occurrences are built at a point of a recompute
+/// (mitcad#4340): the placements the features that build geometry read
+/// ([`reads_pose`]). Each posed occurrence starts where it is built beside
+/// where it is posed and is moved by the same Moves of the timeline as its
+/// pose; once a feature puts it somewhere (a captured position, a pattern,
+/// a joint, a constraint), it is built where that puts it and no longer
+/// followed. Empty without a pose: the features then read the walk's own
+/// placements.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Unposed {
+    /// Each posed occurrence still followed, where it is built.
+    built: BTreeMap<OccurrenceUid, Transform>,
+    /// The walk's placements with `built` in place of the poses; empty
+    /// while `built` is.
+    placements: BTreeMap<OccurrenceUid, Transform>,
+}
+
+impl Unposed {
+    /// Where a recompute starts: each occurrence whose Assembly Pose puts
+    /// it elsewhere than its own placement is built at its own placement.
+    /// `placements` are the walk's first ones (the poses in them).
+    pub(crate) fn start(
+        assembly: &crate::assembly::Assembly,
+        placements: &BTreeMap<OccurrenceUid, Transform>,
+    ) -> Self {
+        let mut unposed = Self::default();
+        if assembly.poses.is_empty() {
+            return unposed;
+        }
+        for o in assembly.occurrences.iter().filter(|o| o.pattern.is_none()) {
+            if assembly
+                .poses
+                .start(o.uid)
+                .is_some_and(|pose| pose != o.transform)
+            {
+                unposed.built.insert(o.uid, o.transform);
+            }
+        }
+        unposed.rebuild(placements);
+        unposed
+    }
+
+    /// Whether no posed occurrence is followed: the walk's placements are
+    /// the ones built.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.built.is_empty()
+    }
+
+    /// The placements a feature reads: where the occurrences are built,
+    /// or `posed` (the walk's) for a feature that reads the poses and
+    /// while nothing is posed.
+    pub(crate) fn placements<'a>(
+        &'a self,
+        def: &FeatureDef,
+        posed: &'a BTreeMap<OccurrenceUid, Transform>,
+    ) -> &'a BTreeMap<OccurrenceUid, Transform> {
+        if self.is_empty() || reads_pose(def) {
+            posed
+        } else {
+            &self.placements
+        }
+    }
+
+    /// Where `uid` is built, when it is posed and followed.
+    pub(crate) fn built(&self, uid: OccurrenceUid) -> Option<Transform> {
+        self.built.get(&uid).copied()
+    }
+
+    /// Follows a feature's placement changes: `before` and `after` are the
+    /// walk's placements around it, `changes` what it applied (a Move with
+    /// the rigid groups it takes along). A posed occurrence that only Moves
+    /// moved is moved alike where it is built; one put anywhere else (a
+    /// Set, a joint, a constraint, a level's carry) is built where it is
+    /// put from then on.
+    pub(crate) fn follow(
+        &mut self,
+        before: &BTreeMap<OccurrenceUid, Transform>,
+        changes: &[PlacementChange],
+        after: &BTreeMap<OccurrenceUid, Transform>,
+    ) {
+        if before == after {
+            return;
+        }
+        self.built.retain(|uid, built| {
+            let (was, now) = (before.get(uid), after.get(uid));
+            if was == now {
+                return true;
+            }
+            let (Some(was), Some(now)) = (was, now) else {
+                return false;
+            };
+            // The Moves of it, as `recompute::place` applies them.
+            let mut moved = *was;
+            let mut kept = *built;
+            for change in changes {
+                match change {
+                    PlacementChange::Move(o, by) if o == uid => {
+                        moved = by.after(&moved);
+                        kept = by.after(&kept);
+                    }
+                    PlacementChange::Set(o, _) if o == uid => return false,
+                    _ => {}
+                }
+            }
+            if moved != *now {
+                return false;
+            }
+            *built = kept;
+            true
+        });
+        self.rebuild(after);
+    }
+
+    /// `placements` again from the walk's.
+    pub(crate) fn rebuild(&mut self, posed: &BTreeMap<OccurrenceUid, Transform>) {
+        self.built.retain(|uid, _| posed.contains_key(uid));
+        if self.built.is_empty() {
+            self.placements.clear();
+            return;
+        }
+        self.placements = posed.clone();
+        for (uid, built) in &self.built {
+            self.placements.insert(*uid, *built);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +408,66 @@ mod tests {
         assert!(poses.is_on(o));
         poses.settle(BTreeMap::new(), |_| true);
         assert_eq!(poses.start(o), Some(shift(2.0)));
+    }
+
+    /// A followed occurrence `o` built at x 0 and posed at x 5, beside
+    /// another at x 1.
+    fn followed(
+        o: OccurrenceUid,
+        other: OccurrenceUid,
+    ) -> (Unposed, BTreeMap<OccurrenceUid, Transform>) {
+        let posed: BTreeMap<OccurrenceUid, Transform> =
+            [(o, shift(5.0)), (other, shift(1.0))].into_iter().collect();
+        let mut unposed = Unposed::default();
+        unposed.built.insert(o, Transform::IDENTITY);
+        unposed.rebuild(&posed);
+        (unposed, posed)
+    }
+
+    #[test]
+    fn a_posed_occurrence_is_built_where_the_same_moves_take_it() {
+        let (o, other) = (OccurrenceUid(1), OccurrenceUid(2));
+        let (mut unposed, posed) = followed(o, other);
+        assert_eq!(unposed.placements[&o], Transform::IDENTITY);
+        assert_eq!(unposed.placements[&other], shift(1.0));
+        // A Move of 2 along y moves both where it is posed and where it is
+        // built.
+        let by = Transform::translation([0.0, 2.0, 0.0]);
+        let mut after = posed.clone();
+        after.insert(o, by.after(&shift(5.0)));
+        unposed.follow(&posed, &[PlacementChange::Move(o, by)], &after);
+        assert_eq!(unposed.built(o), Some(by));
+        assert_eq!(unposed.placements[&o], by);
+    }
+
+    #[test]
+    fn a_posed_occurrence_put_somewhere_is_built_there() {
+        let (o, other) = (OccurrenceUid(1), OccurrenceUid(2));
+        // A captured position.
+        let (mut unposed, posed) = followed(o, other);
+        let mut after = posed.clone();
+        after.insert(o, shift(9.0));
+        unposed.follow(&posed, &[PlacementChange::Set(o, shift(9.0))], &after);
+        assert!(unposed.is_empty());
+        assert!(unposed.placements.is_empty());
+        // A joint (no change of its own listed).
+        let (mut unposed, posed) = followed(o, other);
+        let mut after = posed.clone();
+        after.insert(o, shift(7.0));
+        unposed.follow(&posed, &[], &after);
+        assert!(unposed.is_empty());
+    }
+
+    #[test]
+    fn another_occurrence_moved_leaves_a_posed_one_built_where_it_was() {
+        let (o, other) = (OccurrenceUid(1), OccurrenceUid(2));
+        let (mut unposed, posed) = followed(o, other);
+        let by = shift(3.0);
+        let mut after = posed.clone();
+        after.insert(other, by.after(&shift(1.0)));
+        unposed.follow(&posed, &[PlacementChange::Move(other, by)], &after);
+        assert_eq!(unposed.built(o), Some(Transform::IDENTITY));
+        assert_eq!(unposed.placements[&other], shift(4.0));
     }
 
     #[test]

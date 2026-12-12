@@ -295,6 +295,95 @@ impl SheetPatchExt for SheetPatch {
     }
 }
 
+/// The largest gap (mm) between consecutive segments of a sketch region's
+/// loop that [`close_loop_gaps`] closes: the sketch's resolution, within
+/// which its regions take curve ends as one vertex while the pieces keep
+/// their own ends (`core/sketch/src/regions.rs`, `RESOLUTION`), and the gap
+/// its profile faces heal (`geometry/src/profile.cpp`, `kHealGap`).
+pub(crate) const SKETCH_GAP: f64 = 1e-5;
+
+/// A sketch region's loop with the gaps between its consecutive segments
+/// that are over [`TOLERANCE`] but within [`SKETCH_GAP`] closed exactly
+/// (mitcad#4267): at each such joint a line's end is moved onto the other
+/// segment's end (the next segment's when it is a line, else the one
+/// before it). Segments meet in their order, each either way round, as
+/// [`MaterialRegion::from_legacy`] takes them. A loop whose segments do not
+/// meet in order within the gap, or a joint of two curves that are not
+/// lines, is left as it is (and fails there as before).
+///
+/// An imported sketch's lines meant to coincide may end micrometres apart
+/// (the reported design's base face: two lines of its outline 3e-6 mm
+/// apart, joined by a 3e-6 mm line the region drops), where a profile is
+/// healed but the sheet's loop would not be connected.
+pub(crate) fn close_loop_gaps(segments: &mut [SheetSegment]) {
+    if segments.len() < 2 {
+        return;
+    }
+    let ends = |g: &SegmentGeometry| {
+        BoundedCurve2::from_geometry(g.clone())
+            .and_then(|c| c.ends())
+            .ok()
+    };
+    // Each segment's direction along the loop: true where it runs from its
+    // end to its start.
+    let directions = |first_reversed: bool| -> Option<Vec<bool>> {
+        let (a, b) = ends(&segments[0].geometry)?;
+        let mut out = vec![first_reversed];
+        let mut end = if first_reversed { a } else { b };
+        for s in &segments[1..] {
+            let (a, b) = ends(&s.geometry)?;
+            if dist(end, a) <= SKETCH_GAP {
+                out.push(false);
+                end = b;
+            } else if dist(end, b) <= SKETCH_GAP {
+                out.push(true);
+                end = a;
+            } else {
+                return None;
+            }
+        }
+        let (a, b) = ends(&segments[0].geometry)?;
+        (dist(end, if first_reversed { b } else { a }) <= SKETCH_GAP).then_some(out)
+    };
+    let Some(reversed) = directions(false).or_else(|| directions(true)) else {
+        return;
+    };
+    // A line's end along the loop (its last point when `last`).
+    let set_end = |g: &mut SegmentGeometry, reversed: bool, last: bool, to: [f64; 2]| {
+        if let SegmentGeometry::Line { start, end } = g {
+            if last != reversed {
+                *end = to;
+            } else {
+                *start = to;
+            }
+        }
+    };
+    let n = segments.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (Some((a0, b0)), Some((a1, b1))) =
+            (ends(&segments[i].geometry), ends(&segments[j].geometry))
+        else {
+            return;
+        };
+        let out = if reversed[i] { a0 } else { b0 };
+        let into = if reversed[j] { b1 } else { a1 };
+        let gap = dist(out, into);
+        if gap <= TOLERANCE || gap > SKETCH_GAP {
+            continue;
+        }
+        if matches!(segments[j].geometry, SegmentGeometry::Line { .. }) {
+            set_end(&mut segments[j].geometry, reversed[j], false, out);
+        } else if matches!(segments[i].geometry, SegmentGeometry::Line { .. }) {
+            set_end(&mut segments[i].geometry, reversed[i], true, into);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "loop_gaps_tests.rs"]
+mod loop_gaps_tests;
+
 /// Exact full-side adjacency within one native Face. These semantic seams
 /// survive the union of coplanar caps and are available to subsequent bends.
 pub(crate) fn planar_joins(patches: &[SheetPatch]) -> Result<Vec<ShapePort>, String> {

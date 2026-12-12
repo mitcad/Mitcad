@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+
 #include <QApplication>
 #include <QString>
 
@@ -25,11 +27,18 @@ namespace mitcad {
 // delivery terminates before it reaches notify() (mitcad#1382): there the
 // read itself must catch ModelBusy.
 //
-// A query the model refuses (rust::Error: an item no longer there) has no
-// such net (mitcad#4158): it could not cover macOS for the same reason,
-// and a dropped event would hide a wrong result instead of saying it.
-// Every reader of a uid that may be gone catches the refusal where it asks
-// (MainWindow::query's callers) or reads through MainWindow::queryOrError.
+// A model error (rust::Error: a query of an item no longer there, a
+// command the model refuses) is caught where it is asked for (mitcad#4158):
+// every reader of a uid that may be gone catches the refusal where it asks
+// (MainWindow::query's callers) or reads through MainWindow::queryOrError,
+// and a command's caller catches its refusal (mitcad#4281: Save's
+// mark_saved). Any other std::exception that still escapes an event
+// handler is the last resort's (mitcad#4281, not on macOS for the reason
+// above): logged (uncaughtErrorText), shown as a person reads it through
+// setErrorShown's function (main.cpp: in the design window it came from,
+// else the active one) and its event dropped, instead of ending the
+// application. Debug builds stop in the terminate handler so the crash
+// report records the exception and the leaking handler can be found.
 class Application : public QApplication {
 public:
   Application(int& argc, char** argv);
@@ -44,12 +53,26 @@ public:
   // class and object name.
   static QString droppedInputText(const QObject* receiver, const QEvent* event);
 
-  // Whether a dropped event asserts in a Debug build (by default it does);
-  // the unit test that drops one on purpose turns it off.
+  // "An error no handler caught dropped MouseButtonRelease on QToolButton
+  // save: <error>": the log line of an exception the last resort caught.
+  static QString uncaughtErrorText(const QObject* receiver, const QEvent* event, const QString& error);
+
+  // Shows an error the last resort caught (its receiver, the text a person
+  // reads); none: only logged.
+  using ErrorShown = std::function<void(QObject* receiver, const QString& message)>;
+  static void setErrorShown(ErrorShown shown);
+
+  // Whether a dropped event stops a Debug build. The unit test disables
+  // this to check how the application recovers.
   static void assertOnDroppedInput(bool on);
 
 protected:
   bool eventFilter(QObject* receiver, QEvent* event) override;
+
+private:
+  // "KeyPress Up on QLineEdit input_tx": the event's type (and a key
+  // event's key), the receiver's class and object name.
+  static QString eventText(const QObject* receiver, const QEvent* event);
 };
 
 } // namespace mitcad

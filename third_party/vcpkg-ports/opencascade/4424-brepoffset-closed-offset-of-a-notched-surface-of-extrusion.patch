@@ -1,0 +1,67 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with no face removed (BRepOffset_MakeOffset, the cavity of a closed
+shell) of a prism whose side is a surface of linear extrusion of a flat
+closed outline, notched on the outer edge of its top (mitcad#4424,
+follow-up of mitcad#4393 and mitcad#4257). The top's offset plane meets
+the side's offset all round; the section is a closed curve, the image of
+the top's edges on both sides of the notch, cut where the offsets of the
+notch's walls cross it. TrimEdge keeps the arcs between its vertices that
+lie over the edges it is the image of (TrimOverOrigins): IsOverOrigins
+takes the middle of each arc and looks for a foot of the perpendicular on
+the edge's curve inside the edge's range that is a nearest point of the
+curve there. A point inside a flat outline (a spline plate 1000 x 200,
+an ellipse 2400 x 432) has such a foot on the far side of the outline
+too: the middle of the arc over the notch, 14 mm from the curve beyond
+the notch, had one 650 mm away across the plate inside the range of the
+edge on the notch's other side. Every arc was kept, the section was not
+trimmed, the side's offset got no loop and the offset was not done
+(BRepOffset_Error 1; MitCad's Shell refused "the offset faces do not
+close up"). On rounder outlines (the ellipse 2400 x 1440 of mitcad#4257)
+a point inside has one nearest foot only, and the offset was done.
+
+New: IsOverOrigins counts only the nearest of the feet (within 1e-6 of
+its distance, at least Precision::Confusion()). An arc lies over the edge
+whose curve is nearest to it; a farther foot is no longer taken.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4424.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 15ad80e2..52b670dc 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7705,9 +7705,21 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+     // periodic) gives the farthest point, inside the range. The arc
+     // across the gap a notch leaves in a foot circle was so taken for one
+     // over the circle's edges, and the image of the circle not trimmed.
++    // (mitcad#4424) And the nearest of the feet: a point has further feet
++    // where the curve passes it again at a nearest distance of its own, and
++    // across a flat closed outline (an ellipse or a spline plate five times
++    // as long as it is wide) the far side gives one. The middle of the arc
++    // of the top's section running over the notch to the edge beyond it had
++    // such a foot inside the range of the edge on the notch's other side,
++    // 650 mm away across the plate, 14 mm from its own: that arc was kept
++    // as well, every arc was, the section was not trimmed, and the side's
++    // offset got no loop (the cavity of the notched plate, no face removed,
++    // was not done).
+     GeomAPI_ProjectPointOnCurve aProj(thePnt, aC);
+     const double                aMargin = 1.e-6 * (aL - aF);
+     const double                aStep   = 1.e-3 * (aL - aF);
++    const double                aDNear  = aProj.NbPoints() > 0 ? aProj.LowerDistance() : 0.;
++    const double                aDTol   = std::max(Precision::Confusion(), 1.e-6 * aDNear);
+     for (int i = 1; i <= aProj.NbPoints(); ++i)
+     {
+       const double aUc = aProj.Parameter(i);
+@@ -7721,6 +7733,10 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+         continue;
+       }
+       const double aD = aProj.Distance(i);
++      if (aD > aDNear + aDTol)
++      {
++        continue;
++      }
+       if (thePnt.Distance(aC->Value(aUc - aStep)) >= aD && thePnt.Distance(aC->Value(aUc + aStep)) >= aD)
+       {
+         return true;

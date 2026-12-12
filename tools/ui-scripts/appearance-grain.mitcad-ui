@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# The Appearance tool's Grain (mitcad#4366) through the real UI, on
+# appearance-grain.json (a board 800 x 300 x 18 mm in the root, F1.b0, and
+# a board in Turned, F2.b0, whose occurrence is turned 90 degrees about X;
+# both in Wood - Pine, laid along the grain). Run by
+# tools/ui-appearance-grain-test.sh.
+#   1. The view lays the board's texture by its faces: no grain of its own.
+#   2. Appearance on the board: Grain opens on Along the Longer Side; Along
+#      an Edge or Axis with its 300 mm edge (along the design's y) as Grain
+#      Direction, OK: one undo step, the body's own grain along y, the view
+#      lays the texture along it.
+#   3. Undo takes it back in one step; Redo brings it again.
+#   4. Appearance again: Grain opens on As Set; Along the Longer Side, OK:
+#      cleared, back to the faces' longer sides; Undo restores it.
+#   5. The board in the turned occurrence with the design's Z origin axis as
+#      Grain Direction: its grain along its component's y, which the
+#      occurrence turns onto the design's z (not the component's z).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+wait-log '^View textured body F1\.b0[^:]*: [0-9]+ textured looks, grain offset ' 30
+expect-no-log 'View textured body F1\.b0[^:]*: grain along '
+expect-model-text '{"query":"bodies"}' '0.uid' '^F1\.b0$'
+expect-model-text '{"query":"bodies"}' '1.uid' '^F2\.b0$'
+expect-model-text '{"query":"bodies"}' '0.grain' '^null$'
+
+# 2. Along the board's 300 mm edge: its top's edge at x 0, E{F1:side3|F1:top}.
+capture-undo-depth before
+mark
+command solid.appearance
+wait-idle
+click-pick 'body F1[.]b0/ at '
+wait-log '^Appearance Bodies: 1 body'
+expect-choice-text grain '^Along the Longer Side$'
+qt-choice input_grain 'Along an Edge or Axis'
+wait-idle
+click-logged '^Panel Appearance input grain_direction at '
+wait-idle
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Appearance Grain Direction: 1 '
+key Return
+wait-log '\nAppearance tool: grain line for 1 body[(]ies[)]$' 30
+wait-idle 60
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"bodies"}' '0.grain' '^\[0,-?1,0\]$'
+expect-model-text '{"query":"bodies"}' '0.grain_own' '^true$'
+wait-log '^View textured body F1\.b0[^:]*: grain along -?0\.000 -?1\.000 -?0\.000$' 30
+
+# 3. Undo takes it back in one step; Redo brings it again.
+command edit.undo
+wait-idle 60
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"bodies"}' '0.grain' '^null$'
+command edit.redo
+wait-idle 60
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"bodies"}' '0.grain' '^\[0,-?1,0\]$'
+
+# 4. Along the Longer Side clears it; Undo restores it.
+mark
+command solid.appearance
+wait-idle
+click-pick 'body F1[.]b0/ at '
+wait-log '^Appearance Bodies: 1 body'
+expect-choice-text grain '^As Set$'
+qt-choice input_grain 'Along the Longer Side'
+wait-idle
+key Return
+wait-log '\nAppearance tool: grain longer for 1 body[(]ies[)]$' 30
+wait-idle 60
+expect-undo-depth ${before} 2
+expect-model-text '{"query":"bodies"}' '0.grain' '^null$'
+command edit.undo
+wait-idle 60
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"bodies"}' '0.grain' '^\[0,-?1,0\]$'
+
+# 5. The turned board along the design's Z origin axis.
+mark
+command solid.appearance
+wait-idle
+click-pick 'body F2[.]b0/ at '
+wait-log '^Appearance Bodies: 1 body'
+expect-choice-text grain '^Along the Longer Side$'
+qt-choice input_grain 'Along an Edge or Axis'
+wait-idle
+click-logged '^Panel Appearance input grain_direction at '
+wait-idle
+click-logged '^Browser arrow Root/Origin at '
+wait-idle
+click-logged '^Browser Root/Origin/Z at '
+wait-log '^Appearance Grain Direction: 1 '
+key Return
+wait-log '\nAppearance tool: grain line for 1 body[(]ies[)]$' 30
+wait-idle 60
+expect-model-text '{"query":"bodies"}' '1.grain' '^\[0,1,0\]$'
+expect-model-text '{"query":"bodies"}' '0.grain' '^\[0,-?1,0\]$'
+expect-never 'Recompute failed|TestDriver: FAIL'

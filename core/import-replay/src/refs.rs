@@ -19,6 +19,9 @@ use std::sync::Arc;
 // (`mitcad-import-base`).
 pub use mitcad_import_base::planes::KeptPlanes;
 pub use mitcad_import_base::planes::planar_faces;
+// A body of another document's component too (a primitive on its face,
+// mitcad#4306).
+pub use mitcad_import_base::planes::body_planar_faces;
 pub(crate) use mitcad_import_base::planes::{BodyEdge, edges_of, release_kept_edges};
 
 /// The bodies a fingerprint's entity is looked for among: those of the
@@ -407,9 +410,19 @@ pub fn resolve_face_where<K: Kernel>(
         .map(surface_kind);
     let wide = widened().unwrap_or(EXACT);
     let kernel = doc.kernel();
+    // A face facing the way the file's face does goes before one facing
+    // the other way through the same point (mitcad#4383): the two pieces of
+    // a split have their split faces on each other, of the same area, and
+    // the shell that removed the corner piece's split face took the other
+    // piece's.
+    let facing = fp.normal_at_point.and_then(geom::unit);
+    // Scores (mm off the point plus the relative area difference) this
+    // close are the same fit, and then the side decides.
+    const SAME_FIT: f64 = 1e-6;
     // The best within EXACT and the best within the wider tolerance:
-    // (score, distance, body, face).
-    let mut best: [Option<(f64, f64, BodyUid, FaceName)>; 2] = [None, None];
+    // (facing the other way, score, distance, body, face).
+    type Best = Option<(bool, f64, f64, BodyUid, FaceName)>;
+    let mut best: [Best; 2] = [None, None];
     for body in bodies_for(doc, fp) {
         if !keep(body.uid) {
             continue;
@@ -439,18 +452,28 @@ pub fn resolve_face_where<K: Kernel>(
             }
             let da = area.map_or(0.0, |a| (face.area - a).abs() / a.max(1e-9));
             let score = d + da;
+            let opposed = facing.is_some_and(|n| geom::dot(n, near.normal) < 0.0);
             for (pass, within) in [EXACT, wide].into_iter().enumerate() {
-                if d <= within && best[pass].as_ref().is_none_or(|(s, ..)| score < *s) {
-                    best[pass] = Some((score, d, body.uid, name.clone()));
+                // The side only decides between faces that fit equally well:
+                // a face that fits better wins whichever way it faces.
+                let better = best[pass].as_ref().is_none_or(|(o, s, ..)| {
+                    if (score - *s).abs() <= SAME_FIT {
+                        (opposed, score) < (*o, *s)
+                    } else {
+                        score < *s
+                    }
+                });
+                if d <= within && better {
+                    best[pass] = Some((opposed, score, d, body.uid, name.clone()));
                 }
             }
         }
     }
     let [exact, wider] = best;
-    if let Some((_, _, b, f)) = exact {
+    if let Some((_, _, _, b, f)) = exact {
         return Some((b, f));
     }
-    let (_, d, b, f) = wider?;
+    let (_, _, d, b, f) = wider?;
     note_deviation(d);
     Some((b, f))
 }
@@ -943,7 +966,7 @@ pub fn resolve_edge<K: Kernel>(doc: &Document<K>, fp: &Fingerprint) -> Option<(B
 /// [`resolve_edge`] among the bodies `keep` keeps (mitcad#161): the middle
 /// within [`EXACT`] (the length within 1e-3 of it), else within the
 /// [`geometric_tolerance`] (the length within it or 1e-3 of it).
-pub(crate) fn resolve_edge_where<K: Kernel>(
+pub fn resolve_edge_where<K: Kernel>(
     doc: &Document<K>,
     fp: &Fingerprint,
     keep: &dyn Fn(BodyUid) -> bool,
@@ -2442,6 +2465,14 @@ pub(crate) fn dressup_edge_match(
     let by_curve = by_stored_curve(fp);
     let fp = by_curve.as_ref().unwrap_or(fp);
     let mut result = dressup_edge_match_in(edges, fp);
+    // (mitcad#4207) A closed edge the replay splits into pieces, on the
+    // curve its input stores.
+    if by_curve.is_some()
+        && matches!(result, Err(DressupEdgeFailure::MissingInReplay))
+        && let Some(found) = closed_pieces_on_stored_curve(edges, fp)
+    {
+        result = Ok(found);
+    }
     if crate::tracing()
         && let Some(f3d) = fp.f3d.as_ref()
     {
@@ -2546,6 +2577,111 @@ pub(crate) fn by_stored_curve(fp: &Fingerprint) -> Option<Fingerprint> {
         f.direction = direction;
     }
     Some(derived)
+}
+
+/// The pieces of a closed edge that the decoder found in no state, by the
+/// curve its input stores ([`by_stored_curve`], mitcad#4207). The replay
+/// may split a closed edge where it crosses a seam of a face along it, so
+/// that no one edge of its length lies on it; and the closed curve need not
+/// be a circle (where a hole meets a revolved face), which the search by
+/// the edge's middle and ends ([`dressup_edge_match_within`]) takes a
+/// closed edge for. Here each piece is tested against the stored curve
+/// itself: the edges of one body whose ends and middles lie on it, that
+/// join into one closed loop and whose lengths add up to its length, when
+/// only one body has such a set. Within [`EXACT`], else within the
+/// [`geometric_tolerance`] (the deviation noted, mitcad#224). None for an
+/// open curve, or where no set or several are.
+pub(crate) fn closed_pieces_on_stored_curve(
+    edges: &ReplayEdges,
+    fp: &Fingerprint,
+) -> Option<Vec<FoundEdge>> {
+    use mitcad_f3d_design::curve::StoredCurve;
+    let [geometry] = fp.f3d.as_ref()?.curves.as_deref()? else {
+        return None;
+    };
+    let curve = StoredCurve::from_geometry(geometry)?;
+    let [a, b] = curve.ends()?;
+    let length = mm(curve.length()?);
+    if !(length.is_finite() && length > 0.0) || geom::distance(mm3(a), mm3(b)) > EXACT {
+        return None;
+    }
+    // How far a point (mm) lies off the stored curve (cm) or beyond its
+    // extent, in mm.
+    let off = |p: Vec3| {
+        curve
+            .place([p[0] / 10.0, p[1] / 10.0, p[2] / 10.0])
+            .map(|(off, beyond)| mm(off.max(beyond)))
+    };
+    let edge_off = |k: usize| -> Option<f64> {
+        let [s, e] = edges.ends(k)?;
+        Some(off(s)?.max(off(e)?).max(off(edges.0[k].2)?))
+    };
+    let within = |tolerance: f64| -> Option<(Vec<usize>, f64)> {
+        let mut seen = std::collections::HashSet::new();
+        let pieces: Vec<(usize, f64)> = (0..edges.0.len())
+            .filter(|&k| edges.0[k].4 < length)
+            .filter_map(|k| Some((k, edge_off(k)?)))
+            .filter(|&(k, o)| o <= tolerance && seen.insert((edges.0[k].0, edges.0[k].1.clone())))
+            .collect();
+        let mut bodies: Vec<BodyUid> = Vec::new();
+        for &(k, _) in &pieces {
+            if !bodies.contains(&edges.0[k].0) {
+                bodies.push(edges.0[k].0);
+            }
+        }
+        let mut sets: Vec<(Vec<usize>, f64)> = Vec::new();
+        for body in bodies {
+            let group: Vec<(usize, f64)> = pieces
+                .iter()
+                .copied()
+                .filter(|&(k, _)| edges.0[k].0 == body)
+                .collect();
+            let total: f64 = group.iter().map(|&(k, _)| edges.0[k].4).sum();
+            let ends: Option<Vec<[Vec3; 2]>> = group.iter().map(|&(k, _)| edges.ends(k)).collect();
+            if (total - length).abs() <= (1e-3 * length).max(tolerance)
+                && ends.is_some_and(|ends| {
+                    crate::unstated_names::one_loop(&ends, EXACT.max(tolerance))
+                })
+            {
+                let deviation = group.iter().map(|&(_, o)| o).fold(0.0, f64::max);
+                sets.push((group.into_iter().map(|(k, _)| k).collect(), deviation));
+            }
+        }
+        match sets.len() {
+            1 => sets.pop(),
+            _ => None,
+        }
+    };
+    let (set, deviation) = match within(EXACT) {
+        Some(found) => found,
+        None => {
+            let found = within(widened()?)?;
+            note_deviation(found.1);
+            found
+        }
+    };
+    if crate::tracing() {
+        eprintln!(
+            "import: a closed edge by its stored curve: {} pieces {:?} (off by {deviation:.2e} mm)",
+            set.len(),
+            set.iter()
+                .map(|&k| format!("{}/{}", edges.0[k].0, edges.0[k].1))
+                .collect::<Vec<_>>()
+        );
+    }
+    Some(
+        set.into_iter()
+            .map(|k| FoundEdge {
+                body: edges.0[k].0,
+                name: edges.0[k].1.clone(),
+                mid: edges.0[k].2,
+                // (No side is read from the stored curve.)
+                direction: None,
+                chosen_from_multiple: false,
+                sliver_twin: false,
+            })
+            .collect(),
+    )
 }
 
 /// The replay's edges between a face `a` and a face `b` tell (in either
@@ -3920,6 +4056,110 @@ mod dressup_tests {
                 "{found}"
             );
         }
+    }
+
+    /// A closed edge the decoder found in no state whose stored curve is
+    /// no circle (mitcad#4207: where a hole meets a revolved face), which
+    /// the replay splits in two at the seams of its faces: both pieces, by
+    /// the stored curve itself; not one piece alone, nor the pieces of
+    /// another curve.
+    #[test]
+    fn a_closed_edge_the_replay_splits_is_found_by_its_stored_curve() {
+        use mitcad_f3d_design::curve::StoredCurve;
+        use std::f64::consts::{FRAC_PI_2, PI, TAU};
+        // A full ellipse about (0, 0, 3) mm, 10 mm by 5 mm (cm stored).
+        let ellipse = mitcad_dump::Geometry {
+            geometry_type: Some("EllipticalArc3D".to_owned()),
+            center: Some([0.0, 0.0, 0.3]),
+            normal: Some([0.0, 0.0, 1.0]),
+            major_axis_direction: Some([1.0, 0.0, 0.0]),
+            major_radius: Some(1.0),
+            minor_radius: Some(0.5),
+            start_angle: Some(0.0),
+            end_angle: Some(TAU),
+            ..mitcad_dump::Geometry::default()
+        };
+        let length = StoredCurve::from_geometry(&ellipse)
+            .unwrap()
+            .scaled(10.0)
+            .length()
+            .unwrap();
+        let at = |t: f64| [10.0 * t.cos(), 5.0 * t.sin(), 3.0];
+        // Its two halves, split at (10, 0, 3) and (-10, 0, 3), and a
+        // circle of radius 5 through the same points on another face.
+        let half = |name: &'static str, from: f64| {
+            (
+                ("F2.b0", name, at(from + FRAC_PI_2), [0.0; 3], length / 2.0),
+                Some([at(from), at(from + PI)]),
+            )
+        };
+        let list = [
+            half("E{F2:side|F3:side}#0", 0.0),
+            half("E{F2:side|F3:side}#1", PI),
+            (
+                (
+                    "F2.b0",
+                    "E{F2:side|F4:cap}",
+                    [0.0, 5.0, 8.0],
+                    [0.0; 3],
+                    length / 2.0,
+                ),
+                Some([[10.0, 0.0, 3.0], [-10.0, 0.0, 3.0]]),
+            ),
+        ];
+        type Listed = (
+            (&'static str, &'static str, Vec3, Vec3, f64),
+            Option<[Vec3; 2]>,
+        );
+        let replay = |list: &[Listed]| {
+            ReplayEdges(
+                list.iter()
+                    .map(|((b, e, p, t, l), _)| {
+                        (b.parse().unwrap(), e.parse().unwrap(), *p, *t, *l)
+                    })
+                    .collect(),
+                list.iter().map(|(_, ends)| *ends).collect(),
+            )
+        };
+        let mut input = unresolved(Some(vec![ellipse]));
+        if let Some(f) = input.f3d.as_mut() {
+            f.found = Some(mitcad_f3d_design::inputs::NO_STATE_UNMADE_FACE.to_owned());
+        }
+        let found = dressup_edge_match(&replay(&list), &input).unwrap();
+        let mut names: Vec<String> = found.iter().map(|e| e.name.to_string()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["E{F2:side|F3:side}#0", "E{F2:side|F3:side}#1"],
+            "{found:?}"
+        );
+        assert!(found.iter().all(|e| e.direction.is_none()));
+        // One half alone does not make up the edge.
+        assert_eq!(
+            dressup_edge_match(&replay(&list[1..]), &input).unwrap_err(),
+            DressupEdgeFailure::MissingInReplay
+        );
+        // A piece off the stored curve by 0.1 mm at its middle: not found
+        // either.
+        let mut off = list.to_vec();
+        off[0].0.2[1] += 0.1;
+        assert_eq!(
+            dressup_edge_match(&replay(&off), &input).unwrap_err(),
+            DressupEdgeFailure::MissingInReplay
+        );
+        // An open stored curve: not by pieces of a loop.
+        let open = mitcad_dump::Geometry {
+            end_angle: Some(PI),
+            ..input.f3d.as_ref().unwrap().curves.as_ref().unwrap()[0].clone()
+        };
+        let mut input = unresolved(Some(vec![open]));
+        if let Some(f) = input.f3d.as_mut() {
+            f.found = Some(mitcad_f3d_design::inputs::NO_STATE_UNMADE_FACE.to_owned());
+        }
+        assert!(
+            closed_pieces_on_stored_curve(&replay(&list), &by_stored_curve(&input).unwrap())
+                .is_none()
+        );
     }
 
     #[test]

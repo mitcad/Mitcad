@@ -9,14 +9,17 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <optional>
 #include <vector>
 
 #include <QJsonArray>
+#include <QtLogging>
 
 #include <gp_Pnt.hxx>
 
+#include "../build/BuildModel.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "PatternFollow.hpp"
@@ -559,6 +562,71 @@ QString describePattern(const char* kind, const CommandState& state, const Built
 } // namespace
 
 // ---------------------------------------------------------------------------
+// A pattern of a mounted component (mitcad#4374): Build's repeat
+
+namespace {
+
+// The component Build mounted that the picked occurrences place, when they
+// all place that one: a pattern of it is Build's repeat (`build_mount_edit`
+// with `repeat`: each copy its own component, joint, holes and screws), not
+// shared copies. Empty for anything else.
+QString mountedPicked(const CommandState& state, const CommandContext& model) {
+  if (state.choice(QStringLiteral("object_type")) != QStringLiteral("components")) {
+    return QString();
+  }
+  const Selection& items = state.items(QStringLiteral("components"));
+  QString component;
+  for (const SelectionItem& item : items) {
+    const QString placed = build::componentAt(item.occurrence, model);
+    if (placed.isEmpty() || (!component.isEmpty() && placed != component)) {
+      return QString();
+    }
+    component = placed;
+  }
+  if (component.isEmpty()) {
+    return QString();
+  }
+  try {
+    const QJsonObject mounts = model.queryObject({{QStringLiteral("query"), QStringLiteral("build_mounts")}});
+    for (const QJsonValue& value : mounts.value(QStringLiteral("mounts")).toArray()) {
+      if (value.toObject().value(QStringLiteral("component")).toString() == component) {
+        return component;
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  return QString();
+}
+
+// The repeat of a mounted component from Direction 1's quantity and
+// distance: along its profile, from one to the next (Flip: towards End A
+// for one measured from End A).
+Built mountedRepeat(const QString& component, const CommandState& state) {
+  if (!state.items(QStringLiteral("direction2")).isEmpty() || !state.items(QStringLiteral("direction3")).isEmpty()) {
+    return Built::failure(QObject::tr("A mounted component repeats along its profile only: leave Direction 2 empty."),
+                          QStringLiteral("direction2"));
+  }
+  if (state.choice(QStringLiteral("distance_type")) != QStringLiteral("spacing")) {
+    return Built::failure(QObject::tr("A mounted component repeats by the distance from one to the next: choose "
+                                      "Spacing."),
+                          QStringLiteral("distance_type"));
+  }
+  const QString distance = state.expression(QStringLiteral("distance1"));
+  const QJsonObject command{
+      {QStringLiteral("cmd"), QStringLiteral("build_mount_edit")},
+      {QStringLiteral("component"), component},
+      {QStringLiteral("repeat"),
+       QJsonObject{{QStringLiteral("count"), static_cast<int>(std::lround(state.value(QStringLiteral("quantity1"))))},
+                   {QStringLiteral("distance"),
+                    state.checked(QStringLiteral("flip1")) ? negated(distance) : distance}}}};
+  qDebug().noquote() << QStringLiteral("Rectangular Pattern: %1 repeated by Build").arg(component);
+  return Built::of(QJsonObject{{QStringLiteral("label"), QObject::tr("Repeat Mounted Component")},
+                               {QStringLiteral("commands"), QJsonArray{command}}});
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
 // Rectangular Pattern
 
 CommandDef rectangularPatternCommand(const CommandContext& context) {
@@ -664,7 +732,13 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   // stored signed distance with Flip off. A symmetric direction hides Flip
   // and builds the distance as typed (mitcad#545): its copies lie on both
   // sides, and only an even quantity's extra copy follows the sign.
+  // A mounted component's pattern is Build's repeat (mitcad#4374): each
+  // copy its own component, joint, holes and screws.
+  def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
   def.build = [](const CommandState& state, const CommandContext& model) {
+    if (const QString mounted = mountedPicked(state, model); !mounted.isEmpty()) {
+      return mountedRepeat(mounted, state);
+    }
     Built result;
     const QJsonObject objects = objectsOf(state, result);
     if (!result.error.isEmpty()) {

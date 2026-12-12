@@ -24,12 +24,23 @@ namespace mitcad {
 
 ImportDetailsDialog::ImportDetailsDialog(const PrintImportSummary& summary, QWidget* parent)
     : QDialog(parent), m_report(summary.details) {
-  setWindowTitle(tr("Import Details"));
+  build(tr("Import Details"), summary.title, summary.sections);
+}
+
+ImportDetailsDialog::ImportDetailsDialog(const MessageDetails& details, QWidget* parent)
+    : QDialog(parent), m_log(details.log.isEmpty() ? QStringLiteral("Details") : details.log),
+      m_report(details.text()) {
+  build(details.window.isEmpty() ? tr("Details") : details.window, details.title, details.sections);
+}
+
+void ImportDetailsDialog::build(const QString& window, const QString& title,
+                                const QVector<QPair<QString, QStringList>>& sections) {
+  setWindowTitle(window);
   auto* layout = new QVBoxLayout(this);
   // A read-only view, not a text field (mitcad#655): the title, then each
   // section that has something under its heading.
-  QStringList html{summary.title.toHtmlEscaped()};
-  for (const auto& [heading, entries] : summary.sections) {
+  QStringList html{title.toHtmlEscaped()};
+  for (const auto& [heading, entries] : sections) {
     QStringList escaped;
     for (const QString& entry : entries) {
       escaped << entry.toHtmlEscaped();
@@ -58,7 +69,7 @@ ImportDetailsDialog::ImportDetailsDialog(const PrintImportSummary& summary, QWid
   mac::styleDialog(this);
   connect(m_copy, &QPushButton::clicked, this, [this] {
     QGuiApplication::clipboard()->setText(m_report);
-    qDebug().noquote() << QStringLiteral("Import details copied");
+    qDebug().noquote() << QStringLiteral("%1 copied").arg(m_log);
   });
   connect(m_close, &QPushButton::clicked, this, &QDialog::reject);
   // As large as the report (mitcad#655), up to a height that scrolls.
@@ -72,15 +83,27 @@ void ImportDetailsDialog::showReport(const PrintImportSummary& summary, QWidget*
     return;
   }
   ImportDetailsDialog dialog(summary, parent);
+  present(dialog, summary.details);
+}
+
+void ImportDetailsDialog::showDetails(const MessageDetails& details, QWidget* parent) {
+  if (details.isEmpty()) {
+    return;
+  }
+  ImportDetailsDialog dialog(details, parent);
+  present(dialog, details.text());
+}
+
+void ImportDetailsDialog::present(ImportDetailsDialog& dialog, const QString& report) {
   // Logged here, not while painting: the tests read the report from it.
-  const QStringList lines = summary.details.split(QLatin1Char('\n'));
-  qDebug().noquote() << QStringLiteral("Import details opened: %1 lines").arg(lines.size());
+  const QStringList lines = report.split(QLatin1Char('\n'));
+  qDebug().noquote() << QStringLiteral("%1 opened: %2 lines").arg(dialog.m_log).arg(lines.size());
   for (const QString& line : lines) {
-    qDebug().noquote() << QStringLiteral("Import details: %1").arg(line);
+    qDebug().noquote() << QStringLiteral("%1: %2").arg(dialog.m_log, line);
   }
   prepareModal(&dialog);
   execDialog(&dialog);
-  qDebug().noquote() << QStringLiteral("Import details closed");
+  qDebug().noquote() << QStringLiteral("%1 closed").arg(dialog.m_log);
 }
 
 void ImportDetailsDialog::showEvent(QShowEvent* event) {
@@ -97,8 +120,8 @@ void ImportDetailsDialog::logPlaces() {
   const std::pair<const char*, QPushButton*> buttons[] = {{"copy", m_copy}, {"close", m_close}};
   for (const auto& [name, button] : buttons) {
     const QPoint at = button->mapToGlobal(button->rect().center()) - origin;
-    qDebug().noquote() << QStringLiteral("Import details %1 at %2,%3")
-                              .arg(QString::fromLatin1(name))
+    qDebug().noquote() << QStringLiteral("%1 %2 at %3,%4")
+                              .arg(m_log, QString::fromLatin1(name))
                               .arg(at.x())
                               .arg(at.y());
   }

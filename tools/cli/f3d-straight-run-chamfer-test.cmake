@@ -12,8 +12,10 @@
 # corners of their own, 1.2 mm off the file's; the item fell back.
 #
 # Imported with mitcad-cli import-f3d: Chamfer3 comes in parametric and
-# verified against the file's history. Skipped when the design is not
-# there.
+# verified against the file's history. The same import also checks the
+# slanted construction plane and its extruded panel (mitcad#4223): the
+# plane through Sketch4's lifted lines and the extrusion of their loop.
+# Skipped when the design is not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-straight-run-chamfer-test.cmake
 
@@ -66,3 +68,13 @@ if(NOT row MATCHES "Chamfer3" OR NOT row MATCHES " parametric -> F[0-9]+ [^\n]*\
   message(FATAL_ERROR "${label}: FAIL\n  Chamfer3: ${row}")
 endif()
 message("${label}: ok (${row})")
+
+foreach(item Plane2 Sketch5 Extrude4 Pipe1)
+  string(REGEX MATCH "\n +[0-9]+ ${item} [^\n]*" row "${out}")
+  if(NOT row MATCHES " parametric -> F[0-9]+")
+    message(FATAL_ERROR "${label}: expected parametric ${item}, got:${row}")
+  endif()
+  if((item STREQUAL "Extrude4" OR item STREQUAL "Pipe1") AND NOT row MATCHES "\\(verified\\)")
+    message(FATAL_ERROR "${label}: ${item} differs from the file's history:${row}")
+  endif()
+endforeach()

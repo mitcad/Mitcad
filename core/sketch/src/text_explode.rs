@@ -199,6 +199,8 @@ impl SketchEdit<'_> {
         self.def.texts.retain(|t| t.id != id);
         // Its text parameter's link goes; the parameter stays (mitcad#664).
         self.def.text_values.retain(|v| v.text != id);
+        // Its numbers' links too (mitcad#4328).
+        self.def.text_numbers.retain(|n| n.text != id);
         self.report.removed.push(format!("t{}", id.0));
         Ok(made)
     }

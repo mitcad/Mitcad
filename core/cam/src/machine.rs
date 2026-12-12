@@ -423,6 +423,7 @@ mod tests {
     fn program(moves: Vec<Move>, rpm: f64) -> Program {
         let mut p = Program::new("test", 10.0);
         p.operations.push(ProgramOp {
+            copy: None,
             name: "Contour 1".into(),
             tool: Tool::flat_end_mill(1, 6.0),
             spindle_rpm: rpm,
@@ -627,6 +628,9 @@ mod tests {
         let mut tool = Tool::flat_end_mill(1, 3.0);
         tool.shape = ToolShape::Drill { point_angle: 118.0 };
         let drill_op = DrillOp {
+            dwell: 0.0,
+            min_peck: 0.0,
+            peck_reduction: 0.0,
             points,
             depths: Depths {
                 top: 0.0,
@@ -636,6 +640,7 @@ mod tests {
             heights: Heights {
                 clearance: 15.0,
                 retract: 2.0,
+                feed: None,
             },
             peck: false,
             chip_break: false,
@@ -647,6 +652,7 @@ mod tests {
             },
         };
         ProgramOp {
+            copy: None,
             name: name.into(),
             toolpath: drill(&drill_op, &tool).unwrap(),
             tool,

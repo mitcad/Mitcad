@@ -444,6 +444,22 @@ bool SketchModel::load(const QJsonObject& sketch) {
                        ? followed.value(QStringLiteral("expression")).toString()
                        : followed.value(QStringLiteral("parameter")).toString();
     }
+    // Its numbers that follow parameters (mitcad#4328), shown as the text
+    // parameter is.
+    const QJsonObject numbers = t.value(QStringLiteral("numbers")).toObject();
+    const auto followedNumber = [&numbers](const char* field) {
+      const QJsonObject n = numbers.value(QLatin1String(field)).toObject();
+      if (n.isEmpty()) {
+        return QString();
+      }
+      return n.value(QStringLiteral("own")).toBool() ? n.value(QStringLiteral("expression")).toString()
+                                                     : n.value(QStringLiteral("parameter")).toString();
+    };
+    text.heightExpression = followedNumber("height");
+    text.xExpression = followedNumber("x");
+    text.yExpression = followedNumber("y");
+    text.angleExpression = followedNumber("angle");
+    text.spacingExpression = followedNumber("spacing");
     texts.push_back(text);
   }
   // The regions a text's contours bound, letters and counters (mitcad#1369).

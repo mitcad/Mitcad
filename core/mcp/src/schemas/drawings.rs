@@ -444,7 +444,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "drag_box": json!({"type": "boolean", "description": "Show Dimension Drag Box: a dimension dragged in the app shows its whole box as well as itself"}),
                 "decimal_separator": json!({"type": "string", "enum": ["point", "comma"], "description": "Decimal Separator: the numbers the drawing writes (dimensions, tolerances, computed table cells, filled values) with a point (12.5) or a comma (12,5)"}),
                 "grid": nullable("Its grid's step, paper mm, 0.1 to 100; null: 5", "number"),
-                "snap_grid": json!({"type": "boolean", "description": "Snap to Grid: views placed or dragged snap their place to the sheet's grid, annotations on a view to their view's grid (drawing_snap tells where)"})
+                "snap_grid": json!({"type": "boolean", "description": "Snap to Grid: views placed or dragged snap their place to the sheet's grid, annotations on a view to their view's grid (drawing_snap tells where)"}),
+                "label_height": nullable("View Label Height: the letters' height of every view's label (SECTION A-A, DETAIL B) and of its section lines' and detail circles' letters, paper mm, 1.8 to 20; null: 5", "number"),
+                "extension_gap": nullable("Extension Line Gap: how far every extension line of its dimensions, edge extensions and datum labels stands off what it starts from (past the tip of a center mark's arm it runs along), paper mm, 0 to 10; null: 1", "number")
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]

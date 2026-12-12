@@ -193,7 +193,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Vertex chamfers: corners of a solid cut off (mitcad#3943).
   kernel/vertex_chamfer.rs
   # Sketches on general cones and cylinders (mitcad#4290).
-  kernel/face_rulings.rs)
+  kernel/face_rulings.rs
+  # Replace face carrying its tangent chain (mitcad#4429).
+  kernel/replace_carried.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -482,6 +484,10 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/face_rulings.cpp
   cpp/bridge/face_rulings.hpp)
+# Replace face carrying its tangent chain (mitcad#4429).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/replace_carried.cpp
+  cpp/bridge/replace_carried.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -904,8 +910,15 @@ if(BUILD_TESTING)
   # corpus test reads MITCAD_IPT_CORPUS and skips without it.
   mitcad_cargo_test(core.ipt mitcad-ipt RELEASE)
 
-  # MCP stdio framing and discovery, with a mock document backend (mitcad#124).
+  # MCP stdio framing and discovery, with a mock document backend (mitcad#124);
+  # also model_import's private file of inline bytes and its live plan,
+  # which the bridges call (mitcad#4433).
   mitcad_cargo_test(core.mcp mitcad-mcp)
+  # The bridges' crate (mitcad-ffi-bridges, core/ffi) has no ctest here and
+  # no test binary (mitcad#4433, core/ffi/Cargo.toml): its programs link
+  # only with the C++ bridge, the geometry library and OCCT, which the
+  # crates' test builds do not wait for. Its logic with unit tests lives in
+  # the crates below it, tested above.
 
   # The USDZ writer and its checking reader (mitcad#123; no OCCT).
   mitcad_cargo_test(core.usdz mitcad-usdz)
@@ -1010,14 +1023,26 @@ if(BUILD_TESTING)
   # every assembly's mates): ignored tests that core.sldprt leaves out,
   # far longer than its time limit, so only the full check runs them
   # (FULL_ONLY in tools/ctest-fingerprints.py); each skips without the
-  # corpus.
-  add_test(NAME sldprt.corpus_reads
-    COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-release.tsv"
-            "-DTEST_NAME=sldprt.corpus_reads"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run mitcad-sldprt corpus --ignored
-            --nocapture)
-  set_tests_properties(sldprt.corpus_reads PROPERTIES FIXTURES_REQUIRED cargo_tests_release
-    SKIP_REGULAR_EXPRESSION "MITCAD_SLDPRT_CORPUS not set" TIMEOUT 7200)
+  # corpus. In twelve shards side by side (MITCAD_SLDPRT_SHARD, every
+  # twelfth file each; the mates, 2 s, whole in the first): read in one
+  # test, the reader's 30 min and the histories' 23 min one after the
+  # other set the length of the release's whole ctest step.
+  set(sldprt_read_shards 12)
+  foreach(sldprt_read RANGE 1 ${sldprt_read_shards})
+    add_test(NAME sldprt.corpus_reads.${sldprt_read}
+      COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-release.tsv"
+              "-DTEST_NAME=sldprt.corpus_reads.${sldprt_read}"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run mitcad-sldprt corpus --ignored
+              --nocapture)
+    set_tests_properties(sldprt.corpus_reads.${sldprt_read} PROPERTIES FIXTURES_REQUIRED cargo_tests_release
+      ENVIRONMENT "MITCAD_SLDPRT_SHARD=${sldprt_read}/${sldprt_read_shards}"
+      SKIP_REGULAR_EXPRESSION "MITCAD_SLDPRT_CORPUS not set" TIMEOUT 1800)
+  endforeach()
+  # The .sldasm import's mates as joints (mitcad#2930) without a kernel:
+  # their constraints, the joints their free motions make, the frames and
+  # the sides found by their names; moved from the bridges' crate, which
+  # has no test binary (mitcad#4444).
+  mitcad_cargo_test(core.import-sldprt mitcad-import-sldprt)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).

@@ -1762,10 +1762,18 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 value["appearance_set_by_hand"] = json!(true);
             }
         }
-        // The way its wood grain runs when its Build panel sets it
-        // (mitcad#2604): the views lay their wood textures along it.
+        // The way its wood grain runs when it is set: its own (mitcad#4366),
+        // else its Build panel's (mitcad#2604); the views lay their wood
+        // textures along it. `grain_own` when it is the body's own; a
+        // Build panel's body says so, its Grain being set in the panel.
         if let Some(grain) = self.body_grain(uid) {
             value["grain"] = json!(grain);
+        }
+        if self.body_own_grain(uid).is_some() {
+            value["grain_own"] = json!(true);
+        }
+        if self.is_build_panel_body(uid) {
+            value["build_panel"] = json!(true);
         }
         // Faces with their own appearance (mitcad#53), with the faces each
         // finds at the marker.

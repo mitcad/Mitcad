@@ -19,6 +19,8 @@ namespace mitcad {
 namespace {
 
 const QString kShortcutGroup = QStringLiteral("shortcuts");
+// A command hidden in the UI (CommandDef::hiddenInUi, mitcad#4451).
+const char* const kHiddenInUiProperty = "mitcadHiddenInUi";
 
 QString settingsKey(const QString& id) { return kShortcutGroup + QLatin1Char('/') + id; }
 
@@ -166,6 +168,12 @@ void CommandRegistry::createActions(QWidget* owner,
     action->setShortcutContext(Qt::WindowShortcut);
     owner->addAction(action);
     m_actions.insert(id, action);
+    // Hidden in the UI (mitcad#4451): offered nowhere, as an unavailable
+    // command, but the action stays visible and so enabled (a hidden
+    // QAction is disabled), so that its id still starts it.
+    if (def->hiddenInUi) {
+      action->setProperty(kHiddenInUiProperty, true);
+    }
   }
   refreshShortcuts();
 }
@@ -585,7 +593,8 @@ void setCommandUnavailable(QAction* action, bool unavailable) {
 }
 
 bool commandUnavailable(const QAction* action) {
-  return action != nullptr && action->property(kUnavailableProperty).toBool();
+  return action != nullptr &&
+         (action->property(kUnavailableProperty).toBool() || action->property(kHiddenInUiProperty).toBool());
 }
 
 } // namespace mitcad

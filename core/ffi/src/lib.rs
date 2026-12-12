@@ -115,6 +115,8 @@ use mcp::{mcp_check_refs, mcp_resolve_entry};
 use mcp::mcp_uses_print_library;
 // Live MCP's long queries as model jobs (mitcad#2540).
 use mcp::mcp_query_job;
+// Live MCP's model_import, by path or inline (mitcad#4405).
+use mcp::{mcp_import_done, mcp_import_plan};
 // The rolled-back features evaluated in the background (mitcad#1267).
 mod background;
 use background::BackgroundRun;
@@ -146,8 +148,8 @@ mod sldprt_import;
 use sldprt_import::{sldprt_report_passes, sldprt_report_text, sldprt_write_test_files};
 // A .sldprt part's feature history replayed (mitcad#2930).
 mod sldprt_history;
-// A .sldasm assembly's mates as joints (mitcad#2930).
-mod sldprt_mates;
+// A .sldasm assembly's mates as joints (mitcad#2930) are
+// `mitcad_import_sldprt::mates`, where their tests run (mitcad#4444).
 // The conversation saved with a design (mitcad#3289).
 mod conversation;
 // Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
@@ -297,6 +299,14 @@ mod ffi {
         /// given at most once per drawn frame (the notification to send, or
         /// empty).
         fn set_mcp_camera(self: &mut LiveMcpSession, state: &str) -> Result<String>;
+        /// Live model_import (mitcad#4405): the call checked; for a path
+        /// `{"path", "extensions", "command"}` (the application checks the
+        /// path against its folders for designs and puts it into the
+        /// import_file `command`), for bytes sent inline
+        /// `{"temporary", "filename", "command"}`: the bytes written to a
+        /// private file, which mcp_import_done removes after the import.
+        fn mcp_import_plan(arguments: &str) -> Result<String>;
+        fn mcp_import_done(temporary: &str);
 
         fn new_document() -> Box<Document>;
         /// A new, empty design: Root and an empty component Component1,
@@ -372,6 +382,16 @@ mod ffi {
         /// took, a line "Timing steps[i] <name>: <ms> ms" per step
         /// (mitcad-cli run --timings), then run_script's lines.
         fn run_script_timings(self: &mut Document, json: &str) -> Result<String>;
+        /// Runs a script as run_script (with `timings`, run_script_timings)
+        /// does and returns two texts (mitcad-cli run --answers,
+        /// mitcad#4331): what that function returns, and each step's
+        /// answer in the order of the steps as a JSON array (a command's
+        /// or a preview's result, null for a comment or an expectation).
+        fn run_script_answers(
+            self: &mut Document,
+            json: &str,
+            timings: bool,
+        ) -> Result<Vec<String>>;
         /// The design's timeline as a script (mitcad-cli export-script,
         /// mitcad#2245), up to `upto` ("marker", a feature's uid or name;
         /// empty: every feature). Without `path` the script itself; with
@@ -1470,12 +1490,15 @@ impl Document {
         };
         // Undo and redo take back states whose results the cache mostly
         // keeps, and they put back what a refused command array changed
-        // (mitcad#689): not stopped by the memory guard (mitcad#1480).
-        let step = value
+        // (mitcad#689): not stopped by the memory guard (mitcad#1480); nor
+        // the file's bookkeeping after a save and the commands that take
+        // work back or free memory (mitcad#4281: a refused `mark_saved`
+        // after Save ended the application).
+        let unguarded = value
             .as_ref()
             .and_then(|v| v.get("cmd"))
             .and_then(|c| c.as_str())
-            .is_some_and(|c| matches!(c, "undo" | "redo"));
+            .is_some_and(mitcad_model::monitor::memory_guard::unguarded);
         // A file's import says so when the memory guard stops it
         // (mitcad#2032); a sketch edit's error advises freeing memory
         // (mitcad#2437).
@@ -1504,6 +1527,11 @@ impl Document {
         } else {
             current_used_sketch_hiding()
         });
+        // A live agent's print import (mitcad#4404): read only from the
+        // folders for designs the application gave it.
+        if let Some(command) = value.as_ref().filter(|v| mcp::is_folder_print_import(v)) {
+            return self.folder_print_import(command.clone());
+        }
         match value {
             Some(v) if is_import(&v) => {
                 let mut result = self.import_command(v)?;
@@ -1531,7 +1559,7 @@ impl Document {
                 }
                 Ok(serde_json::Value::Array(results).to_string())
             }
-            _ if step => self.0.command(json),
+            _ if unguarded => self.0.command(json),
             // Under the memory guard where the process turned it on
             // (mitcad#1480).
             _ => self.guarded_command(json, work),
@@ -1589,6 +1617,20 @@ impl Document {
         let results = self.0.run_script_timed(json, Some(&mut times))?;
         times.push_str(&mitcad_model_api::script_notes(&results));
         Ok(times)
+    }
+
+    fn run_script_answers(&mut self, json: &str, timings: bool) -> Result<Vec<String>, ApiError> {
+        let mut times = String::new();
+        let answers = self
+            .0
+            .run_script_steps(json, timings.then_some(&mut times))?;
+        let results = serde_json::Value::Array(answers.iter().flatten().cloned().collect());
+        times.push_str(&mitcad_model_api::script_notes(&results.to_string()));
+        let answers = answers
+            .into_iter()
+            .map(|a| a.unwrap_or(serde_json::Value::Null))
+            .collect();
+        Ok(vec![times, serde_json::Value::Array(answers).to_string()])
     }
 
     fn export_script(&self, upto: &str, path: &str) -> Result<String, ApiError> {

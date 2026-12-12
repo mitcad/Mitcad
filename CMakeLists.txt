@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.87.0
+  VERSION 0.88.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -459,6 +459,13 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" -m unittest discover
         -s "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/winget" -p "test_*.py")
     set_tests_properties(repo.winget-manifests PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+    # The scoped check's ctest selection (tools/ctest-fingerprints.py,
+    # mitcad#4428): a program that links the bridge is built from the Rust
+    # library's crates, so a change in core/model selects a cli test.
+    add_test(NAME repo.ctest-fingerprints
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ctest_fingerprints.py")
+    set_tests_properties(repo.ctest-fingerprints PROPERTIES ENVIRONMENT
+      "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test")
   endif()
   # What the Linux check script runs beside what (mitcad#2886): its
   # decisions, and the order in which tools/check-all.sh starts its steps.

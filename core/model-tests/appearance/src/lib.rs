@@ -35,3 +35,5 @@ mod texture_maps_4093_tests;
 // Texture sets fetched for library appearances, embedded in the design
 // (mitcad#4092).
 mod library_textures_4092_tests;
+// The appearances query with ids: only those (mitcad#4367).
+mod appearances_ids_4367_tests;

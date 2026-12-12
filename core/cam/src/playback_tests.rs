@@ -89,6 +89,7 @@ fn program() -> Program {
 
 fn op(tool: u32, d: f64, moves: Vec<Move>) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: format!("Op {tool}"),
         tool: Tool::flat_end_mill(tool, d),
         spindle_rpm: 10000.0,

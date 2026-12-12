@@ -5,7 +5,8 @@
 //! history of every part of the corpus (`history_corpus`). The three
 //! whole-corpus tests (`corpus`, `history_corpus`, `mates_corpus`) are
 //! ignored in `core.sldprt`: together they run far longer than its time
-//! limit; the ctest `sldprt.corpus_reads` of the full check runs them.
+//! limit; the ctests `sldprt.corpus_reads.1` to `.12` of the full check run
+//! them, each a twelfth of the files (`MITCAD_SLDPRT_SHARD`).
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared

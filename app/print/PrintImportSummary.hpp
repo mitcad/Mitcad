@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+
 #include <QJsonObject>
 #include <QPair>
 #include <QString>
@@ -43,6 +45,28 @@ QStringList distinctProblems(const QStringList& problems);
 // `keys` gives the plain names of the problems' keys (none: as reported).
 PrintImportSummary printImportSummary(const QString& file, const QString& into, const QJsonObject& result,
                                       const PrintKeyTable* keys = nullptr);
+
+// The keys a warning is about as the user reads them (mitcad#4397): each by
+// the key table's plain name, in their order, the ones without a name
+// counted ("Nozzle diameter and 2 other settings", "3 settings"), never a
+// raw key; empty for none.
+QString warningKeysText(const QStringList& keys, const PrintKeyTable* table = nullptr);
+
+// An export's warnings as the details of a send show them (mitcad#4397,
+// Send to Slicer), each distinct one once, in the export's order: its plain
+// words (`warning_messages`, else `warnings`) through `translate` (the
+// model's messages in the interface language; none: as given); one about
+// slicer keys (`warning_keys`) after its keys as warningKeysText gives
+// them ("Nozzle diameter: the printer has 2 extruders …"); keys and
+// slicers in the words by their plain names and titles
+// (PrintKeyTable::plainText). No raw key of a keyed warning reaches the
+// user.
+QStringList sendWarningLines(const QJsonObject& result, const PrintKeyTable* table = nullptr,
+                             const std::function<QString(const QString&)>& translate = {});
+
+// The send's last line with its warnings counted (mitcad#4397): "Sent 1
+// plate to Bambu Studio. 2 warnings."; the line itself without warnings.
+QString sendLineWithWarnings(const QString& line, int warnings);
 
 // The file dialog's filter of Import from Slicer (3D Print, the print managers;
 // mitcad#704): the files `import_print_profile` reads.

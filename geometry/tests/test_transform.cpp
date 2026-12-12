@@ -961,6 +961,29 @@ void test_uneven_scale_of_drawn_spline_body() {
   CHECK(triangulations(spline->occt()) == meshes);
 }
 
+// Faces of a body's outside bound no pocket and no boss (mitcad#4409): the
+// round side of a bar notched along its whole length opens over the bar's
+// top, its bottom and the notch's two walls, and those faces, extended, do
+// not close over it. The refusal says what Pattern Type Faces copies and
+// what to use instead, not the kernel's terms; the bar is not changed.
+void test_faces_of_the_outside_refused() {
+  const ShapePtr bar = extrude("F2", {circle(1, 0, 0, 10)}, 0, 20);
+  const ShapePtr long_cutter = extrude("F4", {rectangle(7, 8, -2, 4, 4)}, -1, 21);
+  const BooleanResult notched = run(BooleanOp::Cut, bar, long_cutter);
+  CHECK(notched.pieces.size() == 1);
+  const ShapePtr with_notch = notched.pieces.at(0).shape;
+  const double before = volume(*with_notch);
+  const int faces = with_notch->face_count();
+  const std::string round_side = mitcad::geometry::face_name("F2", "side", "c1");
+  CHECK(faces_named(*with_notch, round_side) >= 1);
+  CHECK(throws_with([&] { face_tool(*with_notch, {round_side}); },
+                    "Pattern Type Faces copies the faces of a pocket or a boss; to copy another part "
+                    "of a body's shape, use Pattern Type Features, or Pattern Type Bodies with "
+                    "Operation Join where the command has it"));
+  CHECK(near(volume(*with_notch), before));
+  CHECK(with_notch->face_count() == faces);
+}
+
 } // namespace
 
 void transform_tests() {
@@ -981,6 +1004,7 @@ void transform_tests() {
   test_adopted_bodies_are_their_data_read();
   test_lettering_scales_keep_planes();
   test_uneven_scale_of_drawn_spline_body();
+  test_faces_of_the_outside_refused();
 }
 
 } // namespace test

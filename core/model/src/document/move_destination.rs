@@ -789,7 +789,14 @@ fn relocate_links(
                     follow(link, &BTreeSet::from([*datum]), own);
                 }
             }
-            _ => {}
+            // A primitive on another component's face (mitcad#4306).
+            def => {
+                if let Some(links) = def.primitive_links_mut() {
+                    for (body, link) in links {
+                        follow(link, &BTreeSet::from([body.feature]), own);
+                    }
+                }
+            }
         }
         // Sketch profiles of other components (mitcad#3553, mitcad#3585):
         // a moved sketch is seen at the destination, and a moved feature

@@ -353,31 +353,54 @@ ShapePtr region_solid(const std::string& feature, const FaceRegion& region, cons
     TopoDS_Wire top;
     double area = 0.0;
   };
-  std::vector<Loop> loops;
-  std::vector<std::pair<TopoDS_Edge, std::string>> named;
-  for (const Path& curves : region.loops) {
-    if (curves.empty()) {
-      continue;
-    }
+  if (!region.tops.empty() && region.tops.size() != region.loops.size()) {
+    throw std::invalid_argument("a tapered region on the face has a top for each of its loops");
+  }
+  using UvCurves = std::vector<std::pair<occ::handle<Geom2d_BSplineCurve>, std::pair<double, double>>>;
+  // The parameter curves of a loop's curves, each starting next to where
+  // the one before ended (the first next to `seed`, when given).
+  const auto parameter_curves = [&](const Path& curves, const gp_Pnt2d* seed) {
     std::vector<Evaluated> pieces;
     for (const PathCurve& piece : curves) {
       pieces.push_back(evaluated(piece.curve));
     }
-    // The parameter curves, each starting next to where the one before
-    // ended.
-    gp_Pnt2d at = analysis.ValueOfUV(pieces.front().curve->Value(pieces.front().first), tolerance);
-    std::vector<std::pair<occ::handle<Geom2d_BSplineCurve>, std::pair<double, double>>> uvs;
+    const gp_Pnt first = pieces.front().curve->Value(pieces.front().first);
+    gp_Pnt2d at = seed != nullptr ? analysis.NextValueOfUV(*seed, first, tolerance)
+                                  : analysis.ValueOfUV(first, tolerance);
+    UvCurves uvs;
     for (const Evaluated& piece : pieces) {
       uvs.push_back({on_surface(piece, base, analysis, at, tolerance), {piece.first, piece.last}});
     }
+    return uvs;
+  };
+  std::vector<Loop> loops;
+  std::vector<std::pair<TopoDS_Edge, std::string>> named;
+  for (std::size_t index = 0; index < region.loops.size(); ++index) {
+    const Path& curves = region.loops[index];
+    if (curves.empty()) {
+      continue;
+    }
+    const UvCurves uvs = parameter_curves(curves, nullptr);
+    const std::size_t count = uvs.size();
+    // A tapered region's top (mitcad#4312): its own curves, one for each
+    // of the loop's.
+    UvCurves tops;
+    if (!region.tops.empty()) {
+      if (region.tops[index].size() != count) {
+        throw std::invalid_argument("a tapered loop on the face has a top curve for each of its curves");
+      }
+      const gp_Pnt2d start = uvs.front().first->Value(uvs.front().second.first);
+      tops = parameter_curves(region.tops[index], &start);
+    }
+    const UvCurves& upper = tops.empty() ? uvs : tops;
     // A vertex at each joint, shared by the curves that meet there.
-    const std::size_t count = pieces.size();
     std::vector<TopoDS_Vertex> foot(count);
     std::vector<TopoDS_Vertex> head(count);
     for (std::size_t i = 0; i < count; ++i) {
       const gp_Pnt2d uv = uvs[i].first->Value(uvs[i].second.first);
+      const gp_Pnt2d up = upper[i].first->Value(upper[i].second.first);
       builder.MakeVertex(foot[i], base->Value(uv.X(), uv.Y()), tolerance);
-      builder.MakeVertex(head[i], top->Value(uv.X(), uv.Y()), tolerance);
+      builder.MakeVertex(head[i], top->Value(up.X(), up.Y()), tolerance);
     }
     Loop loop;
     builder.MakeWire(loop.base);
@@ -385,8 +408,9 @@ ShapePtr region_solid(const std::string& feature, const FaceRegion& region, cons
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t next = (i + 1) % count;
       const auto& [uv, range] = uvs[i];
+      const auto& [up, up_range] = upper[i];
       const TopoDS_Edge b = edge_on(uv, base, foot[i], foot[next], range.first, range.second, tolerance);
-      const TopoDS_Edge t = edge_on(uv, top, head[i], head[next], range.first, range.second, tolerance);
+      const TopoDS_Edge t = edge_on(up, top, head[i], head[next], up_range.first, up_range.second, tolerance);
       builder.Add(loop.base, b);
       builder.Add(loop.top, t);
       named.emplace_back(b, curves[i].name);

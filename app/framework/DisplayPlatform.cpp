@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Qt's platform plugin on Linux (mitcad#2031): see DisplayPlatform.hpp.
 #include "framework/DisplayPlatform.hpp"
+#include "framework/EndRoutines.hpp"
 
 #include <QList>
 #include <QStringList>
 #include <QtGlobal>
 
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace mitcad {
@@ -147,5 +150,47 @@ QString graphicsFallbackNote(const QString& earlier, const QString& failure, con
 QString graphicsStartFailure() {
   return qEnvironmentVariable(kGraphicsFallbackVariable);
 }
+
+// mitcad#4344: see DisplayPlatform.hpp.
+namespace {
+
+bool& keptWindows() {
+  static bool keep = false;
+  return keep;
+}
+
+QString& runDisplayPlatform() {
+  static QString text;
+  return text;
+}
+
+} // namespace
+
+bool keepsDocumentWindows(const QString& platformName, const QString& eglVendor, const QString& testSetting) {
+  if (testSetting == QLatin1String("1")) {
+    return true;
+  }
+  if (testSetting == QLatin1String("0")) {
+    return false;
+  }
+  return platformName == QLatin1String("wayland") && eglVendor.contains(QLatin1String("NVIDIA"), Qt::CaseInsensitive);
+}
+
+void setKeptDocumentWindows(bool keep) { keptWindows() = keep; }
+
+bool keptDocumentWindows() { return keptWindows(); }
+
+void endWithKeptDocumentWindows(int code) {
+  if (!keptDocumentWindows()) {
+    return;
+  }
+  runEndRoutinesNow();
+  std::fflush(nullptr);
+  std::_Exit(code);
+}
+
+void setDisplayPlatformLine(const QString& text) { runDisplayPlatform() = text; }
+
+QString displayPlatformLine() { return runDisplayPlatform(); }
 
 } // namespace mitcad

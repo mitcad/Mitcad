@@ -22,6 +22,8 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         text: H,
         standard: Standard::Iso,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     }
 }
 

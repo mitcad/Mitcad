@@ -186,3 +186,6 @@ mod playback_tests;
 // A Contour's Entry Positions, lead kinds and Lead-Out (LK5a).
 mod entry_positions_tests;
 mod timeline_tests;
+// A post of your own without a first move up, the first tool kept at its
+// length offset's height to its entry (mitcad#4319).
+mod my_post_4319_tests;

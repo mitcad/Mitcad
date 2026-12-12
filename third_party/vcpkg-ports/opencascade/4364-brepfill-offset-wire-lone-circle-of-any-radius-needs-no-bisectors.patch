@@ -1,0 +1,60 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The offset of a face bounded by a lone closed circle (BRepFill_OffsetWire)
+made without a map of bisectors whatever the circle's radius (mitcad#4364).
+
+BRepFill_OffsetWire::Init tells a spine of one closed circle, whose offset
+is another circle and needs no map of bisectors, by trying its offset with
+a distance of 1 (KPartCircle). For a circle of radius 1 or less run the way
+that offset closes it, that try fails, and Init computes the map of
+bisectors of the lone circle, where MAT2d_Mat2d::CreateMat reads an empty
+list of bisectors (MAT_ListOfBisector::Current on a null item): a
+segmentation fault outside any error handler of OCCT's. A circle of
+diameter 1 offset 0.1 inward through BRepOffsetAPI_MakeOffset ended the
+process; its outward offsets were made.
+
+- Init tries the circle with a distance of 0, which tells the lone circle
+  of any radius.
+- Perform, for such a circle that the distance closes (KPartCircle refuses
+  an inward offset of the radius or more), ends not done with no shape
+  instead of going on with the map of bisectors Init never made.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4364.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_OffsetWire.cxx b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_OffsetWire.cxx
+--- a/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_OffsetWire.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepFill/BRepFill_OffsetWire.cxx
+@@ -349,7 +349,10 @@ void BRepFill_OffsetWire::Init(const TopoDS_Face&     Spine,
+   TopoDS_Shape                                                             aShape;
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>> aMap;
+   bool                                                                     Done;
+-  if (KPartCircle(myWorkSpine, 1., myIsOpenResult, 0., aShape, aMap, Done))
++  // A lone closed circle, whose offsets need no map of bisectors: tried
++  // with no offset, as an offset of 1 that closes a circle of radius 1 or
++  // less fails, and the map of the lone circle crashes (mitcad#4364).
++  if (KPartCircle(myWorkSpine, 0., myIsOpenResult, 0., aShape, aMap, Done))
+   {
+     return;
+   }
+@@ -462,6 +465,17 @@ void BRepFill_OffsetWire::Perform(const double Offset, const double Alt)
+     {
+       return;
+     }
++    // A lone closed circle that the offset closes: Init made no map of
++    // bisectors for it, and nothing is left (mitcad#4364).
++    TopoDS_Shape                                                             aCircle;
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>> aCircleMap;
++    bool                                                                     aCircleDone = false;
++    if (KPartCircle(myWorkSpine, 0., myIsOpenResult, 0., aCircle, aCircleMap, aCircleDone))
++    {
++      myIsDone = false;
++      myShape.Nullify();
++      return;
++    }
+
+     TopoDS_Face oldWorkSpain = myWorkSpine;
+

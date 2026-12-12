@@ -25,6 +25,8 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class QWidget;
 
+class QMenu;
+
 namespace mitcad {
 
 // What expression fields ask of the window whose design they edit
@@ -122,6 +124,10 @@ struct ParameterFieldOptions {
   // 1 then 1 in the design's length or angle unit); empty or `none`: a
   // plain number.
   QString variableUnit;
+  // More actions at the end of the right-click menu (D16: a panel's Make
+  // Default and Back to Built-in Default); added to the menu shown, each
+  // with its own triggered connection.
+  std::function<void(QMenu* menu)> extendMenu;
 };
 
 // The parameter suggestions of an expression field (mitcad#567): typing

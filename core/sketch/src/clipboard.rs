@@ -195,6 +195,17 @@ pub fn copy(
     owner: FeatureUid,
     items: &[Item],
 ) -> Result<Fragment, String> {
+    // Texts as their parameters put them now (mitcad#4328); a copy keeps
+    // the numbers.
+    let refreshed;
+    let def = if def.text_numbers.is_empty() {
+        def
+    } else {
+        let mut d = def.clone();
+        d.refresh_text_numbers(params);
+        refreshed = d;
+        &refreshed
+    };
     let special = special_entities(def);
     let mut copied: BTreeSet<EntityUid> = BTreeSet::new();
     let mut texts: BTreeSet<EntityUid> = BTreeSet::new();

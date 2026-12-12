@@ -16,6 +16,8 @@
 //! picked geometry instead (mitcad#656, `place_at.rs`): its frame is the
 //! plane, its origin the position (a box's corner).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::bodies::{BodySet, apply_tool, boolean_op, verb};
@@ -30,6 +32,7 @@ use mitcad_vec3::{add, scale as scaled};
 
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::transform::{PrimitiveShape, PrimitiveSpec, Transform};
 
@@ -160,6 +163,12 @@ pub struct BoxDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Bodies of other components that the plane's face is on (as a
+    /// construction plane's `links`): each is read in its component and
+    /// moved into the primitive's coordinates by the placements at its
+    /// point of the timeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -182,6 +191,12 @@ pub struct CylinderDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Bodies of other components that the plane's face is on (as a
+    /// construction plane's `links`): each is read in its component and
+    /// moved into the primitive's coordinates by the placements at its
+    /// point of the timeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -200,6 +215,12 @@ pub struct SphereDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Bodies of other components that the plane's face is on (as a
+    /// construction plane's `links`): each is read in its component and
+    /// moved into the primitive's coordinates by the placements at its
+    /// point of the timeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,6 +245,12 @@ pub struct TorusDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Bodies of other components that the plane's face is on (as a
+    /// construction plane's `links`): each is read in its component and
+    /// moved into the primitive's coordinates by the placements at its
+    /// point of the timeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 /// A cone or a frustum (mitcad#2239), placed as a cylinder.
@@ -255,6 +282,12 @@ pub struct ConeDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Bodies of other components that the plane's face is on (as a
+    /// construction plane's `links`): each is read in its component and
+    /// moved into the primitive's coordinates by the placements at its
+    /// point of the timeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 impl<P> ConeDef<P> {
@@ -272,6 +305,7 @@ impl<P> ConeDef<P> {
             operation: copy,
             participants: clone,
             at: with(map_at),
+            links: clone,
         }
     }
 }
@@ -291,6 +325,7 @@ impl<P> BoxDef<P> {
             operation: copy,
             participants: clone,
             at: with(map_at),
+            links: clone,
         }
     }
 }
@@ -309,6 +344,7 @@ impl<P> CylinderDef<P> {
             operation: copy,
             participants: clone,
             at: with(map_at),
+            links: clone,
         }
     }
 }
@@ -325,6 +361,7 @@ impl<P> SphereDef<P> {
             operation: copy,
             participants: clone,
             at: with(map_at),
+            links: clone,
         }
     }
 }
@@ -343,6 +380,7 @@ impl<P> TorusDef<P> {
             operation: copy,
             participants: clone,
             at: with(map_at),
+            links: clone,
         }
     }
 }
@@ -356,6 +394,8 @@ struct Common<'a> {
     point: &'a [Coord; 2],
     operation: Operation,
     participants: &'a [BodyUid],
+    /// Bodies of other components the plane's face is on.
+    links: &'a BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 impl Common<'_> {
@@ -597,6 +637,7 @@ impl Primitive for BoxDef {
             point: &self.corner,
             operation: self.operation,
             participants: &self.participants,
+            links: &self.links,
         }
     }
 
@@ -626,6 +667,7 @@ impl Primitive for CylinderDef {
             point: &self.center,
             operation: self.operation,
             participants: &self.participants,
+            links: &self.links,
         }
     }
 
@@ -650,6 +692,7 @@ impl Primitive for SphereDef {
             point: &self.center,
             operation: self.operation,
             participants: &self.participants,
+            links: &self.links,
         }
     }
 
@@ -668,6 +711,7 @@ impl Primitive for TorusDef {
             point: &self.center,
             operation: self.operation,
             participants: &self.participants,
+            links: &self.links,
         }
     }
 
@@ -694,6 +738,7 @@ impl Primitive for ConeDef {
             point: &self.center,
             operation: self.operation,
             participants: &self.participants,
+            links: &self.links,
         }
     }
 
@@ -753,6 +798,9 @@ macro_rules! primitive_feature {
                 &self,
                 ctx: &mut EvalContext<'_, K>,
             ) -> Result<FeatureOutput<K::Shape>, String> {
+                // A face of another component's body to stand on, read
+                // where its occurrence places it (mitcad#4306).
+                ctx.geom_links.clone_from(self.common().links);
                 let shape = self.shape(ctx)?;
                 let common = self.common();
                 let uid = ctx.uid;
@@ -817,6 +865,37 @@ primitive_feature!(ConeDef, |self, value| {
     cone_radii(value(self.radius), self.top_radius.map_or(0.0, value))?;
     nonzero("cone height", value(self.height)).map(|_| ())
 });
+
+impl<P> super::FeatureDef<P> {
+    /// A primitive's links to the bodies of other components its plane's
+    /// face is on (mitcad#4306); None for other features. Copies, moves,
+    /// reparents and saves as a component carry them as the other
+    /// features' links.
+    pub(crate) fn primitive_links(&self) -> Option<&BTreeMap<BodyUid, OccurrenceLink>> {
+        use super::FeatureDef as D;
+        Some(match self {
+            D::Box(p) => &p.links,
+            D::Cylinder(p) => &p.links,
+            D::Sphere(p) => &p.links,
+            D::Torus(p) => &p.links,
+            D::Cone(p) => &p.links,
+            _ => return None,
+        })
+    }
+
+    /// The same, to change.
+    pub(crate) fn primitive_links_mut(&mut self) -> Option<&mut BTreeMap<BodyUid, OccurrenceLink>> {
+        use super::FeatureDef as D;
+        Some(match self {
+            D::Box(p) => &mut p.links,
+            D::Cylinder(p) => &mut p.links,
+            D::Sphere(p) => &mut p.links,
+            D::Torus(p) => &mut p.links,
+            D::Cone(p) => &mut p.links,
+            _ => return None,
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {

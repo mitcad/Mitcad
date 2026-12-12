@@ -263,6 +263,88 @@ pub fn inside_circle(projection: &ViewProjection, center: P2, radius: f64) -> Vi
     }
 }
 
+/// How many points along a curve that is not straight are tried for where
+/// it crosses a detail's circle ([`ranges_inside_circle`]).
+const CURVE_SAMPLES: u32 = 256;
+
+/// What a detail's circle keeps of a curve (mitcad#4411), by the rule
+/// [`inside_circle`] draws its lines with: the ranges of parameters
+/// (0 to 1 along it, in order) whose pieces lie inside the circle. `at`
+/// gives its view point at a parameter. A `straight` curve (its view
+/// points along a line, as a straight edge's are) is cut exactly where it
+/// crosses the circle; another one (an arc, seen as an ellipse from an
+/// angle) where its points cross it, each crossing found again to the
+/// last digit between the two points around it.
+pub fn ranges_inside_circle(
+    at: &dyn Fn(f64) -> P2,
+    straight: bool,
+    center: P2,
+    radius: f64,
+) -> Vec<(f64, f64)> {
+    let beyond = |p: P2| {
+        let (dx, dy) = (p[0] - center[0], p[1] - center[1]);
+        dx * dx + dy * dy - radius * radius
+    };
+    let mut cuts = vec![0.0];
+    if straight {
+        let mut ts: Vec<f64> = circle_crossings(center, radius, at(0.0), at(1.0))
+            .into_iter()
+            .filter(|t| *t > 1e-12 && *t < 1.0 - 1e-12)
+            .collect();
+        ts.sort_by(f64::total_cmp);
+        cuts.extend(ts);
+    } else {
+        let n = f64::from(CURVE_SAMPLES);
+        let mut before = beyond(at(0.0)) <= 0.0;
+        for i in 1..=CURVE_SAMPLES {
+            let t = f64::from(i) / n;
+            let now = beyond(at(t)) <= 0.0;
+            if now != before {
+                let (mut low, mut high) = (f64::from(i - 1) / n, t);
+                for _ in 0..60 {
+                    let middle = (low + high) / 2.0;
+                    if (beyond(at(middle)) <= 0.0) == before {
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+                let x = (low + high) / 2.0;
+                if x > 1e-12 && x < 1.0 - 1e-12 {
+                    cuts.push(x);
+                }
+            }
+            before = now;
+        }
+    }
+    cuts.push(1.0);
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for pair in cuts.windows(2) {
+        let (s, e) = (pair[0], pair[1]);
+        if e - s < 1e-12 || beyond(at((s + e) / 2.0)) > 0.0 {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if (last.1 - s).abs() < 1e-12 => last.1 = e,
+            _ => out.push((s, e)),
+        }
+    }
+    out
+}
+
+/// Where a detail's circle cuts a curve (mitcad#4411), of the ranges
+/// [`ranges_inside_circle`] keeps of it: where it first enters the circle
+/// along it from its start (`entering`), else where it last leaves the
+/// circle before its end. None where it does not: its start, or its end,
+/// lies inside, or it lies wholly outside.
+pub fn circle_cut(ranges: &[(f64, f64)], entering: bool) -> Option<f64> {
+    if entering {
+        ranges.iter().map(|r| r.0).find(|t| *t > 1e-12)
+    } else {
+        ranges.iter().rev().map(|r| r.1).find(|t| *t < 1.0 - 1e-12)
+    }
+}
+
 /// The ranges of an arc (counter-clockwise from `start` to `end`) inside a
 /// circle.
 fn arc_inside_circle(
@@ -678,5 +760,46 @@ mod tests {
         assert_eq!(broken.cuts.len(), 2);
         // Both pieces keep their body (mitcad#3135).
         assert_eq!(broken.cut_sources, vec![Some(1), Some(1)]);
+    }
+
+    #[test]
+    fn a_curve_is_kept_and_cut_where_a_detail_draws_it() {
+        // A line from (-20, 0) to (20, 0) through a circle of radius 10 at
+        // the origin: its chord from x -10 to 10, entered at a quarter.
+        let line = |t: f64| [-20.0 + 40.0 * t, 0.0];
+        let ranges = ranges_inside_circle(&line, true, [0.0, 0.0], 10.0);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!((ranges[0].0 - 0.25).abs() < 1e-12 && (ranges[0].1 - 0.75).abs() < 1e-12);
+        assert_eq!(circle_cut(&ranges, true), Some(ranges[0].0));
+        assert_eq!(circle_cut(&ranges, false), Some(ranges[0].1));
+        // Its start inside: no entering cut.
+        let from_inside = |t: f64| [40.0 * t, 0.0];
+        let ranges = ranges_inside_circle(&from_inside, true, [0.0, 0.0], 10.0);
+        assert_eq!(circle_cut(&ranges, true), None, "{ranges:?}");
+        assert!((circle_cut(&ranges, false).unwrap() - 0.25).abs() < 1e-12);
+        // Wholly outside: nothing.
+        let outside = |t: f64| [-20.0 + 40.0 * t, 30.0];
+        assert!(ranges_inside_circle(&outside, true, [0.0, 0.0], 10.0).is_empty());
+        // A half circle of radius 10 about (10, 0), from (20, 0) over the
+        // top to (0, 0), crosses the circle at (5, 8.66): its piece inside
+        // as the drawn arc's.
+        let arc = |t: f64| {
+            let a = std::f64::consts::PI * t;
+            [10.0 + 10.0 * a.cos(), 10.0 * a.sin()]
+        };
+        let ranges = ranges_inside_circle(&arc, false, [0.0, 0.0], 10.0);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!((ranges[0].0 - 2.0 / 3.0).abs() < 1e-9 && ranges[0].1 == 1.0);
+        let drawn = arc_inside_circle(
+            [10.0, 0.0],
+            10.0,
+            0.0,
+            std::f64::consts::PI,
+            [0.0, 0.0],
+            10.0,
+        );
+        assert!((drawn[0].0 - std::f64::consts::PI * ranges[0].0).abs() < 1e-9);
+        let entered = arc(circle_cut(&ranges, true).unwrap());
+        assert!((entered[0] - 5.0).abs() < 1e-9 && (entered[1] - 75f64.sqrt()).abs() < 1e-9);
     }
 }

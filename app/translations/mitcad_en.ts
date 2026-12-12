@@ -690,6 +690,34 @@
             <numerusform>Placed %n × %1 on the chosen cells of %2.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Mount sets the component up and mounts it.</source>
+        <translation>
+            <numerusform>%n mount hole picked: Mount sets the component up and mounts it.</numerusform>
+            <numerusform>%n mount holes picked: Mount sets the component up and mounts it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setting(s)</source>
+        <translation>
+            <numerusform>%n setting</numerusform>
+            <numerusform>%n settings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other setting(s)</source>
+        <translation>
+            <numerusform>%n other setting</numerusform>
+            <numerusform>%n other settings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Replace sets %1 up and cuts its holes again.</source>
+        <translation>
+            <numerusform>%n mount hole picked: Replace sets %1 up and cuts its holes again.</numerusform>
+            <numerusform>%n mount holes picked: Replace sets %1 up and cuts its holes again.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -925,10 +953,45 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Paste New %n Component(s)</source>
+        <translation>
+            <numerusform>Paste New %n Component</numerusform>
+            <numerusform>Paste New %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Paste %n Component(s)</source>
+        <translation>
+            <numerusform>Paste %n Component</numerusform>
+            <numerusform>Paste %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design.</source>
+        <translation>
+            <numerusform>Copied %n component: Paste places it again in this design, or puts its bodies into another open design.</numerusform>
+            <numerusform>Copied %n components: Paste places them again in this design, or puts their bodies into another open design.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>The block has %n instance(s): explode or delete them first</source>
         <translation>
             <numerusform>The block has %n instance: explode or delete it first</numerusform>
             <numerusform>The block has %n instances: explode or delete them first</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Ground %n Component(s)</source>
+        <translation>
+            <numerusform>Ground %n Component</numerusform>
+            <numerusform>Ground %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Unground %n Component(s)</source>
+        <translation>
+            <numerusform>Unground %n Component</numerusform>
+            <numerusform>Unground %n Components</numerusform>
         </translation>
     </message>
     <message numerus="yes">

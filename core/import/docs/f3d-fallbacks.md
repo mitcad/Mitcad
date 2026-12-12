@@ -200,6 +200,25 @@ not in that state is noted as in no state (`_f3d.found`
 component's history (an item suppressed before it would make it)`), and
 the import finds it on its replay by the curve the input stores
 (mitcad#3987) or by its names (mitcad#4003), as other edges in no state.
+A closed edge (where a hole meets a revolved face) whose stored curve is
+no circle, which the replay splits into pieces at the seams of its
+faces, is found by that curve itself (mitcad#4207): the edges of one
+body whose ends and middles lie on it, that join into one closed loop
+and whose lengths add up to its. A body input of such an item names its
+body by the record of the state before the suppressed items, which no
+longer holds the body as they changed it; while their features are
+built, the body an earlier input found by the same record in the same
+state is that body (mitcad#4207).
+
+The curves a suppressed item's inputs store are the ones it had when it
+was last computed. Where the design was edited before it afterwards,
+they are stale, and the edges they name may no longer exist at all: a
+reported design's suppressed fillets round edges of tubes whose
+diameters were enlarged (from 34 to 39 mm) and of a plate moved along
+the corner's axis after they were suppressed, so that the revolved face
+they meet now meets no tube's outer face. Such fillets stay placeholders:
+the edges their names give are not in the design as it is now.
+
 Unsuppressing a feature in MitCad builds it where it stands (the items
 before it in its run unsuppressed too, where it uses them, as in the
 original application).

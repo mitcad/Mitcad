@@ -11,7 +11,7 @@
 //! elements out and says so.
 
 use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -495,77 +495,21 @@ fn ifc_reference(path: &str) -> Result<(mitcad_import_rvt::Reference, IfcOpening
 /// An IFC export's openings' items by GlobalId (mitcad#345).
 type IfcOpenings = std::collections::HashMap<String, Vec<mitcad_ifc::geometry::Item>>;
 
-/// Where a link's file is: the file given for it, else next to the
-/// project (by its name, then by the path the project stores), else in
-/// the link folder. The name and the path come from the file
-/// (mitcad#924): only a bare file name is looked for, and a stored path
-/// only when it stays below the project's folder (no root, drive or
-/// `..`), so a crafted project cannot have files elsewhere read.
+/// Where a link's file is (`mitcad_import_rvt::links::find_link`, with its
+/// tests there, mitcad#4444): the file given for it, else next to the
+/// project, else in the link folder, else in a subfolder of the
+/// project's; only below the project's folder (mitcad#924).
 fn find_link(
     project: &str,
     link: &mitcad_rvt::building::Link,
     options: &Options,
 ) -> Option<PathBuf> {
-    let name = link.file.as_deref()?;
-    if let Some(given) = options.link_files.get(name) {
-        return Some(PathBuf::from(given)).filter(|p| p.is_file());
-    }
-    if Path::new(name).file_name() != Some(std::ffi::OsStr::new(name))
-        || name.contains(['/', '\\', ':'])
-    {
-        return None;
-    }
-    let dir = Path::new(project)
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let stored = link.path.as_deref().map(|p| p.replace('\\', "/"));
-    let mut candidates = vec![dir.join(name)];
-    if let Some(stored) = &stored
-        && !stored.contains(':')
-        && Path::new(stored)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
-    {
-        candidates.push(dir.join(stored));
-    }
-    if let Some(folder) = &options.link_folder {
-        candidates.push(Path::new(folder).join(name));
-    }
-    candidates
-        .into_iter()
-        .find(|p| p.is_file())
-        .or_else(|| in_subfolders(dir, name))
-}
-
-/// A file of this name (in any case) in the folder or in one of its
-/// subfolders (a project's `Links` folder), the folder's own first.
-fn in_subfolders(dir: &Path, name: &str) -> Option<PathBuf> {
-    let wanted = name.to_lowercase();
-    let entries = |d: &Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(d)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        v.sort();
-        v
-    };
-    let named = |d: &Path| {
-        entries(d).into_iter().find(|p| {
-            p.is_file()
-                && p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.to_lowercase() == wanted)
-        })
-    };
-    named(dir).or_else(|| {
-        entries(dir)
-            .into_iter()
-            .filter(|p| p.is_dir())
-            .find_map(|sub| named(&sub))
-    })
+    mitcad_import_rvt::links::find_link(
+        project,
+        link,
+        &options.link_files,
+        options.link_folder.as_deref(),
+    )
 }
 
 impl Document {
@@ -709,94 +653,4 @@ pub(crate) fn rvt_write_building_test(dir: &str) -> Result<(), String> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_linked_model_is_found_in_a_folder_of_the_project_s() {
-        // A project's links kept in a folder of their own (`Links`), the
-        // name in another case.
-        let dir = std::env::temp_dir().join(format!("mitcad-rvt-links-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("Links")).unwrap();
-        std::fs::write(dir.join("project.rvt"), b"").unwrap();
-        std::fs::write(dir.join("Links").join("Site (1).RVT"), b"").unwrap();
-        let link = mitcad_rvt::building::Link {
-            id: 1,
-            symbol: None,
-            instance_name: String::new(),
-            transform: None,
-            file: Some("Site (1).rvt".into()),
-            path: Some(r"C:\elsewhere\Site (1).rvt".into()),
-        };
-        let project = dir.join("project.rvt");
-        let found = find_link(&project.display().to_string(), &link, &Options::default());
-        assert_eq!(found, Some(dir.join("Links").join("Site (1).RVT")));
-        // Next to the project first.
-        std::fs::write(dir.join("Site (1).rvt"), b"").unwrap();
-        let found = find_link(&project.display().to_string(), &link, &Options::default());
-        assert_eq!(found, Some(dir.join("Site (1).rvt")));
-        // Not found anywhere.
-        let other = mitcad_rvt::building::Link {
-            file: Some("Other.rvt".into()),
-            ..link
-        };
-        assert_eq!(
-            find_link(&project.display().to_string(), &other, &Options::default()),
-            None
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_link_name_from_the_file_stays_in_the_project_s_folder() {
-        // mitcad#924: names and stored paths that climb out of the
-        // project's folder, or name another place, find nothing although
-        // the file is there.
-        let dir =
-            std::env::temp_dir().join(format!("mitcad-rvt-link-names-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let project_dir = dir.join("a").join("b");
-        std::fs::create_dir_all(project_dir.join("Links")).unwrap();
-        std::fs::write(dir.join("x.rvt"), b"").unwrap();
-        let project = project_dir.join("project.rvt").display().to_string();
-        let link = |file: &str, path: Option<&str>| mitcad_rvt::building::Link {
-            id: 1,
-            symbol: None,
-            instance_name: String::new(),
-            transform: None,
-            file: Some(file.into()),
-            path: path.map(Into::into),
-        };
-        let absolute = dir.join("x.rvt").display().to_string();
-        for (file, path) in [
-            ("../../x.rvt", None),
-            (r"..\..\x.rvt", None),
-            (absolute.as_str(), None),
-            ("x.rvt", Some("../../x.rvt")),
-            ("x.rvt", Some(r"..\..\x.rvt")),
-            ("x.rvt", Some(absolute.as_str())),
-            ("..", None),
-        ] {
-            assert_eq!(
-                find_link(&project, &link(file, path), &Options::default()),
-                None,
-                "{file} {path:?}"
-            );
-        }
-        // A stored path below the project's folder is followed.
-        std::fs::write(project_dir.join("Links").join("y.rvt"), b"").unwrap();
-        assert_eq!(
-            find_link(
-                &project,
-                &link("y.rvt", Some(r"Links\y.rvt")),
-                &Options::default()
-            ),
-            Some(project_dir.join("Links").join("y.rvt"))
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

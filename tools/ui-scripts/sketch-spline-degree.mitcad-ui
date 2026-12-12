@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# Control Point Spline's Degree field and the control polygon of 2D
+# sketches (mitcad#4358) on sketch-spline-degree.json's Sketch1 (two
+# framing points at (-40, -30) and (40, 30), nothing else):
+#   1. Degree 2 typed in the tool's field, four clicks and Enter: a
+#      quadratic B-spline of four control points, its control polygon
+#      drawn dashed through them while the sketch is edited.
+#   2. A drag of a control point moves the polygon with it.
+#   3. The tool again starts with Degree 2 (remembered); degree 5 and six
+#      clicks make a quintic.
+#   4. Degree 5 with three clicks makes a quadratic, and the notice in
+#      front of the prompt says why.
+#   5. Fit Point Spline is unchanged: no degree, no control polygon.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. The clicks stay within x -35..30 mm, y -25..20 mm, off the
+# sketch's axes and the framing points, and below y 12 mm right of x 20
+# mm: the orientation cube covers the view's upper right corner there in
+# the test's 1280x800 window (a click at (30, 20) pressed the cube). Run by
+# tools/ui-sketch-spline-degree-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth before
+
+# 1. Degree 2, four control points.
+mark
+command sketch.spline_control
+wait-log '^Sketch tool Control Point Spline$'
+wait-idle
+expect-widget-property sketchField_degree text 3
+focus-widget sketchField_degree
+key Tab
+type 2
+wait-log '^Control Point Spline: degree 2$'
+sketch-click -30 -20
+sketch-click -25 -5
+sketch-click -15 -5
+sketch-click -10 -20
+sketch-move -5 -10
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-degree-preview.png'
+mark
+key Return
+wait-log '^Added spline c[0-9]+ through 4 points, degree 2$'
+expect-no-log 'Message band: (error|warning) Control Point Spline'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.type=spline.geometry.degree' '^2$'
+wait-log '^Sketch control polygons: c[0-9]+ [(]-30[.]00, -20[.]00[)] [(]-25[.]00, -5[.]00[)] [(]-15[.]00, -5[.]00[)] [(]-10[.]00, -20[.]00[)]$'
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-degree-polygon.png'
+mark
+key Escape
+wait-log '^Sketch tool ended: Control Point Spline$'
+wait-idle
+
+# 2. The second control point dragged: the polygon follows it.
+mark
+sketch-drag -25 -5 -25 10
+wait-log '^Sketch control polygons: c[0-9]+ [(]-30[.]00, -20[.]00[)] [(]-2[45][.][0-9]{2}, (9|10)[.][0-9]{2}[)] [(]-15[.]00, -5[.]00[)] [(]-10[.]00, -20[.]00[)]$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-degree-dragged.png'
+
+# 3. The Degree field remembers 2; degree 5 with six clicks: a quintic.
+mark
+command sketch.spline_control
+wait-log '^Sketch tool Control Point Spline$'
+wait-idle
+expect-widget-property sketchField_degree text 2
+focus-widget sketchField_degree
+key Tab
+type 5
+wait-log '^Control Point Spline: degree 5$'
+sketch-click 3 3
+sketch-click 8 10
+sketch-click 13 3
+sketch-click 18 10
+sketch-click 23 3
+sketch-click 28 10
+mark
+key Return
+wait-log '^Added spline c[0-9]+ through 6 points, degree 5$'
+expect-no-log '^Sketch notice: Control Point Spline: made of degree'
+wait-idle
+
+# 4. Degree 5 with three clicks: a quadratic, and the notice says why.
+mark
+sketch-click 5 -10
+sketch-click 15 -20
+sketch-click 25 -10
+mark
+key Return
+wait-log '^Added spline c[0-9]+ through 3 points, degree 2$'
+expect-log '^Sketch notice: Control Point Spline: made of degree 2, as degree 5 needs at least 6 points[.]$'
+wait-idle
+expect-ever '^Sketch control polygons: c[0-9]+ [^;]+; c[0-9]+ [^;]+; c[0-9]+ [^;]+$' 10
+mark
+key Escape
+wait-log '^Sketch tool ended: Control Point Spline$'
+wait-idle
+
+# 5. Fit Point Spline as before: no degree, no control polygon of its own.
+mark
+command sketch.spline
+wait-log '^Sketch tool Fit Point Spline$'
+wait-idle
+sketch-click -30 15
+sketch-click -20 20
+sketch-click -10 15
+mark
+key Return
+wait-log '^Added spline c[0-9]+ through 3 points$'
+expect-no-log '^Sketch control polygons: '
+wait-idle
+key Escape
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-degree.png'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

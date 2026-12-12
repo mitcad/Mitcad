@@ -4,9 +4,13 @@
 #include <QAbstractNativeEventFilter>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QString>
 #include <QTimer>
 
+#include <cstdint>
 #include <utility>
+
+class QWidget;
 
 namespace mitcad {
 
@@ -70,6 +74,70 @@ private:
   QElapsedTimer m_since; // since the oldest request not answered
   QElapsedTimer m_last;  // since the latest request
   QTimer m_poll;
+};
+
+// The X server's time for the in-process test driver's input (TestDriver,
+// MITCAD_TEST_INPUT; mitcad#4381). A key or a click a person gives comes
+// from the X server with its time, and Qt asks for a window's activation
+// with the time of the last such event. The driver's input is Qt's own
+// events, without one, so the application's time stays that of the last
+// timestamped event it had. The X server ignores a focus request older than
+// its last focus change, and the UI tests' Xvfb has no window manager: a
+// focus that the test library gives with `xdotool windowfocus` (the server's
+// current time), or one that reverts as a window closes, left Qt's later
+// requests ignored (a floated Command panel's window never got the keys its
+// first value field asked for). Each refresh of the window title used to
+// bring a fresh time by chance (mitcad#4322 stopped those repeats).
+//
+// So after each focus change of an application window the X server is
+// asked for its time (an empty change to a property of an application
+// window, whose notification carries the time and from which Qt takes it),
+// and the driver's next input waits until it is there. That alone did not
+// bring the floated Command panel's window the keys in
+// ui-panel-first-field-keys, so where the application activates a window of
+// its own for the keys (a value field's, a value editor's, the 3D view's
+// back), activated() asks the server to focus it at the server's current
+// time as well. X11 only; elsewhere nothing is installed.
+//
+// MITCAD_LOG_X_FOCUS=1 logs the X server's focus and time at each focus
+// change and activation ("X focus ..." lines), for a test that fails here.
+class TestInputTime : public QObject, public QAbstractNativeEventFilter {
+public:
+  // Installs it when the application runs on X11.
+  static void install();
+  // Whether the application has the X server's time of the last focus
+  // change: false while the asked time is on its way (for one second at the
+  // most).
+  static bool current();
+
+  // After the application's own window activation (`window->activateWindow()`
+  // where the keys follow a value field or a value editor into another
+  // window of the same main window): under the test driver on X11 the
+  // server is asked to give `window`'s top-level window the keyboard with
+  // its current time, which stands in for the time of the driver's input
+  // that caused it. Qt asks with the time of the last timestamped event it
+  // had, which the server ignores when a focus change it made after that
+  // time is newer, and the driver's input has none (mitcad#4381). Nothing
+  // without the driver, elsewhere, or for a window not shown.
+  static void activated(QWidget* window);
+
+  // Diagnosis (MITCAD_LOG_X_FOCUS=1, mitcad#4381): whether it logs, and a
+  // line saying `where` with the X server's input focus and time (asked on
+  // a connection of its own), the newest X time among the events the
+  // application had, and Qt's active and focus windows. X11 only.
+  static bool loggingFocus();
+  static void logFocus(const QString& where);
+
+  bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
+
+private:
+  explicit TestInputTime(std::uint32_t atom);
+  void refresh();
+
+  [[maybe_unused]] std::uint32_t m_atom; // the property changed, an X atom (X11 only)
+  bool m_pending = false;
+  [[maybe_unused]] bool m_again = false; // another focus change while the time was on its way
+  QElapsedTimer m_sent;
 };
 
 } // namespace mitcad

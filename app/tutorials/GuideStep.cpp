@@ -300,7 +300,7 @@ const QStringList& guidePointPlaces() {
       QStringLiteral("quadrant"),      QStringLiteral("intersection"), QStringLiteral("curve"),
       QStringLiteral("extension"),     QStringLiteral("body_vertex"),  QStringLiteral("body_midpoint"),
       QStringLiteral("body_edge"),     QStringLiteral("body_center"),  QStringLiteral("body_section"),
-      QStringLiteral("grid"),          QStringLiteral("free")};
+      QStringLiteral("grid"),          QStringLiteral("free"),         QStringLiteral("alignment")};
   return places;
 }
 

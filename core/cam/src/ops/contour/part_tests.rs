@@ -26,6 +26,7 @@ fn op(extension: f64, lead: Option<Lead>) -> ContourOp {
         heights: Heights {
             clearance: 10.0,
             retract: 2.0,
+            feed: None,
         },
         stock_to_leave: 0.0,
         cutting: Cutting {

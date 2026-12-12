@@ -192,8 +192,10 @@ private:
   QCheckBox* m_signed = nullptr; // Signed distances for Sketch Dimension (mitcad#409)
   QCheckBox* m_grid = nullptr;
   QCheckBox* m_extensions = nullptr; // Snap to line extensions (mitcad#2035)
+  QCheckBox* m_alignment = nullptr;  // Snap to point alignment (mitcad#4282)
   QLabel* m_snapLabel = nullptr;     // "Snap to" before Grid and Line extensions
   QCheckBox* m_dimensions = nullptr;
+  QCheckBox* m_axes = nullptr; // Show axes, on Show dimensions' row (mitcad#4352)
   QCheckBox* m_constraints = nullptr;
   QCheckBox* m_points = nullptr; // Show points (mitcad#1705)
   QCheckBox* m_comb = nullptr;   // Curvature Comb, on Show points' row (mitcad#2520)

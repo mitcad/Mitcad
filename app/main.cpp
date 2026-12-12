@@ -313,6 +313,51 @@ int runApplication(int argc, char* argv[]) {
   // Its notify() drops an event whose handler read the model while a job
   // computes it, instead of ending the application (mitcad#1360).
   mitcad::Application app(argc, argv);
+  // A run that kept its document windows (native Wayland with NVIDIA's EGL,
+  // mitcad#4344) ends here, after every later local (the window manager,
+  // the session log's clean end) and before the application object
+  // destroys the kept windows' native windows (framework/DisplayPlatform.hpp).
+  struct KeptWindowsEnd {
+    std::optional<int> status; // set once the event loop returned
+    KeptWindowsEnd() = default;
+    KeptWindowsEnd(const KeptWindowsEnd&) = delete;
+    KeptWindowsEnd& operator=(const KeptWindowsEnd&) = delete;
+    ~KeptWindowsEnd() {
+      if (status) {
+        mitcad::endWithKeptDocumentWindows(*status);
+      }
+    }
+  } keptWindowsEnd;
+  // An error no handler caught (mitcad#4281) is shown in the design window
+  // it came from, else in the active one, instead of ending MitCad.
+  mitcad::Application::setErrorShown([](QObject* receiver, const QString& message) {
+    const auto designWindow = [](QObject* object) -> mitcad::MainWindow* {
+      for (; object != nullptr; object = object->parent()) {
+        if (auto* window = qobject_cast<mitcad::MainWindow*>(object)) {
+          return window;
+        }
+      }
+      return nullptr;
+    };
+    mitcad::MainWindow* window = designWindow(receiver);
+    if (QWidget* active = QApplication::activeWindow(); window == nullptr && active != nullptr) {
+      window = designWindow(active);
+      if (window == nullptr) {
+        window = active->findChild<mitcad::MainWindow*>();
+      }
+    }
+    if (window == nullptr) {
+      for (QWidget* widget : QApplication::topLevelWidgets()) {
+        window = qobject_cast<mitcad::MainWindow*>(widget);
+        if (window != nullptr) {
+          break;
+        }
+      }
+    }
+    if (window != nullptr) {
+      window->showError(message);
+    }
+  });
 #ifdef MITCAD_MACOS_SHARED_QT_UI
   // The shared Qt presentation (experiment/macos-shared-qt-ui): Qt's portable
   // style, the one Linux uses, instead of Qt's macOS style. It is the only
@@ -656,8 +701,27 @@ int runApplication(int argc, char* argv[]) {
   }
 #endif
 #ifdef __linux__
-  qInfo().noquote() << QStringLiteral("Display platform: %1")
-                           .arg(mitcad::displayPlatformDescription(displayPlatform, QGuiApplication::platformName()));
+  {
+    // Native Wayland with NVIDIA's EGL (mitcad#4344): emptied document
+    // windows are kept hidden and used again instead of destroyed, as
+    // destroying their EGL window crashed in the driver.
+    QString eglVendor;
+#ifdef MITCAD_OCCT_EGL
+    if (!mitcad::headlessUiTest()) {
+      eglVendor = mitcad::qtEglVendor();
+    }
+#endif
+    mitcad::setKeptDocumentWindows(mitcad::keepsDocumentWindows(
+        QGuiApplication::platformName(), eglVendor, qEnvironmentVariable("MITCAD_TEST_KEEP_DOCUMENT_WINDOWS")));
+    QString display = mitcad::displayPlatformDescription(displayPlatform, QGuiApplication::platformName());
+    if (mitcad::keptDocumentWindows()) {
+      display += QStringLiteral("; emptied document windows are kept for reuse");
+    }
+    // For the reports' Diagnostics, a crash's too (written in its report).
+    mitcad::setDisplayPlatformLine(display);
+    mitcad::crash::setDisplay(display.toUtf8().constData());
+  }
+  qInfo().noquote() << QStringLiteral("Display platform: %1").arg(mitcad::displayPlatformLine());
   // The session, the graphics cards and what the launch asked of them (a
   // hybrid laptop's render offload, Qt's scaling; mitcad#2031). The GPU
   // that draws is the "OpenGL renderer:" line once the view starts.
@@ -1174,6 +1238,7 @@ int runApplication(int argc, char* argv[]) {
   // while the start-up open still computed asked for its exit before this
   // loop ran, and the loop would never end; its status instead.
   const int status = testDriver.left() ? testDriver.exitStatus() : QApplication::exec();
+  keptWindowsEnd.status = status;
   // The loop turns no more (its aboutToQuit handlers have run, the first
   // of them switched the watchdog already; not when the loop never ran).
   mitcad::shutdown::eventLoopEnded();

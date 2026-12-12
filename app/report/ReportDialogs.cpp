@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <utility>
 
+#include <QAction>
 #include <QApplication>
 #include <QBuffer>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
@@ -23,7 +25,9 @@
 #include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
+#include <QKeySequence>
 #include <QMainWindow>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -262,6 +266,64 @@ QLabel* sectionHeading(const QString& text, QWidget* parent) {
   setFontOf(label, 0.85, true);
   setRoleStyleSheet(label, ColorRole::TextSecondary);
   return label;
+}
+
+// The clipboard holds a picture (mitcad#4354): an image (a system tool's
+// screenshot, as Qt offers it on every platform) or the bytes of an image
+// type (image/png and the like). Nothing is decoded.
+bool clipboardHasImage() {
+  const QClipboard* clipboard = QGuiApplication::clipboard();
+  const QMimeData* data = clipboard != nullptr ? clipboard->mimeData() : nullptr;
+  if (data == nullptr) {
+    return false;
+  }
+  if (data->hasImage()) {
+    return true;
+  }
+  const QStringList formats = data->formats();
+  return std::any_of(formats.cbegin(), formats.cend(),
+                     [](const QString& format) { return format.startsWith(QLatin1String("image/")); });
+}
+
+// The clipboard's picture, decoded; null when it holds none that reads.
+QImage clipboardImage() {
+  const QClipboard* clipboard = QGuiApplication::clipboard();
+  const QMimeData* data = clipboard != nullptr ? clipboard->mimeData() : nullptr;
+  if (data == nullptr) {
+    return QImage();
+  }
+  if (data->hasImage()) {
+    const QImage image = qvariant_cast<QImage>(data->imageData());
+    if (!image.isNull()) {
+      return image;
+    }
+  }
+  const QStringList formats = data->formats();
+  for (const QString& format : formats) {
+    if (format.startsWith(QLatin1String("image/"))) {
+      const QImage image = QImage::fromData(data->data(format));
+      if (!image.isNull()) {
+        return image;
+      }
+    }
+  }
+  return QImage();
+}
+
+// The screenshot's size as the PNG it is sent as (mitcad#4354), or 0 when
+// it surely fits `limit`: its pixels as they are and a margin are less, so
+// that only a picture that may not fit is encoded to measure it.
+qint64 screenshotBytesOver(const QImage& image, qint64 limit) {
+  const qint64 most = qint64(image.width()) * qint64(image.height()) * 4 + 1024 * 1024;
+  if (most <= limit) {
+    return 0;
+  }
+  QByteArray png;
+  QBuffer buffer(&png);
+  if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
+    return 0;
+  }
+  return png.size();
 }
 
 // A field's label above it.
@@ -792,6 +854,7 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   reset->setAutoDefault(false);
   viewLayout->addWidget(reset, 0, Qt::AlignTop);
   connect(reset, &QPushButton::clicked, m_view, &ScreenshotView::reset);
+  m_reset = reset;
   m_viewRow->setVisible(false);
   attach->addWidget(m_viewRow, 1);
   // MitCad Cloud: Add Files… and the files added as removable chips.
@@ -806,14 +869,42 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   addFiles->setToolTip(tr("Attach other files that show the problem: an exported model, a picture"));
   connect(addFiles, &QPushButton::clicked, this, &FeedbackDialog::pickFiles);
   filesLayout->addWidget(addFiles, 0, Qt::AlignTop);
+  m_addFiles = addFiles;
+  // Paste Image (mitcad#4354), on every route: a picture copied to the
+  // clipboard (the system's screenshot tool takes menus, dialogs and other
+  // windows the window's grab does not) as the screenshot. Disabled while
+  // the clipboard holds no picture; the Paste key does the same while no
+  // text field has the keyboard (a text field keeps its own Paste).
+  m_paste = new QPushButton(themeIcon(QStringLiteral("paste")), tr("Paste &Image"), m_filesRow);
+  m_paste->setObjectName(QStringLiteral("feedbackPasteImage"));
+  m_paste->setIconSize(uiIconSize(16, 16));
+  m_paste->setAutoDefault(false);
+  connect(m_paste, &QPushButton::clicked, this, [this] { pasteImage(QStringLiteral("the button")); });
+  filesLayout->addWidget(m_paste, 0, Qt::AlignTop);
+  auto* pasteKey = new QAction(tr("Paste Image"), this);
+  pasteKey->setObjectName(QStringLiteral("feedbackPasteImageKey"));
+  pasteKey->setShortcut(QKeySequence::Paste);
+  // The form is a window of its own: the key is the form's only, never the
+  // main window's Paste (a text field takes it first, as its own Paste).
+  pasteKey->setShortcutContext(Qt::WindowShortcut);
+  connect(pasteKey, &QAction::triggered, this, [this] { pasteImage(QStringLiteral("the key")); });
+  addAction(pasteKey);
+  if (QClipboard* clipboard = QGuiApplication::clipboard()) {
+    connect(clipboard, &QClipboard::dataChanged, this, &FeedbackDialog::updatePaste);
+  }
   m_filesBox = new QWidget(m_filesRow);
   m_filesBox->setObjectName(QStringLiteral("feedbackFiles"));
   auto* chips = new QGridLayout(m_filesBox);
   chips->setContentsMargins(0, 0, 0, 0);
   chips->setSpacing(4);
   filesLayout->addWidget(m_filesBox, 1);
-  m_filesRow->setVisible(false);
+  // The buttons at their own width while the chips are hidden.
+  filesLayout->addStretch(0);
+  // MitCad Cloud's Add Files… and chips shown with it (setUpCloud).
+  m_addFiles->setVisible(false);
+  m_filesBox->setVisible(false);
   attach->addWidget(m_filesRow);
+  updatePaste();
   layout->addLayout(attach, 1);
 
   // Where the report goes: one strip above the buttons.
@@ -1077,7 +1168,8 @@ void FeedbackDialog::setUpCloud(const QString& account) {
       }
     });
   }
-  m_filesRow->setVisible(true);
+  m_addFiles->setVisible(true);
+  m_filesBox->setVisible(true);
   showFiles();
   // Similar reports of the summary, with Me Too (the service's public
   // issues and the user's organisation's).
@@ -1109,8 +1201,9 @@ void FeedbackDialog::setUpTracker() {
   m_kindsAccount.clear();
   showAudience();
   // The files added stay in the draft, hidden, and go with it only to
-  // MitCad Cloud (feedback()).
-  m_filesRow->setVisible(false);
+  // MitCad Cloud (feedback()); Paste Image stays (mitcad#4354).
+  m_addFiles->setVisible(false);
+  m_filesBox->setVisible(false);
   if (m_similarTimer != nullptr) {
     m_similarTimer->stop();
   }
@@ -1161,9 +1254,10 @@ void FeedbackDialog::showAudience() {
   }
   const bool region = m_start == FeedbackStart::Region;
   m_diagnostics->setLine(m_toCloud ? QString() : tr("Version, system, graphics"));
-  m_screenshot->setLine(m_toCloud ? QString()
-                        : region  ? tr("The region; drag on it to crop")
-                                  : tr("Drag on it to crop"));
+  m_screenshot->setLine(m_toCloud  ? QString()
+                        : m_pasted ? tr("The pasted picture; drag on it to crop")
+                        : region   ? tr("The region; drag on it to crop")
+                                   : tr("Drag on it to crop"));
   m_logs->setLine(m_toCloud ? QString() : tr("This session and the last"));
 }
 
@@ -1324,6 +1418,16 @@ void FeedbackDialog::showRoute() {
 }
 
 void FeedbackDialog::setScreenshot(const QImage& screenshot, bool empty) {
+  // The window's or the region's picture: a pasted one's texts go
+  // (pasteImage sets them again after this).
+  if (m_pasted) {
+    const bool region = m_start == FeedbackStart::Region;
+    m_pasted = false;
+    m_reset->setText(region ? tr("Whol&e Region") : tr("Whol&e Window"));
+    m_screenshot->setToolTip(region ? tr("A screenshot of the region you dragged over; drag over the part to keep")
+                                    : tr("A screenshot of the window; drag over the part to keep"));
+    showAudience();
+  }
   m_view->setImage(screenshot);
   m_screenshot->setEnabled(!screenshot.isNull());
   m_screenshot->setChecked(!screenshot.isNull() && !empty);
@@ -1334,6 +1438,51 @@ void FeedbackDialog::setScreenshot(const QImage& screenshot, bool empty) {
   } else {
     qInfo().noquote() << QStringLiteral("Feedback screenshot %1x%2").arg(screenshot.width()).arg(screenshot.height());
   }
+}
+
+void FeedbackDialog::updatePaste() {
+  if (m_paste == nullptr) {
+    return;
+  }
+  const bool image = clipboardHasImage();
+  qInfo().noquote() << (image ? QStringLiteral("Feedback: Paste Image enabled")
+                              : QStringLiteral("Feedback: Paste Image disabled: no picture on the clipboard"));
+  m_paste->setEnabled(image);
+  m_paste->setToolTip(image ? tr("Use the picture on the clipboard as the screenshot, in place of the one taken")
+                            : tr("The clipboard holds no picture: copy one first, for example with the system's "
+                                 "screenshot tool"));
+}
+
+void FeedbackDialog::pasteImage(const QString& how) {
+  const QImage image = clipboardImage();
+  if (image.isNull()) {
+    qInfo().noquote() << QStringLiteral("Feedback: no picture on the clipboard to paste (%1)").arg(how);
+    updatePaste();
+    return;
+  }
+  // The pasted picture replaces the window's or the region's; the crop is
+  // undone, and Whole Picture undoes a crop of it.
+  qInfo().noquote() << QStringLiteral("Feedback: picture pasted from the clipboard (%1x%2, %3)")
+                           .arg(image.width())
+                           .arg(image.height())
+                           .arg(how);
+  setScreenshot(image, false);
+  m_pasted = true;
+  m_reset->setText(tr("Whol&e Picture"));
+  m_screenshot->setToolTip(tr("The picture you pasted; drag over the part to keep"));
+  showAudience();
+  // The pasted picture in sight: in a form that scrolls to fit a low screen
+  // (1024x768), the crop view under the tiles is below the rows in sight,
+  // and a paste would change nothing the user sees. Its place logged again
+  // (Screenshot already on logs none of its own).
+  TestSync::singleShot(0, this, [this] {
+    if (!m_viewRow->isVisible()) {
+      return;
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    m_scroll->ensureWidgetVisible(m_view, 0, 0);
+    m_view->logPlace(QStringLiteral("Feedback screenshot"));
+  });
 }
 
 Feedback FeedbackDialog::feedback() const {
@@ -1621,6 +1770,24 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     image->setPixmap(QPixmap::fromImage(screenshot.scaled(QSize(400, 250), Qt::KeepAspectRatio,
                                                           Qt::SmoothTransformation)));
     boxLayout->addWidget(image);
+    // A screenshot larger than the report takes (a big picture pasted,
+    // mitcad#4354): said here, as the design's zip is.
+    const qint64 limit = toCloud ? m_cloud.maxBytes : attachmentLimit();
+    const qint64 bytes = screenshotBytesOver(screenshot, limit);
+    if (bytes > limit) {
+      auto* large = new QLabel(
+          toCloud ? tr("The screenshot is %1, larger than the %2 a report takes: crop it in the form or leave it out.")
+                        .arg(designZipSizeText(bytes), designZipSizeText(limit))
+                  : tr("The screenshot is %1, larger than the %2 an issue takes: crop it in the form or leave it "
+                       "out.")
+                        .arg(designZipSizeText(bytes), designZipSizeText(limit)),
+          m_screenshotBox);
+      large->setObjectName(QStringLiteral("reportScreenshotTooLarge"));
+      large->setWordWrap(true);
+      boxLayout->addWidget(large);
+      qInfo().noquote()
+          << QStringLiteral("Report screenshot over the limit: %1 bytes, the limit %2").arg(bytes).arg(limit);
+    }
     if (toCloud) {
       addVisibility(m_screenshotBox, QStringLiteral("screenshot"));
     } else {

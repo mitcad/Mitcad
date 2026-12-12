@@ -142,6 +142,9 @@ pub use sweeps::GuideSurface;
 // Progress and cancellation of recomputes (P7).
 pub use mitcad_model_base::monitor;
 pub use monitor::{Cancelled, Progress, RecomputeMonitor};
+// Kernel calls given up by a Cancel or the time limit (mitcad#1917,
+// mitcad#4444).
+pub use mitcad_model_base::abandon;
 // Deterministic result versions and the result store (P7d).
 use mitcad_model_base::internal::fingerprint;
 pub mod store;
@@ -478,7 +481,9 @@ pub use document::{MAX_SECTIONS, MeshSectionRequest, MeshSections, SectionTarget
 // (mitcad#2131).
 pub mod assembly_cut;
 // Linked parts of a design (mitcad#2130).
-pub use document::{LinkPartNode, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree};
+pub use document::{
+    LinkPartNode, LinkPartReads, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree,
+};
 // Groups of user parameters, nested by path (mitcad#2180).
 pub mod parameter_groups;
 // Selection sets: named links to bodies, occurrences and features
@@ -635,3 +640,11 @@ pub use document::{BodyTimeline, ClonedBody};
 pub use document::{FlexRoute, HolderReach, linked_owner};
 // Copy and Paste of bodies between designs (mitcad#4094).
 pub use document::{CopiedBodies, CopiedBody, PastedBodies};
+// Mount setup of any component (mitcad#4345).
+pub use document::{
+    MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
+    NEEDS_SOLID, same_hole_diameter,
+};
+// A mount frame at the marker below a component, as `frames_under` lists
+// them (Build's Mount Component reads them, mitcad#4345).
+pub use document::FrameAt;

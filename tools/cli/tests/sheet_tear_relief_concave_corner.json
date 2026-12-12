@@ -1,0 +1,26 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. A Tear bend relief (the type slit) at a concave corner (relieve_ends, mitcad#4446): the flange's end is set in from the corner by the relief's width, as for a Rectangular relief, and the slit is cut at the flange's end; the material between the slit and the corner stays flat (the .f3d file's tear). Rules t = 2, r = 3, K = 0.3, the reference side the front, no flange corner relief, the bend relief a Tear of width 4. The 60 x 50 Face lacks the 20 x 20 square above x > 40, y > 30 (5200 mm3); the Flange (90 degrees, Inside, Tangent Length 15) on the edge y = 30 from x = 60 to the inner corner at x = 40 (c7) spans x 44..60, 16 wide: the face cut back to the setback line y = 25 under it (16 x 5), a bend of 64 pi (4 pi per mm) and a wall 15 x 16 x 2. The slit, c = 0.00001 mm wide at x = 44 from c behind the setback line out to the edge, takes c (5 + c) t: 5200 + 16 (4 pi + 20) - 2c (5 + c) = 5721.061829829547 mm3 (set in by the clearance instead, the flange 19.99999 wide: 5851.33 mm3). The Flat Pattern is 2760 + 28.8 pi - c (5 + c) = 2850.477818423286 mm2 with one tear 5.00001 long. A Rectangular relief of the same width, 2 deep, cuts 4 x 7 x 2 there instead: 5665.061929829747 mm3."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","flange_corner_relief":false,"thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"slit","width":4,"depth":2},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,0],"end":[60,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[60,0],"end":[60,30]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[60,30],"end":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[40,30],"end":[40,50]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[40,50],"end":[0,50]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,50],"end":[0,0]},
+  {"expect":{"sketch":"F2","regions":["r{c1[c16,c4],c4[c1,c7],c7[c4,c10],c10[c7,c13],c13[c10,c16],c16[c13,c1]}"]}},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c16,c4],c4[c1,c7],c7[c4,c10],c10[c7,c13],c13[c10,c16],c16[c13,c1]}"}]}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":5200}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c7[c4,c10]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":15},"position":"inside","relieve_ends":true}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1,"body":"F3.b0"}},
+  {"expect":{"body":"F3.b0","volume":5721.061829829547,"tolerance":1e-6}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":2850.477818423286,"regions":[{}],"tears":[{"length":5.00001}]},"tolerance":1e-6}},
+  {"cmd":"undo"},
+
+  {"comment":"The same flange with a Rectangular relief of the Tear's width: the span the same, the relief's material cut."},
+  {"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c7[c4,c10]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":15},"position":"inside","relieve_ends":true,"relief":{"type":"rectangular","width":4,"depth":2}}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1}},
+  {"expect":{"body":"F3.b0","volume":5665.061929829747,"tolerance":1e-6}}
+]

@@ -1,0 +1,233 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, arc join (BRepOffset_Inter3d::ConnexIntByArc): two faces meeting
+along several edges apart get the piece of each edge (mitcad#4448,
+follow-up of mitcad#4369; the intersection join's counterpart is patch
+2542 with 2968's PartsNotAlongPieces).
+
+ConnexIntByArc intersects each pair of offset faces once (IsDone), with
+the first edge between them as the reference, and
+BRepOffset_Tool::Inter3D keeps only the pieces nearest to that edge.
+Half a torus (the part above its centre plane) has a flat face meeting
+the torus along two circles; shelled with the arc join, the moved flat
+face got the piece of the outer circle only, the moved torus ended at its
+old inner rim, and the result was an unorientable shell with a wire that
+does not close.
+
+New: where the pair is already done, it is intersected again with this
+edge (StoreOwnPieces), and the pieces, or their parts, that do not run
+along a piece both faces have already (AlongAPiece, PartsNotAlongPieces,
+as ConnexIntByInt does) are stored. A piece whose own ends and inner
+points all lie on the pair's pieces (RunsOnPieces) is the same piece
+found again and is left out: AlongAPiece, which projects the edge's
+points onto the piece, missed it where the edge's middle has no
+projection on it (a slotted loft's bottom and the slot's round end, met
+along the end's arc and a line across the slot; without that check the
+lab's arc-join cases of such bodies came out invalid). Half a torus with a
+ball on its flat face, shelled 48 inside with the arc join: one valid
+solid of four faces.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4448.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index c298ced5..2c3199b6 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -738,6 +738,154 @@ static bool sectionStoredOn(const occ::handle<BRepAlgo_AsDes>&    theAsDes,
+                             const TopoDS_Shape&                   theCap,
+                             const NCollection_List<TopoDS_Shape>& theSection);
+ 
++static bool AlongAPiece(const TopoDS_Edge& theNE, const TopoDS_Shape& theC, const TopoDS_Edge& theE);
++
++static bool PartsNotAlongPieces(const TopoDS_Edge&              theNE,
++                                const TopoDS_Shape&             theC,
++                                NCollection_List<TopoDS_Shape>& theParts);
++
++//=======================================================================
++// function : RunsOnPieces
++// purpose  : Whether the piece theNE lies on the edges of theC: its ends
++//            and three points between them each lie on one of those edges
++//            (the piece the pair has already, found again from another of
++//            its edges, mitcad#4448).
++//=======================================================================
++static bool RunsOnPieces(const TopoDS_Edge& theNE, const TopoDS_Shape& theC)
++{
++  double                         aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(theNE, aF, aL);
++  if (aC.IsNull())
++  {
++    return false;
++  }
++  for (int k = 0; k <= 4; ++k)
++  {
++    const gp_Pnt aP  = aC->Value(aF + (aL - aF) * k / 4.);
++    bool         bOn = false;
++    for (TopExp_Explorer aExp(theC, TopAbs_EDGE); aExp.More() && !bOn; aExp.Next())
++    {
++      const TopoDS_Edge&             aE  = TopoDS::Edge(aExp.Current());
++      double                         aF2 = 0., aL2 = 0.;
++      const occ::handle<Geom_Curve>& aC2 = BRep_Tool::Curve(aE, aF2, aL2);
++      if (aC2.IsNull())
++      {
++        continue;
++      }
++      const double aTol  = 1.e-4 + BRep_Tool::Tolerance(aE) + BRep_Tool::Tolerance(theNE);
++      double       aDist = std::min(aP.Distance(aC2->Value(aF2)), aP.Distance(aC2->Value(aL2)));
++      GeomAPI_ProjectPointOnCurve aProj(aP, aC2, aF2, aL2);
++      if (aProj.NbPoints() > 0)
++      {
++        aDist = std::min(aDist, aProj.LowerDistance());
++      }
++      bOn = aDist <= aTol;
++    }
++    if (!bOn)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : StoreOwnPieces
++// purpose  : The offset faces theF1 and theF2, already intersected with
++//            another edge between their initial faces, intersected again
++//            with theE: the pieces (or their parts) that do not run along
++//            a piece both faces have already are stored (mitcad#4448).
++//=======================================================================
++void BRepOffset_Inter3d::StoreOwnPieces(const TopoDS_Face& theF1,
++                                        const TopoDS_Face& theF2,
++                                        const TopoDS_Edge& theE,
++                                        const TopoDS_Face& theInitF1,
++                                        const TopoDS_Face& theInitF2)
++{
++  if (!myAsDes->HasDescendant(theF1) || !myAsDes->HasDescendant(theF2))
++  {
++    return;
++  }
++  // The pieces the pair has: the edges stored on both faces.
++  BRep_Builder    aB;
++  TopoDS_Compound aC;
++  aB.MakeCompound(aC);
++  bool bAny = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator it1(myAsDes->Descendant(theF1)); it1.More(); it1.Next())
++  {
++    if (it1.Value().ShapeType() != TopAbs_EDGE)
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it2(myAsDes->Descendant(theF2)); it2.More(); it2.Next())
++    {
++      if (it1.Value().IsSame(it2.Value()))
++      {
++        aB.Add(aC, it1.Value());
++        bAny = true;
++        break;
++      }
++    }
++  }
++  if (!bAny)
++  {
++    return;
++  }
++  NCollection_List<TopoDS_Shape> aLInt1, aLInt2;
++  try
++  {
++    BRepOffset_Tool::Inter3D(theF1, theF2, aLInt1, aLInt2, mySide, theE, theInitF1, theInitF2);
++  }
++  catch (const Standard_Failure&)
++  {
++    return;
++  }
++  NCollection_List<TopoDS_Shape> aNew1, aNew2;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(aLInt1); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aNE = TopoDS::Edge(it.Value());
++    // A piece the pair has already, found again as this edge's nearest
++    // piece, is no new piece (a slotted loft's bottom and the slot's round
++    // end, met along the end's arc and along a line across the slot: the
++    // arc's piece came again whole). AlongAPiece alone misses it where the
++    // point across from the edge's middle has no projection on the piece.
++    if (RunsOnPieces(aNE, aC))
++    {
++      continue;
++    }
++    const bool bAlong = AlongAPiece(aNE, aC, theE);
++    for (NCollection_List<TopoDS_Shape>::Iterator it1(aLInt2); it1.More(); it1.Next())
++    {
++      if (!it1.Value().IsSame(aNE))
++      {
++        continue;
++      }
++      // Only its parts not running along a piece the pair has already
++      // (as ConnexIntByInt does, mitcad#2968).
++      NCollection_List<TopoDS_Shape> aParts;
++      if (!PartsNotAlongPieces(aNE, aC, aParts))
++      {
++        if (!bAlong)
++        {
++          aNew1.Append(aNE);
++          aNew2.Append(it1.Value());
++        }
++        break;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itP(aParts); itP.More(); itP.Next())
++      {
++        aNew1.Append(itP.Value().Oriented(aNE.Orientation()));
++        aNew2.Append(itP.Value().Oriented(it1.Value().Orientation()));
++      }
++      break;
++    }
++  }
++  if (!aNew1.IsEmpty())
++  {
++    Store(theF1, theF2, aNew1, aNew2);
++  }
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*SetOfFaces*/,
+@@ -808,6 +956,20 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+           }
+           Store(F1, F2, LInt1, LInt2);
+         }
++        else
++        {
++          // (mitcad#4448) The pair was intersected with another of its
++          // edges, and the intersection keeps the pieces nearest to that
++          // edge: where the faces meet along several edges apart (the
++          // flat face of half a torus meets the torus along its inner and
++          // its outer circle), this edge's piece was missing, the moved
++          // flat face had no loop along it, the moved torus ended at its
++          // old rim and the shell did not close (the arc join's offset
++          // invalid). The pair is intersected again with this edge, and
++          // the pieces not yet there are added, as the intersection join
++          // does (ConnexIntByInt, mitcad#2542).
++          StoreOwnPieces(F1, F2, E, InitF1, InitF2);
++        }
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index d74db2fa..1f432544 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -216,6 +216,15 @@ private:
+                              const NCollection_List<TopoDS_Shape>& LInt1,
+                              const NCollection_List<TopoDS_Shape>& LInt2);
+ 
++  //! The faces already intersected with another edge between their
++  //! initial faces, intersected again with theE: the pieces not yet
++  //! stored are stored (mitcad#4448).
++  Standard_EXPORT void StoreOwnPieces(const TopoDS_Face& theF1,
++                                      const TopoDS_Face& theF2,
++                                      const TopoDS_Edge& theE,
++                                      const TopoDS_Face& theInitF1,
++                                      const TopoDS_Face& theInitF2);
++
+ private:
+   occ::handle<BRepAlgo_AsDes>                                   myAsDes;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myTouched;

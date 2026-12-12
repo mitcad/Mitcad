@@ -54,7 +54,7 @@ const char* const kUsage = R"(usage:
       Prints MitCad's version ("mitcad-cli <version>"). In the Linux
       AppImage, `MitCad.AppImage cli <arguments>` runs mitcad-cli.
   mitcad-cli info <file.mitcad> [--json] [--properties [--density G_PER_CM3]] [--timings]
-                  [--result-store DIR [--persist-min-ms MS]] [--diagnostics] [--names]
+                  [--result-store DIR [--persist-min-ms MS]] [--diagnostics] [--names] [--keep-links]
       Opens a design, recomputes it and prints the timeline with the
       status of each feature and the bodies with volume, area, centre of
       mass, bounding box and face and edge counts. --timings adds how long
@@ -74,9 +74,15 @@ const char* const kUsage = R"(usage:
       placed by the current one in the opened document, as the application
       does (run --save writes them so); when that is refused, a warning
       says why and the design is used as it was loaded.
-  mitcad-cli run <script.json> [--open <file.mitcad>] [--save <out.mitcad>] [--json]
+      Opening reads the files of the design's linked components again, as
+      the application does, relative to the design's folder (a component
+      whose file changed takes it, with a warning). --keep-links leaves
+      them as the design saved them, so that the links query says
+      "changed": true for a changed file.
+  mitcad-cli run <script.json> [--open <file.mitcad> [--keep-links]] [--save <out.mitcad>] [--json]
                  [--properties [--density G_PER_CM3]] [--timings]
                  [--preview <command.json> <answer.json>] [--query <query.json> <answer.json>]
+                 [--answers <answers.json>]
       Runs a script of JSON commands and expectations on a new document, or
       on an opened one, then prints the same report. A script is a JSON
       array of commands ({"cmd": ...}), expectations ({"expect": {...}}) and
@@ -93,6 +99,17 @@ const char* const kUsage = R"(usage:
       --query asks the query in <query.json> (as the model's queries take
       it, such as {"query": "profiles", "sketch": "F1"}) of the document
       after the script and writes its answer to <answer.json>.
+      --answers writes each step's answer, in the order of the steps, to
+      <answers.json> as a JSON array: a command's result (update_link's
+      held and broken, ...), null for a comment or an expectation. The
+      report stays as it is.
+      --keep-links opens the design with its linked components as saved
+      (see info), not updated from their changed files: the queries links
+      ("changed": true) and link_update_preview (the components it would
+      update in "updated", the items it would leave in "broken"), and an
+      update_link with "hold_if_breaking": true, which then holds an
+      update that would leave items broken, see what is pending. --save
+      writes the design as saved plus what the script changed.
       --timings prints how long each step of the script took first,
       "Timing steps[i] <command>: <ms> ms", and adds the last recompute's
       times to the report.
@@ -781,6 +798,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   // to a file (a sketch's regions, which a script's results do not print).
   std::string query_request;
   std::string query_answer;
+  // run --answers (mitcad#4331): each step's answer, written to a file.
+  std::string answers_file;
+  // --keep-links (mitcad#4331): the linked components as saved.
+  bool keep_links = false;
   bool json = false;
   bool properties = false;
   bool timings = false;
@@ -815,6 +836,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
     } else if (args[i] == "--query" && i + 2 < args.size() && mode == "run") {
       query_request = args[++i];
       query_answer = args[++i];
+    } else if (args[i] == "--answers" && i + 1 < args.size() && mode == "run") {
+      answers_file = args[++i];
+    } else if (args[i] == "--keep-links") {
+      keep_links = true;
     } else if (input.empty() && !args[i].empty() && args[i][0] != '-') {
       input = args[i];
     } else {
@@ -837,13 +862,16 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   if (!store.dir.empty() && design.empty()) {
     return usage("--result-store needs a design to open");
   }
+  if (keep_links && design.empty()) {
+    return usage("--keep-links needs a design to open");
+  }
   // A recompute that would run the process out of memory stops with an
   // error that says so, rather than the system ending it (mitcad#1480).
   mitcad::guard_command_memory(0.0);
   rust::Box<mitcad::Document> document = mitcad::new_document();
   if (!design.empty()) {
     // The store's line goes before the report, or to stderr with --json.
-    document = open_document(design, store, json ? &std::cerr : &std::cout);
+    document = open_document(design, store, json ? &std::cerr : &std::cout, !keep_links);
   }
   if (mode == "run") {
     std::string script;
@@ -851,8 +879,21 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
       return fail("cannot read " + input);
     }
     // The steps' times (mitcad#670) with --timings, then the plates' moves
-    // (mitcad#1595), before the report; to stderr with --json.
-    const std::string notes(timings ? document->run_script_timings(script) : document->run_script(script));
+    // (mitcad#1595), before the report; to stderr with --json. With
+    // --answers each step's answer goes to the file (mitcad#4331).
+    std::string notes;
+    if (answers_file.empty()) {
+      notes = std::string(timings ? document->run_script_timings(script) : document->run_script(script));
+    } else {
+      const rust::Vec<rust::String> ran = document->run_script_answers(script, timings);
+      notes = std::string(ran[0]);
+      std::ofstream out(answers_file, std::ios::binary);
+      out << std::string(ran[1]) << "\n";
+      out.close();
+      if (!out) {
+        return fail("cannot write " + answers_file);
+      }
+    }
     (json ? std::cerr : std::cout) << notes;
     if (!preview_command.empty()) {
       // A command panel's preview of the command (mitcad#3152: a

@@ -785,6 +785,14 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Aluminju 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Ram C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Ram C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastik (POM, najlon, PE)</translation>
     </message>
@@ -803,6 +811,38 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Plywood</source>
         <translation>Plajwudd</translation>
+    </message>
+    <message>
+        <source>Selected Holes</source>
+        <translation>Toqob magħżula</translation>
+    </message>
+    <message>
+        <source>Same Diameter</source>
+        <translation>L-istess dijametru</translation>
+    </message>
+    <message>
+        <source>Diameter Range</source>
+        <translation>Firxa tad-dijametru</translation>
+    </message>
+    <message>
+        <source>Drilling - Rapid Out</source>
+        <translation>Tħaffir b&apos;retrazzjoni rapida tal-għodda</translation>
+    </message>
+    <message>
+        <source>Spot Drilling</source>
+        <translation>Spot drilling</translation>
+    </message>
+    <message>
+        <source>Counterboring - Dwell and Rapid Out</source>
+        <translation>Counterboring ma pawża u ritrattazzjoni għodda rapida</translation>
+    </message>
+    <message>
+        <source>Chip Breaking - Partial Retract</source>
+        <translation>Chip ksur ma parzjali għodda rettifikazzjoni</translation>
+    </message>
+    <message>
+        <source>Deep Drilling - Full Retract</source>
+        <translation>Tħaffir toqba fil-fond b&apos;retrazzjoni għodda sħiħa</translation>
     </message>
     <message>
         <source>From Tool Library…</source>
@@ -1237,6 +1277,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Daħħal is-Sħana Set</translation>
     </message>
     <message>
+        <source>Rivet Nut</source>
+        <translation>Dado tar-rebit</translation>
+    </message>
+    <message>
         <source>Faces, Edges and Vertices</source>
         <translation>Faċċati, Truf u Vertices</translation>
     </message>
@@ -1439,6 +1483,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>As above</source>
         <translation>Bħal hawn fuq</translation>
+    </message>
+    <message>
+        <source>Along an Edge or Axis</source>
+        <translation>Tul xifer jew assi</translation>
     </message>
     <message>
         <source>Triangles</source>
@@ -1743,6 +1791,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Diagonal</source>
         <translation>Dijagonali</translation>
+    </message>
+    <message>
+        <source>Trim Walls to Bend</source>
+        <translation>Trim il-Ħitan biex Liwja</translation>
     </message>
     <message>
         <source>Aligned</source>
@@ -2397,6 +2449,30 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Tul Y</translation>
     </message>
     <message>
+        <source>Along −X</source>
+        <translation>Tul −X</translation>
+    </message>
+    <message>
+        <source>Along −Y</source>
+        <translation>Tul −Y</translation>
+    </message>
+    <message>
+        <source>As Set</source>
+        <translation>Kif ikkonfigurat</translation>
+    </message>
+    <message>
+        <source>Order by Operation</source>
+        <translation>Issortja skond l-operazzjoni magni</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>Preservazzjoni tal-Ordni</translation>
+    </message>
+    <message>
+        <source>Order by Tool</source>
+        <translation>Issortja skond l-għodda tat-tqattigħ</translation>
+    </message>
+    <message>
         <source>Along Z (standing)</source>
         <translation>Tul Z (wieqaf)</translation>
     </message>
@@ -2507,6 +2583,58 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>End B</source>
         <translation>Tarf B</translation>
+    </message>
+    <message>
+        <source>Drill</source>
+        <translation>Ittaqqab</translation>
+    </message>
+    <message>
+        <source>Slot nut</source>
+        <translation>Dado tal-islott</translation>
+    </message>
+    <message>
+        <source>First wall</source>
+        <translation>L-ewwel ħajt</translation>
+    </message>
+    <message>
+        <source>Through profile</source>
+        <translation>Minn ġol-profil</translation>
+    </message>
+    <message>
+        <source>Socket head ISO 4762</source>
+        <translation>Ras bis-sokit eżagonali ISO 4762</translation>
+    </message>
+    <message>
+        <source>Hexagon head ISO 4017</source>
+        <translation>Ras eżagonali ISO 4017</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642</source>
+        <translation>Ras imgħarraq ISO 10642</translation>
+    </message>
+    <message>
+        <source>Rivet nut</source>
+        <translation>Dado tar-rebit</translation>
+    </message>
+    <message>
+        <source>Flat head</source>
+        <translation>Ras ċatt</translation>
+    </message>
+    <message>
+        <source>Reduced head</source>
+        <translation>Ras imnaqqas</translation>
+    </message>
+    <message>
+        <source>In the design</source>
+        <translation>Fid-disinn</translation>
+    </message>
+    <message>
+        <source>From Library…</source>
+        <translation>Mil-Librerija…</translation>
+    </message>
+    <message>
+        <source>From Web…</source>
+        <translation>Mill-Web…</translation>
     </message>
     <message>
         <source>Flat</source>
@@ -3955,6 +4083,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Construction</source>
         <translation>Awżiljarju</translation>
+    </message>
+    <message>
+        <source>Tangent to Face</source>
+        <translation>Tanġenti mal-Wiċċ</translation>
     </message>
 </context>
 <context>
@@ -13988,10 +14120,6 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Tgħolli jew tinżel profili skeċċ fuq faċċata, ċatt, imgeżwer jew ipprojettat</translation>
     </message>
     <message>
-        <source>Profiles of one sketch; a text&apos;s letters are profiles too</source>
-        <translation>Profili ta&apos; skeċċ wieħed; l-ittri ta&apos; test huma profili wkoll</translation>
-    </message>
-    <message>
         <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
         <translation>Emboss tqajjem l-oqsma li kurvi magħluqa marbuta: ikklikkja ġewwa wieħed.Għal ħajt tul kurva, jużaw Thin Extrude jew Web.</translation>
     </message>
@@ -14028,24 +14156,28 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Matul l-assi</translation>
     </message>
     <message>
-        <source>Moves the wrapped profiles along the face&apos;s axis from where the sketch puts them</source>
-        <translation>Iċaqlaq il-profili mgeżwra tul l-assi tal-faċċata minn fejn l-iskeċċ ipoġġihom</translation>
+        <source>Moves the profiles along the face&apos;s axis; on a free-form face, along its straight lines</source>
+        <translation>Iċaqlaq il-profili tul l-assi tal-faċċata; fuq faċċata ta&apos; forma libera, tul il-linji dritti tagħha</translation>
+    </message>
+    <message>
+        <source>Turns the profiles about the face&apos;s axis; on a free-form face, the axis that fits it best</source>
+        <translation>Idawwar il-profili madwar l-assi tal-faċċata; fuq faċċata ta&apos; forma libera, madwar l-assi li jaqbel l-aħjar magħha</translation>
+    </message>
+    <message>
+        <source>Turns the profiles on the face about their center</source>
+        <translation>Idawwar il-profili fuq il-faċċata madwar iċ-ċentru tagħhom</translation>
     </message>
     <message>
         <source>Around</source>
         <translation>Madwar</translation>
     </message>
     <message>
-        <source>Turns the wrapped profiles about the face&apos;s axis</source>
-        <translation>Dawwar il-profili mgeżwra dwar l-assi tal-faċċata</translation>
+        <source>Profiles of one sketch; click a text&apos;s outline for the whole text</source>
+        <translation>Profili ta&apos; skeċċ wieħed; ikklikkja fuq il-kontorn ta&apos; test għat-test kollu</translation>
     </message>
     <message>
         <source>Rotation</source>
         <translation>Rotazzjoni</translation>
-    </message>
-    <message>
-        <source>Turns the wrapped profiles on the face about their center</source>
-        <translation>Dawwar il-profili mgeżwra fuq il-wiċċ dwar iċ-ċentru tagħhom</translation>
     </message>
     <message>
         <source>The bodies it joins or cuts; none: the face&apos;s body, or all</source>
@@ -16544,8 +16676,8 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Toqba tat-Tip Tap</translation>
     </message>
     <message>
-        <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin) or Heat-Set Insert</source>
-        <translation>Sempliċi, Tapped, Clearance (għal kamin), Press Fit (grips pin) jew Heat-Set Insert</translation>
+        <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert or Rivet Nut</source>
+        <translation>Sempliċi, Bil-kamin, Spazju ħieles (għal kamin), Aġġustament bil-pressa (jaqbad perna), Inserzjoni bis-sħana jew Dado tar-rebit</translation>
     </message>
     <message>
         <source>Drill Point</source>
@@ -16560,8 +16692,206 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Viti metriċi jew pulzieri; countersink tar-ras ċatta pulzier huwa 82 gradi</translation>
     </message>
     <message>
+        <source>Click the component to mount.</source>
+        <translation>Ikklikkja fuq il-komponent li trid tmunta.</translation>
+    </message>
+    <message>
+        <source>Click a side of a profile to mount it on.</source>
+        <translation>Ikklikkja fuq naħa ta&apos; profil biex tmunta fuqha.</translation>
+    </message>
+    <message>
+        <source>drilled Ø%1 mm</source>
+        <translation>imtaqqab Ø%1 mm</translation>
+    </message>
+    <message>
+        <source>tapped %1</source>
+        <translation>b&apos;kamin %1</translation>
+    </message>
+    <message>
+        <source>a slot nut, no hole</source>
+        <translation>dado tal-islott, bla toqba</translation>
+    </message>
+    <message>
+        <source>a rivet nut %1 for a %2 mm wall (grip %3 mm) in a Ø%4 mm hole</source>
+        <translation>dado tar-rebit %1 għal ħajt ta&apos; %2 mm (qabda %3 mm) f&apos;toqba Ø%4 mm</translation>
+    </message>
+    <message>
+        <source>no hole</source>
+        <translation>bla toqba</translation>
+    </message>
+    <message>
+        <source>Hole %1: %2</source>
+        <translation>Toqba %1: %2</translation>
+    </message>
+    <message>
+        <source>, screw %1 mm</source>
+        <translation>, kamin %1 mm</translation>
+    </message>
+    <message>
+        <source>Mount Component</source>
+        <translation>Munta l-Komponent</translation>
+    </message>
+    <message>
+        <source>Puts any component on a profile and cuts its holes into the profile</source>
+        <translation>Iqiegħed kwalunkwe komponent fuq profil u jaqta&apos; t-toqob tiegħu fil-profil</translation>
+    </message>
+    <message>
+        <source>In the design: click it; From Library… and From Web… bring one in first</source>
+        <translation>Fid-disinn: ikklikkja fuqu; Mil-Librerija… u Mill-Web… l-ewwel iġibu wieħed</translation>
+    </message>
+    <message>
+        <source>Click the component to mount: a bracket, a motor, a plate</source>
+        <translation>Ikklikkja fuq il-komponent li trid tmunta: brakit, mutur, pjanċa</translation>
+    </message>
+    <message>
+        <source>Mount Face</source>
+        <translation>Faċċata tal-Muntaġġ</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
+        <translation>Il-faċċata ċatta tiegħu li tinsab fuq il-profil; biss meta jkun għad m&apos;għandux twaqqif tal-muntaġġ</translation>
+    </message>
+    <message>
+        <source>Mount Holes</source>
+        <translation>Toqob tal-Muntaġġ</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim or a hole&apos;s wall; the holes of its size are marked</source>
+        <translation>It-toqob tiegħu fuq dik il-faċċata: tarf tond jew ħajt ta&apos; toqba; it-toqob tal-istess daqs jiġu mmarkati</translation>
+    </message>
+    <message>
+        <source>Profile Side</source>
+        <translation>Naħa tal-Profil</translation>
+    </message>
+    <message>
+        <source>Click a side of a profile; Shift+click mounts at once</source>
+        <translation>Ikklikkja fuq naħa ta&apos; profil; Shift+click jimmunta minnufih</translation>
+    </message>
+    <message>
+        <source>Along the profile, to the component&apos;s near side from End A or End B</source>
+        <translation>Tul il-profil, sa n-naħa l-qrib tal-komponent minn Tarf A jew Tarf B</translation>
+    </message>
+    <message>
+        <source>Across the side from its middle</source>
+        <translation>Matul il-wisa&apos; tan-naħa mill-nofs tagħha</translation>
+    </message>
+    <message>
+        <source>End for end along the profile</source>
+        <translation>Imdawwar tarf b&apos;tarf tul il-profil</translation>
+    </message>
+    <message>
+        <source>Profile Hole</source>
+        <translation>Toqba tal-Profil</translation>
+    </message>
+    <message>
+        <source>Auto: a slot nut where the hole is over a slot, else a drilled hole; Rivet nut: in a tube&apos;s wall</source>
+        <translation>Auto: dado tal-islott fejn it-toqba tkun fuq islott, inkella toqba mtaqqba; Dado tar-rebit: fil-ħajt ta&apos; tubu</translation>
+    </message>
+    <message>
+        <source>Head</source>
+        <translation>Ras</translation>
+    </message>
+    <message>
+        <source>The rivet nut&apos;s head: a flat collar or a thin reduced one</source>
+        <translation>Ras tad-dado tar-rebit: kullar ċatt jew ras irqiqa u mnaqqsa</translation>
+    </message>
+    <message>
+        <source>Screws</source>
+        <translation>Kamini</translation>
+    </message>
+    <message>
+        <source>Library screws in the holes, their length chosen for the component and hole</source>
+        <translation>Kamini tal-librerija fit-toqob, bit-tul tagħhom magħżul skont il-komponent u t-toqba</translation>
+    </message>
+    <message>
+        <source>Washer</source>
+        <translation>Rondella</translation>
+    </message>
+    <message>
         <source>Nut</source>
         <translation>Ġewż</translation>
+    </message>
+    <message>
+        <source>A nut behind a drilled hole</source>
+        <translation>Dado wara toqba mtaqqba</translation>
+    </message>
+    <message>
+        <source>Screw Length</source>
+        <translation>Tul tal-Kamin</translation>
+    </message>
+    <message>
+        <source>0: the next standard length up from what the screw needs</source>
+        <translation>0: it-tul standard li jmiss &apos;il fuq minn dak li jeħtieġ il-kamin</translation>
+    </message>
+    <message>
+        <source>Mount</source>
+        <translation>Munta</translation>
+    </message>
+    <message>
+        <source>Click one of its holes on that face: all holes of its size are marked</source>
+        <translation>Ikklikkja fuq waħda mit-toqob tiegħu fuq dik il-faċċata: it-toqob kollha tal-istess daqs jiġu mmarkati</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount holes.</source>
+        <translation>Agħżel it-toqob tal-muntaġġ tal-komponent.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Mount sets the component up and mounts it.</source>
+        <translation>
+            <numerusform>Intgħażlet %n toqba tal-muntaġġ: Munta jipprepara l-komponent u jimmuntah.</numerusform>
+            <numerusform>Intgħażlu %n toqob tal-muntaġġ: Munta jipprepara l-komponent u jimmuntah.</numerusform>
+            <numerusform>Intgħażlu %n-il toqba tal-muntaġġ: Munta jipprepara l-komponent u jimmuntah.</numerusform>
+            <numerusform>Intgħażlu %n toqba tal-muntaġġ: Munta jipprepara l-komponent u jimmuntah.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face and its mount holes.</source>
+        <translation>Agħżel il-faċċata tal-muntaġġ tal-komponent u t-toqob tal-muntaġġ tiegħu.</translation>
+    </message>
+    <message>
+        <source>Mount Setup</source>
+        <translation>Setup tal-Muntatura</translation>
+    </message>
+    <message>
+        <source>Picks the face and holes a replacement is mounted by, then replaces</source>
+        <translation>Jagħżel il-wiċċ u t-toqob li bihom jitwaħħal is-sostitut, imbagħad jissostitwixxi</translation>
+    </message>
+    <message>
+        <source>The replacement&apos;s flat face that lies on the profile</source>
+        <translation>Il-wiċċ ċatt tas-sostitut li jinsab fuq il-profil</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sostitwixxi</translation>
+    </message>
+    <message>
+        <source>Click the face of %1 that lies on the profile</source>
+        <translation>Ikklikkja l-wiċċ ta’ %1 li jinsab fuq il-profil</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount face.</source>
+        <translation>Agħżel il-wiċċ tal-muntatura tas-sostitut.</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount holes.</source>
+        <translation>Agħżel it-toqob tal-muntatura tas-sostitut.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Replace sets %1 up and cuts its holes again.</source>
+        <translation>
+            <numerusform>Toqob tal-muntatura magħżula: %n. Sostitwixxi jissettja %1 u jaqta’ t-toqob tiegħu mill-ġdid.</numerusform>
+            <numerusform>Toqob tal-muntatura magħżula: %n. Sostitwixxi jissettja %1 u jaqta’ t-toqob tiegħu mill-ġdid.</numerusform>
+            <numerusform>Toqob tal-muntatura magħżula: %n. Sostitwixxi jissettja %1 u jaqta’ t-toqob tiegħu mill-ġdid.</numerusform>
+            <numerusform>Toqob tal-muntatura magħżula: %n. Sostitwixxi jissettja %1 u jaqta’ t-toqob tiegħu mill-ġdid.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No replacement is waiting for its mount setup.</source>
+        <translation>L-ebda sostitut mhu qed jistenna s-setup tal-muntatura tiegħu.</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount face and its mount holes.</source>
+        <translation>Agħżel il-wiċċ tal-muntatura tas-sostitut u t-toqob tal-muntatura tiegħu.</translation>
     </message>
     <message>
         <source>Screw Size</source>
@@ -16662,6 +16992,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Heat-set insert</source>
         <translation>Inserzjoni tas-sħana</translation>
+    </message>
+    <message>
+        <source>Rivet nut</source>
+        <translation>Dado tar-rebit</translation>
     </message>
     <message>
         <source>%1 hole, %2</source>
@@ -17022,6 +17356,30 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Il-limiti tat-toqob kollha tal-faċċata miżjuda flimkien</translation>
+    </message>
+    <message>
+        <source>The length of a picked edge or curve could not be measured.</source>
+        <translation>It-tul tat-tarf jew tal-kurva magħżula ma setax jitkejjel.</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 curves</source>
+        <translation>Għażla 1: %1 kurvi</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 edges</source>
+        <translation>Għażla 1: %1 truf</translation>
+    </message>
+    <message>
+        <source>The lengths of the picked curves added together, each curve once</source>
+        <translation>It-tulijiet tal-kurvi magħżula miżjuda flimkien, kull kurva darba</translation>
+    </message>
+    <message>
+        <source>The lengths of the picked edges added together, each edge once</source>
+        <translation>It-tulijiet tat-truf magħżula miżjuda flimkien, kull tarf darba</translation>
+    </message>
+    <message>
+        <source>%1 curves</source>
+        <translation>%1 kurvi</translation>
     </message>
     <message>
         <source>Point %1: on %2</source>
@@ -17971,6 +18329,38 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>An origin is geometry the panel cannot show, such as a fixed point, axis or plane.</source>
         <translation>Oriġini hija ġeometrija li l-pannell ma jistax juri, bħal punt fiss, assi jew pjan.</translation>
+    </message>
+    <message>
+        <source>Axis point</source>
+        <translation>Punt tal-assi</translation>
+    </message>
+    <message>
+        <source>Sphere center</source>
+        <translation>Ċentru tal-isfera</translation>
+    </message>
+    <message>
+        <source>Torus center</source>
+        <translation>Ċentru tat-torus</translation>
+    </message>
+    <message>
+        <source>Face center</source>
+        <translation>Ċentru tal-faċċata</translation>
+    </message>
+    <message>
+        <source>Circle center</source>
+        <translation>Ċentru taċ-ċirku</translation>
+    </message>
+    <message>
+        <source>Edge midpoint</source>
+        <translation>Nofs ix-xifer</translation>
+    </message>
+    <message>
+        <source>Arc center</source>
+        <translation>Ċentru tal-ark</translation>
+    </message>
+    <message>
+        <source>Line start</source>
+        <translation>Bidu tal-linja</translation>
     </message>
     <message>
         <source>%1 Limits</source>
@@ -19080,6 +19470,30 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>unknown</source>
         <translation>mhux magħruf</translation>
+    </message>
+    <message>
+        <source>Pick a straight edge, axis or sketch line for the grain.</source>
+        <translation>Agħżel xifer dritt, assi jew linja tal-iskeċċ għad-direzzjoni tal-ħbub.</translation>
+    </message>
+    <message>
+        <source>The grain runs along a straight edge, axis or sketch line: pick one.</source>
+        <translation>Il-ħbub imorru tul xifer dritt, assi jew linja tal-iskeċċ: agħżel waħda.</translation>
+    </message>
+    <message>
+        <source>Which way the wood grain of the picked bodies runs</source>
+        <translation>Lejn liema direzzjoni jmorru l-ħbub tal-injam tal-korpi magħżula</translation>
+    </message>
+    <message>
+        <source>A Build panel&apos;s grain is set in its own panel</source>
+        <translation>Id-direzzjoni tal-ħbub ta&apos; pannell Build tiġi ssettjata fil-pannell stess</translation>
+    </message>
+    <message>
+        <source>Grain Direction</source>
+        <translation>Direzzjoni tal-ħbub</translation>
+    </message>
+    <message>
+        <source>A straight edge, axis or sketch line the grain runs along</source>
+        <translation>Xifer dritt, assi jew linja tal-iskeċċ li tul tagħha jmorru l-ħbub</translation>
     </message>
     <message>
         <source>Gives bodies, or a component&apos;s default, a material</source>
@@ -20384,6 +20798,18 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
         <translation>Kopji li tħallew barra, skont in-numru (2, 5): ikklikkja fuq id-dots fil-vista</translation>
+    </message>
+    <message>
+        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
+        <translation>Komponent imwaħħal jirrepeti biss tul il-profil tiegħu: ħalli Direzzjoni 2 vojta.</translation>
+    </message>
+    <message>
+        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
+        <translation>Komponent imwaħħal jirrepeti bid-distanza minn wieħed sal-ieħor: agħżel Spazjar.</translation>
+    </message>
+    <message>
+        <source>Repeat Mounted Component</source>
+        <translation>Irrepeti l-Komponent Imwaħħal</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -21969,6 +22395,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Cutting Length</source>
         <translation>It-tul tat-tqattigħ</translation>
+    </message>
+    <message>
+        <source>Tip Diameter</source>
+        <translation>Dijametru tal-ponta</translation>
     </message>
     <message>
         <source>Bearing Diameter</source>
@@ -25801,6 +26231,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Sezzjonijiet fl-ordni: kurvi skeċċ jew ktajjen ta&apos; truf, jew profili u faċċata; punti ewwel jew l-aħħar</translation>
     </message>
     <message>
+        <source>Join the sections&apos; other ends, to untwist the loft</source>
+        <translation>Ingħaqad mat-truf l-oħra tas-sezzjonijiet, biex tiftaħ il-loft mill-qlib</translation>
+    </message>
+    <message>
         <source>Rails</source>
         <translation>Linji gwida</translation>
     </message>
@@ -26509,8 +26943,8 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Kif il-loft tħalli s-sezzjoni: ħielsa, direzzjoni, tangenti, bla xkiel, perpendikolari jew ponta</translation>
     </message>
     <message>
-        <source>The face the section lies on, to leave at right angles; none: the section&apos;s own face or plane</source>
-        <translation>Il-wiċċ li fuqu tinsab is-sezzjoni, biex tħalli f&apos;angoli dritti; l-ebda: il-wiċċ jew il-pjan tas-sezzjoni stess</translation>
+        <source>The face to leave at right angles or to continue; none: the section&apos;s own face</source>
+        <translation>Il-wiċċ li minnu titlaq f’angolu dritt jew li tkompli; xejn: il-wiċċ tas-sezzjoni stess</translation>
     </message>
     <message>
         <source>Takeoff Angle</source>
@@ -26869,8 +27303,8 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Kurva 3D li tgħaqqad it-truf ta&apos; żewġ kurvi jew truf bla xkiel</translation>
     </message>
     <message>
-        <source>A sketch curve or a model edge, picked near the end to join</source>
-        <translation>Kurva Sketch jew tarf mudell, magħżula qrib it-tmiem biex jingħaqdu</translation>
+        <source>A sketch curve, a model edge or a curve feature, picked near the end to join</source>
+        <translation>Kurva ta&apos; skeċċ, xifer tal-mudell jew karatteristika ta&apos; kurva, magħżula ħdejn it-tarf li għandu jingħaqad</translation>
     </message>
     <message>
         <source>Continuity 1</source>
@@ -28725,6 +29159,14 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>No other configuration row changes the ticked parts.</source>
         <translation>L-ebda ringiela ta’ konfigurazzjoni oħra ma tbiddel il-partijiet immarkati.</translation>
+    </message>
+    <message>
+        <source>Reading the presets…</source>
+        <translation>Qari tal-issettjar minn qabel…</translation>
+    </message>
+    <message>
+        <source>Reading the configuration rows…</source>
+        <translation>Qari tar-ringieli tal-konfigurazzjoni…</translation>
     </message>
     <message>
         <source>%1 is outside this design&apos;s project, so a link to it is not followed: changes to the file will not come in.</source>
@@ -30656,6 +31098,24 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <source>Not read</source>
         <translation>Mhux moqri</translation>
     </message>
+    <message numerus="yes">
+        <source>%n setting(s)</source>
+        <translation>
+            <numerusform>Issettjar: %n</numerusform>
+            <numerusform>Issettjar: %n</numerusform>
+            <numerusform>Issettjar: %n</numerusform>
+            <numerusform>Issettjar: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other setting(s)</source>
+        <translation>
+            <numerusform>issettjar ieħor: %n</numerusform>
+            <numerusform>issettjar ieħor: %n</numerusform>
+            <numerusform>issettjar ieħor: %n</numerusform>
+            <numerusform>issettjar ieħor: %n</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Slicer settings (*.3mf *.json *.ini *.bbscfg *.bbsflmt *.zip *.orca_printer *.orca_filament);;All files (*)</source>
         <translation>Issettjar tas-slicer (*.3mf *.json *.ini *.bbscfg *.bbsflmt *.zip *.orca_printer *.orca_filament);;Il-fajls kollha (*)</translation>
@@ -31331,12 +31791,28 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Kurva Konika: ikklikkja fuq l-ispalla, fejn jiltaqgħu t-tangenti tat-tmiem.</translation>
     </message>
     <message>
-        <source>%1: click points; double-click or Enter finishes.</source>
-        <translation>%1: ikklikkja punti; double-ikklikkja jew Enter finituri.</translation>
-    </message>
-    <message>
         <source>%1: click points, or drag to set a point&apos;s tangent; double-click or Enter finishes; click the first point to close.</source>
         <translation>%1: ikklikkja punti, jew drag biex tistabbilixxi tangent punt; double-click jew Enter finituri; ikklikkja l-ewwel punt li jagħlaq.</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>Grad</translation>
+    </message>
+    <message>
+        <source>%1: click control points; double-click or Enter finishes (Tab: Degree).</source>
+        <translation>%1: ikklikkja fuq il-punti tal-kontroll; double-click jew Enter itemm (Tab: Grad).</translation>
+    </message>
+    <message>
+        <source>The degree is a whole number from 1 to 5; it stays %1.</source>
+        <translation>Il-grad huwa numru sħiħ minn 1 sa 5; jibqa’ %1.</translation>
+    </message>
+    <message>
+        <source>With %1 points the spline is of degree %2: degree %3 needs at least %4 points.</source>
+        <translation>B’%1 punti l-ispline huwa tal-grad %2: il-grad %3 jeħtieġ mill-inqas %4 punti.</translation>
+    </message>
+    <message>
+        <source>%1: made of degree %2, as degree %3 needs at least %4 points</source>
+        <translation>%1: magħmul bil-grad %2, għax il-grad %3 jeħtieġ mill-inqas %4 punti</translation>
     </message>
     <message>
         <source>Point: click where it goes.</source>
@@ -33279,6 +33755,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Mount</source>
+        <translation>Munta</translation>
+    </message>
+    <message>
         <source>Sketch</source>
         <translation>Skeċċ</translation>
     </message>
@@ -33883,6 +34363,13 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     </message>
 </context>
 <context>
+    <name>SavedState</name>
+    <message>
+        <source>%1 is saved, but the window could not mark it as saved: %2</source>
+        <translation>%1 huwa salvat, iżda t-tieqa ma setgħetx timmarkah bħala ssejvjat: %2</translation>
+    </message>
+</context>
+<context>
     <name>Selection</name>
     <message>
         <source>%1 of %2</source>
@@ -33911,6 +34398,14 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>Mount frame</source>
         <translation>Il-qafas tal-immuntar</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Test</translation>
+    </message>
+    <message>
+        <source>Text of %1</source>
+        <translation>Test ta&apos; %1</translation>
     </message>
     <message>
         <source>Origin</source>
@@ -38822,6 +39317,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>manwali G-kodiċi %1</translation>
     </message>
     <message>
+        <source>pattern %1 (its operations stay)</source>
+        <translation>toolpath pattern %1 (l-operazzjonijiet tiegħu jinżammu)</translation>
+    </message>
+    <message>
         <source>points profile %1</source>
         <translation>punti profil %1</translation>
     </message>
@@ -38984,9 +39483,36 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <source>Paste %1</source>
         <translation>Pejst %1</translation>
     </message>
+    <message numerus="yes">
+        <source>Paste New %n Component(s)</source>
+        <translation>
+            <numerusform>Waħħal %n komponent ġdid</numerusform>
+            <numerusform>Waħħal %n komponenti ġodda</numerusform>
+            <numerusform>Waħħal %n komponent ġdid</numerusform>
+            <numerusform>Waħħal %n komponent ġdid</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Paste %n Component(s)</source>
+        <translation>
+            <numerusform>Waħħal %n komponent</numerusform>
+            <numerusform>Waħħal %n komponenti</numerusform>
+            <numerusform>Waħħal %n komponent</numerusform>
+            <numerusform>Waħħal %n komponent</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Could not copy: %1</source>
         <translation>Ma setax kopja: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design.</source>
+        <translation>
+            <numerusform>Ikkopjat %n komponent: Waħħal iqiegħdu mill-ġdid f’dan id-disinn, jew iqiegħed il-korpi tiegħu fi disinn ieħor miftuħ.</numerusform>
+            <numerusform>Ikkopjati %n komponenti: Waħħal iqiegħedhom mill-ġdid f’dan id-disinn, jew iqiegħed il-korpi tagħhom fi disinn ieħor miftuħ.</numerusform>
+            <numerusform>Ikkopjati %n komponent: Waħħal iqiegħedhom mill-ġdid f’dan id-disinn, jew iqiegħed il-korpi tagħhom fi disinn ieħor miftuħ.</numerusform>
+            <numerusform>Ikkopjati %n komponent: Waħħal iqiegħedhom mill-ġdid f’dan id-disinn, jew iqiegħed il-korpi tagħhom fi disinn ieħor miftuħ.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Copied 1 body: Paste puts it into this design or another open design.</source>
@@ -39176,6 +39702,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>Release from Pattern</source>
         <translation>Rilaxx mill-Pattern</translation>
+    </message>
+    <message>
+        <source>Bring the Holes Along</source>
+        <translation>Ġib It-Toqob Miegħu</translation>
     </message>
     <message>
         <source>Show When…</source>
@@ -39701,6 +40231,14 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Wara l-Proċess…</translation>
     </message>
     <message>
+        <source>Sort by Tool</source>
+        <translation>Issortja skond l-għodda tat-tqattigħ</translation>
+    </message>
+    <message>
+        <source>A lathe setup keeps its order</source>
+        <translation>Operazzjonijiet Torn iżommu l-ordni oriġinali tagħhom</translation>
+    </message>
+    <message>
         <source>Update Tools from Crib…</source>
         <translation>Aġġornament Għodod minn Crib…</translation>
     </message>
@@ -39719,6 +40257,30 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>Simulate from Raw Stock</source>
         <translation>Simula mill-Istokk Raw</translation>
+    </message>
+    <message>
+        <source>Edit Pattern…</source>
+        <translation>Editja l-mudell tat-toolpath…</translation>
+    </message>
+    <message>
+        <source>It is the pattern&apos;s only operation: Delete the pattern instead</source>
+        <translation>Din hija l-unika operazzjoni tal-magni fil-mudell. Ħassar il-mudell minflok</translation>
+    </message>
+    <message>
+        <source>Only the pattern&apos;s first or last operation can leave it</source>
+        <translation>Biss l-ewwel jew l-aħħar operazzjoni tal-magni jistgħu jitneħħew minn mudell</translation>
+    </message>
+    <message>
+        <source>Remove from Pattern</source>
+        <translation>Neħħi mill-mudell toolpath</translation>
+    </message>
+    <message>
+        <source>Add to New Pattern</source>
+        <translation>Żid mal-mudell toolpath ġdid</translation>
+    </message>
+    <message>
+        <source>A lathe setup has no patterns</source>
+        <translation>Mudelli Toolpath mhumiex disponibbli għall-setups torn</translation>
     </message>
     <message>
         <source>It is the setup&apos;s first operation</source>
@@ -39944,6 +40506,24 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <source>Make Unselectable</source>
         <translation>Agħmel mhux selezzjonabbli</translation>
     </message>
+    <message numerus="yes">
+        <source>Ground %n Component(s)</source>
+        <translation>
+            <numerusform>Iffissa %n komponent</numerusform>
+            <numerusform>Iffissa %n komponenti</numerusform>
+            <numerusform>Iffissa %n komponent</numerusform>
+            <numerusform>Iffissa %n komponent</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Unground %n Component(s)</source>
+        <translation>
+            <numerusform>Neħħi l-iffissar ta’ %n komponent</numerusform>
+            <numerusform>Neħħi l-iffissar ta’ %n komponenti</numerusform>
+            <numerusform>Neħħi l-iffissar ta’ %n komponent</numerusform>
+            <numerusform>Neħħi l-iffissar ta’ %n komponent</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Delete Components</source>
         <translation>Ħassar Komponenti</translation>
@@ -40082,6 +40662,14 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Issettja fid-disinn marbut, li ma jistax jinfetaħ hawn</translation>
     </message>
     <message>
+        <source>1 linked component: its material is set in its linked design</source>
+        <translation>1 komponent marbut: il-materjal tiegħu huwa ssettjat fid-disinn marbut tiegħu</translation>
+    </message>
+    <message>
+        <source>%1 linked components: their materials are set in their linked designs</source>
+        <translation>%1 komponenti marbuta: il-materjali tagħhom huma ssettjati fid-disinji marbuta tagħhom</translation>
+    </message>
+    <message>
         <source>Assign to &amp;All</source>
         <translation>&amp;Assenja lil Kollha</translation>
     </message>
@@ -40211,6 +40799,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>Print orientation: %1</source>
         <translation>Orjentazzjoni tal-istampar: %1</translation>
+    </message>
+    <message>
+        <source>Grain along a chosen direction</source>
+        <translation>Ħbub tul direzzjoni magħżula</translation>
     </message>
     <message>
         <source>Appearance = %1</source>
@@ -40554,6 +41146,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <source>Preset: %1</source>
         <translation>Issettjat minn qabel: %1</translation>
     </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Ikklikkja fuqu bil-lemin u agħżel Ġib It-Toqob Miegħu.</translation>
+    </message>
     <message numerus="yes">
         <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
         <translation>
@@ -40633,6 +41229,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>%1: manual G-code, written as it is; neither simulated nor read back</source>
         <translation>%1: manwali G-kodiċi, miktub kif inhu; la simulati u lanqas jaqra lura</translation>
+    </message>
+    <message>
+        <source>Suppressed: its operations are cut once, where they are</source>
+        <translation>Disabled: l-operazzjonijiet magni run darba fil-pożizzjonijiet oriġinali tagħhom</translation>
     </message>
     <message>
         <source>toolpath up to date</source>
@@ -42495,6 +43095,14 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Aluminju 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Ram C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Ram C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastik (POM, najlon, PE)</translation>
     </message>
@@ -43196,6 +43804,34 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Sa 0.02 mm minn xulxin, b&apos;massimu ta&apos; erba&apos; miljun punt: jeħtieġ aktar memorja</translation>
     </message>
     <message>
+        <source>Stock Color</source>
+        <translation>Kulur tal-materjal mhux maħdum</translation>
+    </message>
+    <message>
+        <source>Comparison</source>
+        <translation>Tqabbil</translation>
+    </message>
+    <message>
+        <source>The stock against the part at every place: left, within the leftover stock, cut into the part</source>
+        <translation>Qabbel il-blank maħdum bil-mudell f&apos;kull punt biex juru materjal żejjed, materjal fi ħdan l-allowance, u qatgħat fil-parti</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Ħxuna</translation>
+    </message>
+    <message>
+        <source>At the end, the material left over the part by its thickness</source>
+        <translation>Uri l-ħxuna tal-materjal li jifdal fuq il-parti lesta</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <translation>Plain</translation>
+    </message>
+    <message>
+        <source>The stock in one color</source>
+        <translation>Uri l-biċċa tax-xogħol vojta f&apos;kulur wieħed</translation>
+    </message>
+    <message>
         <source>The tool tip in the work coordinates (mm)</source>
         <translation>Il-ponta għodda fil-koordinati tax-xogħol (mm)</translation>
     </message>
@@ -43232,6 +43868,54 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Magni:</translation>
     </message>
     <message>
+        <source> mm</source>
+        <translation> mm</translation>
+    </message>
+    <message>
+        <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
+        <translation>Il-ħxuna mistennija tal-materjal li jibqa’ fuq il-parti, pereżempju l-allowance speċifikat għall-magni mhux maħduma</translation>
+    </message>
+    <message>
+        <source>How far from the leftover stock still counts as within it</source>
+        <translation>Devjazzjoni permessa mill-ħxuna mistennija tal-materjal li jifdal</translation>
+    </message>
+    <message>
+        <source>Leftover Stock:</source>
+        <translation>Ħxuna ta’ materjal li għandha titħalla:</translation>
+    </message>
+    <message>
+        <source>Tolerance:</source>
+        <translation>Tolleranza:</translation>
+    </message>
+    <message>
+        <source>Stock to Model</source>
+        <translation>Distanza mill-blank għall-mudell</translation>
+    </message>
+    <message>
+        <source>Point at the stock: the shortest distance from there to the part (- cut into it)</source>
+        <translation>Il-punt fuq il-biċċa tax-xogħol vojta biex titkejjel l-iqsar distanza għall-parti. Valur negattiv jindika qatgħa fil-parti</translation>
+    </message>
+    <message>
+        <source>point at the stock</source>
+        <translation>punt fil-biċċa tax-xogħol vojta</translation>
+    </message>
+    <message>
+        <source>Frame Worst Leftover</source>
+        <translation>Zoom għall-akbar eċċess ta&apos; materjal</translation>
+    </message>
+    <message>
+        <source>Show the place with the most material left over the leftover stock</source>
+        <translation>Uri fejn il-materjal li jifdal jaqbeż l-allowance tal-magni bl-aktar</translation>
+    </message>
+    <message>
+        <source>Frame Worst Gouge</source>
+        <translation>Zoom għall-qtugħ profond mhux mixtieqa</translation>
+    </message>
+    <message>
+        <source>Show the place cut deepest into the part</source>
+        <translation>Uri l-qatgħa aktar profonda fil-parti lesta</translation>
+    </message>
+    <message>
         <source>Simulate: %1</source>
         <translation>Jissimulaw: %1</translation>
     </message>
@@ -43250,6 +43934,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>The problems the simulation found: choose one to go there</source>
         <translation>Il-problemi li sabet is-simulazzjoni: agħżel wieħed biex tmur hemm</translation>
+    </message>
+    <message>
+        <source>✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine&apos;s limits.</source>
+        <translation>✓ L-ebda problemi: l-ebda qatgħat fil-parti lesta, l-ebda movimenti mgħaġġla fil-blank, id-detentur u l-magħżel huma ċari tal-blank u l-limiti tal-magna huma rispettati.</translation>
     </message>
     <message>
         <source>Not shown yet for lathe setups</source>
@@ -43274,6 +43962,14 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>cut into the part</source>
         <translation>maqtugħa fil-parti</translation>
+    </message>
+    <message>
+        <source>(the operations&apos; Stock to Leave)</source>
+        <translation>(l-allowance tal-magni speċifikata għall-operazzjonijiet)</translation>
+    </message>
+    <message>
+        <source>(the operations leave different stock: type what you expect)</source>
+        <translation>(l-operazzjonijiet għandhom allowances tal-magni differenti: daħħal il-valur mistenni)</translation>
     </message>
 </context>
 <context>
@@ -44915,6 +45611,14 @@ Click: %2</translation>
     <message>
         <source>Shows or hides %1</source>
         <translation>Uri jew jaħbi %1</translation>
+    </message>
+    <message>
+        <source>Make Default</source>
+        <translation>Agħmel default</translation>
+    </message>
+    <message>
+        <source>Back to Built-in Default</source>
+        <translation>Ir-restawr default tal-fabbrika</translation>
     </message>
     <message numerus="yes">
         <source>and %n more</source>
@@ -48236,6 +48940,10 @@ Click: %2</translation>
         <translation>Dettalji tal-Importazzjoni</translation>
     </message>
     <message>
+        <source>Details</source>
+        <translation>Dettalji</translation>
+    </message>
+    <message>
         <source>&amp;Copy</source>
         <translation>&amp;Kopja</translation>
     </message>
@@ -50269,6 +50977,11 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Kmand</translation>
     </message>
     <message>
+        <source>Component</source>
+        <comment>selection card: the selected components&apos; row</comment>
+        <translation>Komponent</translation>
+    </message>
+    <message>
         <source>the design is open read-only</source>
         <translation>id-disinn huwa miftuħ għall-qari biss</translation>
     </message>
@@ -51467,8 +52180,8 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>X u Y: iċċekkja l-valuri.</translation>
     </message>
     <message>
-        <source>A decal goes on a planar, cylindrical or conical face.</source>
-        <translation>A decal tmur fuq faċċata planar, ċilindriċi jew koniku.</translation>
+        <source>A decal goes on a planar, cylindrical or conical face, or one that unrolls flat.</source>
+        <translation>Dekorazzjoni tmur fuq faċċata ċatta, ċilindrika jew konika, jew waħda li tinfirex ċatta.</translation>
     </message>
     <message>
         <source>Select a face.</source>
@@ -53174,6 +53887,30 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Pick x&apos;għandek tnaqqas: faċċati, profili sketch, truf jew kurvi sketch.</translation>
     </message>
     <message>
+        <source>Dwelling Period</source>
+        <translation>Ħin ta’ waqfien</translation>
+    </message>
+    <message>
+        <source>Pecking Depth Reduction</source>
+        <translation>Tnaqqis fil-fond ta’ kull pass tat-tħaffir</translation>
+    </message>
+    <message>
+        <source>Minimum Pecking Depth</source>
+        <translation>Fond minimu tal-pass tat-tħaffir</translation>
+    </message>
+    <message>
+        <source>Break-Through Depth</source>
+        <translation>Fond lil hinn mill-qiegħ tat-toqba</translation>
+    </message>
+    <message>
+        <source>Minimum Diameter</source>
+        <translation>Dijametru minimu</translation>
+    </message>
+    <message>
+        <source>Maximum Diameter</source>
+        <translation>Dijametru massimu</translation>
+    </message>
+    <message>
         <source>Top</source>
         <translation>Fuq</translation>
     </message>
@@ -53204,6 +53941,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>Retract Height</source>
         <translation>Irtira l-għoli</translation>
+    </message>
+    <message>
+        <source>Feed Height</source>
+        <translation>Għoli tal-avvanz</translation>
     </message>
     <message>
         <source>Spindle Speed (rpm)</source>
@@ -53406,6 +54147,14 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Aluminju 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Ram C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Ram C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastik (POM, najlon, PE)</translation>
     </message>
@@ -53488,6 +54237,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>Auto: the clearance height</source>
         <translation>Auto: l-għoli tal-clearance</translation>
+    </message>
+    <message>
+        <source>Auto: the retract height</source>
+        <translation>Awtomatiku: għodda irtirar għoli</translation>
     </message>
     <message>
         <source>Auto: the depth of the picks</source>
@@ -53642,6 +54395,22 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Blokk G30</translation>
     </message>
     <message>
+        <source>Before the first tool change, like G53 G0 Z0; empty: the safe height</source>
+        <translation>Qabel l-ewwel bidla tal-għodda, pereżempju G53 G0 Z0. Ħalli vojta biex tuża l-għoli sikur</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Iddiżattivat</translation>
+    </message>
+    <message>
+        <source>No move before the first tool change, not even to the safe height</source>
+        <translation>L-ebda moviment qabel l-ewwel bidla tal-għodda, anki sal-għoli sikur</translation>
+    </message>
+    <message>
+        <source>First move up</source>
+        <translation>Moviment inizjali ’l fuq</translation>
+    </message>
+    <message>
         <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
         <translation>Il-linji ta&apos; bidla mill-changer tal-kontrollur: {tool}, {name}</translation>
     </message>
@@ -53660,6 +54429,22 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>Next tool</source>
         <translation>L-għodda li jmiss</translation>
+    </message>
+    <message>
+        <source>The tool length offset after a change: {tool}, {length}, {clearance}</source>
+        <translation>Il-korrezzjoni tat-tul tal-għodda wara bidla: {tool}, {length}, {clearance}</translation>
+    </message>
+    <message>
+        <source>Tool length offset</source>
+        <translation>Korrezzjoni tat-tul tal-għodda</translation>
+    </message>
+    <message>
+        <source>{clearance} in millimeters; the first tool goes across at it. Empty: none</source>
+        <translation>{clearance} f’millimetri; l-ewwel għodda tgħaddi f’dan l-għoli. Vojt: xejn</translation>
+    </message>
+    <message>
+        <source>Length offset height</source>
+        <translation>Għoli tal-korrezzjoni tat-tul</translation>
     </message>
     <message>
         <source>None</source>
@@ -53912,6 +54697,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
         <translation>Il-post huwa kopja: l-aġġornamenti ta&apos; MitCad ma jibdlux dak li jikteb.Valuri fil-parentesi huma mimlija kif il-programm huwa miktub;linja fil-parents hija kumment.</translation>
+    </message>
+    <message>
+        <source>Type the length offset height as a number in millimeters.</source>
+        <translation>Ittajpja l-għoli tal-korrezzjoni tat-tul bħala numru f’millimetri.</translation>
     </message>
     <message>
         <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
@@ -54342,12 +55131,52 @@ Isem:</translation>
         <translation>Kaxxa %1</translation>
     </message>
     <message>
-        <source>G-code of your own between the operations, such as pulling the bar after parting off</source>
-        <translation>G-kodiċi tiegħek stess bejn l-operazzjonijiet, bħall-ġbid tal-bar wara t-tqassim off</translation>
+        <source>G-code of your own between operations: a stop to move a clamp, a bar pull on a lathe</source>
+        <translation>Daħħal custom G-code bejn l-operazzjonijiet, pereżempju waqfa biex timxi morsa jew bar pull fuq torn</translation>
     </message>
     <message>
-        <source>Manual code: not simulated, not read back. Before it the program stops the coolant and the spindle and takes the tool to its change position; after it the program sets the modes, the work offset, the next tool and its spindle again.</source>
-        <translation>Kodiċi manwali: mhux simulati, ma jinqara lura.Qabel dan il-programm tieqaf l-coolant u l-magħżel u tieħu l-għodda għall-pożizzjoni bidla tagħha; wara li l-programm jistabbilixxi l-modi, l-offset tax-xogħol, l-għodod li jmiss u l-Magħżel tiegħu mill-ġdid.</translation>
+        <source>Manual code: not simulated, not read back. Before it the program stops the coolant and the spindle and takes the tool clear (to its change position on a lathe, to the safe height on a mill); after it the program sets the modes, the work offset, the next tool and its spindle again.</source>
+        <translation>Il-kodiċi manwali la huwa simulat u lanqas jinqara lura. Qabel dan il-blokk, il-programm iwaqqaf it-tkessiħ u l-magħżel u jirtira l-għodda għall-pożizzjoni tal-bidla tagħha fuq torn jew l-għoli sikur tagħha fuq magna tat-tħin. Wara l-blokk jistabbilixxi l-modi, ix-xogħol offset, għodda li jmiss u magħżel mill-ġdid.</translation>
+    </message>
+    <message>
+        <source>Where the tool lifts between cuts (rapids end here without a Feed Height); empty: just above the top</source>
+        <translation>L-għoli li fih l-għodda tiġbed lura bejn il-qtugħ. Il-movimenti mgħaġġla jintemmu hawn jekk ma jkunx stabbilit għoli ta’ alimentazzjoni. Ħalli vojt biex tirtira ftit &apos;il fuq mill-wiċċ ta&apos; fuq</translation>
+    </message>
+    <message>
+        <source>Rapids end here, then the tool feeds; between the top and the Retract Height; empty: Retract Height</source>
+        <translation>L-għoli fejn jintemm il-moviment mgħaġġel u l-għodda tibda tforni. Issettjaha bejn is-superfiċje ta’ fuq u l-għoli tal-irtirar. Ħalli vojta biex tuża l-għolqien tar-ritorn</translation>
+    </message>
+    <message>
+        <source>Cycle Type</source>
+        <translation>Tip taċ-Ċiklu</translation>
+    </message>
+    <message>
+        <source>Auto: spot drill spots; others by depth: 1 x dia. in one go, 4 x chip breaking, deeper full retract</source>
+        <translation>Awtomatiku: trapan taċ-ċentrar jagħmel toqba taċ-ċentrar. Bi trapani oħra, sa 1 dijametru uża pass wieħed, sa 4 dijametri kisser il-laqx, u għal aktar fond irtira t-trapan għalkollox</translation>
+    </message>
+    <message>
+        <source>Seconds at the bottom of each hole (G82); needed for Counterboring</source>
+        <translation>Pause fil-qiegħ ta&apos; kull toqba f&apos;sekondi (G82). Meħtieġa għall counterboring</translation>
+    </message>
+    <message>
+        <source>Each peck after the first this much shorter; the pecks are then written as moves, not as a cycle</source>
+        <translation>Aqsar kull inkrement tat-tħaffir wara l-ewwel b&apos;dan l-ammont. Il-programm jikteb movimenti individwali minflok ċiklu fil-laned</translation>
+    </message>
+    <message>
+        <source>The reduced pecks never get shorter than this</source>
+        <translation>Il-fond ta’ kull inkrement tat-tħaffir ma jistax jaqa’ taħt dan il-valur</translation>
+    </message>
+    <message>
+        <source>Drill Tip Through Bottom</source>
+        <translation>Għaddi l-ponta tat-trapan minn ġol-qiegħ</translation>
+    </message>
+    <message>
+        <source>Goes deeper by the drill&apos;s point length, so the full diameter comes through the bottom</source>
+        <translation>Żid it-tul tal-ponta tat-tħaffir sabiex id-dijametru sħiħ jgħaddi mill-qiegħ</translation>
+    </message>
+    <message>
+        <source>How much further below the bottom the full diameter goes</source>
+        <translation>Distanza addizzjonali tad-dijametru drill sħiħa testendi lil hinn mill-qiegħ</translation>
     </message>
     <message>
         <source>This setup cannot be machined yet: %1</source>
@@ -54460,6 +55289,46 @@ Isem:</translation>
     <message>
         <source>On the main spindle after the sub-spindle&apos;s operations: Generate refuses it.</source>
         <translation>Fuq il-magħżel prinċipali wara l-operazzjonijiet sub-magħżul: Iġġenera jirrifjuta lilu.</translation>
+    </message>
+    <message>
+        <source>Selection Mode</source>
+        <translation>Modalità ta&apos; l-għażla</translation>
+    </message>
+    <message>
+        <source>Selected Holes: the picks; Same Diameter: as wide as a picked hole; Diameter Range: Min to Max</source>
+        <translation>Toqob magħżula: uża l-għażla. L-istess dijametru: uża d-dijametru ta&apos; toqba magħżula. Firxa tad-dijametru: użi l-minimu u l-massimu</translation>
+    </message>
+    <message>
+        <source>The smallest hole taken (its narrowest step); empty: no smallest</source>
+        <translation>Id-dijametru minimu tat-toqba, imkejjel fl-iżjed stadju strett tiegħu. Ħalli vojta jekk ma jkun hemm l-ebda limitu aktar baxx</translation>
+    </message>
+    <message>
+        <source>The largest hole taken (its narrowest step); empty: no largest</source>
+        <translation>Dijametru massimu tat-toqba, imkejjel fl-iżjed stadju dgħajjef tiegħu. Ħalli vojt jekk m’hemm l-ebda limitu ta’ fuq</translation>
+    </message>
+    <message>
+        <source>Only Same Hole Depth</source>
+        <translation>Biss l-istess toqba fond</translation>
+    </message>
+    <message>
+        <source>Only holes as deep as a picked one</source>
+        <translation>Biss toqob fil-fond bħal wieħed miġbura</translation>
+    </message>
+    <message>
+        <source>Only Same Z Top Height</source>
+        <translation>Match top Z għoli biss</translation>
+    </message>
+    <message>
+        <source>Only holes whose top is level with a picked one&apos;s</source>
+        <translation>Toqob biss bl-istess elevazzjoni ta&apos; fuq bħal toqba magħżula</translation>
+    </message>
+    <message>
+        <source>Include Partial Holes</source>
+        <translation>Jinkludu Toqob parzjali</translation>
+    </message>
+    <message>
+        <source>Also holes cut open at an edge (not a whole circle)</source>
+        <translation>Jinkludu toqob miftuħa fit-tarf li l-parti trasversali ċirkolari tagħhom ma tkunx kompluta</translation>
     </message>
     <message>
         <source>Stock Contours</source>
@@ -54636,10 +55505,6 @@ Isem:</translation>
     <message>
         <source>Where the tool travels between cuts; empty: the setup&apos;s safe height</source>
         <translation>Fejn l-għodda tivvjaġġa bejn qatgħat; vojta: l-għoli sikur tal-installazzjoni</translation>
-    </message>
-    <message>
-        <source>Where rapids end before a cut; empty: a little above the top</source>
-        <translation>Fejn il-veloċitajiet tal-ilma jispiċċaw qabel ma jinqatgħu; vojta: ftit ’il fuq mill-quċċata</translation>
     </message>
     <message>
         <source>Feeds and speeds</source>
@@ -54942,16 +55807,8 @@ Isem:</translation>
         <translation>Diversi bwiet maqtugħa livell b&apos;livell; off: kull but għall-qiegħ tagħha qabel l-ieħor</translation>
     </message>
     <message>
-        <source>Peck Drilling</source>
-        <translation>Peck tat-tħaffir</translation>
-    </message>
-    <message>
         <source>Drilling</source>
         <translation>It-tħaffir</translation>
-    </message>
-    <message>
-        <source>Back out to clear the chips after each step down</source>
-        <translation>Lura barra biex jitneħħew ċipep wara kull pass isfel</translation>
     </message>
     <message>
         <source>Canned Cycle</source>
@@ -55361,6 +56218,82 @@ Isem:</translation>
     <message>
         <source>The toolpaths changed: Simulate again to play them.</source>
         <translation>Il toolpaths mibdula: Simula mill-ġdid biex tilgħab minnhom.</translation>
+    </message>
+    <message>
+        <source>more than the leftover left</source>
+        <translation>aktar materjal mill-allowance tal-magni</translation>
+    </message>
+    <message>
+        <source>within the leftover</source>
+        <translation>fi ħdan il-konċessjoni tal-magni</translation>
+    </message>
+    <message>
+        <source>less left than the leftover</source>
+        <translation>inqas materjal mill-allowance tal-magni</translation>
+    </message>
+    <message>
+        <source>cut into the part</source>
+        <translation>maqtugħa fil-parti</translation>
+    </message>
+    <message>
+        <source>not judged (under an overhang)</source>
+        <translation>mhux stmata (taħt overhang)</translation>
+    </message>
+    <message>
+        <source>point at the stock</source>
+        <translation>punt fil-biċċa tax-xogħol vojta</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>l-ebda materjal</translation>
+    </message>
+    <message>
+        <source>more than %1</source>
+        <translation>aktar minn %1</translation>
+    </message>
+    <message>
+        <source>-%1 (cut into the part)</source>
+        <translation>-%1 (qatgħa fil-parti lesta)</translation>
+    </message>
+    <message>
+        <source>+%1</source>
+        <translation>+%1</translation>
+    </message>
+    <message>
+        <source>Compared with the part, Leftover Stock %1 ± %2:</source>
+        <translation>Meta mqabbel mal-parti lesta, allowance magni %1 ± %2:</translation>
+    </message>
+    <message>
+        <source>more than %1 left in places.</source>
+        <translation>aktar minn %1 tal-materjal jibqa f&apos;xi oqsma.</translation>
+    </message>
+    <message>
+        <source>up to %1 left.</source>
+        <translation>sa %1 ta’ fdalijiet materjali.</translation>
+    </message>
+    <message>
+        <source>nothing more than the leftover left.</source>
+        <translation>l-ebda materjal jibqa’ lil hinn mill-konċessjoni tal-magni.</translation>
+    </message>
+    <message>
+        <source>No cut into the part.</source>
+        <translation>L-ebda qatgħat fil-parti lesta.</translation>
+    </message>
+    <message>
+        <source>Less left than the leftover in places: down to %1.</source>
+        <translation>Xi żoni għandhom anqas materjal mill-allowance tal-magni: kemmxejn daqs %1.</translation>
+    </message>
+    <message>
+        <source>%1 mm² under overhangs not judged.</source>
+        <translation>%1 mm² taħt overhangs ma ġewx evalwati.</translation>
+    </message>
+    <message>
+        <source>Accuracy ±%1.</source>
+        <translation>Preċiżjoni ±%1.</translation>
+    </message>
+    <message>
+        <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
+        <translation>Ir-riżoluzzjoni blank simulati hija baxxa wisq għal din it-tolleranza. Agħżel Display ▸ Blank Dettall ▸ Fine u tmexxi s-simulazzjoni mill-ġdid.</translation>
     </message>
     <message>
         <source>Add a setup on a router first: New Setup with a milling machine.</source>
@@ -58250,6 +59183,14 @@ Idaħħal id-disinn issejvjat.</translation>
         <translation>L-angolu huwa bejn 0.5° u 90°.</translation>
     </message>
     <message>
+        <source>Send Details</source>
+        <translation>Dettalji tal-Bgħit</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Twissijiet</translation>
+    </message>
+    <message>
         <source>3D Print</source>
         <translation>Stampar 3D</translation>
     </message>
@@ -59555,6 +60496,131 @@ Delete all the same? Those changes are lost.</source>
         <source>%1 has a high-resolution texture at %2 on the internet (%3 to download). MitCad keeps it on this computer and in the design. Fetch it? This allows texture sources on the internet; Preferences, Textures changes this later.</source>
         <translation>%1 għandu nisġa b&apos;riżoluzzjoni għolja f&apos;%2 fuq l-internet (%3 biex titniżżel). MitCad iżommha fuq dan il-kompjuter u fid-disinn. Tġibha? Dan jippermetti sorsi ta&apos; nisġiet fuq l-internet; Preferenzi, Nisġa jbiddel dan aktar tard.</translation>
     </message>
+    <message>
+        <source>Select operations of a milling setup in the Browser (none in a pattern), then New Pattern.</source>
+        <translation>Fil-browser, jagħżlu operazzjonijiet tħin li huma barra kwalunkwe mudell toolpath. Imbagħad agħżel Pattern New.</translation>
+    </message>
+    <message>
+        <source>%1: give a whole number of copies, 1 or more.</source>
+        <translation>%1: jagħtu numru sħiħ ta&apos; kopji, 1 jew aktar.</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
+        <translation>%1: daħħal distanza pożittiva jew ħalliha vojta biex tuża d-dimensjoni vojta flimkien ma’ 10 mm.</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>Kwantità</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Spazjar</translation>
+    </message>
+    <message>
+        <source>Quantity 2</source>
+        <translation>Kwantità 2</translation>
+    </message>
+    <message>
+        <source>Spacing 2</source>
+        <translation>Spazjar 2</translation>
+    </message>
+    <message>
+        <source>New Pattern</source>
+        <translation>Mudell ġdid tat-toolpath</translation>
+    </message>
+    <message>
+        <source>Cuts operations again at more places: several parts from one program</source>
+        <translation>Irrepeti l-operazzjonijiet tal-magni f&apos;pożizzjonijiet multipli biex tagħmel diversi partijiet bi programm wieħed</translation>
+    </message>
+    <message>
+        <source>Operations outside the pattern cut the first part only.</source>
+        <translation>Operazzjonijiet barra l-magna tal-mudell toolpath biss l-ewwel parti.</translation>
+    </message>
+    <message>
+        <source>Empty: Pattern</source>
+        <translation>Isem default: Pattern</translation>
+    </message>
+    <message>
+        <source>Direction 1</source>
+        <translation>Direzzjoni 1</translation>
+    </message>
+    <message>
+        <source>Along the setup&apos;s work X or Y</source>
+        <translation>Matul l-assi X jew Y tas-sistema ta’ koordinati tax-xogħol</translation>
+    </message>
+    <message>
+        <source>How many copies along it, the operations where they are counted as the first</source>
+        <translation>Numru ta’ kopji f’din id-direzzjoni. L-operazzjonijiet oriġinali tal-magni jgħoddu bħala l-ewwel kopja</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
+        <translation>Distanza bejn il-kopji. Ħalli vojta biex tuża d-dimensjoni vojta tul dan l-assi flimkien ma’ 10 mm</translation>
+    </message>
+    <message>
+        <source>Second Direction</source>
+        <translation>It-Tieni Direzzjoni</translation>
+    </message>
+    <message>
+        <source>Copies along a second direction too: a grid of parts</source>
+        <translation>Irrepeti fit-tieni direzzjoni biex toħloq grilja tal-partijiet</translation>
+    </message>
+    <message>
+        <source>Direction 2</source>
+        <translation>Direzzjoni 2</translation>
+    </message>
+    <message>
+        <source>Operation Order</source>
+        <translation>Sekwenza ta’ operazzjonijiet tal-magni</translation>
+    </message>
+    <message>
+        <source>By operation: each on all copies, then the next; Preserve: copy by copy; By tool: grouped by tool</source>
+        <translation>Permezz ta&apos; operazzjoni: twettaq kull operazzjoni fuq il-kopji kollha qabel l-operazzjoni li jmiss. Żomm ordni: magna kull kopja fl-ordni. Permezz tal-għodda: grupp permezz tat-tqattigħ għodda</translation>
+    </message>
+    <message>
+        <source>Skipped Copies</source>
+        <translation>Kopji maqbuża</translation>
+    </message>
+    <message>
+        <source>Copies not cut, by number (like 3, 5): numbered along Direction 1, row by row along Direction 2</source>
+        <translation>Numri ta’ kopji li għandhom jinqabżu, bħal 3, 5. Il-kopji huma nnumerati tul id-direzzjoni 1, ringiela b’rinjela tul id-direttorju 2</translation>
+    </message>
+    <message>
+        <source>Work Offset per Copy</source>
+        <translation>Offset tal-koordinati tax-xogħol għal kull kopja</translation>
+    </message>
+    <message>
+        <source>Each copy in its own work offset (G55, G56 …) with the first copy&apos;s coordinates</source>
+        <translation>Uża offset tax-xogħol separat għal kull kopja (G55, G56…) u żżomm il-koordinati tal-ewwel kopja</translation>
+    </message>
+    <message>
+        <source>Copies the selected components for a Paste in this design or another open one</source>
+        <translation>Jikkopja l-komponenti magħżula għal Waħħal f’dan id-disinn jew f’ieħor miftuħ</translation>
+    </message>
+    <message>
+        <source>Assigns a material to the selected components&apos; bodies</source>
+        <translation>Jassenja materjal lill-korpi tal-komponenti magħżula</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <comment>assembly: fix an occurrence in place</comment>
+        <translation>Iffissa</translation>
+    </message>
+    <message>
+        <source>Fixes the selected components in place</source>
+        <translation>Jiffissa l-komponenti magħżula f’posthom</translation>
+    </message>
+    <message>
+        <source>Unground</source>
+        <translation>Neħħi l-iffissar</translation>
+    </message>
+    <message>
+        <source>Lets the selected components move again</source>
+        <translation>Iħalli l-komponenti magħżula jiċċaqalqu mill-ġdid</translation>
+    </message>
+    <message>
+        <source>Whether the view picks the selected components; off, it passes them by</source>
+        <translation>Jekk mixgħul, il-veduta tagħżel il-komponenti magħżula; jekk mitfi, tgħaddi minn fuqhom</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -59901,6 +60967,30 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Choose Bodies… lets you pick which bodies get it.</source>
         <translation>Agħżel Korpi... iħallik tagħżel liema korpi tikseb dan.</translation>
+    </message>
+    <message>
+        <source>The bodies of the selected components are made of different materials.</source>
+        <translation>Il-korpi tal-komponenti magħżula huma magħmula minn materjali differenti.</translation>
+    </message>
+    <message>
+        <source>A material binding drives bodies of the selected components.</source>
+        <translation>Rabta ta&apos; materjal tikkontrolla korpi tal-komponenti magħżula.</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 f&apos;%2</translation>
+    </message>
+    <message>
+        <source>1 more</source>
+        <translation>1 oħra</translation>
+    </message>
+    <message>
+        <source>%1 more</source>
+        <translation>%1 oħra</translation>
+    </message>
+    <message>
+        <source>Bodies: %1.</source>
+        <translation>Korpi: %1.</translation>
     </message>
 </context>
 <context>
@@ -60390,6 +61480,14 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     <message>
         <source>(put right)</source>
         <translation>(poġġi fuq il-lemin)</translation>
+    </message>
+    <message>
+        <source>Details…</source>
+        <translation>Dettalji…</translation>
+    </message>
+    <message>
+        <source>Click to see the details.</source>
+        <translation>Ikklikkja biex tara d-dettalji.</translation>
     </message>
     <message>
         <source>Click to select the feature.</source>
@@ -64185,6 +65283,33 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::ReleaseNotesWindow</name>
+    <message>
+        <source>Release Notes Since %1</source>
+        <translation>Noti tar-Rilaxx Minn %1</translation>
+    </message>
+    <message>
+        <source>MitCad %1</source>
+        <translation>MitCad %1</translation>
+    </message>
+    <message>
+        <source>Released %1</source>
+        <translation>Rilaxxat %1</translation>
+    </message>
+    <message>
+        <source>Release page</source>
+        <translation>Paġna tar-rilaxx</translation>
+    </message>
+    <message>
+        <source>No notes were written for this release.</source>
+        <translation>Ma nkitbu l-ebda noti għal dan ir-rilaxx.</translation>
+    </message>
+    <message>
+        <source>Older releases are on the releases page</source>
+        <translation>Rilaxxi eqdem jinsabu fil-paġna tar-rilaxxi</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::RemoteController</name>
     <message>
         <source>Sync</source>
@@ -66229,6 +67354,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
             <numerusform>Dawn ir-referenzi (%n) ma sabux qbil. Il-karatteristiċi tagħhom jibqgħu mmarkati maqsuma sakemm tingħatalhom ġeometrija ġdida.</numerusform>
             <numerusform>Dawn ir-referenzi (%n) ma sabux qbil. Il-karatteristiċi tagħhom jibqgħu mmarkati maqsuma sakemm tingħatalhom ġeometrija ġdida.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: OK asks for the face it lies on and its mount holes, then replaces it and cuts its holes again.</source>
+        <translation>%1 m’għandux setup tal-muntatura: OK jitlob il-wiċċ li jinsab fuqu u t-toqob tal-muntatura tiegħu, imbagħad jissostitwixxih u jaqta’ t-toqob tiegħu mill-ġdid.</translation>
     </message>
 </context>
 <context>
@@ -69861,8 +70990,8 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Noti ta&amp;r-Rilaxx</translation>
     </message>
     <message>
-        <source>Opens the release&apos;s page</source>
-        <translation>Jiftaħ il-paġna tar-rilaxx</translation>
+        <source>Shows what changed in the releases since this version</source>
+        <translation>Juri x&apos;inbidel fir-rilaxxi minn din il-verżjoni</translation>
     </message>
     <message>
         <source>&amp;Install</source>
@@ -70865,6 +71994,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Lista ta&apos; toolbars, kuntest, barra tan-navigazzjoni u listi tal-paġni</translation>
     </message>
     <message>
+        <source>&amp;Hold Ctrl to hide the preview</source>
+        <translation>Żomm &amp;Ctrl biex taħbi l-previżjoni</translation>
+    </message>
+    <message>
+        <source>In a command, Ctrl held alone hides the preview until Ctrl is released</source>
+        <translation>F’kmand, Ctrl miżmum waħdu jaħbi l-previżjoni sakemm jinħeles Ctrl</translation>
+    </message>
+    <message>
         <source>Show the v&amp;ersion in the view</source>
         <translation>Uri l-v&amp;erżjoni fil-vista</translation>
     </message>
@@ -71179,6 +72316,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Projected geometry follows its source when the design changes</source>
         <translation>Il-ġeometrija pproġettata ssegwi s-sors tagħha meta d-disinn jinbidel</translation>
+    </message>
+    <message>
+        <source>Add constra&amp;ints while drawing</source>
+        <translation>Żid ir-restrizz&amp;jonijiet waqt it-tpinġija</translation>
+    </message>
+    <message>
+        <source>Drawing tools add the constraints that their snaps and inferences show</source>
+        <translation>L-għodod tat-tpinġija jżidu r-restrizzjonijiet li juru t-tqabbid u d-deduzzjonijiet tagħhom</translation>
     </message>
     <message>
         <source>Assembly</source>
@@ -71927,6 +73072,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Shows a pen as the 3D view&apos;s pointer while a sketch is edited; off, the arrow</source>
         <translation>Uri pinna bħala l-pointer tal-vista 3D waqt li skeċċ ikun qed jiġi editjat; mitfi, il-vleġġa</translation>
+    </message>
+    <message>
+        <source>Sketch precision cross</source>
+        <translation>Salib tal-preċiżjoni fl-iskeċċ</translation>
+    </message>
+    <message>
+        <source>Shows a precision cross as the pointer of a running sketch tool; off, the arrow</source>
+        <translation>Juri salib tal-preċiżjoni bħala l-pointer ta&apos; għodda tal-iskeċċ li taħdem; mitfi: vleġġa</translation>
     </message>
     <message>
         <source>Al&amp;ways show corners in drawings</source>
@@ -73367,6 +74520,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 trid tiddaħħal il-bord taċ-ċirkwit %2.</translation>
     </message>
     <message>
+        <source>%1 wants to import %2 into the design.</source>
+        <translation>%1 jrid jimporta %2 fid-disinn.</translation>
+    </message>
+    <message>
         <source>%1 wants to make a new design beside this one.</source>
         <translation>%1 trid tagħmel disinn ġdid ħdejn dan wieħed.</translation>
     </message>
@@ -74567,6 +75724,130 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <source>Start</source>
         <translation>Bidu</translation>
     </message>
+    <message>
+        <source> and </source>
+        <translation> u </translation>
+    </message>
+    <message>
+        <source>No holes found</source>
+        <translation>L-ebda toqob ma nstabu</translation>
+    </message>
+    <message>
+        <source>No more holes found: %1 picked, %2</source>
+        <translation>L-ebda toqob aktar misjuba: %1 magħżula, %2</translation>
+    </message>
+    <message>
+        <source>1 hole</source>
+        <translation>1 toqba</translation>
+    </message>
+    <message>
+        <source>%1 holes</source>
+        <translation>%1 toqba</translation>
+    </message>
+    <message>
+        <source>%1 found: %2</source>
+        <translation>%1 misjuba: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2 picked, %3 found, %4</source>
+        <translation>%1: %2 magħżula, %3 misjuba, %4</translation>
+    </message>
+    <message>
+        <source>%1 × %2 copies</source>
+        <translation>%1 × %2 kopja</translation>
+    </message>
+    <message>
+        <source>%1 along %2 and %3 along %4</source>
+        <translation>%1 fid-direzzjoni %2 u %3 fid-direzzjonijiet %4</translation>
+    </message>
+    <message>
+        <source>1 copy</source>
+        <translation>Kopja 1</translation>
+    </message>
+    <message>
+        <source>%1 copies</source>
+        <translation>%1 kopja</translation>
+    </message>
+    <message>
+        <source>%1 apart along %2</source>
+        <translation>spazjar %1 fid-direzzjoni %2</translation>
+    </message>
+    <message>
+        <source>preserve order</source>
+        <translation>jippreserva ordni</translation>
+    </message>
+    <message>
+        <source>order by tool</source>
+        <translation>sort b&apos;għodda tat-tqattigħ</translation>
+    </message>
+    <message>
+        <source>order by operation</source>
+        <translation>sort skond l-operazzjoni magni</translation>
+    </message>
+    <message>
+        <source>copy %1 skipped</source>
+        <translation>kopja %1 maqbuża</translation>
+    </message>
+    <message>
+        <source>copies %1 skipped</source>
+        <translation>kopji %1 maqbuża</translation>
+    </message>
+    <message>
+        <source>a work offset each</source>
+        <translation>offset tal-koordinati tax-xogħol separat għal kull kopja</translation>
+    </message>
+    <message>
+        <source>Skipped Copies: give copy numbers, like 3, 5 (copy 1 is the operations where they are).</source>
+        <translation>Enter in-numri tal-kopji li jaqbżu, per eżempju 3, 5. kopja 1 tirrappreżenta l-operazzjonijiet fil-post oriġinali tagħhom.</translation>
+    </message>
+    <message>
+        <source>1 tool change</source>
+        <translation>1 bidla għodda</translation>
+    </message>
+    <message>
+        <source>%1 tool changes</source>
+        <translation>%1 bidliet fl-għodda</translation>
+    </message>
+    <message>
+        <source>Sorted by tool: %1, was %2.</source>
+        <translation>Issortjat mill-għodda: %1, kien %2.</translation>
+    </message>
+    <message>
+        <source>The operations are in tool order already: %1.</source>
+        <translation>L-operazzjonijiet huma fl-ordni għodda diġà: %1.</translation>
+    </message>
+    <message>
+        <source>Nothing could move: %1.</source>
+        <translation>L-ebda operazzjoni ma setgħet tiġi ordnata mill-ġdid: %1.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: it is a rest machining of it.</source>
+        <translation>%1 jibqa wara %2 minħabba li magni l-materjal jitħalla minn dik l-operazzjoni.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past the manual G-code after it.</source>
+        <translation>%1 jibqa&apos; wara %2 minħabba li l-ebda operazzjoni ma tista&apos; timxi lil hinn mill-manwal sussegwenti G-code.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past a suppressed operation.</source>
+        <translation>%1 jibqa wara %2 għaliex l-ebda operazzjoni jistgħu jiċċaqilqu aktar minn operazzjoni b&apos;diżabilità.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past a rest machining of the previous operations.</source>
+        <translation>%1 jibqa wara %2 għaliex l-ebda operazzjoni jistgħu jimxu aktar minn operazzjoni li magni materjal tħalla mill-operazzjonijiet preċedenti.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: it cuts where %2 cuts.</source>
+        <translation>%1 jibqa&apos; wara %2 għax jaqta&apos; fl-istess post bħal %2.</translation>
+    </message>
+    <message>
+        <source>1 more operation is kept apart from its tool.</source>
+        <translation>1 operazzjoni addizzjonali ma tistax tiġi raggruppata ma’ operazzjonijiet oħra bl-użu tal-għodda tagħha.</translation>
+    </message>
+    <message>
+        <source>%1 more operations are kept apart from their tools.</source>
+        <translation>%1 operazzjonijiet addizzjonali ma jistgħux jiġu raggruppati ma operazzjonijiet oħra bl-użu tal-għodod tagħhom.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -75070,12 +76351,28 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Intersezzjoni tal-Estensjoni tax-xifer</translation>
     </message>
     <message>
+        <source>End of Center Mark</source>
+        <translation>It-tmiem tal-Marka taċ-Ċentru</translation>
+    </message>
+    <message>
+        <source>End of Centerline</source>
+        <translation>It-tmiem tal-Linja taċ-ċentru</translation>
+    </message>
+    <message>
         <source>Seam of %1</source>
         <translation>Ħjata ta’ %1</translation>
     </message>
     <message>
         <source>Seam point of %1</source>
         <translation>Punt tal-ħjata ta’ %1</translation>
+    </message>
+    <message>
+        <source>Tangent near point of %1</source>
+        <translation>Viċin il-punt tanġenzjali ta’ %1</translation>
+    </message>
+    <message>
+        <source>Tangent far point of %1</source>
+        <translation>Punt tanġenzjali &apos;l bogħod ta&apos; %1</translation>
     </message>
     <message>
         <source>Rim point of %1</source>
@@ -75112,6 +76409,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Outline of %1</source>
         <translation>Deskrizzjoni ta&apos; %1</translation>
+    </message>
+    <message>
+        <source>Detail boundary point of %1</source>
+        <translation>Punt tal-konfini tad-dettall ta’ %1</translation>
     </message>
     <message>
         <source>Center of %1</source>
@@ -75336,6 +76637,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Ikklikkja punt biex dimensjoni mill-oriġini (Esc: pick oriġini ieħor)</translation>
     </message>
     <message>
+        <source>Click a circle, an arc or a rounded face</source>
+        <translation>Ikklikkja ċirku, qawwis jew wiċċ misdud</translation>
+    </message>
+    <message>
         <source>Sheet %1</source>
         <translation>Folja %1</translation>
     </message>
@@ -75496,6 +76801,18 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Linja ċentru jilħqu (mm)</translation>
     </message>
     <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
+        <translation>Kemm kull linja ta’ estensjoni tibqa’ ’l bogħod mix-xifer, mill-kantuniera jew mill-marka taċ-ċentru li minnha tibda, mm</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
+        <translation>Id-distanza ta’ linja ta’ estensjoni hija minn 0 sa 10 mm.</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (mm)</source>
+        <translation>Distanza tal-linji ta’ estensjoni (mm)</translation>
+    </message>
+    <message>
         <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
         <translation>Kemm l-ittra ta&apos; sezzjoni tinsab wara l-vleġġa tagħha fuq il-linja tal-qtugħ, mm</translation>
     </message>
@@ -75506,6 +76823,18 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Section Letter Gap (mm)</source>
         <translation>Taqsima Ittra Gap (mm)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
+        <translation>L-għoli tal-ittri tat-tikketti tal-veduti u tal-ittri tas-sezzjoni u tad-dettall, mm</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
+        <translation>L-għoli ta&apos; tikketta ta&apos; veduta huwa minn 1.8 sa 20 mm.</translation>
+    </message>
+    <message>
+        <source>View Label Height (mm)</source>
+        <translation>Għoli tat-Tikketta tal-Veduta (mm)</translation>
     </message>
     <message>
         <source>New section views cut only along their line, not across the whole view</source>
@@ -75872,6 +77201,14 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Armat</translation>
     </message>
     <message>
+        <source>The named view is no longer in the design.</source>
+        <translation>Il-veduta msemmija m’għadhiex fid-disinn.</translation>
+    </message>
+    <message>
+        <source>The named view has no direction to take.</source>
+        <translation>Il-veduta msemmija m’għandha l-ebda direzzjoni x’tieħu.</translation>
+    </message>
+    <message>
         <source>The occurrences and bodies the view draws</source>
         <translation>L-okkorrenzi u l-korpi li l-vista tiġbed</translation>
     </message>
@@ -75898,6 +77235,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Click on a view.</source>
         <translation>Ikklikkja fuq dehra.</translation>
+    </message>
+    <message>
+        <source>Nothing round there: click a circle, an arc or a rounded face.</source>
+        <translation>M&apos;hemm xejn tond hemm: ikklikkja ċirku, qawwis jew wiċċ misdud.</translation>
     </message>
     <message>
         <source>Nothing to pick there: click an edge, a circle or a corner of the view.</source>
@@ -76002,6 +77343,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Direction</source>
         <translation>Direzzjoni</translation>
+    </message>
+    <message>
+        <source>Prefix</source>
+        <translation>Prefiss</translation>
     </message>
     <message>
         <source>Tolerance…</source>
@@ -76715,6 +78060,18 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Stores the title block in the sheet; Save as Template… then keeps it in a library</source>
         <translation>Ħażna l-blokka titolu fil-folja; Save bħala Template... imbagħad iżommha f’librerija</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Ċentru</translation>
+    </message>
+    <message>
+        <source>Tangent Near</source>
+        <translation>Tangent qrib</translation>
+    </message>
+    <message>
+        <source>Tangent Far</source>
+        <translation>Tangent Far</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -78195,6 +79552,14 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Hekk fajls oħra li juru l-problema: mudell esportati, stampa</translation>
     </message>
     <message>
+        <source>Paste &amp;Image</source>
+        <translation>Waħħal &amp;stampa</translation>
+    </message>
+    <message>
+        <source>Paste Image</source>
+        <translation>Waħħal stampa</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>&amp;Preview…</translation>
     </message>
@@ -78295,6 +79660,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Verżjoni, sistema, grafika</translation>
     </message>
     <message>
+        <source>The pasted picture; drag on it to crop</source>
+        <translation>L-istampa mwaħħla; iġbed fuqha biex taqta’</translation>
+    </message>
+    <message>
         <source>The region; drag on it to crop</source>
         <translation>Ir-reġjun; drag fuqha biex crop</translation>
     </message>
@@ -78357,6 +79726,22 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
         <translation>Ibgħat dan ir-rapport lil MitCad Cloud minn dan il-kompjuter, mingħajr ma tiffirma jew tagħti indirizz tal-email</translation>
+    </message>
+    <message>
+        <source>Use the picture on the clipboard as the screenshot, in place of the one taken</source>
+        <translation>Uża l-istampa li hemm fil-clipboard bħala l-istampa tal-iskrin, minflok dik li ttieħdet</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no picture: copy one first, for example with the system&apos;s screenshot tool</source>
+        <translation>Il-clipboard m’għandu l-ebda stampa: ikkopja waħda l-ewwel, pereżempju bl-għodda tal-istampi tal-iskrin tas-sistema</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Picture</source>
+        <translation>L-istampa k&amp;ollha</translation>
+    </message>
+    <message>
+        <source>The picture you pasted; drag over the part to keep</source>
+        <translation>L-istampa li waħħalt; iġbed fuq il-parti li trid iżżomm</translation>
     </message>
     <message>
         <source>Add Files to the Report</source>
@@ -78615,6 +80000,14 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Screenshot (attached by you in the issue form)</source>
         <translation>Screenshot (imwaħħal minnek fil-formola tal-ħruġ)</translation>
+    </message>
+    <message>
+        <source>The screenshot is %1, larger than the %2 a report takes: crop it in the form or leave it out.</source>
+        <translation>L-istampa tal-iskrin hija %1, akbar minn %2 li jieħu rapport: aqta’ fil-formola jew ħalliha barra.</translation>
+    </message>
+    <message>
+        <source>The screenshot is %1, larger than the %2 an issue takes: crop it in the form or leave it out.</source>
+        <translation>L-istampa tal-iskrin hija %1, akbar minn %2 li tieħu ħarġa: aqta’ fil-formola jew ħalliha barra.</translation>
     </message>
     <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
@@ -79294,6 +80687,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Ġnub</translation>
     </message>
     <message>
+        <source>Degree</source>
+        <translation>Grad</translation>
+    </message>
+    <message>
         <source>Text Height</source>
         <translation>Għoli tat-test</translation>
     </message>
@@ -79336,6 +80733,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>a polygon has 3 to 256 sides</source>
         <translation>poligonu għandu minn 3 sa 256 naħa</translation>
+    </message>
+    <message>
+        <source>the degree is a whole number from 1 to 5</source>
+        <translation>il-grad huwa numru sħiħ minn 1 sa 5</translation>
     </message>
     <message>
         <source>%1 must be greater than zero.</source>
@@ -79418,8 +80819,12 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Fit Point Spline: ikklikkja l-punti tiegħu; Enter jew double-click jispiċċaw, klikk fuq l-ewwel punt tagħha tagħlaq.</translation>
     </message>
     <message>
-        <source>Control Point Spline: click its control points; Enter or a double-click ends it.</source>
-        <translation>Spline Punt Kontroll: ikklikkja punti kontroll tagħha; Enter jew double-click jispiċċaw dan.</translation>
+        <source>Control Point Spline: click its control points; Enter or a double-click ends it. Degree sets its degree.</source>
+        <translation>Spline bi Punti tal-Kontroll: ikklikkja fuq il-punti tal-kontroll tiegħu; Enter jew double-click itemmu. Grad jistabbilixxi l-grad tiegħu.</translation>
+    </message>
+    <message>
+        <source>With %1 points the spline is of degree %2: degree %3 needs at least %4 points.</source>
+        <translation>B’%1 punti l-ispline huwa tal-grad %2: il-grad %3 jeħtieġ mill-inqas %4 punti.</translation>
     </message>
     <message>
         <source>The pointer&apos;s place is unstable here (%1 seen edge-on): choose another plane, type the values or turn the view.</source>
@@ -79472,6 +80877,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>Text: type the text and press Enter.</source>
         <translation>Test: ikteb it-test u agħfas Enter.</translation>
+    </message>
+    <message>
+        <source>The last spline is of degree %1, as degree %2 needs at least %3 points.</source>
+        <translation>L-aħħar spline huwa tal-grad %1, għax il-grad %2 jeħtieġ mill-inqas %3 punti.</translation>
     </message>
     <message>
         <source>%1 seen edge-on: the last place is kept</source>
@@ -80068,6 +81477,10 @@ Aċċetta jżomm l-%1 mingħajrhom; Kanċella tieħu lura.</translation>
     <message>
         <source>Drag: the handle sets the fit point&apos;s tangent, direction and length; the point stays (double-click a handle: automatic again).</source>
         <translation>Drag: il-manku tistabbilixxi l-punt tajbin tanġent, direzzjoni u tul; il-punt jibqa (double-click manku: awtomatiku mill-ġdid).</translation>
+    </message>
+    <message>
+        <source>Drag: the text&apos;s position follows %1 and stays there; a number typed into Edit Text&apos;s Position replaces the formula.</source>
+        <translation>Ittrixxa: il-pożizzjoni tat-test issegwi %1 u tibqa&apos; hemm; numru miktub fil-Pożizzjoni ta&apos; Editja Test jieħu post il-formula.</translation>
     </message>
     <message>
         <source>Drag: the text&apos;s anchor snaps to points and curves (Shift or Alt: no snap).</source>
@@ -80709,6 +82122,14 @@ Aċċetta jżomm l-%1 mingħajrhom; Kanċella tieħu lura.</translation>
         <translation>Mistrieħ il-pointer fuq linja biex snap fuq l-estensjoni tagħha u fejn żewġ estensjonijiet bħal dawn jiltaqgħu</translation>
     </message>
     <message>
+        <source>Point alignment</source>
+        <translation>Allinjament tal-punti</translation>
+    </message>
+    <message>
+        <source>Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint</source>
+        <translation>Żomm il-pointer fuq punt, imbagħad poġġi punt fuq il-linja gwida biex iżżid restrizzjoni orizzontali jew vertikali.</translation>
+    </message>
+    <message>
         <source>Snap to grid</source>
         <translation>Snap għall-grilja</translation>
     </message>
@@ -80717,12 +82138,24 @@ Aċċetta jżomm l-%1 mingħajrhom; Kanċella tieħu lura.</translation>
         <translation>Snap għall-estensjonijiet tal-linja</translation>
     </message>
     <message>
+        <source>Snap to point alignment</source>
+        <translation>Snap għal allinjament orizzontali jew vertikali b&apos;punt</translation>
+    </message>
+    <message>
         <source>Snap to</source>
         <translation>Snap biex</translation>
     </message>
     <message>
         <source>Show dimensions</source>
         <translation>Uri d-dimensjonijiet</translation>
+    </message>
+    <message>
+        <source>Show axes</source>
+        <translation>Uri l-assi</translation>
+    </message>
+    <message>
+        <source>Draw the sketch&apos;s X and Y axes; hidden axes still snap and show under the pointer</source>
+        <translation>Iġbed l-assi X u Y tal-iskeċċ; l-assi moħbija xorta jaqbdu u jidhru taħt il-pointer</translation>
     </message>
     <message>
         <source>Dimension text</source>

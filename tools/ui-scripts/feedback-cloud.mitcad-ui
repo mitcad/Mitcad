@@ -16,7 +16,8 @@
 #   2. Help › Send Feedback… is Send Feedback to MitCad Cloud, every report
 #      kind open (mitcad#2725); the summary
 #      finds the similar public report, Me Too on it; the screenshot and
-#      the design included.
+#      the design included, the screenshot a picture pasted from the
+#      clipboard with Paste Image (mitcad#4354).
 #   3. The preview: masked as ever, Who Sees It preselected (text and
 #      diagnostics public, screenshot, logs and files private; the design
 #      private always, without a choice);
@@ -131,6 +132,13 @@ wait-log '^Feedback Me Too taken: Fillet fails on a shelled body$' 30
 # Attach's toggle tiles by their names and object names (mitcad#2322).
 button '^Screenshot$' feedbackScreenshot
 wait-log '^Feedback screenshot [0-9]+x[0-9]+$'
+# A picture from the clipboard (mitcad#4354) in place of the window's: the
+# screenshot uploaded below.
+set-clipboard-image 320 200
+wait-log '^Feedback: Paste Image enabled$'
+button '^Paste Image$' feedbackPasteImage
+wait-log '^Feedback: picture pasted from the clipboard [(]320x200, the button[)]$'
+wait-log '^Feedback screenshot 320x200$'
 button '^The design$' feedbackDesign
 wait-log '^Feedback design on$'
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-form-filled.png
@@ -140,7 +148,7 @@ mark
 # A button by its text as the driver reads it: no & and no closing "…".
 button '^Preview$'
 focus-dialog '^Review Report$' 30
-wait-log "^Feedback form: kind bug, summary 'Fillet preview flickers'"
+wait-log "^Feedback form: kind bug, summary 'Fillet preview flickers', .*, screenshot 320x200, design on"
 wait-log '^Report to MitCad Cloud as Ada Example: text public, diagnostics public, screenshot private, logs private, design private, files private$' 60
 wait-log '^Report section design: Bug-Fillet-preview-flickers-'
 wait-log '^Report visibility design: private \(always\)$'

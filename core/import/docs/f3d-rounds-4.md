@@ -4982,3 +4982,198 @@ dump's input of Chamfer3 the twelve edges give the file's state (69 faces,
 geometry.chamfer_straight_run (a block whose pocket's rim bevel reaches its
 side, failing before with the kernel's error) and
 cli.f3d_straight_run_chamfer (the design by its content id).
+
+## The pins' foot roundings touching the plate's outer edges (mitcad#4173)
+
+The three changes that mitcad#4162's section (a pin's foot rounding
+grazing the plate's outer edges) names are made in OCCT (port patch 4173; the patch's header and `opencascade-patch-tests.md`, section 4173,
+give the details): the contact circle that runs past an edge within its
+tolerance is hatched to a touch point on the edge, and so is one exactly
+tangent to it or staying inside by less than the tolerance; the two pieces
+meeting at the touch are one blend face (one torus); and the face's new
+wire, passing twice through each touch vertex, is split into the main face
+and the corner piece. Three faults of the first try (in mitcad#4162) had
+these causes:
+
+- the regularization's faulty connexity: the edge's two point
+  interferences at the touch (one piece leaving, the next entering) came in
+  the order in which the edge's splitting paired the wrong ends, and the
+  piece of the outer edge between the touch and its vertex was lost;
+- the checker's self-intersecting wires: the contact arc kept a tolerance
+  of 1e-7, while it meets the outer edge at a tangent and lies off it by
+  about 4.5e-7 over the 4 µm between the touch vertex and the crossing the
+  checker finds (the file's arcs have 1e-4); the final SameParameter reset
+  any larger tolerance;
+- the open shell: the plate's side faces had no interference of the
+  blend, were kept as they were and held the outer edge whole, while the
+  top face had it in two pieces.
+
+In the OCCT lab, OCCT's rounding (DRAW `blend`, 2 mm) on the file's own
+state before Fillet10 gives:
+
+| Run | Faces | Tori | Volume | Valid |
+|---|---|---|---|---|
+| the state before the item | 418 | 8 | 441124 | yes |
+| one pin's foot | 420 | 9 | 441108 | yes |
+| the four pins' feet (the item) | 426 | 12 | 441060 | yes |
+| the file's own result | 426 | 12 | 441060 | yes |
+
+The bundle check's import of the design then showed what the file's state
+does not: the replay builds the plate's outer edges exactly (tolerance
+1e-7, against the file's 1e-4), and the contact's 1.8e-6 past them was a
+crossing there, so Fillet10 still made torus pieces and slivers. The touch
+now holds within the larger of the edge's tolerance and the rounding's own
+3d tolerance (1e-4 by default), to which its contact is computed; the edge's
+pieces ending at the touch vertex, which lies that far off their line, get
+that tolerance too (new edges of the result; the checker took them and the
+contact arc for self-intersecting wires).
+
+The same import showed a gap before Fillet10, not this item's: the base's
+body before it has 402 faces against the file's 418 and 30.90 mm3 more.
+C-Pattern3 (item 85) is taken without Fillet4's roundings (item 84) on its
+three copies: twelve 2 mm roundings of 3 mm vertical edges at the plate's
+outer sides, each 2.5752 mm3 (2^2 (1 - pi/4) 3), are missing. The history
+check accepts the pattern without them, since they are 7e-5 of the volume
+within its relative 1e-3, and the pattern that repeats them is never tried.
+The suppressed Fillet11 (item 104) no longer finds its edges either (6
+items skipped instead of mitcad#4162's 5). Both were so without this patch
+too: the whole import in mitcad#4174's notes has the same counts and
++0.0070 %. There Fillet10's 16 slivers and pieces made up for those 16
+missing faces, and the base came to the file's 426 faces by chance.
+Left to mitcad#4274.
+
+Since then (dev of 11.12.2026, without this patch) C-Pattern3 repeats
+Fillet4 on its copies and the base has the file's volume, 441060.148 mm3,
+but 438 faces: 414 before Fillet10 and its 24. The four faces still short
+of the file's 418 are the raised square's corner bands of radius 10 (0.1
+high, from z -16 to -15.9): each is split in two in the file where the end
+of a diagonal slot (radius 1.5, internally tangent to the band at 45
+degrees) touches it, and comes in whole in the replay (a face census of
+this branch's dressup dump and of mitcad#4162's replay, which had them
+split). Rounding those corners again in the OCCT lab gives the whole bands
+(and an invalid shape) with and without this patch, so they are not
+Fillet10's or this patch's. The suppressed Fillet11 still finds no edge
+between the faces it names, also without the patch. With the patch the
+base comes to 422 faces at the file's volume (bundle-dev-770's check).
+Left to mitcad#4363.
+
+In the OCCT lab on the replay's own bodies (the dressup dump of items 101
+and 102 of this branch's import):
+
+| Run | Faces | Tori at the pins | Valid | Against the file's result |
+|---|---|---|---|---|
+| the replay's body before Fillet10 | 402 | | yes | 30.90 mm3 more (the twelve roundings) |
+| Fillet10 on it, before (the import's result) | 426 | 8 pieces | yes | the same 30.90 mm3 |
+| Fillet10 on it, with the patch | 410 | 4 | yes | the same 30.90 mm3, nothing else |
+| Fillet10 on mitcad#4162's replay body (418 faces) | 426 | 4 | yes | none |
+
+| Group (the base body at Fillet10) | Achieved / target | Cause of the gap |
+|---|---|---|
+| Fillet10's faces on the file's state | +8 / +8 (426 / 426) | |
+| Fillet10's faces on the replay's body | +8 / +8 (410, from 402) | |
+| tori at the pins' feet | 4 / 4 (one per pin) | |
+| corner pieces of the top face | 4 / 4 | |
+| the base before Fillet10 | 414 / 418 faces, the file's volume | the four corner bands of radius 10 not split where the slots' ends touch them (not this patch's) |
+| Fillet11 (suppressed) with its definition | 0 / 1 | no edge between the faces it names (also without the patch) |
+| tori at the inner bosses in the replay | 8 / 8 with mitcad#4174 | |
+
+The design's test (`cli.f3d_pin_foot_rounding`, the design found by its
+content id under `MITCAD_F3D_BACKUP`) asks the import for Fillet10
+verified, the summary as it is (109 parametric, 6 skipped) and the base
+with 422 faces and the file's 441060.15 mm3 (Fillet10's 8 faces on the
+replay's 414); mitcad#4363 sets them to the file's 426 faces and 110
+parametric.
+
+## The hook's last 20 mm³: a rounding whose contact crosses a crease (mitcad#4452)
+
+The hook of two bodies (`36f79fb9`, a design under `MITCAD_F3D_BACKUP`;
+93 items, all parametric since mitcad#4353 but the three suppressed ones)
+still reported its replay as differing from the stored bodies: its second
+body 27329.5 mm³ with 129 faces against the file's 27309.5 with 128. The
+body the file stores as final is its last history state (the history
+blob's last state, 128 faces); the 127-face body in the design's other
+blob is the state before Extrude30, which the import does not compare.
+Nothing after Fillet45 (#88) and none of the suppressed items makes the
+difference: the trace's per-item body measures (`-> its state N (d)`)
+stay within 2.6e-6 of the file's states up to Fillet21 and jump to 8.0e-4
+at Fillet22 (#59), where they stay to the end.
+
+Fillet22 rounds with 4 a wall's two long edges (41.3) with the bottom and
+the top; each is a tangent chain on past a short edge (1.6) with a face
+that meets the bottom (the top) in a 2.2 degree crease. The crease meets
+the chain at its turn and runs back at 18 degrees to it, so the ball's
+contact on the bottom crosses it 12.3 mm before the turn. The file ends the
+plain rounding there and rolls on over the creased face: two cylinders of
+4 per edge, their axes 0.7 degrees apart, meeting on one curve.
+
+`mitcad-rounding-specs` on the dressup dump (`MITCAD_IMPORT_DRESSUPS_ITEMS=59`,
+`--new-faces` both ways between the replay's result and the file's state
+after the item): the only faces apart are the two cylinders and the bottom
+(top) beside them, at the joint. The geometry kernel's plain piece runs on
+to 12.3 mm before the turn, its piece over the creased face starts 12.8 mm
+before it; the file's meet at about 12.5. The kernel's new faces are
+2164.7 mm² against the file's 2158.7, every one on the file's faces within
+0.01 mm, and the slack their edges leave in the measure of the change is
+57 mm³ against the file's 1.0: the joint is bridged by the edges'
+tolerance. The item removes 280.0 mm³ against the file's 300.3; the kernel
+gives the same on the file's own state before the item (280.1 mm³, the
+dump's state with its edges placed by `--names-from`), so the cause is the
+kernel's joint, not an earlier item. The slack covered the 20.3 mm³ and
+the faces agreed, so the item was taken (8.0e-4 is within the import's
+volume tolerance), and the import's final comparison shows the difference.
+The joint in the faces' own measure stands for about 2 mm³ of material a
+side; how the rest of the volume comes about at the bridged joint was not
+settled.
+
+The face more comes from Extrude25 (#71), a cut through the hook's ring:
+the ring's inner wall is a cylinder of 10.75 in the file and a B-spline in
+the replay already before Fillet22 (the faces on each other within
+0.01 mm). The cut's new piece of that wall is an exact cylinder, which
+does not merge with the B-spline, so the replay has two faces where the
+file has one (118 against 117 from that item on).
+
+Both are follow-ups: the kernel's rounding should end the plain piece and
+start the piece over the creased face on one curve, as the file does
+(mitcad#4460), and the ring's wall should come in as a cylinder
+(mitcad#4461); the design's row (`tools/cli/f3d-designs/36f79fb9.txt`)
+then can say `replay matches: yes`.
+
+## A pattern taken without its fillets on the copies (mitcad#4274)
+
+In the design `12ba73d9`, C-Pattern3 (item 85) copies a feature together
+with Fillet4 (item 84), whose twelve 2 mm roundings of 3 mm vertical edges
+lie at the plate's outer sides. The import makes two definitions of the
+pattern: its objects without the fillets and chamfers among them, and with
+them repeated on the copies. Where the history checks the item, the one
+with them is tried last (mitcad#105: on large bodies its roundings take
+tens of seconds, and the other often gives the state). In one import the
+one without them came within the history's tolerance (relative 1e-3): the
+twelve roundings hold 2^2 (1 - pi/4) 3 = 2.5752 mm3 each, 30.90 mm3 in
+all, 7e-5 of the body's volume. It was taken, its face count 16 short of
+the state's, the one with the roundings never tried, and the gap went on
+to the end (the base 410 faces and 441091.05 mm3 against the file's 426
+and 441060.15). Dev's later imports of the design took the one with the
+roundings (the base at the file's volume, see above); nothing kept them
+from taking the other.
+
+A definition that gives its state only approximately already looks for a
+closer one before it is taken where its kind can come close by a wrong
+reading (an extrusion's regions, a rounding's edges). A pattern or mirror
+without its objects' fillets and chamfers on the copies now does so too
+where the definition that repeats them comes after it
+(`ops::dressed_after`, `seeks_closer_at` in `core/import-replay`): only
+those definitions are tried for the closer one (the guesses between them
+do not use up the tries), and one that comes closer is taken; none closer,
+the first is taken as before. A pattern whose result is the state exactly
+(the same faces, within 1e-5) is taken at once, so the long roundings run
+only where the copies' faces differ.
+
+| Group (the base body) | Achieved / target | Cause of the gap |
+|---|---|---|
+| C-Pattern3 with Fillet4 on its copies | 1 / 1 (the test asks for its row's note) | |
+| the base's volume at the end | the file's 441060.15 mm3 | |
+| the base's faces at the end | 422 / 426 | the raised square's corner bands whole where the file splits them (mitcad#4363) |
+| Fillet11 (suppressed) with its definition | 0 / 1 | its edges' names find no edge, a decoder gap (mitcad#4363) |
+
+The design's test also asks for C-Pattern3's row to note its fillets and
+chamfers repeated on the copies.

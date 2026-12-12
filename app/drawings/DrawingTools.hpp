@@ -243,6 +243,23 @@ QString subjectChoice(const QJsonObject& subject);
 // subassembly in its own origin and axes ("component"), or in the
 // assembly's ("assembly").
 QList<QPair<QString, QString>> frameChoices();
+// A base view's Orientation along one of the design's named views
+// (mitcad#4361): the choice "named:<name>" (no fixed direction's id has a
+// colon), listed by name after Current View. `namedViewOf` gives the
+// name of such a choice, empty for any other.
+QString namedViewChoice(const QString& name);
+QString namedViewOf(const QString& choice);
+// The named views of the `named_views` query as Orientation's choices, in
+// its order.
+QList<QPair<QString, QString>> namedViewChoices(const QJsonArray& namedViews);
+// The camera a base view takes from a named view (mitcad#4361), in the
+// form of Current View's (`{"toward_eye", "up"}`, unit vectors): toward
+// the eye is eye − target, up its `up` square to it. Its target, height
+// and perspective are not used: a drawing view is orthographic. Empty
+// when the named view is not in the list or gives no direction (eye at
+// the target, up along the direction).
+QJsonObject namedViewCamera(const QJsonObject& namedView);
+QJsonObject namedViewCamera(const QJsonArray& namedViews, const QString& name);
 
 // A row of a base view's Shows list in its panel (mitcad#1293): an
 // occurrence of the drawing's component (`body` empty) or a body where an
@@ -498,5 +515,18 @@ struct RepeatedText {
   int count = 0;
 };
 QVector<RepeatedText> repeatedTexts(const QStringList& texts);
+
+// A drawing dimension's Prefix row (mitcad#4356, GitHub
+// mitcad/Mitcad#1427): its choices as annotationEdit's "prefix" takes them,
+// with their labels: "auto" Auto (the kind's own: Ø for a diameter, R
+// for a radius, none for a length), "Ø" and "" None. The row is editable:
+// another prefix is typed.
+QList<QPair<QString, QString>> annotationPrefixChoices();
+// The value of the row's text: a choice's when it is that choice's label,
+// else the text typed, trimmed (empty: None, "").
+QString annotationPrefixValue(const QString& text, const QList<QPair<QString, QString>>& choices);
+// What the row shows of a dimension's `format`: "auto" without a prefix
+// of its own (none or null), else its prefix ("" for None).
+QString annotationPrefixShown(const QJsonObject& format);
 
 } // namespace mitcad::drawings

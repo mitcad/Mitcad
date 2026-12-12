@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! LinuxCNC. The program is between `%` lines; the header sets path
-//! blending to the arc tolerance's order (G64 P), and `T M6` runs the
+//! blending to the arc tolerance's order (G64 P), the spindle goes up to
+//! machine zero (G53 G0 Z0, which no offset changes), and `T M6` runs the
 //! configured tool change (the manual change dialog, or a DIY changer
 //! remapped to M6 in the machine's configuration), followed by the tool
 //! length offset from the tool table (G43 H). The end is M2. Drilling may
@@ -15,8 +16,17 @@ use crate::CamError;
 pub struct LinuxCnc;
 
 impl PostProcessor for LinuxCnc {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "linuxcnc"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::LinuxCnc)
     }
     fn label(&self) -> &'static str {
         "LinuxCNC"
@@ -34,13 +44,24 @@ impl PostProcessor for LinuxCnc {
         out.raw("%");
     }
     fn header(&self, out: &mut Output, job: &Job) -> Result<(), CamError> {
-        out.line("G17 G90 G94 G40 G49 G80");
+        out.line("G17 G90 G94 G40 G80");
         let units = out.units_code();
         out.line(units);
         // Blend corners no farther than this from the path.
         out.line(format!("G64 P{}", out.len(job.settings.arc_tolerance)));
         out.line(work_offset(job.program.work_offset));
         Ok(())
+    }
+    /// Up to machine zero: in machine coordinates no offset counts, so it
+    /// goes up whatever tool is in the spindle. A `G0 Z` of the work offset
+    /// without a length offset would take a long tool's tip into the part.
+    fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
+        out.line("G53 G0 Z0");
+        out.forget_position();
+    }
+    /// No G49 in the header: each tool change's G43 replaces the offset.
+    fn keeps_length_offset(&self) -> bool {
+        true
     }
     fn footer(&self, out: &mut Output, _job: &Job) {
         out.line("M2");

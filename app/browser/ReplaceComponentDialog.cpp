@@ -239,6 +239,11 @@ QJsonObject ReplaceComponentDialog::command() const {
   if (!out.isEmpty() && m_useName->isChecked() && !own.isEmpty()) {
     out.insert(QStringLiteral("name"), own);
   }
+  // A mounted component's replacement without a mount setup (mitcad#4374)
+  // is previewed in place; OK then asks for its setup picks.
+  if (!out.isEmpty()) {
+    out.insert(QStringLiteral("mount_setup"), QStringLiteral("later"));
+  }
   return out;
 }
 
@@ -376,6 +381,7 @@ void ReplaceComponentDialog::takeBack() {
     m_run(restore, nullptr);
   }
   m_replaced = false;
+  m_setupNeeded = false;
   m_result = {};
 }
 
@@ -454,6 +460,14 @@ void ReplaceComponentDialog::preview() {
                 "new geometry.",
                 "", unmatched);
   }
+  // A mounted component's replacement without a mount setup (mitcad#4374).
+  m_setupNeeded = answer.value(QStringLiteral("mount_setup_needed")).toBool();
+  if (m_setupNeeded) {
+    lines << tr("%1 has no mount setup: OK asks for the face it lies on and its mount holes, then replaces it and "
+                "cuts its holes again.")
+                 .arg(name);
+    qDebug().noquote() << QStringLiteral("Replace Component preview: %1 needs its mount setup").arg(name);
+  }
   m_details->setText(lines.join(QLatin1Char('\n')));
   ok->setEnabled(true);
   const QString own = offeredName();
@@ -470,6 +484,15 @@ void ReplaceComponentDialog::preview() {
 
 void ReplaceComponentDialog::accept() {
   if (!m_replaced) {
+    return;
+  }
+  if (m_setupNeeded) {
+    // The preview stays and its checkpoint goes to the mount setup that
+    // follows (mitcad#4374): it replaces again with the picks, or takes
+    // the preview back when it is canceled.
+    m_pendingToken = m_token;
+    m_token.clear();
+    QDialog::accept();
     return;
   }
   release();

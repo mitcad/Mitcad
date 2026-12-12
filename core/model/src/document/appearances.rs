@@ -43,10 +43,27 @@ impl<K: Kernel> Document<K> {
     /// `projection`, `bytes` (the download) and `embedded` (whether the
     /// design embeds it: the listed texture is then the fetched set).
     pub fn appearances_json(&self) -> Value {
+        self.appearances_json_of(None)
+    }
+
+    /// The `appearances` query, with `ids` only those appearances
+    /// (mitcad#4367), each listed as above and in the same order; an id
+    /// that names none is left out, and an empty list lists none. The
+    /// application's refresh asks for the ones its bodies and faces use:
+    /// listing the whole library, with its texture sets, at every step of
+    /// a sketch drag cost about a millisecond of each step.
+    pub fn appearances_json_of(&self, ids: Option<&[String]>) -> Value {
+        let wanted = |a: &Appearance| ids.is_none_or(|ids| ids.contains(&a.id));
         let library = appearance::library()
             .iter()
+            .filter(|a| wanted(a))
             .map(|a| (self.state.look(&a.id).unwrap_or(a), true));
-        let custom = self.state.appearances.iter().map(|a| (a, false));
+        let custom = self
+            .state
+            .appearances
+            .iter()
+            .filter(|a| wanted(a))
+            .map(|a| (a, false));
         Value::Array(
             library
                 .chain(custom)

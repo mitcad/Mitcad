@@ -38,6 +38,11 @@
 //!   not found keeps a fixed plane in its component, the same frame. The
 //!   joint holds at the stored placements; one that fails or would move a
 //!   component is taken back and listed.
+//!
+//! The bridges' `.sldasm` import (`core/ffi/src/sldprt_import.rs`) calls
+//! [`joints`] with its document on OCCT; the module takes any kernel of
+//! the model, so that it lives here, below the bridges, where its tests
+//! run (mitcad#4444).
 
 use std::collections::HashMap;
 
@@ -52,9 +57,9 @@ use mitcad_model::{
 use mitcad_sldprt::history::faces::{FaceKey, inner_point, stored_faces};
 use mitcad_sldprt::{Mate, MateEntity, MateKind, Shape};
 
-use crate::kernel::OcctKernel;
-
-type Doc = mitcad_model::Document<OcctKernel>;
+/// The document the mates' joints go into, on any kernel (the bridges'
+/// `.sldasm` import: OCCT's; the tests below need none).
+type Doc<K> = mitcad_model::Document<K>;
 type V3 = [f64; 3];
 type Twist = [f64; 6];
 
@@ -67,7 +72,7 @@ const TOL_ANGLE: f64 = 1e-5;
 /// `parent`, named as the assembly names it (`name-number`), and the name
 /// of the model it places.
 #[derive(Clone, Debug)]
-pub(crate) struct Placed {
+pub struct Placed {
     pub parent: ComponentUid,
     pub name: String,
     pub model: String,
@@ -79,7 +84,7 @@ pub(crate) struct Placed {
 /// attributes (each of its names) and a point inside it (mm, the part's
 /// coordinates).
 #[derive(Clone, Debug)]
-pub(crate) struct StoredProbe {
+pub struct StoredProbe {
     pub ids: Vec<Vec<i64>>,
     pub point: V3,
 }
@@ -88,7 +93,7 @@ pub(crate) struct StoredProbe {
 /// planar face's point well inside it; a cylindrical or conical face's
 /// point on its surface, half way along its axis at the angle of a point
 /// of its boundary.
-pub(crate) fn probes(body: &mitcad_asm::brep::Body, ids: &[Vec<Vec<i64>>]) -> Vec<StoredProbe> {
+pub fn probes(body: &mitcad_asm::brep::Body, ids: &[Vec<Vec<i64>>]) -> Vec<StoredProbe> {
     let stored = stored_faces(body, ids);
     let mut out = Vec::new();
     for (face, s) in body.faces.iter().zip(&stored) {
@@ -214,7 +219,12 @@ fn inverse(t: &Transform) -> Transform {
 
 /// The occurrences under `top` (its own geometry first, as the empty
 /// path), each with its placement in `top`.
-fn occurrences(doc: &Doc, placed: &[Placed], top: ComponentUid, top_name: &str) -> Vec<Occ> {
+fn occurrences<K: Kernel>(
+    doc: &Doc<K>,
+    placed: &[Placed],
+    top: ComponentUid,
+    top_name: &str,
+) -> Vec<Occ> {
     let mut out = vec![Occ {
         path: Vec::new(),
         names: Vec::new(),
@@ -301,7 +311,7 @@ fn chain(name: &str) -> Vec<&str> {
 /// A reference the file suppresses: not placed, but a mate's side may be
 /// on it.
 #[derive(Clone, Debug)]
-pub(crate) struct Left {
+pub struct Left {
     pub parent: ComponentUid,
     pub name: String,
     pub transform: Transform,
@@ -777,8 +787,8 @@ enum AnchorKind {
 /// The MitCad face a side's face record names: the stored face of the
 /// part with that id, and the face of the component's bodies at a point
 /// inside it.
-fn anchor_of(
-    doc: &Doc,
+fn anchor_of<K: Kernel>(
+    doc: &Doc<K>,
     component: ComponentUid,
     probes: &[StoredProbe],
     key: &FaceKey,
@@ -1012,7 +1022,13 @@ fn by_face(
 /// are several and some do: different parts placed alike told apart by
 /// their geometry; else those with bodies (a part, not a sub-assembly
 /// placed alike). Other sides keep their candidates.
-fn by_surface(doc: &Doc, c: Vec<usize>, g: Geo, origin: V3, occs: &[Occ]) -> Vec<usize> {
+fn by_surface<K: Kernel>(
+    doc: &Doc<K>,
+    c: Vec<usize>,
+    g: Geo,
+    origin: V3,
+    occs: &[Occ],
+) -> Vec<usize> {
     if c.len() < 2 || !matches!(g, Geo::Plane(..) | Geo::Axis(..)) {
         return c;
     }
@@ -1068,14 +1084,14 @@ fn by_surface(doc: &Doc, c: Vec<usize>, g: Geo, origin: V3, occs: &[Occ]) -> Vec
 }
 
 /// Reads one mate's sides and constraints.
-fn take(
+fn take<K: Kernel>(
     mate: &Mate,
     origin: V3,
     top_name: &str,
     occs: &[Occ],
     faces: &HashMap<ComponentUid, Vec<StoredProbe>>,
     left: &[(Vec<String>, Transform)],
-    doc: &Doc,
+    doc: &Doc<K>,
 ) -> Result<Taken, String> {
     let candidates = |e: &MateEntity| by_face(candidates(e, top_name, occs), e, occs, faces);
     let suppressed = || "a side is on a component the file suppresses".to_owned();
@@ -1224,8 +1240,8 @@ fn take(
 /// `name`, `kind`, `outcome` joint or not mapped, `joint`, `note`),
 /// `made` (per joint: `name`, `kind`, `mates`, `feature`, `on_faces`,
 /// `offset` mm when not zero).
-pub(crate) fn joints(
-    doc: &mut Doc,
+pub fn joints<K: Kernel>(
+    doc: &mut Doc<K>,
     placed: &[Placed],
     faces: &HashMap<ComponentUid, Vec<StoredProbe>>,
     left: &[Left],
@@ -1322,7 +1338,7 @@ pub(crate) fn joints(
         };
         let w = frame(add(origin, spec.origin), spec.x, spec.z);
         // The faces each side's mates name, found in its component.
-        let view: &Doc = doc;
+        let view: &Doc<K> = doc;
         let anchors_of = |occ: usize| -> Vec<Anchor> {
             let component = occs[occ].component;
             let Some(probes) = faces.get(&component) else {
@@ -1418,8 +1434,8 @@ pub(crate) fn joints(
 
 /// Adds the joint; takes it back when it fails or moves a component from
 /// where the file places it. Its uid and name, or why not.
-fn add_joint(
-    doc: &mut Doc,
+fn add_joint<K: Kernel>(
+    doc: &mut Doc<K>,
     def: &Value,
     name: &str,
     top: ComponentUid,
@@ -1458,6 +1474,9 @@ fn add_joint(
 
 #[cfg(test)]
 mod tests {
+    //! The mates' constraints, joints, frames and sides, without a kernel;
+    //! in the bridges' crate, where they were first, they never ran
+    //! (mitcad#4444).
     use super::*;
 
     fn kind_of(rows: &[Twist], first: Geo) -> Result<Spec, String> {

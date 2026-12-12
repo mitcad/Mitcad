@@ -109,8 +109,9 @@ TopoDS_Shell shell_of(const std::vector<TopoDS_Shape>& faces) {
   return shell;
 }
 
-// The curves' wires swept both ways along the direction past the body.
-TopoDS_Shape curve_cutter(const TrimInput& input, const Shape& body) {
+// The curves' wires swept both ways along the direction past the body, a
+// wall for each chain.
+std::vector<TopoDS_Shape> curve_cutter(const TrimInput& input, const Shape& body) {
   const Bnd_Box box = detail::box_of(body.occt());
   const double reach = std::sqrt(box.SquareExtent()) + 1.0;
   std::vector<TopoDS_Shape> walls;
@@ -128,7 +129,7 @@ TopoDS_Shape curve_cutter(const TrimInput& input, const Shape& body) {
   if (walls.empty()) {
     throw std::invalid_argument("trim: no curves to trim with");
   }
-  return detail::compound_or_single(walls);
+  return walls;
 }
 
 } // namespace
@@ -142,15 +143,17 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
     throw std::invalid_argument("trim: no point picks the pieces to keep");
   }
   return detail::run("trim", [&] {
-    const TopoDS_Shape cutter = input.tool ? detail::make_cutter(*input.tool, detail::box_of(body.occt()), input.extend).shape
-                                           : curve_cutter(input, body);
+    // Each chain's wall, or each part of a body tool, a tool of its own:
+    // crossing curves each cut (mitcad#4456).
+    const std::vector<TopoDS_Shape> cutters =
+        input.tool ? detail::make_cutter(*input.tool, detail::box_of(body.occt()), input.extend).parts
+                   : curve_cutter(input, body);
+    const TopoDS_Shape cutter = detail::compound_or_single(cutters);
     BRepAlgoAPI_Splitter splitter;
     NCollection_List<TopoDS_Shape> arguments;
     arguments.Append(body.occt());
-    NCollection_List<TopoDS_Shape> tools;
-    tools.Append(cutter);
     splitter.SetArguments(arguments);
-    splitter.SetTools(tools);
+    splitter.SetTools(detail::tool_list(cutters));
     splitter.SetNonDestructive(true);
     detail::build(splitter);
     if (!splitter.IsDone() || splitter.HasErrors()) {

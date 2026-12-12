@@ -1967,6 +1967,10 @@ void ParameterField::showMenu(const QPoint& at) {
   menu->addSeparator();
   QAction* whereUsed = menu->addAction(tr("Where Used…"));
   whereUsed->setEnabled(!used.isEmpty());
+  if (m_options.extendMenu) {
+    menu->addSeparator();
+    m_options.extendMenu(menu.get());
+  }
   const QPointer<ParameterField> alive(this);
   QAction* chosen = execMenu(menu.get(), m_edit->mapToGlobal(at));
   if (!alive || chosen == nullptr) {

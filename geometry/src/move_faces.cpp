@@ -881,7 +881,19 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
     throw std::invalid_argument("the faces' motion moves nothing");
   }
   detail::require_surfaces(body.occt(), "move faces");
-  const std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to move");
+  return detail::move_faces_rigidly(feature, body, detail::resolve_faces(body, faces, "faces to move"), motion);
+}
+
+namespace detail {
+
+ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const std::vector<int>& chosen,
+                            const gp_Trsf& motion) {
+  if (!rigid(motion)) {
+    throw std::invalid_argument("the faces' motion must be rigid");
+  }
+  if (still(motion)) {
+    throw std::invalid_argument("the faces' motion moves nothing");
+  }
   return detail::run("move faces", [&] {
     // Planar faces translated along their normal (mitcad#2548): onto the
     // level of another planar face of the body where they end within
@@ -969,5 +981,7 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
     return lands ? detail::first_of(across, own, 1) : detail::first_of(own, across, 0);
   });
 }
+
+} // namespace detail
 
 } // namespace mitcad::geometry

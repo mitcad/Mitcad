@@ -3710,7 +3710,10 @@ is false and not written.
 panel goes on along the bend line (the outline turns away from the material
 there, a concave corner, or goes on straight past the end): that end is
 an offset end of the relief's width, the relief cut there as at any offset
-end, so the bend never meets unbent material. Ends at convex corners stay
+end, so the bend never meets unbent material. A Tear (`slit`) sets the end
+in by its width too and slits the material at the flange's end; the
+material between the slit and the corner stays flat (mitcad#4446; a Tear
+of no width: by its clearance). Ends at convex corners stay
 whole. The `.f3d` import sets it on its edge flanges (their bend relief).
 Left out it is false and not written.
 
@@ -5057,8 +5060,16 @@ and then evaluates `def` as it is; the report is `def`'s, with
 "auto_operation": {"operation": "cut", "objects": ["F2.b0"]}
 ```
 
-- `cut` with the bodies the tool goes into: the inside of a solid of the
-  tool is inside the body (a profile on a body's face extruded into it);
+- `cut` with the bodies the tool goes into, decided at its start
+  (mitcad#4284): the material just beyond where a side of the extrusion
+  begins lies inside the body (a profile on a body's face extruded into
+  it), however far the tool goes on through and out of the far side. Each
+  side of Two Sides, Symmetric and Through All both ways decides from its
+  own start, `cut` when either starts inside; with Start Offset or a start
+  object the start is where the tool begins, and a signed side that ends
+  on the other side's side (mitcad#765) moves it to that end. A start
+  outside the body (a profile on a plane outside it extruded into it)
+  only touches or overlaps it: `join`;
 - else `join` with the bodies it touches or overlaps (extruded away from
   the face); a tool that touches a body only along an edge or at a point
   is suggested `join` too, and that join then makes the tool a body of
@@ -5080,8 +5091,14 @@ clears the preview and leaves the document unchanged.
 The test is cheap enough to follow a dragged distance: bodies whose
 bounding boxes the tool's does not reach are apart without more
 (`Kernel::enclosing_box`); the others get `Kernel::tool_contacts`, the
-contact test Join uses (`geometry/include/mitcad/geometry/contact.hpp`)
-and a point inside each solid of the tool classified against the body.
+contact test Join uses (`geometry/include/mitcad/geometry/contact.hpp`).
+Where the tool touches a body, its start is the same extrusion, from the
+same start with the same profile, walls and taper, 0.000002 mm long (half the
+extrusion when that is shorter) on each side, evaluated in place of the
+feature: `Kernel::tool_contacts` of that start against the tool tells
+that it lies in the tool (a side up to an object is tried both ways).
+Distances use their evaluated parameter values. The test against the touched bodies
+classifies a point inside each of its solids (one per profile area).
 Only extrusion previews answer it; other feature types return their normal
 preview without `auto_operation`. The suggestion is optional report data:
 the application decides whether to follow it, and the stored definition is
@@ -12033,7 +12050,13 @@ described above.
 `project` paths and library targets are refused. Source paths, including
 `folder`, selected presets and every inherited preset, must stay inside the
 configured workspace; relative paths start there. The live connection
-continues to refuse these file commands. MCP reads neither installed slicer
+takes them by the same rules from the folders for designs (mitcad#4404,
+`docs/mcp.md`, "Folders for designs"), its counterpart of the workspace:
+every source must lie in one of them with its links resolved, `..` is
+refused, and a relative path starts in the first folder; with no folder
+allowed, or a source outside them, the import is refused in words and
+reads nothing. There it is one undo step labelled `(agent)`, and the root
+chooses the printer and process read as Import from Slicer does. MCP reads neither installed slicer
 folders nor print libraries. For inherited JSON use `import_slicer_presets`
 with a copied data folder containing `user/<account>/` and/or `system/`;
 `import_print_profile` can infer this folder when its preset lies in the
@@ -12153,9 +12176,12 @@ preset's bookkeeping (`name`, `version`, `from`, `type`,
 `include`) is one text of the preset's own to the family's loader, which
 stops reading a project at an array there: the import neither reads nor
 keeps it, and the export writes none of it (a design imported before
-that keeps some: left out, with a warning, which for `include` adds that
-the printer's template values may be its base's until it is imported
-again). A filament preset's `filament_id` is kept and written in the
+that keeps some: left out, which is how the export works and no warning,
+mitcad#4397; but a kept `include` says that the design was imported
+before the templates were read, and the export warns that the printer's
+start and end G-code and other template values may be the base preset's
+until the printer and its materials are imported again:
+`print_files::STALE_PRESET`). A filament preset's `filament_id` is kept and written in the
 project's form, `filament_ids` (an entry per filament slot). The
 printers and processes a filament preset is for (`compatible_printers`,
 `compatible_prints` and their conditions) are not a slot's setting and
@@ -12225,7 +12251,19 @@ import the printer's profile first (import_print_profile, or the
 Printer row of Send to Slicer)`. That warning is the agents' text; the
 result then also has `warning_messages`, every warning as the
 application shows it, this one in plain words without the command
-(`docs/ui-conventions.md`, "What a message says").
+(`docs/ui-conventions.md`, "What a message says"). A Bambu-family
+warning about the slicer's keys (mitcad#4397: keys kept by the materials
+of only some slots, values per nozzle variant, values the project cannot
+carry or of a type the loader does not read, the printer's lists per
+extruder or per nozzle variant that disagree, one nozzle diameter for
+several extruders) names its keys in `warnings` for agents
+(`filament_dev_ams_drying_temperature, …: kept by the materials of only
+some filament slots; …`, at most eight named, then `and <n> more`); its
+`warning_messages` entry is the sentence without them, and the result
+then also has `warning_keys`, beside `warning_messages` and of its
+length: each warning's keys, all of them (`[]` for one about none). The
+application shows them by the key table's plain names and counts the
+rest, never a raw key (`print_files::KeyedWarning`).
 
 **Filament values some materials set** (mitcad#1052). A slicer reads
 every filament's value of a key from one list, an entry per filament: a
@@ -14070,7 +14108,9 @@ with `geometry` its `groups` as the export writes them (`class`, `id`,
 `{"fill": points}`, `{"shade": points, "from", "to", "colors"}` (a
 linear gradient: `colors[0]` at `from`, `colors[1]` at `to`, sRGB 0–1,
 mitcad#2660), `{"text", "at",
-"height", "angle", "anchor"}`; pens `thick`, `extra_thick`, `thin`,
+"height", "width", "angle", "anchor"}` (`width`: how wide the layout
+measures the text in sheet millimetres, Helvetica's advances as the PDF
+writes it; the application paints it that wide, mitcad#4412); pens `thick`, `extra_thick`, `thin`,
 `hidden`, `hatch`, `chain`, `frame`, and for lines and arcs drawn by
 hand `dashed_thick`, `dashed_extra_thick`, `chain_thick`,
 `chain_extra_thick`, mitcad#1447) and `pens`, the writers' widths and
@@ -18401,8 +18441,16 @@ Dimension tool sends it with its Type Auto, the default):
 | one straight edge | `linear` from its `start` to its `end` (two picks of it are kept: its length) |
 | one piece of a section's cut line (`on_cut`, mitcad#1361) | `linear` from the piece's `start` to its `end`, as a straight edge's |
 | one or both cut lines of a round face cut along its axis (`on_cut` on a round face, mitcad#4047), or one and the face | `diameter` of the face picked whole |
+| two lines along the two outlines of one round face seen from the side, either side of its axis (mitcad#4356): a straight edge along the face's axis at its radius inside the round surface (a seam, or where a round face split in pieces goes on as another face of the same cylinder; not where a flat face meets it, a slot's side), a piece of its cut line on a section, or the face itself | `diameter` of the face picked whole, written with Ø |
 | two straight edges that are not parallel (on a view seen from an angle: none) | `angle` |
 | any other two | `linear` |
+
+The two outlines (mitcad#4356, GitHub mitcad/Mitcad#1427) lie at the
+face's radius from its axis as the view sees it, on opposite sides,
+within the import's geometric tolerance (0.01 mm); two lines of
+different round faces, or of a round face and another face, stay
+`linear`, and `"type": "linear"` on the outlines makes the distance
+between them, without Ø (its `format.prefix` gives it one).
 
 The same pick twice is one pick, so a circle or an edge picked twice
 gives its own dimension, never 0 mm; two picks on one point (a circle
@@ -20385,7 +20433,9 @@ A solved 3D sketch's closed loops in its sketch plane (`|z|` at most 1e-6
 mm: its On Sketch Plane geometry and any loop drawn there) bound profile
 regions as a planar sketch's curves do, with the supporting face's edges,
 its texts and derived offsets, and under the keys a planar sketch's same
-curves have (`r{c1[c4,c2],...}`). Loops out of the plane bound none. Extrude,
+curves have (`r{c1[c4,c2],...}`). Loops out of the plane bound none (a loop
+in one other plane is taken as a profile of curves, commands.md "A 3D
+sketch's loop in a plane of its own", mitcad#4223). Extrude,
 Revolve, Sweep and Loft profiles and every other profile user take them as
 `{"sketch": "F3", "region": "r{...}"}`; the `profiles` query lists them, and
 the `sketch3d` query's `regions` names them.
@@ -22277,7 +22327,9 @@ step that recomputes nothing (none when nothing changes).
   every setup.
 - **Operations:** `kind` `{"type": "facing"}`, `{"type": "contour",
   "side": "outside" | "inside" | "on"}`, `{"type": "pocket"}`, `{"type":
-  "drill", "peck", "chip_break", "canned_cycle"}`, `{"type": "adaptive",
+  "drill", "peck", "chip_break", "canned_cycle", "cycle", "dwell",
+  "peck_reduction", "min_peck", "tip_through", "break_through"}` (H2a
+  drilling cycles below), `{"type": "adaptive",
   "max_engagement" | "optimal_load", "transition_type", "min_cutting_radius", "no_engagement_feed", "lift_height"}` (mitcad#2824), `{"type":
   "rest", "from_tool", "source"}` (`source` below), `{"type": "chamfer_2d", "side": "outside" |
   "inside", "width", "tip_offset", "clearance"}` (2D Chamfer: lengths, the Chamfer Width more
@@ -22497,9 +22549,211 @@ controller's canned cycle); whether cycles are written at all is the
 setup's `post.canned_cycles` (off by default). Probing the work zero
 (`probe_work_zero`, MillenniumOS' G6600) is passed to the post settings.
 
+**Drilling cycles (H2a).** `cycle` (Cycle Type) picks the cycle; left
+out, `peck` and `chip_break` decide as before (old designs post
+identically). `drill`: in one go (G81). `spot`: in one go, with `dwell`
+when given (G81 / G82). `dwell` (Counterboring): G82, refused without a
+`dwell` ("Counterboring dwells at the bottom: give it a Dwelling
+Period."). `peck`: full retract (G83). `chip_break`: partial retract (G73).
+`auto`: a spot drill tool spots; otherwise by depth over diameter, up to
+1 in one go, up to 4 chip breaking, deeper full retract;
+`cam_operation_auto` gives its choice as `drill_cycle`. `dwell` is in
+seconds (a dwell with pecks is refused); without canned cycles (or on a
+controller without G82) it is written as the dialect's dwell (`G4`) after
+each hole's bottom. `peck_reduction` and `min_peck` (pecking cycles):
+each peck after the first is that much shorter, never shorter than the
+minimum (nor 0.05 mm); the pecks then differ, so they are written as
+moves, never as a canned cycle. `tip_through` (Drill Tip Through Bottom)
+lowers the bottom by the drill's point length (`D / 2 / tan(point angle /
+2)`; tools without a point angle: none) plus `break_through`. On a lathe
+only the cycles `peck` / `chip_break` already say are allowed. Code:
+`core/cam/src/ops/drill.rs` (`reduced_levels`, dwells),
+`core/cam/src/toolpath.rs` (`CycleKind::Dwell`, `Toolpath.dwells`),
+`core/cam/src/post/mod.rs` (`cycle_words`, dwells in the write loop),
+`core/model/src/document/cam.rs` (Drill arm, `drill_point_length`).
+Tests: `core/cam/src/post/drill_cycle_tests.rs`,
+`core/model-tests/cam/src/drill_cycle_h2a_tests.rs`.
+
 Code: `core/model/src/cam/` (types, outlines, machine library),
 `core/model/src/document/cam.rs`, `core/model-api/src/cam.rs`. Tests:
 `core/model-tests/cam`, `core/model/src/cam/outline.rs`.
+
+## CAM: the holes of a setup's bodies (H1a)
+
+**The query `cam_holes`** `{setup}` lists the holes and bosses of a
+milling setup's bodies whose axes lie along the setup's Z (within 0.1°),
+in work coordinates, the design unchanged; a lathe setup is refused.
+
+- `holes`: `{id, kind: hole|boss, body, occurrence, faces, center: [x,
+  y], diameter, top, bottom, depth, end, partial, countersink, open,
+  steps, thread}`; `occurrence` the placement it is in (`"O1/O4"`, left
+  out for the root's bodies and a nest's copies): a component placed
+  twice gives each hole twice, alike. `feature` and `feature_hole` (H1c):
+  the Hole feature that made it (by its faces' names, a copy's or a
+  thread's piece's too) and the hole's index there; `thread` (H1c) its
+  Hole feature's thread `{designation ("M6x1 - 6H", " LH" when left
+  handed), major, minor, pitch, hand: right|left, modelled, depth (from
+  the hole's start; null: the whole wall), tapers}`, else null. A tapped
+  hole whose modelled thread took its wall's face is still found, by the
+  bore the Hole feature measured before the thread, while that bore is
+  still in the body (empty out to its wall, material around it): not
+  after a later feature filled it, moved the body or cut a wider hole
+  there, nor when the kernel cannot tell. The
+  pieces of a split face are one wall; coaxial walls meeting end to end
+  (or across a cone that meets both) are one hole with `steps` from the
+  top down (`{diameter, top, bottom}`): a counterbore over its hole, a
+  counter-drill. A hole's `diameter` is its smallest step, a boss's its
+  largest.
+- `end` (a hole's; a boss's null): `drill_point` when a cone on its axis
+  meets its lowest wall's bottom, `through` when there is no material
+  just under that bottom on the axis (a floor thinner than 0.02 mm is a
+  break-out), else `flat`.
+- `partial`: a wall's area is less than 98% of a whole turn (an open side
+  at an edge). `countersink`: a cone meets the top.
+- `open`: no material just over the top, so a tool comes to it from the
+  setup's side (false: drilled from the other side, under a ledge). With
+  a kernel that cannot test points it is true only when the top is the
+  body's highest point, else null (not known); `through` likewise only
+  when the bottom is the body's lowest point.
+- The order: holes before bosses, by diameter, then from the highest top,
+  then by Y and X.
+- `groups`: alike holes (the same kind, steps, end, partial, countersink,
+  open and thread with its depth): `{kind, diameter, depth, top, end,
+  thread, steps, partial, count, holes}`, `holes` their ids.
+
+With a drilling, `operation` (the one edited) and/or `changes` (its
+fields as `cam_operation_edit` takes them; a new one's with `kind` and
+`tool`, as `cam_operation_auto`), the answer also has `drilled`:
+`{picked, added}` the ids of the holes it picks and its Hole Selection
+adds, or `{error}` with the rule's refusal.
+
+Tests: `core/model-tests/cam/src/holes_h1a_tests.rs` (a plate with
+through holes, a counterbore, a drill point, a half hole at the edge, a
+cross hole along X left out, a boss; a floor or a break-out; a setup from
+below; a wall in two pieces; a component placed twice; refusals),
+`holes_h1c_tests.rs` (a Hole feature tapped M6x1 - 6H at two places
+beside a plain one: feature, thread, groups apart; a left-handed thread
+along part of the wall).
+
+## CAM: Hole Selection on Drill (H1b)
+
+A drilling's `kind` takes `holes` (left out: the picks alone, as
+before): `{mode, min, max, same_depth, same_top, partial}`. The holes it
+finds in the setup's bodies (`cam_holes`) are drilled after the picked
+ones, found again whenever the model changes (a new hole of the rule
+makes the drilling out of date; Generate drills it).
+
+- `mode: same_diameter`: every hole with the diameter of a picked hole
+  (a pick of a hole's wall; a pick of a point or an edge compares with
+  nothing). `min` and `max` are refused with it.
+- `mode: diameter_range`: every hole from `min` to `max` (a hole's
+  smallest step; either may be left out, not both; any length, a
+  parameter's expression); no pick needed.
+- `same_depth`, `same_top` (Only Same Hole Depth, Only Same Z Top
+  Height): only holes as deep as, or with their top level with, a picked
+  hole; refused with no hole picked.
+- `partial` (Include Partial Holes): holes whose wall is not a whole turn
+  too; left out by default.
+- A hole is added only when it is `open` (no material over its top from
+  the setup's side); never a boss. Each added hole is a `point` input on
+  its drilled wall (its smallest step) with its placement's occurrence,
+  so Auto Bottom from a blind wall works as for a picked hole (a modelled
+  thread's bore, which has no face: a fixed point on its axis, so it
+  needs Bottom set); a drilling
+  has one Bottom, so holes of different depths need Bottom set or Only
+  Same Hole Depth.
+- With a Bottom given, a found blind hole that the drill's tip would go
+  deeper than (the Bottom, lowered by the point and Break-Through Depth
+  with Drill Tip Through Bottom) is refused, at Generate and in
+  `cam_holes`' `drilled`: "Hole Selection found a hole 6 mm deep at X45
+  Y30: the drilling's Bottom goes deeper. ..." A drill-pointed hole
+  lets the tip go past its wall by the drill's point length. Picked holes
+  are not checked (as before).
+- Refused on a lathe setup. A parameter's rename rewrites `min` and
+  `max`, and now also the cycle values `dwell`, `peck_reduction`,
+  `min_peck` and `break_through` (H2a), which are checked when the
+  operation is added or edited.
+
+Tests: `core/model-tests/cam/src/holes_h1b_tests.rs` (Same Diameter,
+Diameter Range without picks and with partial holes or inches, Only Same
+Hole Depth / Z Top and their refusals, never a hole under material or
+not known open, a new hole found again, the rule's checks, a parameter
+renamed, a found blind hole shallower than the Bottom).
+
+## CAM: Sort by Tool (PT3)
+
+`cam_setup_sort_by_tool` `{"setup"}` sorts a mill setup's operations by
+tool, as one undo step, so the program changes tools fewer times. It never
+moves an operation ahead of one it depends on: an earlier operation that
+cuts where it cuts with another tool (each operation's footprint: the
+cells of a grid its cutting moves pass over, widened by the tool's radius;
+rapids left out), the operation a rest machining follows, and an earlier
+operation of its own tool (their order is kept). Nothing moves past an
+operation with manual G-code after it, a suppressed operation (its
+toolpath is not known) or a rest machining of the previous operations
+(which those are would change). A pattern's operations move together,
+every copy's cuts in their footprint. Each next operation is the earliest
+free to go that starts with the tool in the spindle, else the earliest
+free one, so an order already by tool stays as it is (no undo step).
+Needs the setup's toolpaths: refused when one fails, and on a lathe setup.
+Result: `changed`, `tool_changes` and `tool_changes_before` (each time the
+tool is not the one before, the first counted), `kept`: each operation
+left apart from the others of its tool, with `after` (the operation it
+stays after) and `why` (`cuts_there`, `rest`, `manual_code`, `suppressed`,
+`rest_previous`).
+
+## CAM: toolpath patterns (PT1)
+
+`cam_setup_edit`'s `patterns` (a mill setup's, all of them; `[]` clears
+them): runs of the setup's operations cut again at more places of its work
+XY, several parts from one program. Each: `name` ("Pattern"),
+`operations` (ids; they must stand together in the setup's list and are
+cut in its order; an operation is in one pattern only), `kind`
+`{"type": "linear", "direction": [x, y] (default [1, 0]), "count"
+(default 2), "spacing"}` or `{"type": "grid", …, "direction2" (default
+[0, 1]), "count2", "spacing2"}` (directions not along each other; at most
+1000 a direction, 10 000 copies; a spacing more than zero, at most 100 m;
+left out: the stock's size along the direction plus 10 mm), `order`
+`by_operation` (default, Order by Operation: each operation on every copy
+before the next, one tool change each), `preserve_order` (Preserve
+Order: every operation on one copy before the next copy) or `by_tool`
+(Order by Tool, PT3: as `by_operation`, the operations sorted by tool
+first as `cam_setup_sort_by_tool` sorts a setup's, never one ahead of what
+it depends on), `skipped` (copy numbers; copy 1 is the
+operations as they are; copies are numbered along the first direction, row
+by row along the second), `suppressed`, `work_offsets`. Refused on a lathe
+and on a nest's sheet. A copy of a pattern's operation
+(`cam_operation_duplicate`) is in the pattern; a deleted operation, or one
+moved to another setup, leaves it (a pattern left empty goes); a move that
+splits a pattern's run is refused.
+
+Only the setup's program makes the copies (an edited operation changes
+every copy; nothing to regenerate): the post, `cam_simulate`,
+`cam_playback`, `cam_timeline`, the machine check and the run-alone check
+(LK0) all see them. Each copy's operation is named "<name>, copy k of n".
+Between two copies cut with the same tool the tool goes straight up to
+the safe height, across, and down by the copy's own first move. The
+simulation's stock has a copy of the setup's stock (and the part) at every
+copy that is cut, on one grid over them all (at most 4 times the nodes, so
+coarser with many copies). Output: shifted coordinates in the setup's work
+offset; with `work_offsets` copy k is written in G54 + k − 1 (refused past
+G59, and by posts that change no work offset: Estlcam, MillenniumOS, posts
+of your own) with copy 1's coordinates, the post going up to the safe
+height before each change and back to the setup's work offset at the end
+(the simulation and the checks still place the copies at their spacing).
+A manual G-code block after a pattern's operation comes after that
+operation's last copy. A rest machining in a pattern is refused (post, simulation)
+unless the operations it follows are in the same pattern (its copies
+would come down into stock never cut). `cam_setups` gives each pattern's `count`,
+`spacings` (worked out) and `copies` (`{number, shift}` as cut) or its
+`error`, and a `warning` when copies stand closer than the stock's size
+(their stock overlaps; not refused); `cam_simulate` / `cam_playback` / `cam_timeline` rows and places,
+and the machine and run-alone findings, carry `copy` for a pattern's
+operations (a place may name one: `until: {operation, move, copy}`).
+Without patterns everything is as before. Code: `core/cam/src/pattern.rs`,
+`core/model/src/cam/pattern.rs`, `core/model/src/document/cam/patterns.rs`.
+Tests: `core/cam/src/pattern_tests.rs`,
+`core/model-tests/cam/src/pattern_pt1_tests.rs`.
 
 ## CAM: stock simulation
 
@@ -30711,6 +30965,23 @@ mitcad/Mitcad#713); the design in [docs/cam.md](../../../docs/cam.md),
   parting off or after the first operation on the sub-spindle."
 - **`cam_simulate`** and the lathe check do not see the blocks' moves.
 
+**Mill setups (PT4):** the same blocks in the setup's own `manual_code`
+(`cam_setup_edit` `changes.manual_code`, the whole list; [] clears it),
+with the same refusals and the same place rules. `cam_post` writes each
+before its place with the spindle off (`M5`), the coolant off (`M9`) and
+a rapid to the safe Z (only with a tool's length offset on: none at the
+start or right after another block); its lines between the same fencing comments; after
+it the post's modes and work offset again (its header's lines, `G17 G90
+G94 G40 G80`, `G21`, `G64 P…`, `G54` on LinuxCNC), and the next
+operation from its tool change (`T… M6`, `G43`, the spindle, the coolant,
+the first move with every axis). Written by the LinuxCNC (LinuxCNC's
+rules), Haas, Mach3, Mach4, grbl, grblHAL, Carvera, Carvera Air and
+RepRapFirmware posts (Fanuc's rules); Estlcam, MillenniumOS and posts of
+your own refuse a program with blocks ("Estlcam does not write manual
+G-code here: take the manual blocks out, or post for another
+controller."). Neither the simulation nor the machine check sees their
+moves. A mill setup without blocks posts byte-identical.
+
 The setup panel (**New Setup**, `app/COMMANDS.md`) edits every block in
 its order (**Manual G-code**: **Name**, **After**, **G-code** per row,
 moved up and down and removed), and the Browser lists each block after
@@ -32017,7 +32288,8 @@ along those faces' edges, as up to a body (To Next, above), where a part
 - **Stock Material** (`stock_material`, null clears it): the speeds and
   feeds calculator's work material (`steel_1040`, `steel_4140`,
   `stainless_304`, `stainless_316`, `aluminium_6061`, `aluminium_7075`,
-  `plastic`, `softwood`, `hardwood`, `mdf`, `plywood`). The operations'
+  `brass_c360`, `copper_c110`, `plastic`, `softwood`, `hardwood`, `mdf`,
+  `plywood`). The operations'
   empty speeds take their tool's `cutting_data` row for it, else the tool's
   `cutting`; left out (old designs), the tool's `cutting` as before.
 is left without an end: a wall that continues a neighbour smoothly but is
@@ -35000,7 +35272,8 @@ sources of their empty values:
 
 - `top`: `stock_top`. `clearance`: `safe_height` (the setup's).
   `retract`: `above_top` with `above` (2 mm over the top), or `clearance`
-  when that is lower.
+  when that is lower. `feed_height` (LK4a): `retract` (the Retract
+  Height's value) when not set.
 - `bottom`: `bodies_top` (Facing: the top of the bodies, when it is below
   the top); `picked_floor`, `stock_cutout` or `legacy_stock_bottom`
   (Contour); `blind_hole` or `legacy_stock_bottom` (Drill); `picks`
@@ -35730,8 +36003,12 @@ dado changed in each component and coordinates, an edit and two undos, a
 bridle, a loose tenon whose tenon is the root's, a mortise and tenon, a
 member placed twice refused), `cli.wood_joint` (the volumes of a dado,
 its edit, a bridle and a mortise and tenon between sibling members),
-`tools/ui-wood-joint-members-test.sh` (Dado picked in two occurrences,
-an edit and undo, through the UI).
+`cli.wood_joint_build` and `cli.wood_joint_build_joined` (mitcad#4323:
+members the Build tab places, a rail's end face against a post's side,
+the rail by two points or held by a joint on the post's mount; Pocket
+Hole at the defaults and in inches, a dado and a mortise and tenon, the
+far end face refused), `tools/ui-wood-joint-members-test.sh` (Dado
+picked in two occurrences, an edit and undo, through the UI).
 ## CAM: a lathe tool's own offset number (mitcad#2828)
 
 A lathe tool in a design's machine tools may have an offset number of
@@ -36679,6 +36956,66 @@ overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
 `tools/ui-windows-make-card-lay-flat-test.ps1` and
 `tools/ui-macos-make-card-lay-flat-test.sh` (the shared script
 `tools/ui-scripts/make-card-lay-flat.mitcad-ui`).
+
+## A body's grain direction
+
+mitcad#4366 (`core/model/src/document/body_grain.rs`): the way a body's
+wood grain runs is a body property, a **direction** in the body's own
+coordinates (the component's coordinates its shape is modelled in), kept
+as a unit vector (`BodyAttributes::grain`, as a print orientation's
+direction: no negative zeros). Without one, textures laid along the grain
+run along each face's longest side, or along a Build panel's own Grain
+([Wood grain in the view and edge banding](commands.md#wood-grain-in-the-view-and-edge-banding-mitcad2604)).
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_body_grain` | `uid` (body), `along` ([x, y, z], any length, in the body's own coordinates); without `along` it is cleared | `grain`: the body's own direction after it (null when cleared); undo step `Set Grain Direction of Body1` / `Clear Grain Direction of Body1` unless nothing changes; it recomputes nothing |
+
+```json
+{"cmd": "set_body_grain", "uid": "F2.b0", "along": [0, 300, 0]}
+→ {"grain": [0.0, 1.0, 0.0]}
+{"cmd": "set_body_grain", "uid": "F2.b0"}
+→ {"grain": null}
+```
+
+- **Refused**: a body that is not there at the marker (`body F9.b0 does
+  not exist at the timeline marker`) and a direction without a length
+  (`the grain direction must have a length`); nothing changes.
+- **A copy, not a link**: the direction is a number kept with the body.
+  The application turns a picked edge or axis into it when the tool's OK
+  is pressed; a later change or delete of that edge or axis does not move
+  it.
+- **Which grain counts**: `Document::body_grain` gives the body's own
+  direction first, else its Build panel's Grain (`width` along its
+  design's x, `height` along its y), else none. The `bodies` query gives
+  it as `grain` as before, with `"grain_own": true` when it is the body's
+  own; a Build panel's body has `"build_panel": true` (its Grain is set
+  in its own panel, which also drives the cut list and Nest Parts: those
+  keep the panel's Grain). The views, the renders and the exports lay
+  textures along the grain by it with no change of their own (the
+  seventh rule of `appearance::grain_axes_along`: the faces within 60° of
+  it take it, the faces across it keep their own rule as end grain);
+  the USDZ export reads `body_grain` itself.
+- **The design file** keeps it with the body as `"grain": [x, y, z]`
+  (left out without one); a file with a direction without a length is
+  not read. A design with it does not open in versions before it. The
+  comparison of versions lists it with the body. A body with one is not
+  made a repeated component's copy (`repeated_parts.rs`), as a body with
+  a print orientation is not.
+- Not carried: a linked design's bodies do not bring their source bodies'
+  grain directions.
+
+The application: the Appearance tool's **Grain** and **Grain Direction**
+rows ([app/COMMANDS.md](../../../app/COMMANDS.md), *Appearance tool:
+grain direction*) send it in the tool's one undo step; the Browser's
+tooltip of a body with one says *Grain along a chosen direction*. MCP:
+`set_body_grain`.
+
+Tests: `core/model-tests/build-timber/src/panel_joint_tests.rs`
+(`set_body_grain_sets_clears_saves_and_undoes`,
+`a_bodys_own_grain_comes_before_its_panels`),
+`tools/ui-appearance-grain-test.sh` (the shared script
+`tools/ui-scripts/appearance-grain.mitcad-ui`).
 
 ## Gear Drive: the crown drive and driven values kept by an edit (mitcad#2932)
 

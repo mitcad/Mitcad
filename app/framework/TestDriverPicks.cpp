@@ -176,10 +176,13 @@ void TestDriver::runPickStep(const QString& name, const QStringList& a, int line
       // Keep the original measurements budget, adding only that visible row's
       // size hint and its inter-widget gap, not an arbitrary larger card cap.
       int createHeight = 0;
-      const auto* create = m_main->findChild<QWidget*>(QStringLiteral("selectionCreatePanel"));
-      if (withCreateRow && create && create->isVisible()) {
-        const auto* layout = create->parentWidget()->layout();
-        createHeight = create->sizeHint().height() + (layout ? std::max(0, layout->spacing()) : 0);
+      // The Component row under it (#4355) likewise.
+      for (const QString& rowName : {QStringLiteral("selectionCreatePanel"), QStringLiteral("selectionComponentPanel")}) {
+        const auto* create = m_main->findChild<QWidget*>(rowName);
+        if (withCreateRow && create && create->isVisible()) {
+          const auto* layout = create->parentWidget()->layout();
+          createHeight += create->sizeHint().height() + (layout ? std::max(0, layout->spacing()) : 0);
+        }
       }
       m_waitDetail = QStringLiteral("selection info: %1; card height %2; Create row allowance %3")
                          .arg(text).arg(card ? card->height() : -1).arg(createHeight);

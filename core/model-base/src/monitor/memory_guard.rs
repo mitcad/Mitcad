@@ -160,6 +160,32 @@ pub fn refusal_at_start(work: GuardedWork, reading: &MemoryReading) -> Option<St
     }
 }
 
+/// The commands the memory guard of model commands does not stop
+/// (`mitcad-ffi`'s `command_answer`): undo and redo, which take back
+/// states whose results the cache mostly keeps and put back what a refused
+/// command array changed (mitcad#689, mitcad#1480); the bookkeeping of the
+/// document's file (`mark_saved`, `set_version_release`), which takes no
+/// memory and whose callers have already written the file (mitcad#4281: a
+/// refused `mark_saved` after Save ended the application); and the
+/// commands that take work back or free memory (`restore_command`,
+/// `discard_command`, `clear_cache`), which a cancelled panel and a tight
+/// memory need most when the memory is short.
+pub const UNGUARDED_COMMANDS: [&str; 7] = [
+    "undo",
+    "redo",
+    "mark_saved",
+    "set_version_release",
+    "restore_command",
+    "discard_command",
+    "clear_cache",
+];
+
+/// Whether the command named `cmd` runs without the memory guard
+/// ([`UNGUARDED_COMMANDS`]).
+pub fn unguarded(cmd: &str) -> bool {
+    UNGUARDED_COMMANDS.contains(&cmd)
+}
+
 /// Whether memory at `share` of the tightest limit, growing by `growth`
 /// (shares of the limit a second, [`MemoryGrowth`]), would reach
 /// [`MEMORY_LOW`] within [`MEMORY_AHEAD`]; also the imports' memory guard's
@@ -746,5 +772,37 @@ mod tests {
         parent.cancel_because("second");
         assert!(child.is_cancelled());
         assert_eq!(child.cancel_reason().as_deref(), Some("out of memory"));
+    }
+
+    /// The commands that take no memory, free it or take work back run
+    /// without the guard (mitcad#4281: Save's `mark_saved` refused at
+    /// 2.2 GiB of 2.6 GiB ended the application); modelling, sketch and
+    /// import commands do not.
+    #[test]
+    fn unguarded_commands() {
+        for cmd in [
+            "undo",
+            "redo",
+            "mark_saved",
+            "set_version_release",
+            "restore_command",
+            "discard_command",
+            "clear_cache",
+        ] {
+            assert!(unguarded(cmd), "{cmd} is guarded");
+        }
+        for cmd in [
+            "add_feature",
+            "recompute",
+            "begin_command",
+            "merge_undo",
+            "import_file",
+            "sketch.line",
+            "sketch.delete",
+            "export",
+            "",
+        ] {
+            assert!(!unguarded(cmd), "{cmd} is not guarded");
+        }
     }
 }

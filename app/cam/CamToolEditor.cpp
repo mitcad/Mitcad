@@ -284,15 +284,20 @@ const std::map<QString, QList<KindField>>& kindFields() {
       {QStringLiteral("boring_head"),
        {{"min_diameter", TRN("Smallest Bore"), KindField::Length, true, ""},
         {"max_diameter", TRN("Largest Bore"), KindField::Length, true, ""}}},
-      // Router bits: no bearing (CNC routers never run bearing bits).
+      // A CNC router bit uses its cutting tip diameter.
       {QStringLiteral("router:dovetail"), {{"angle", TRN("Side Angle"), KindField::Angle, false, "14"}}},
-      {QStringLiteral("router:chamfer"), {{"angle", TRN("Side Angle"), KindField::Angle, false, "45"}}},
-      {QStringLiteral("router:roundover"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""}}},
-      {QStringLiteral("router:cove"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""}}},
-      {QStringLiteral("router:ogee"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""}}},
+      {QStringLiteral("router:chamfer"), {{"angle", TRN("Side Angle"), KindField::Angle, false, "45"},
+        {"tip_diameter", TRN("Tip Diameter"), KindField::Length, false, ""}}},
+      {QStringLiteral("router:roundover"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""},
+        {"tip_diameter", TRN("Tip Diameter"), KindField::Length, false, ""}}},
+      {QStringLiteral("router:cove"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""},
+        {"tip_diameter", TRN("Tip Diameter"), KindField::Length, false, ""}}},
+      {QStringLiteral("router:ogee"), {{"radius", TRN("Profile Radius"), KindField::Length, true, ""},
+        {"tip_diameter", TRN("Tip Diameter"), KindField::Length, false, ""}}},
       {QStringLiteral("router:bead"),
        {{"radius", TRN("Profile Radius"), KindField::Length, true, ""},
-        {"quirk", TRN("Quirk"), KindField::Length, false, "0 mm"}}},
+        {"quirk", TRN("Quirk"), KindField::Length, false, "0 mm"},
+        {"tip_diameter", TRN("Tip Diameter"), KindField::Length, false, ""}}},
       // Lathe tools.
       {QStringLiteral("turning"), {{"nose_radius", TRN("Nose Radius"), KindField::Length, false, "0 mm"}}},
       {QStringLiteral("boring"), {{"nose_radius", TRN("Nose Radius"), KindField::Length, false, "0 mm"}}},
@@ -338,6 +343,8 @@ QList<std::pair<QString, QString>> workMaterials() {
           {QStringLiteral("stainless_316"), CamMachinesDialog::tr("Stainless 316")},
           {QStringLiteral("aluminium_6061"), CamMachinesDialog::tr("Aluminum 6061")},
           {QStringLiteral("aluminium_7075"), CamMachinesDialog::tr("Aluminum 7075")},
+          {QStringLiteral("brass_c360"), CamMachinesDialog::tr("Brass C360")},
+          {QStringLiteral("copper_c110"), CamMachinesDialog::tr("Copper C110")},
           {QStringLiteral("plastic"), CamMachinesDialog::tr("Plastic (POM, nylon, PE)")},
           {QStringLiteral("softwood"), CamMachinesDialog::tr("Softwood")},
           {QStringLiteral("hardwood"), CamMachinesDialog::tr("Hardwood")},
@@ -991,7 +998,8 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
           combo->setCurrentIndex(std::max(0, combo->findData(v.toString(QStringLiteral("flat")))));
         } else if (auto* line = qobject_cast<QLineEdit*>(w)) {
           // A router bit's unused values are kept as zeros: shown empty.
-          const bool unused = k == QStringLiteral("router") && v.isDouble() && v.toDouble() == 0.0;
+          const bool unused = k == QStringLiteral("router") && key != QStringLiteral("tip_diameter") &&
+                              v.isDouble() && v.toDouble() == 0.0;
           const bool angle = key.contains(QStringLiteral("angle"));
           show(line, v.isUndefined() || v.isNull() || unused ? QString() : (angle ? numberText(v) : lengthText(v)), v);
         }
@@ -1114,6 +1122,9 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
     }
     if (router) {
       shape.insert(QStringLiteral("profile"), profile);
+      if (profile == text(storedBit, "profile") && storedBit.contains(QStringLiteral("bearing"))) {
+        shape.insert(QStringLiteral("bearing"), storedBit.value(QStringLiteral("bearing")));
+      }
       if (profile == QStringLiteral("custom")) {
         shape.insert(QStringLiteral("points"), storedBit.value(QStringLiteral("points")));
       }

@@ -3,9 +3,16 @@
 Mitcad offers: the metric fasteners (make-fastener-library.py, CC0-1.0),
 the BUILD tab's slot profiles, connectors, nuts, caps, panels and linear
 parts (make-profile-library.py) and the designs kept as command scripts in
-the folders of tools/libraries that have a designs.json (script_designs.py,
-mitcad#2691) in one folder with one manifest. The library is MIT; the
-fasteners keep CC0-1.0 as their own licence.
+the folders of tools/libraries that PARTS_DESIGN_FOLDERS names
+(script_designs.py, mitcad#2691) in one folder with one manifest. The
+library is MIT; the fasteners keep CC0-1.0 as their own licence.
+
+Only the folders that PARTS_DESIGN_FOLDERS lists go in (mitcad#4435): a
+folder of tools/libraries with a designs.json that is not on the list is
+left out, and said so, and one given with --designs is refused. The
+Gridfinity designs (tools/libraries/gridfinity) are not the parts
+library's: MitCad Cloud's Community library publishes them, built into a
+library of their own with script_designs.py.
 
     python3 make-parts-library.py --cli build/dev/tools/cli/mitcad-cli \\
         --source <folder of the supplier's files> --out <clone of the parts repository> \\
@@ -28,8 +35,7 @@ already has is refused before anything is made (library_tags.py,
 mitcad#1372). The version is 2.0.0 for the first parts library, since the library's id
 changed (mitcad-fasteners became mitcad-parts); designs that recorded the
 fasteners at 1.0.0 keep reading them from the same repository. The
-default version is the next one to publish: 2.13.0 adds the designs kept
-as command scripts, configurable (mitcad#2691), the inch hex cap
+default version is the next one to publish: 2.13.0 adds the inch hex cap
 screws, hex nuts and plain washers (mitcad#3195) and the US dimensional
 lumber in nominal inch sizes (mitcad#3210; 2.12.0 gave every part cut
 to length a length option with its stock lengths, mitcad#1950; 2.11.0 added
@@ -214,9 +220,7 @@ keep reading their parts at the versions they recorded.
 What the recent versions added (Update in MitCad's library browser fetches
 the newest):
 
-- 2.13.0: configurable designs kept as command scripts: the Gridfinity bin,
-  baseplate and drawer baseplate (search Gridfinity), each with its options,
-  rules, rows and mount frames; and the inch hex cap screws (ASME B18.2.1),
+- 2.13.0: the inch hex cap screws (ASME B18.2.1),
   hex nuts (ASME B18.2.2) and plain washers (ASME B18.22.1), 1/4 to 3/4 in,
   UNC and UNF (search inch or hex bolt); and US dimensional lumber in the
   nominal sizes 1x2 to 6x6, made at the surfaced dry size of PS 20 (a 2x4
@@ -241,6 +245,38 @@ come from: SOURCES.md.
 """
 
 
+# The folders of tools/libraries whose designs kept as command scripts
+# belong to the parts library, by name (mitcad#4435). A folder with a
+# designs.json that is not listed here is never built into it, so that a
+# new folder of designs published elsewhere (the Gridfinity designs are
+# MitCad Cloud's Community library's) does not land in the parts library
+# by default. None at 2.13.0.
+PARTS_DESIGN_FOLDERS = ()
+
+
+def design_folders(requested, root=HERE):
+    """The folders of designs kept as command scripts that go into the parts
+    library: the --designs folders given, each one that PARTS_DESIGN_FOLDERS
+    lists (another is refused), or without them the listed folders of
+    `root` that have a designs.json. A folder of `root` with a designs.json
+    that the list does not name is left out, and said so."""
+    own = {os.path.normcase(os.path.abspath(os.path.join(root, name))) for name in PARTS_DESIGN_FOLDERS}
+    if requested:
+        chosen = [os.path.abspath(f) for f in requested]
+        for folder in chosen:
+            if os.path.normcase(folder) not in own:
+                fail(f"{folder} is not a folder of the parts library's designs (PARTS_DESIGN_FOLDERS); "
+                     "build a library of its own with script_designs.py")
+        return chosen
+    chosen = []
+    for folder in script_designs.folders(root):
+        if os.path.normcase(os.path.abspath(folder)) in own:
+            chosen.append(folder)
+        else:
+            print(f"{os.path.basename(folder)}: left out, not a folder of the parts library's designs")
+    return chosen
+
+
 def main():
     # The parts' names and source paths are UTF-8 (a supplier's file names);
     # a console in another code page must not stop the build.
@@ -253,8 +289,8 @@ def main():
     parser.add_argument("--groups", default=os.path.join(HERE, "profiles"), help="the profile parts' group files")
     parser.add_argument("--version", default="2.13.0", help="the library's version")
     parser.add_argument("--designs", action="append", default=[],
-                        help="a folder of designs kept as command scripts (default: every folder of "
-                             "tools/libraries with a designs.json)")
+                        help="a folder of designs kept as command scripts, one that PARTS_DESIGN_FOLDERS "
+                             "lists (default: every listed folder of tools/libraries with a designs.json)")
     parser.add_argument("--work", help="folder for intermediate files (default: next to --out)")
     parser.add_argument("--no-render", action="store_true", help="passed to both generators")
     parser.add_argument("--render-worker", help="mitcad-render for the previews, passed to both generators")
@@ -272,7 +308,11 @@ def main():
         # A version is tagged once (mitcad#1372): one the clone already has
         # is refused before anything is made.
         library_tags.refuse_existing_tag(out, args.version, "make-parts-library")
-    work = ["--work", os.path.abspath(args.work)] if args.work else []
+    # The folders of designs kept as command scripts that belong to the parts
+    # library (mitcad#4435): another given with --designs is refused before
+    # anything is made.
+    folders = design_folders(args.designs)
+    work =["--work", os.path.abspath(args.work)] if args.work else []
     python = sys.executable
     # The previews (mitcad#526): rendered with the worker, or drawn.
     render = ((["--no-render"] if args.no_render else []) + (["--rerender"] if args.rerender else [])
@@ -287,14 +327,15 @@ def main():
          "--out", out, "--groups", args.groups, "--version", args.version, "--merge"]
         + work + render, "make-profile-library.py")
     profiles = read(os.path.join(out, "SOURCES.md"))
-    # 3. The designs kept as command scripts (mitcad#2691), each folder's
-    # sources a section of the library's.
+    # 3. The designs kept as command scripts (mitcad#2691) of the folders
+    # that belong to the parts library (chosen above, mitcad#4435), each
+    # folder's sources a section of the library's.
     scripted = ""
     cli = os.path.abspath(args.cli) if os.path.exists(args.cli) else args.cli
     worker = os.path.abspath(args.render_worker) if args.render_worker else None
     scratch = os.path.abspath(args.work) if args.work else os.path.dirname(out)
     try:
-        for folder in [os.path.abspath(f) for f in args.designs] or script_designs.folders(HERE):
+        for folder in folders:
             added, sources = script_designs.build(cli, folder, out, scratch, worker, not args.no_render)
             print(f"{os.path.basename(folder)}: {', '.join(added)}")
             if sources:

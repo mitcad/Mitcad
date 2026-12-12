@@ -1012,8 +1012,101 @@ impl TestLibrary {
         // Lumber of a nominal inch size (mitcad#3210): a 2x4, its section
         // the dressed 1-1/2 x 3-1/2 in, its nominal 2 x 4 in named `2x4`.
         add("lumber2x4", V1, lumber_2x4());
+        // Blind rivet nuts and socket head screws in rows, under the parts
+        // library's ids (mitcad#4373, Mount Component's Rivet nut holes):
+        // a rivet nut M5 as one block 10 x 10 x 12.5, its `seat` frame
+        // under the head (z = 11.5, z along the body to the open end at
+        // z = 0) and its `screw` frame on the head's top (z = 12.5, z out
+        // of it); a screw M5 20 long, its `seat` frame under the head.
+        let rivet_nut = || Part {
+            text: rowed_fastener(
+                [10.0, 10.0, 12.5],
+                [-5.0, -5.0],
+                &[
+                    ("seat", "shaft", [0.0, 0.0, 11.5], [0.0, 0.0, -1.0]),
+                    ("screw", "hole", [0.0, 0.0, 12.5], [0.0, 0.0, 1.0]),
+                ],
+                &[
+                    "M5 0.5-3 Steel",
+                    "M5 3-5.5 Steel",
+                    "M5 0.5-3 Aluminum",
+                    "M5 3-5.5 Aluminum",
+                ],
+            ),
+            build: None,
+            part_number: String::new(),
+            name: "Blind rivet nut".to_owned(),
+            designation: String::new(),
+        };
+        add("rivet-nut-flat", V1, rivet_nut());
+        add("rivet-nut-reduced", V1, rivet_nut());
+        add(
+            "iso4762",
+            V1,
+            Part {
+                text: rowed_fastener(
+                    [5.0, 5.0, 20.0],
+                    [-2.5, -2.5],
+                    &[("seat", "shaft", [0.0, 0.0, 20.0], [0.0, 0.0, -1.0])],
+                    &["M5x16", "M5x20", "M5x25"],
+                ),
+                build: None,
+                part_number: String::new(),
+                name: "Socket head cap screw".to_owned(),
+                designation: String::new(),
+            },
+        );
         Arc::new(library)
     }
+}
+
+/// A fastener of the test library as the parts library has them
+/// (mitcad#4373): a block `size` from `corner` on XY, mount frames
+/// `(name, kind, origin, z)` (x along +X), and configuration rows that
+/// change nothing but their names, the first the default.
+fn rowed_fastener(
+    size: [f64; 3],
+    corner: [f64; 2],
+    frames: &[(&str, &str, [f64; 3], [f64; 3])],
+    rows: &[&str],
+) -> String {
+    let mut doc = Document::new(MockKernel::default());
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(
+            sketch,
+            corner,
+            &ValueInput::Number(size[0]),
+            &ValueInput::Number(size[1]),
+        )
+        .unwrap()
+        .region;
+    doc.add_feature(
+        &def(
+            json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+                    "extent": {"type": "distance", "distance": size[2]}, "operation": "new_body"}),
+        ),
+        None,
+    )
+    .unwrap();
+    for (name, kind, origin, z) in frames {
+        doc.add_feature(
+            &def(json!({"type": "joint_origin",
+                        "geometry": {"origin": origin, "normal": z, "x_axis": [1.0, 0.0, 0.0]},
+                        "mount": {"name": name, "kind": kind}})),
+            Some(&format!("Mount {name}")),
+        )
+        .unwrap();
+    }
+    let rows: Vec<Value> = rows.iter().map(|r| json!({"name": r})).collect();
+    command(
+        &mut doc,
+        json!({"cmd": "set_configurations", "configurations": {
+            "parameters": [], "default": rows[0]["name"], "rows": rows}}),
+    )
+    .unwrap();
+    doc.recompute();
+    doc.to_json()
 }
 
 /// A timber member `w` wide (along X) and `t` thick (along Y), `L` long
@@ -1549,6 +1642,54 @@ impl LinkResolver for TestLibrary {
             not_sectioned: false,
             parts: Vec::new(),
         })
+    }
+
+    /// The parts of a role made for a system at V1, by name (mitcad#4374:
+    /// Mount Component's slot nut); a part made for no system is left out
+    /// when a system is asked for. The parts have no rows.
+    fn build_parts(
+        &self,
+        role: &str,
+        system: Option<&mitcad_model::build::System>,
+    ) -> Result<Vec<mitcad_model::library::LibraryBuildPart>, String> {
+        let mut out: Vec<mitcad_model::library::LibraryBuildPart> = self
+            .parts
+            .iter()
+            .filter(|((_, rev), _)| rev == V1)
+            .filter(|(_, part)| {
+                let Some(build) = &part.build else {
+                    return false;
+                };
+                if build.get("role").and_then(Value::as_str) != Some(role) {
+                    return false;
+                }
+                let Some(wanted) = system else {
+                    return true;
+                };
+                build
+                    .get("systems")
+                    .and_then(Value::as_array)
+                    .is_some_and(|made_for| {
+                        made_for.iter().any(|s| {
+                            serde_json::from_value::<mitcad_model::build::System>(s.clone())
+                                .is_ok_and(|s| s.fits(wanted))
+                        })
+                    })
+            })
+            .map(
+                |((component, rev), part)| mitcad_model::library::LibraryBuildPart {
+                    library: LIBRARY.to_owned(),
+                    url: URL.to_owned(),
+                    rev: rev.clone(),
+                    component: component.clone(),
+                    name: part.name.clone(),
+                    build: part.build.clone(),
+                    rows: Vec::new(),
+                },
+            )
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
     }
 }
 

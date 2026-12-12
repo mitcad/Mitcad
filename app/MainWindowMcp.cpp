@@ -254,6 +254,16 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   // project (mitcad#2224).
   const bool printLibraries = mcp::agentsMayUsePrintLibraries();
   const QByteArray project = projectFolder().toUtf8();
+  // A refusal of entry i before anything of the call has run.
+  const auto refuseBefore = [&](qsizetype i, const QString& reason) {
+    if (!array) {
+      refuse(reason);
+    }
+    refuseWith(entryName(i) + reason, {{QStringLiteral("entry"), static_cast<qint64>(i)},
+                                       {QStringLiteral("applied"), false},
+                                       {QStringLiteral("undone"), 0}});
+  };
+  bool printImports = false;
   for (qsizetype i = 0; i < entries.size(); ++i) {
     if (entries.size() > 1 && isStep(entries[i])) {
       refuse(QStringLiteral("%1undo and redo run alone, not in a command array.").arg(entryName(i)));
@@ -261,19 +271,27 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
     // By class: file IO, remote and internal checkpoint commands stay
     // unavailable (mitcad#265, core/model-api/src/classes.rs), but for the
     // print libraries' forms with the preference (mitcad#2224), which come
-    // back bound to the design's project.
+    // back bound to the design's project, and a slicer's settings imported
+    // into the design (mitcad#4404).
     try {
       entries[i] = parseObject(idleDocument().validate_mcp_document_command(rustStr(compactJson(entries[i])),
                                                                           printLibraries, rustStr(project)));
     } catch (const std::exception& error) {
-      if (!array) {
-        refuse(modelText(error));
-      }
       // Nothing of the array has run.
-      refuseWith(entryName(i) + modelText(error),
-                 {{QStringLiteral("entry"), static_cast<qint64>(i)},
-                  {QStringLiteral("applied"), false},
-                  {QStringLiteral("undone"), 0}});
+      refuseBefore(i, modelText(error));
+    }
+    // import_print_profile and import_slicer_presets read only from the
+    // folders for designs (mitcad#4404), the user's permission for an
+    // agent's files, as document_open does: the model reads every source
+    // through them before the import, and nothing else.
+    const QString kind = entries[i].value(QStringLiteral("cmd")).toString();
+    if (kind == QStringLiteral("import_print_profile") || kind == QStringLiteral("import_slicer_presets")) {
+      const QStringList folders = mcp::agentFolders();
+      if (folders.isEmpty()) {
+        refuseBefore(i, mcp::noAgentFolderReason());
+      }
+      entries[i].insert(QStringLiteral("mcp_folders"), QJsonArray::fromStringList(folders));
+      printImports = true;
     }
   }
   // Names and references between the entries (mitcad#1897), checked before
@@ -378,9 +396,12 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   for (const QString& subject : std::as_const(succeeded)) {
     resolveMessages(subject);
   }
-  // A library the agent wrote (mitcad#2224): the open managers read the
-  // libraries again, as after a manager's own change.
-  if (printLibraries && m_controller != nullptr) {
+  // A library the agent wrote (mitcad#2224), or printers, processes and
+  // materials it imported into the design (mitcad#4404): the open managers
+  // read them again, as after a manager's own change.
+  if (printImports && m_controller != nullptr) {
+    m_controller->librariesChanged();
+  } else if (printLibraries && m_controller != nullptr) {
     for (const QJsonObject& entry : std::as_const(resolved)) {
       if (mcp_uses_print_library(rustStr(compactJson(entry)))) {
         m_controller->librariesChanged();
@@ -649,6 +670,66 @@ QJsonObject MainWindow::mcpInsertBoard(const QJsonObject& arguments) {
   return {{QStringLiteral("document"), m_mcpDocumentId},
           {QStringLiteral("path"), path},
           {QStringLiteral("result"), result}};
+}
+
+QJsonObject MainWindow::mcpImport(const QJsonObject& arguments) {
+  mcpRefuseBusy();
+  // A mesh or CAD file read in with import_file (mitcad#4405), as File ›
+  // Import reads it: from a folder for designs, or its bytes sent inline,
+  // which the model writes to a private file of its own and removes after.
+  if (m_session || m_mode != Mode::Idle) {
+    refuse(QStringLiteral("Finish the sketch or command first (ui_command with finish ok or cancel)."));
+  }
+  if (const QString blocked = mcpBlockedReason(true); !blocked.isEmpty()) {
+    refuse(blocked);
+  }
+  // The checks shared with the headless server (core/mcp/src/model_import.rs).
+  QJsonObject plan;
+  try {
+    plan = parseObject(mcp_import_plan(rustStr(compactJson(arguments))));
+  } catch (const std::exception& error) {
+    refuse(modelText(error));
+  }
+  // The private file goes once the import is done, also when it is refused.
+  struct InlineFile {
+    QByteArray path;
+    ~InlineFile() {
+      if (!path.isEmpty()) {
+        mcp_import_done(rustStr(path));
+      }
+    }
+  } inlineFile{plan.value(QStringLiteral("temporary")).toString().toUtf8()};
+  QJsonObject command = plan.value(QStringLiteral("command")).toObject();
+  QString shown;
+  if (inlineFile.path.isEmpty()) {
+    QStringList extensions;
+    for (const QJsonValue& extension : plan.value(QStringLiteral("extensions")).toArray()) {
+      extensions << extension.toString();
+    }
+    QString reason;
+    const QString path = mcp::agentInputPath(plan.value(QStringLiteral("path")).toString(), extensions, reason);
+    if (path.isEmpty()) {
+      refuse(reason);
+    }
+    command.insert(QStringLiteral("path"), path);
+    shown = path;
+  } else {
+    shown = plan.value(QStringLiteral("filename")).toString();
+  }
+  const int depth = queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                        .value(QStringLiteral("undo_depth"))
+                        .toInt();
+  const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
+  QJsonObject result;
+  if (!runModelCommand(command, &result)) {
+    refuse(m_lastModelError.isEmpty() ? QStringLiteral("The file was not imported.") : m_lastModelError);
+  }
+  // Labelled (agent) in the undo text, as an agent's model commands.
+  mcpLabelAgentChange(depth);
+  qInfo().noquote() << QStringLiteral("MCP: an agent imported %1").arg(shown);
+  QJsonObject answer{{QStringLiteral("document"), m_mcpDocumentId}, {QStringLiteral("result"), result}};
+  answer.insert(inlineFile.path.isEmpty() ? QStringLiteral("path") : QStringLiteral("filename"), shown);
+  return answer;
 }
 
 QJsonObject MainWindow::mcpRender(const QJsonObject& arguments) const {
@@ -1087,6 +1168,10 @@ QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& argument
   // A circuit board linked from its file (mitcad#2648).
   if (name == QStringLiteral("model_insert_board")) {
     return mcpInsertBoard(arguments);
+  }
+  // A mesh or CAD file, by path or inline (mitcad#4405).
+  if (name == QStringLiteral("model_import")) {
+    return mcpImport(arguments);
   }
   // A picture of the design, not of the view (mitcad#1487).
   if (name == QStringLiteral("model_render")) {

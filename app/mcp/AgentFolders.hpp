@@ -30,6 +30,9 @@ void setRunAgentFolders(const QStringList& folders);
 bool runAgentFoldersGiven();
 // Every allowed folder: the setting's, then this run's.
 QStringList agentFolders();
+// The refusal when no folder is allowed, naming where the user adds one
+// (an agent's tool error, in English in every interface language).
+QString noAgentFolderReason();
 
 // Preferences › AI Assistants › Agents may use my print libraries (the
 // setting ai/agentsMayUsePrintLibraries, off unless set; mitcad#2224):

@@ -1642,7 +1642,20 @@ impl CopyReferences<'_> {
                 }
                 self.datum_links(&mut copy.datum_links, &original.datum_links, component)?;
             }
-            _ => {}
+            // A primitive on another component's face (mitcad#4306): as a
+            // Blend Curve's.
+            (copy, original) => {
+                if let (Some(to), Some(from)) =
+                    (copy.primitive_links_mut(), original.primitive_links())
+                {
+                    to.clear();
+                    for (body, link) in from {
+                        let (link, internal) = self.link(link, component)?;
+                        let mapped = if internal { self.body(*body) } else { *body };
+                        to.insert(mapped, link);
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -1931,6 +1944,11 @@ impl TopologyCopy<'_> {
     }
 
     fn region(&self, region: &RegionKey) -> RegionKey {
+        // A whole text (mitcad#4339): text ids are local to the copied
+        // sketch, as glyph contours are.
+        if region.text().is_some() {
+            return region.clone();
+        }
         RegionKey::new(region.segments().map(|s| self.segment(s))).expect("a region has segments")
     }
 

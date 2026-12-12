@@ -1198,6 +1198,14 @@ named_enum! {
             #[serde(default)]
             automatic: bool,
         },
+        // A body's own grain direction (mitcad#4366,
+        // `document/body_grain.rs`): a direction in the body's own
+        // coordinates; without `along` it is cleared.
+        "set_body_grain" => SetBodyGrain {
+            uid: BodyUid,
+            #[serde(default)]
+            along: Option<[f64; 3]>,
+        },
     }
 }
 
@@ -1414,7 +1422,13 @@ named_enum! {
         // Analyses kept in the document (mitcad#41).
         "analyses" => Analyses,
         // Appearances: the library's and the document's (mitcad#46).
-        "appearances" => Appearances,
+        "appearances" => Appearances {
+            // Only these, by id (mitcad#4367): the application's refresh
+            // asks for the ones its bodies and faces use, not the whole
+            // library at every step of a drag.
+            #[serde(default)]
+            ids: Option<Vec<String>>,
+        },
         // An appearance's embedded texture image (mitcad#53), of the base
         // colour or another map of its set (mitcad#313).
         "appearance_image" => AppearanceImage {
@@ -1779,6 +1793,9 @@ named_enum! {
         "cam_post" => CamPost(cam::PostQuery),
         // The contour a points profile's rows make, for its panel.
         "cam_points_path" => CamPointsPath(cam::PointsPathQuery),
+        // The holes and bosses of a mill setup's bodies, for hole
+        // selection (H1a).
+        "cam_holes" => CamHoles(cam::HolesQuery),
         "cam_machines" => CamMachines,
         "cam_dialects" => CamDialects,
         "cam_library" => CamLibrary(cam::LibraryQuery),
@@ -2154,6 +2171,11 @@ named_enum! {
         // Bodies and occurrences copied for a paste into any design
         // (mitcad#4094, `body_paste.rs`).
         "copy_bodies" => CopyBodies(body_paste::CopyBodiesQuery),
+        // Mount Component: its preview, a mount face's holes and the
+        // mounted components (mitcad#4345, `build.rs`).
+        "build_mount_preview" => BuildMountPreview(Box<mitcad_model_build::BuildMountInput>),
+        "build_mount_holes" => BuildMountHoles(build::MountHolesQuery),
+        "build_mounts" => BuildMounts,
     }
 }
 
@@ -2719,7 +2741,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Analyses kept in the document (mitcad#41).
             Query::Analyses => self.analyses_json(),
             // Appearances (mitcad#46).
-            Query::Appearances => self.appearances_json(),
+            Query::Appearances { ids } => self.appearances_json_of(ids.as_deref()),
             Query::AppearanceImage { id, map } => {
                 self.appearance_image_json(&id, map.as_deref())?
             }
@@ -3008,6 +3030,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::CamToolpaths(query) => cam::toolpaths(self, &query)?,
             Query::CamPost(query) => cam::post(self, &query)?,
             Query::CamPointsPath(query) => cam::points_path(self, &query)?,
+            Query::CamHoles(query) => cam::holes(self, &query)?,
             Query::CamMachines => self.cam_machines_json(),
             Query::CamDialects => cam::dialects(self),
             Query::CamLibrary(query) => cam::library_json(self, &query),
@@ -3265,6 +3288,10 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::BodyTimeline(query) => body_clone::timeline(self, &query)?,
             // Bodies copied for a paste (mitcad#4094).
             Query::CopyBodies(query) => body_paste::copy(self, &query)?,
+            // Mount Component (mitcad#4345).
+            Query::BuildMountPreview(input) => build::mount_preview_json(self, &input)?,
+            Query::BuildMountHoles(query) => build::mount_holes_json(self, &query)?,
+            Query::BuildMounts => build::mounts_json(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -4566,6 +4593,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                         .collect::<Vec<_>>(),
                 })
             }
+            // A body's grain direction (mitcad#4366): the body's own after
+            // it, null when cleared.
+            Command::SetBodyGrain { uid, along } => {
+                self.set_body_grain(uid, along)?;
+                json!({"grain": self.body_own_grain(uid)})
+            }
         })
     }
 
@@ -4725,6 +4758,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         // (mitcad#4130): its panel's readout and markers.
         if let Some(run) = self.preview_through_points_run() {
             value["curve_through_points"] = json!(run);
+        }
+        // A Curve on Face's held ends where its curve meets what holds them
+        // (mitcad#4413): its panel's markers of the first and the last point.
+        if let Some(held) = self.preview_curve_on_face_held() {
+            value["curve_on_face"] = json!(held);
         }
         // A Split Body's pieces before it kept some, each with a point for
         // its dot and what keeps it (mitcad#2504): the panel's Pieces.

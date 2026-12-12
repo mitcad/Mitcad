@@ -385,6 +385,8 @@ void shippedDefaultTests() {
   CHECK(home("cut_sheet.post") == QStringLiteral("CUT SHEET/CUTTING"));
   CHECK(home("make.cam_setup") == QStringLiteral("MAKE_CNC/SETUP"));
   CHECK(home("make.cam_machines") == QStringLiteral("MAKE_CNC/SETUP"));
+  // New Pattern beside New Setup (PT2).
+  CHECK(home("make.cam_pattern") == QStringLiteral("MAKE_CNC/SETUP"));
   // Nest Parts… and Export Nest PDF… (mitcad#3362).
   CHECK(home("make.cam_nest_parts") == QStringLiteral("MAKE_CNC/SETUP"));
   CHECK(home("make.cam_nest_pdf") == QStringLiteral("MAKE_CNC/SETUP"));

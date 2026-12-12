@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: MIT
+# Simulate belongs to its design (mitcad#4343, GitHub mitcad/Mitcad#1502;
+# app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-simulate-replaced-test.sh (Linux), with Open in the current
+# window on: Open replaces the window's design, as MCP document_open does.
+# Two designs: the bar alone on a lathe (tools/ui-scripts/cam-bar-only.json,
+# played in the player) and a block on a mill-turn lathe
+# (tools/ui-scripts/cam-mill-turn.json, simulated in Simulate's window).
+#
+#   1. The bar: a setup with three operations, Generate, Simulate in the
+#      player played to the end; saved.
+#   2. The block opened into the window: the player is closed and emptied,
+#      its stock and tool gone, and no player line follows.
+#   3. The block: a mill-turn setup simulated in Simulate's window; saved.
+#   4. The bar opened again from its file: Simulate's window closed, its
+#      stock gone; the player stays closed, with no run of the bar's.
+#   5. The bar simulated in the player again (unchanged), saved, its design
+#      closed to the Start page: the player goes with it; the block opened
+#      from the page opens without it.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The bar: its setup, the facing, roughing and finishing, Generate,
+#    Simulate in the player to the end.
+mark
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","top":1},"post":{"canned_cycles":true},"lathe":{"program_number":3001,"stock_diameter":30,"stock_length":60,"profiles":[{"id":1,"name":"Pin","points":[{"x":0,"z":0},{"x":20,"z":0,"corner":1,"chamfer":true},{"x":20,"z":-25},{"x":26,"z":-25},{"x":26,"z":-40},{"x":30,"z":-40}]}]}}}'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin\]$'
+wait-idle
+mark
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_face"},"tool":1}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_rough","side":"outside"},"tool":1,"stock_to_leave":0.2,"turning":{"profile":1}}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_finish","side":"outside"},"tool":1,"turning":{"profile":1}}}'
+wait-log '^CAM states: Setup 1: Turn Facing 1 not_generated, Turn Roughing 1 not_generated, Turn Finishing 1 not_generated$'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date$' 60
+wait-log '^CAM toolpaths drawn: 3 operation\(s\), [1-9][0-9]* moves$' 30
+mark
+command make.cam_simulate
+wait-log '^CAM player: Setup 1, 3 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 60
+wait-log '^CAM turned stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles$' 30
+focus-widget camPlayerSlider
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+expect-widget-property camPlayerDock visible true
+expect-widget-property camPlayerDock windowTitle 'Simulate: Setup 1'
+mark
+command file.save
+wait-log '^Saved .*/cam-bar-only[.]mitcad$' 30
+
+# 2. The block opened into the window: the player closed with the bar.
+mark
+open-file '${MITCAD_TEST_WORK}/cam-mill-turn.mitcad'
+wait-log '^CAM simulate dropped with its design: player$' 30
+wait-log '^CAM stock overlay: none$'
+wait-log '^Open cam-mill-turn[.]mitcad: [0-9]+ ms' 60
+wait-idle
+expect-widget-property camPlayerDock visible false
+expect-widget-property camPlayerDock windowTitle Simulate
+expect-widget-property camPlayerProblems text 'No Problems'
+mark
+command view.fit
+wait-idle
+expect-no-log '^CAM player at '
+
+# 3. The block: New Setup on the mill-turn lathe, Turn Facing, Drill on
+#    the face, a pocket and a cross hole; Generate; Simulate's window.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine mill-turn$'
+type-in '^Panel New Setup input side at ' '2 mm'
+type-in '^Panel New Setup input top at ' '1 mm'
+type-in '^Panel New Setup input bottom at ' '5 mm'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+wait-idle
+mark
+command make.cam_turn_face
+wait-log '^Command Turn Facing started'
+wait-log '^CAM turning panel turn_face: setup Setup 1, tool 1$'
+key Return
+wait-log '^CAM operation added: Turn Facing 1 to Setup 1$'
+mark
+command make.cam_drill
+wait-log '^Command Drill started'
+wait-log '^CAM operation panel drill: setup Setup 1, tool 5$'
+wait-log '^CAM operation panel drill: a live tool on the face$'
+click-pick 'vertex F2[.]b0/'
+wait-log '^Drill Holes: 1 vertex'
+type-in '^Panel Drill input bottom at ' '-6 mm'
+key Return
+wait-log '^CAM operation added: Drill 1 to Setup 1$'
+mark
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"pocket"},"tool":6,"live":"face","inputs":[{"kind":"region","sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"depths":{"top":"0 mm","bottom":"-1 mm"}}}'
+wait-idle
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"drill"},"tool":7,"live":"diameter","inputs":[{"kind":"point","at":{"point":[40,15,5]}}],"depths":{"bottom":"30 mm"}}}'
+wait-log '^CAM states: Setup 1: Turn Facing 1 not_generated, Drill 1 not_generated, Pocket 1 not_generated, Drill 2 not_generated$' 30
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Drill 1 up_to_date, Pocket 1 up_to_date, Drill 2 up_to_date$' 60
+mark
+command make.cam_simulate
+wait-log '^CAM simulate: Setup 1, 4 operations, [1-9][0-9]* points$' 30
+wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$' 60
+expect-widget-property camPlayerDock visible false
+focus-main
+mark
+command file.save
+wait-log '^Saved .*/cam-mill-turn[.]mitcad$' 30
+
+# 4. The bar opened again from its file: Simulate's window closed with the
+#    block, the player still closed and without the bar's earlier run.
+mark
+open-file '${MITCAD_TEST_WORK}/cam-bar-only.mitcad'
+wait-log '^CAM simulate dropped with its design: Simulate window$' 30
+wait-log '^CAM simulate closed$'
+wait-log '^CAM stock overlay: none$'
+wait-log '^Open cam-bar-only[.]mitcad: [0-9]+ ms' 60
+wait-idle
+expect-dialog-gone '^Simulate$'
+expect-widget-property camPlayerDock visible false
+expect-widget-property camPlayerDock windowTitle Simulate
+expect-no-log '^CAM player at '
+
+# 5. Simulate in the player as before (a changed post first, so that there
+#    is something to save); the design closed to the Start page takes the
+#    player with it, and the block opened from the page has none.
+mark
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"post":{"canned_cycles":false}}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM toolpaths drawn: 3 operation\(s\), [1-9][0-9]* moves$' 60
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM player: Setup 1, 3 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 60
+expect-widget-property camPlayerDock visible true
+mark
+command file.save
+wait-log '^Saved .*/cam-bar-only[.]mitcad$' 30
+mark
+command file.close
+wait-log '^CAM simulate dropped with its design: player$' 30
+wait-log '^Last design closed: Start page$' 30
+expect-widget-property camPlayerDock visible false
+mark
+open-file '${MITCAD_TEST_WORK}/cam-mill-turn.mitcad'
+wait-log '^Open cam-mill-turn[.]mitcad: [0-9]+ ms' 60
+wait-idle
+expect-widget-property camPlayerDock visible false
+expect-widget-property camPlayerDock windowTitle Simulate
+expect-no-log '^CAM player at |^CAM simulate dropped'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM generate .* failed'

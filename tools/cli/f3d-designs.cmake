@@ -29,7 +29,10 @@
 #   regression fails, as the recompute speed tests do;
 # - where a row gives a `volume tolerance:` (relative), every body stored in
 #   the file has a body in the import whose volume is within it, and every
-#   body the file hides is hidden (mitcad#1175).
+#   body the file hides is hidden (mitcad#1175);
+# - where a row says `replay matches: yes`, the report's `replay_result` is
+#   "matching": the replay's own final bodies are the stored ones, their
+#   face counts included (mitcad#4313);
 # - where a row names items `retried:`, those items may be
 #   parametric after a retry on the file's exact state (an item whose
 #   replay deviates within the tolerance but whose operation builds only on
@@ -336,6 +339,10 @@ foreach(design IN LISTS designs)
   if(field_count GREATER 5)
     list(GET fields 5 retried)
   endif()
+  set(replay_matches "")
+  if(field_count GREATER 6)
+    list(GET fields 6 replay_matches)
+  endif()
   string(REPLACE "," ";" parametric "${parametric}")
   string(REPLACE "," ";" inferred "${inferred}")
   string(REPLACE "," ";" retried "${retried}")
@@ -417,6 +424,16 @@ foreach(design IN LISTS designs)
   if(NOT replay_missing AND replay_result STREQUAL "replaced" AND NOT fell)
     string(JSON replay_message GET "${report}" designs 0 replay_message)
     list(APPEND problems "${id}: the stored bodies replace the replay's (not in the lab queue): ${replay_message}")
+  endif()
+  # Where the row says so (`replay matches: yes`, mitcad#4313), the replay's
+  # own final bodies match the stored ones, face counts included: not only
+  # within the volume tolerance.
+  if(replay_matches STREQUAL "yes" AND NOT replay_result STREQUAL "matching")
+    string(JSON first_warning ERROR_VARIABLE warning_missing GET "${report}" designs 0 warnings 0)
+    if(warning_missing)
+      set(first_warning "")
+    endif()
+    list(APPEND problems "${id}: the replay is \"${replay_result}\", not matching the stored bodies: ${first_warning}")
   endif()
   # The final bodies against those stored in the file, and the bodies the
   # file hides (mitcad#1175).

@@ -41,3 +41,9 @@ mod sketch_perpendicular_spline_reported_3902_tests;
 // The reporter's ellipse of GitHub mitcad/Mitcad#1348: a rim drag changes the
 // minor radius its held points leave free (mitcad#3899).
 mod sketch_ellipse_rim_reported_3899_tests;
+// A sketch text's height, place, angle and spacing as parameters, and the
+// reporter's design of cloud report #1640 (mitcad#4328).
+mod sketch_text_numbers_reported_4328_tests;
+// The reporter's design of GitHub mitcad/Mitcad#1508: posing the second box
+// keeps the hole in place on it (mitcad#4340).
+mod posed_cut_reported_4340_tests;

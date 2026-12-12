@@ -96,4 +96,30 @@ std::optional<QPointF> valueInReach(const QPolygonF& arc, const QPointF& placed,
   return longest->back().p2();
 }
 
+std::optional<ArcRunOn> arcRunOn(double start, double span, double value) {
+  constexpr double kTwoPi = 6.283185307179586476925;
+  // A direction this close to an end counts as on it (radians).
+  constexpr double kOnEnd = 1e-9;
+  const double length = std::abs(span);
+  if (!std::isfinite(start) || !std::isfinite(span) || !std::isfinite(value) || length >= kTwoPi - kOnEnd) {
+    return std::nullopt;
+  }
+  const double sign = span >= 0.0 ? 1.0 : -1.0;
+  // The value's direction from the start, turning the sweep's way, in
+  // [0, 2 pi).
+  double turn = std::fmod((value - start) * sign, kTwoPi);
+  if (turn < 0.0) {
+    turn += kTwoPi;
+  }
+  if (turn <= length + kOnEnd || turn >= kTwoPi - kOnEnd) {
+    return std::nullopt;
+  }
+  const double past = turn - length; // beyond the end
+  const double before = kTwoPi - turn; // short of the start
+  if (past <= before) {
+    return ArcRunOn{start + span, start + span + sign * past, false};
+  }
+  return ArcRunOn{start, start - sign * before, true};
+}
+
 } // namespace mitcad::sketch

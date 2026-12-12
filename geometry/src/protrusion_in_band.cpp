@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -199,10 +200,57 @@ bool along_whole_edge(const TopoDS_Wire& wire, const TopoDS_Edge& edge, double w
   return true;
 }
 
+// The selected edges (`owner`) of the face `face` joined end to end with
+// the selected `edge` (its chain on that face, whatever their angle where
+// they meet), `edge` first (mitcad#4420).
+std::vector<int> chain_on_face(const Shape& input, const std::vector<int>& owner, const Ancestors& edges_at,
+                               int edge, int face) {
+  std::vector<int> chain{edge};
+  for (std::size_t k = 0; k < chain.size(); ++k) {
+    const TopoDS_Edge& current = input.edge(chain[k]);
+    for (const TopoDS_Vertex& vertex : {TopExp::FirstVertex(current), TopExp::LastVertex(current)}) {
+      const int iv = vertex.IsNull() ? 0 : edges_at.FindIndex(vertex);
+      if (iv == 0) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : edges_at.FindFromIndex(iv)) {
+        const int index = input.edge_index(other);
+        if (index < 0 || index >= static_cast<int>(owner.size()) || owner[static_cast<std::size_t>(index)] < 0) {
+          continue;
+        }
+        const std::array<int, 2> beside = input.edge_faces(index);
+        if ((beside[0] == face || beside[1] == face) && std::find(chain.begin(), chain.end(), index) == chain.end()) {
+          chain.push_back(index);
+        }
+      }
+    }
+  }
+  return chain;
+}
+
+// Whether the loop `wire` of the face `face` lies no farther than the
+// dressup reaches along that face (`reach`, kLedgeSlack more) from every
+// point of every edge of the selected `edge`'s chain on the face
+// (chain_on_face): the far edge of a strip the bevel takes whole all along
+// its chain, the material beyond it a rim (mitcad#4420), not a boss beside
+// a part of the chain.
+bool ledge_along_chain(const Shape& input, const std::vector<int>& owner, const Ancestors& edges_at,
+                       const SectionReach& reach, const TopoDS_Wire& wire, int edge, int face) {
+  for (const int e : chain_on_face(input, owner, edges_at, edge, face)) {
+    throw_if_cancelled();
+    const double leg = reach(e, face);
+    if (!(leg > 0.0) || !along_whole_edge(wire, input.edge(e), leg + kLedgeSlack)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std::vector<int>& owner,
-                                                   const SectionReach& reach, bool partial_only) {
+                                                   const SectionReach& reach, bool partial_only,
+                                                   bool ledge_chain) {
   try {
     OCC_CATCH_SIGNALS
     const TopoDS_Shape& solid = input.occt();
@@ -243,6 +291,10 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
           if (outer.IsNull() || wire.IsSame(outer) || holds(wire, edge)) {
             continue;
           }
+          // (Whether the loop is the far edge of a strip the bevel takes
+          // whole along its chain on the face, mitcad#4420: asked once per
+          // loop, where a piece of it is found in the band.)
+          std::optional<bool> ledge;
           for (TopExp_Explorer ex(wire, TopAbs_EDGE); ex.More(); ex.Next()) {
             const TopoDS_Edge& rim = TopoDS::Edge(ex.Current());
             const int r = input.edge_index(rim);
@@ -277,6 +329,17 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
             // where asked: mitcad#2352's way rolls the ball onto it.)
             if (partial_only && along_whole_edge(wire, edge, leg - tolerance)) {
               continue;
+            }
+            // (A rim beyond a strip the bevel takes whole all along its
+            // chain on the face, where asked: met as a narrow face's far
+            // edge, mitcad#4420.)
+            if (ledge_chain) {
+              if (!ledge) {
+                ledge = ledge_along_chain(input, owner, edges_at, reach, wire, e, f);
+              }
+              if (*ledge) {
+                continue;
+              }
             }
             not_rolled_onto = not_rolled_onto || meeting == ChFiDS_Concave || *clear > kFootTouching;
             if (!found || *clear < found->clear) {

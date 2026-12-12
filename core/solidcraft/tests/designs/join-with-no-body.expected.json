@@ -1,0 +1,14 @@
+{
+  "comment": "Worked out by hand (mitcad#4408): a join with no body to join is a new body. A quarter disc of r 12.5 (0 to 90 degrees) turned a whole turn about its diameter at -45 degrees, a join with nothing before it: the polar angles 45 to 135 degrees of the ball, 2 pi r^3 / 3 (cos 45 - cos 135) = 5785.0038257; a 20 x 10 plate 5 high joining every body (`*`) of its component Plate (placed at x 100), which has none yet (1000), and a second plate from z 4 to 10 joined to it (one 20 x 10 x 10 block, 2000). Volumes within 0.0001 % (about 0.006 mm3 for Turned).",
+  "volume_tolerance": 1e-6,
+  "body_count": 2,
+  "total": {"volume_mm3": 7785.003825727},
+  "bodies": [
+    {"name": "Turned", "volume_mm3": 5785.003825727},
+    {"name": "Plate", "volume_mm3": 2000, "bbox": {"min": [100, 0, 0], "max": [120, 10, 10]}}
+  ],
+  "timeline": [
+    {"name": "Sketch1"}, {"name": "Revolve1"}, {"name": "Sketch2"}, {"name": "Extrude1"},
+    {"name": "Sketch3"}, {"name": "Extrude2"}
+  ]
+}

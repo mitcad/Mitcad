@@ -8,10 +8,16 @@
 // value without one. The Materials and Appearances windows only manage the
 // libraries.
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
+
+#include <gp_Dir.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <QApplication>
 #include <QColor>
@@ -35,6 +41,7 @@
 #include "../browser/DocumentHost.hpp"
 #include "../browser/LibraryPicker.hpp"
 #include "../framework/Appearances.hpp"
+#include "../framework/ModelShapes.hpp"
 #include "../print/AppearancePicker.hpp"
 #include "../print/MaterialMenuChoices.hpp"
 #include "../print/MaterialTargets.hpp"
@@ -1097,6 +1104,229 @@ QString sharedAppearance(const MaterialCache& cache, const CommandState& state) 
   return looks.first().isEmpty() ? defaultKey() : looks.first();
 }
 
+// ---------------------------------------------------------------------------
+// The Appearance tool's Grain (mitcad#4366): which way the picked bodies'
+// wood grain runs, along their faces' longer sides or along a picked
+// straight edge, axis or sketch line, sent as `set_body_grain` with the
+// line's direction in each body's own coordinates. A copy, not a link: the
+// direction is taken when OK is pressed.
+
+const QString kGrain = QStringLiteral("grain");
+const QString kGrainLine = QStringLiteral("grain_direction");
+const QString kGrainLonger = QStringLiteral("longer");
+const QString kGrainAlongLine = QStringLiteral("line");
+const QString kGrainAsSet = QStringLiteral("as_set");
+
+// The Grain choices' labels, for the catalogues (their lists are made
+// before the language is installed).
+[[maybe_unused]] const char* const kGrainChoiceNames[] = {QT_TRANSLATE_NOOP("Choice", "Along the Longer Side"),
+                                                          QT_TRANSLATE_NOOP("Choice", "Along an Edge or Axis"),
+                                                          QT_TRANSLATE_NOOP("Choice", "As Set")};
+
+// Whether the chosen appearance lays its texture along the grain: one
+// appearance (not Default, nor one that varies with an option) whose
+// texture's projection is `grain`.
+bool grainLook(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
+  if (varies(kind, state)) {
+    return false;
+  }
+  const QString key = state.choice(QStringLiteral("value"));
+  if (key.isEmpty() || key == defaultKey()) {
+    return false;
+  }
+  const Appearance* found = findAppearance(cache.appearances, key);
+  return found != nullptr && found->hasTexture && found->texture.grain;
+}
+
+// The picked bodies, each by its first pick (whose occurrence places it in
+// the design).
+Selection pickedBodies(const CommandState& state) {
+  Selection bodies;
+  QStringList seen;
+  for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+    if (item.kind == SelectKind::Body && !seen.contains(item.owner)) {
+      seen << item.owner;
+      bodies << item;
+    }
+  }
+  return bodies;
+}
+
+// Whether a body is a Build panel's: its Grain is set in its own panel,
+// which also drives the cut list and Nest Parts.
+bool panelBody(const MaterialCache& cache, const QString& uid) {
+  return bodyRow(cache, uid).value(QStringLiteral("build_panel")).toBool();
+}
+
+// The picked bodies whose grain the tool sets: not a Build panel's.
+Selection grainBodies(const MaterialCache& cache, const CommandState& state) {
+  Selection bodies;
+  for (const SelectionItem& item : pickedBodies(state)) {
+    if (!panelBody(cache, item.owner)) {
+      bodies << item;
+    }
+  }
+  return bodies;
+}
+
+// The Grain row is shown: the appearance runs along the grain and bodies
+// are picked.
+bool grainShown(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
+  return grainLook(cache, kind, state) && !pickedBodies(state).isEmpty();
+}
+
+// Whether a picked body has a grain direction of its own: Grain then offers
+// As Set, which leaves each as it is.
+bool ownGrainPicked(const MaterialCache& cache, const CommandState& state) {
+  for (const SelectionItem& item : grainBodies(cache, state)) {
+    if (bodyRow(cache, item.owner).value(QStringLiteral("grain_own")).toBool()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Choices grainChoices(const MaterialCache& cache, const CommandState& state) {
+  Choices choices{{kGrainLonger, QStringLiteral("Along the Longer Side")},
+                  {kGrainAlongLine, QStringLiteral("Along an Edge or Axis")}};
+  if (ownGrainPicked(cache, state)) {
+    choices.append({kGrainAsSet, QStringLiteral("As Set")});
+  }
+  return choices;
+}
+
+// What Grain opens on for the picked bodies: As Set when one has a grain
+// of its own, so that nothing changes until it is chosen.
+void openGrain(const MaterialCache& cache, CommandState& state) {
+  state.setChoice(kGrain, ownGrainPicked(cache, state) ? kGrainAsSet : kGrainLonger);
+}
+
+// Where an occurrence path ("O1/O4") places its component in the design;
+// the identity for the root's ("").
+gp_Trsf occurrenceWorld(const QString& path, const CommandContext& context) {
+  gp_Trsf found;
+  if (path.isEmpty()) {
+    return found;
+  }
+  eachOccurrence(context, [&found, &path](const QJsonObject& node, const QString& at) {
+    if (at == path) {
+      found = trsfOf(node.value(QStringLiteral("world")).toArray());
+    }
+  });
+  return found;
+}
+
+// Where a picked body lies in the design: placed by its pick's occurrence;
+// one picked without an occurrence (in the Browser) where the design first
+// places it.
+gp_Trsf bodyPlacement(const SelectionItem& body, const CommandContext& context) {
+  if (!body.occurrence.isEmpty()) {
+    return occurrenceWorld(body.occurrence, context);
+  }
+  try {
+    const QJsonArray placed =
+        context.query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}})
+            .toArray();
+    for (const QJsonValue& value : placed) {
+      const QJsonObject instance = value.toObject();
+      if (instance.value(QStringLiteral("body")).toString() == body.owner) {
+        return trsfOf(instance.value(QStringLiteral("transform")).toArray());
+      }
+    }
+  } catch (const std::exception&) {
+    // Not placed: its own coordinates are the design's.
+  }
+  return gp_Trsf();
+}
+
+// A straight line's direction in the design: an edge or a sketch line as
+// its occurrence places it (axisOf reads the placed shape), a datum axis
+// (an origin axis too) moved from its component by the occurrence it is
+// picked in.
+std::optional<gp_Dir> grainLineDirection(const SelectionItem& line, const CommandContext& context) {
+  const auto axis = axisOf(line, context);
+  if (!axis) {
+    return std::nullopt;
+  }
+  gp_Dir direction = axis->second;
+  if (line.kind == SelectKind::Axis && !line.occurrence.isEmpty()) {
+    direction.Transform(occurrenceWorld(line.occurrence, context));
+  }
+  return direction;
+}
+
+// A direction of the design in a body's own coordinates, as
+// `set_body_grain` takes it (numbers within 1e-12 of zero are zero).
+QJsonArray grainAlong(const gp_Dir& design, const gp_Trsf& placement) {
+  gp_Vec along(design);
+  along.Transform(placement.Inverted());
+  QJsonArray numbers;
+  for (const double c : {along.X(), along.Y(), along.Z()}) {
+    numbers.append(std::abs(c) < 1e-12 ? 0.0 : c);
+  }
+  return numbers;
+}
+
+// The Grain's commands, for the tool's one undo step: `set_body_grain` for
+// each picked body that is no Build panel's, along the picked line or (no
+// `along`) along the longer sides again; none while the row is hidden or
+// on As Set. `error` says what is missing.
+QJsonArray grainCommands(const MaterialCache& cache, const ToolKind& kind, const CommandState& state,
+                         const CommandContext& context, QString& error) {
+  QJsonArray commands;
+  const QString grain = state.choice(kGrain);
+  const Selection bodies = grainBodies(cache, state);
+  if (!grainShown(cache, kind, state) || grain == kGrainAsSet || bodies.isEmpty()) {
+    return commands;
+  }
+  std::optional<gp_Dir> direction;
+  if (grain == kGrainAlongLine) {
+    const Selection& line = state.items(kGrainLine);
+    if (line.isEmpty()) {
+      error = QObject::tr("Pick a straight edge, axis or sketch line for the grain.");
+      return commands;
+    }
+    direction = grainLineDirection(line.first(), context);
+    if (!direction) {
+      error = QObject::tr("The grain runs along a straight edge, axis or sketch line: pick one.");
+      return commands;
+    }
+  }
+  for (const SelectionItem& body : bodies) {
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_body_grain")}, {QStringLiteral("uid"), body.owner}};
+    if (direction) {
+      command.insert(QStringLiteral("along"), grainAlong(*direction, bodyPlacement(body, context)));
+    }
+    commands.append(command);
+  }
+  return commands;
+}
+
+// The Grain and Grain Direction rows, below Bodies and Faces.
+QVector<InputDef> grainInputs(const std::shared_ptr<MaterialCache>& cache, const ToolKind& kind) {
+  InputDef grain = choiceInput(kGrain, QObject::tr("Grain"), {}, kGrainLonger);
+  grain.withTooltip(QObject::tr("Which way the wood grain of the picked bodies runs"))
+      .withChoices([cache](const CommandState& state) { return grainChoices(*cache, state); })
+      .withVisible([cache, kind](const CommandState& state) { return grainShown(*cache, kind, state); })
+      .withRowNote([cache](const CommandState& state, const CommandContext&) {
+        for (const SelectionItem& item : pickedBodies(state)) {
+          if (panelBody(*cache, item.owner)) {
+            return QObject::tr("A Build panel's grain is set in its own panel");
+          }
+        }
+        return QString();
+      });
+  InputDef line = selectionInput(kGrainLine, QObject::tr("Grain Direction"),
+                                 SelectKind::Axis | SelectKind::Edge | SelectKind::SketchCurve, 0, 1);
+  line.withTooltip(QObject::tr("A straight edge, axis or sketch line the grain runs along"))
+      .withAccepts([](const SelectionItem& item) { return isStraightLine(item); })
+      .withVisible([cache, kind](const CommandState& state) {
+        return grainShown(*cache, kind, state) && state.choice(kGrain) == kGrainAlongLine &&
+               !grainBodies(*cache, state).isEmpty();
+      });
+  return {grain, line};
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -1421,12 +1651,19 @@ CommandDef appearanceCommand(const CommandContext& context) {
       state.setChoice(QStringLiteral("value"), sharedAppearance(*cache, state));
     }
   };
-  bodies.withOnChange(targetsChanged);
+  bodies.withOnChange([targetsChanged, cache](CommandState& state, const CommandContext& model) {
+    targetsChanged(state, model);
+    // The picked bodies' grain (mitcad#4366).
+    openGrain(*cache, state);
+  });
   faces.withOnChange(targetsChanged);
   def.inputs.clear();
   def.inputs << value;
   def.inputs << bindingInputs(kind, cache);
   def.inputs << bodies << faces;
+  // Which way the bodies' wood grain runs (mitcad#4366): shown for an
+  // appearance laid along the grain.
+  def.inputs << grainInputs(cache, kind);
   def.enabled = [&context] { return hasBodies(context); };
   def.init = [cache, kind](CommandState& state, const CommandContext& model) {
     readCache(*cache, model, false);
@@ -1436,8 +1673,9 @@ CommandDef appearanceCommand(const CommandContext& context) {
     if (state.choice(QStringLiteral("value")).isEmpty()) {
       state.setChoice(QStringLiteral("value"), sharedAppearance(*cache, state));
     }
+    openGrain(*cache, state);
   };
-  def.build = [name = def.name, cache, kind](const CommandState& state, const CommandContext&) {
+  def.build = [name = def.name, cache, kind](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonArray commands;
     QStringList owners;
@@ -1479,6 +1717,15 @@ CommandDef appearanceCommand(const CommandContext& context) {
                                   {QStringLiteral("faces"), faceNames.value(owner)},
                                   {field, given}});
     }
+    // The bodies' grain in the same undo step (mitcad#4366).
+    QString grainError;
+    const QJsonArray grain = grainCommands(*cache, kind, state, model, grainError);
+    if (!grainError.isEmpty()) {
+      return Built::failure(grainError, kGrainLine);
+    }
+    for (const QJsonValue& command : grain) {
+      commands.append(command);
+    }
     result.def = {{QStringLiteral("commands"), commands}, {QStringLiteral("label"), name}};
     return result;
   };
@@ -1496,10 +1743,18 @@ CommandDef appearanceCommand(const CommandContext& context) {
       qDebug().noquote() << QStringLiteral("Appearance tool: recent %1")
                                 .arg(recentAppearances().join(QStringLiteral(", ")));
     }
-    return QStringLiteral("Appearance %1 for %2 body(ies)%3")
-        .arg(shown)
-        .arg(state.items(QStringLiteral("bodies")).size())
-        .arg(faceCount > 0 ? QStringLiteral(", %1 face(s)").arg(faceCount) : QString());
+    QString line = QStringLiteral("Appearance %1 for %2 body(ies)%3")
+                       .arg(shown)
+                       .arg(state.items(QStringLiteral("bodies")).size())
+                       .arg(faceCount > 0 ? QStringLiteral(", %1 face(s)").arg(faceCount) : QString());
+    // The grain the bodies got (mitcad#4366): its choice and how many
+    // bodies it was sent for.
+    if (grainShown(*cache, kind, state)) {
+      line += QStringLiteral("\nAppearance tool: grain %1 for %2 body(ies)")
+                  .arg(state.choice(kGrain))
+                  .arg(state.choice(kGrain) == kGrainAsSet ? 0 : grainBodies(*cache, state).size());
+    }
+    return line;
   };
   return def;
 }

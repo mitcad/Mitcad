@@ -44,6 +44,7 @@
 
 #include "mitcad/geometry/cancel.hpp"
 #include "sweep.hpp"
+#include "util.hpp"
 
 namespace mitcad::geometry {
 namespace {
@@ -439,13 +440,19 @@ std::vector<Region> offset_regions(const Frame& frame, const std::vector<Region>
   if (distance == 0.0) {
     return regions;
   }
-  std::vector<Region> result;
-  result.reserve(regions.size());
-  for (const Region& region : regions) {
-    throw_if_cancelled();
-    result.push_back(offset_region(frame, region, distance));
-  }
-  return result;
+  // An operation of its own (mitcad#4364): a crash inside OCCT's offset is
+  // the profile offset's error, as a Standard_Failure is, and MitCad goes
+  // on; the worded refusals (std::invalid_argument) pass through as they
+  // are.
+  return detail::run("profile offset", [&] {
+    std::vector<Region> result;
+    result.reserve(regions.size());
+    for (const Region& region : regions) {
+      throw_if_cancelled();
+      result.push_back(offset_region(frame, region, distance));
+    }
+    return result;
+  });
 }
 
 } // namespace mitcad::geometry

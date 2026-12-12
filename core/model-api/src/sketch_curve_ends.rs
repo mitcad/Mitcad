@@ -14,7 +14,8 @@ use mitcad_model::kernel::Kernel;
 
 /// `{"query": "sketch_curve_ends", "curve": {"sketch": "F1", "curve": "c3"}}`,
 /// or an edge of a body as `curve`, `{"body", "edge"}` (mitcad#3118), or a
-/// free edge of a surface body, `{"body", "free_edges"}` (mitcad#4096).
+/// free edge of a surface body, `{"body", "free_edges"}` (mitcad#4096), or
+/// a curve feature's whole curve, `{"feature"}` (mitcad#4332).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SketchCurveEndsQuery {

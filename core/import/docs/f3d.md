@@ -159,9 +159,15 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   options, a fillet's corners, each set's continuity, tangency weight and
   tangent chain, and a chamfer's corners since mitcad#154; before, it gave
   constant radii only and the import built the defaults.
-- Replace face needs the history (for its faces) and its target in the
-  replay: a surface body the replay lacks makes it fall back unless the
-  target face is planar (then a fixed plane).
+- Replace face needs its target in the replay: a surface body the
+  replay lacks makes it fall back unless the target face is planar (then
+  a fixed plane). The stream decoder names its faces and tangent chain
+  (mitcad#4376, `f3d-history.md`); where the replay has no face of those
+  named, or they fail, the history gives them. With the tangent chain on
+  the file carries the faces tangent to those replaced along with them
+  (rounds raised with the top they round): replayed with `carry_tangent`
+  (mitcad#4429), which needs the faces replaced flat and parallel to a
+  planar target.
 - Threads of older writers (thread class versions before 5) are not
   decoded, nor whether a thread is right- or left-handed (right-handed is
   taken).
@@ -746,3 +752,83 @@ offset plane and the XY plane, parametric with inferred inputs; one whose
 mirrored plane meets no plane stays fixed),
 `deleted_sketch_planes::tests` (`mitcad-import-replay`: the mirroring) and
 `f3d.corpus_designs` (`143d219b` under `MITCAD_F3D_BACKUP`).
+
+## Sketches whose own lines leave their plane (mitcad#4223)
+
+A sketch of the file may draw its own lines out of its plane: lines from
+two corners of a square in the plane up to an apex 225.97 mm above it,
+and a line between two points on them at 145 mm, with a plane through
+the two rising lines and a 2 mm panel extruded from the trapezoid they
+close with the square's side. A planar sketch keeps only its points' x
+and y (`sketch.rs`, `translate`), which flattened those lines into the
+plane: the plane through them came out as the sketch's own plane (kept as
+a fixed plane), and the panel's loop bounded no region (the item fell
+back).
+
+Such a sketch now comes in as a 3D sketch (`sketch/lift.rs`). It is made
+as the planar sketch first (its translation, the levels of inactive
+constraints, the check against the file's x and y), then turned into a 3D
+sketch in place as the 3D Sketch check box does
+(`Document::convert_sketch_to_spatial`: every id, region and relation
+kept), and its own points off the plane (`lifted_points`: more than
+1e-6 mm off it, not reference points and not of reference curves, when
+one of them is a point of one of its own curves, and its own points are
+not all at one height) leave the On Sketch Plane relation and go to the
+file's heights. A sketch whose own points all lie at one height off its
+plane (a lid's sketch 16 mm under its construction plane, its lines on
+projections of a circuit board's edges) is a planar sketch in a parallel
+plane: nothing of it leans out, and it stays the planar sketch, moved
+along its normal into its plane. One height is within the import's
+geometric tolerance (0.01 mm by default, mitcad#224; mitcad#4382: other
+saves of that lid keep one end of an own line 0.03 mm long 2.8e-5 mm
+higher than the rest, the file's rounding). As a 3D sketch its projections would
+follow their source edges in space and pull points on them off the
+file's places (up to 1.6 mm in that design). The in-plane relations that
+name them and have a form in space the file's geometry keeps become that
+form (`spatial_relations`): a point on a line on the line in space, a
+midpoint the middle of the line in space, equal lines equal in true
+length; the others stay in-plane relations on the points' x and y. The
+sketch is kept where every point solves to the file's place within
+1e-4 mm, else the planar sketch stays and the item is partial ("its
+curves that leave its plane flattened into it"). The note says "a 3D
+sketch: <n> of its points off its plane where the file has them".
+
+A plane through two of its lines then takes the lines in space. An
+extrusion whose decoded loops (`_f3d_profile_loops`) are curves of such a
+sketch that leave its plane takes them as a profile of curves
+(`profile_curves`, commands.md "A 3D sketch's loop in a plane of its
+own"), which lies in the loops' own plane and goes along its normal
+(`off_plane_profiles`). Where the end of one of the loop's lines lies
+inside another (the top line's ends on the rising lines), the cut line
+may keep either part: each way is a candidate (`loop_portions`, at most
+16), and the history settles which.
+
+An aligned distance between lifted ends or a lifted line’s length keeps
+its original parameter or value. The spatial sketch measures the line
+between the ends, adding a construction line when none connects the two
+points. Its planar translation uses the projected distance until the
+sketch is lifted. An included reference point coincident in space with a
+lifted end goes to the same height. Included reference curves still
+divide the sketch's planar profiles by their projections. Pipe and Sweep
+read a path from the spatial sketch at its solved positions.
+
+Tests: `sketch::lift::tests` (`mitcad-import-replay`: the reported
+sketch's decoded points, the relations' forms in space, the portions of
+the panel's loop), `spatial_loop_plane_4223_tests`
+(`mitcad-model-tests-features-extrude`), the reported panel in
+`cli.f3d_straight_run_chamfer`, and `f3d.corpus_designs` for the
+reported design once it comes in fully parametric.
+
+## Faces lying on each other, facing opposite ways (mitcad#4383)
+
+A face input of the file is found among the replay's faces through its
+point (`point_on_face`), the closest in area first
+(`refs::resolve_face_where`). Two faces can pass through the point with
+the same area: a split's two pieces have their split faces on each other,
+facing opposite ways. A face facing the way the file's face does
+(`normal_at_point`) now goes before one facing the other way, within
+the exact pass and within the geometric tolerance alike. A shell that
+removed the split face of a split's corner piece had been given the other,
+larger piece.
+
+Tests: `split_face_side_4383_tests` (`mitcad-import`).

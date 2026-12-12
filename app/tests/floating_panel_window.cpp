@@ -7,6 +7,10 @@
 // it is Qt's. While its window is active it carries the main window's
 // window shortcuts (those of its tool bar and its menu bar's menus, not a
 // context menu's nor a widget's own), each once, given back when it docks.
+// After each way it floats (its Float button, the drop after a drag, shown
+// again, a restored arrangement, one restored before the main window has a
+// native window) its window is owned by the main window's: no task bar
+// entry of its own (mitcad#4326, GitHub mitcad/Mitcad#1488).
 #include "UnitTests.hpp"
 #include "framework/FloatingPanelWindow.hpp"
 
@@ -14,6 +18,7 @@
 #include <cstdlib>
 
 #include <QAction>
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDockWidget>
 #include <QEvent>
@@ -25,6 +30,7 @@
 #include <QMenuBar>
 #include <QRect>
 #include <QToolBar>
+#include <QWindow>
 
 namespace {
 
@@ -56,6 +62,14 @@ void activate(QDockWidget* dock) {
 
 bool nearlyAt(const QRect& a, const QRect& b) {
   return a.size() == b.size() && std::abs(a.x() - b.x()) <= 2 && std::abs(a.y() - b.y()) <= 2;
+}
+
+// The panel's window has the main window's window as its transient parent:
+// owned by it, no task bar entry of its own (mitcad#4326).
+bool ownedBy(const QDockWidget* dock, const QMainWindow* window) {
+  return dock->windowHandle() != nullptr && window->windowHandle() != nullptr &&
+         dock->windowHandle()->transientParent() == window->windowHandle() &&
+         FloatingPanelWindow::isOwnedByMainWindow(dock);
 }
 
 void flagsTests() {
@@ -128,6 +142,7 @@ void windowTests() {
   CHECK(dock->isVisible());
   CHECK(FloatingPanelWindow::isSystemWindow(dock));
   CHECK(dock->windowFlags() == FloatingPanelWindow::windowFlags(true));
+  CHECK(ownedBy(dock, &window));
   // Its own shortcut is its window's now, not the main window's.
   CHECK(!FloatingPanelWindow::windowShortcuts(&window).contains(rename));
 
@@ -167,9 +182,10 @@ void windowTests() {
   CHECK(FloatingPanelWindow::isSystemWindow(dock));
   CHECK(dock->isVisible());
   CHECK(nearlyAt(dock->geometry(), QRect(300, 200, 320, 400)));
+  CHECK(ownedBy(dock, &window));
 
   // Closed while floating (its Close button, the system's close button),
-  // shown again (View › Panels): still a system window.
+  // shown again (View › Panels): still a system window, still owned.
   dock->close();
   settle();
   CHECK(dock->isHidden());
@@ -177,6 +193,18 @@ void windowTests() {
   settle();
   CHECK(dock->isVisible());
   CHECK(FloatingPanelWindow::isSystemWindow(dock));
+  CHECK(ownedBy(dock, &window));
+
+  // A restored arrangement that floats it: owned again.
+  const QByteArray floating = window.saveState();
+  dock->setFloating(false);
+  settle();
+  CHECK(!dock->isWindow());
+  CHECK(window.restoreState(floating));
+  settle();
+  CHECK(dock->isFloating());
+  CHECK(FloatingPanelWindow::isSystemWindow(dock));
+  CHECK(ownedBy(dock, &window));
 
   // Without its close button (not closable): no system close button.
   dock->setFloating(false);
@@ -186,6 +214,54 @@ void windowTests() {
   settle();
   CHECK(FloatingPanelWindow::isSystemWindow(dock));
   CHECK(dock->windowFlags() == FloatingPanelWindow::windowFlags(false));
+  CHECK(ownedBy(dock, &window));
+}
+
+// A panel restored floating before the main window is shown (and has no
+// native window): no system window of its own until the main window has
+// one; then a system window owned by it (mitcad#4326).
+void restoredBeforeShownTests() {
+  QByteArray state;
+  {
+    QMainWindow first;
+    first.resize(900, 600);
+    first.setCentralWidget(new QLabel(QStringLiteral("view")));
+    auto* dock = new QDockWidget(QStringLiteral("Timeline"), &first);
+    dock->setObjectName(QStringLiteral("timelineDock"));
+    dock->setWidget(new QLabel(QStringLiteral("rows")));
+    first.addDockWidget(Qt::BottomDockWidgetArea, dock);
+    first.show();
+    settle();
+    dock->setFloating(true);
+    settle();
+    state = first.saveState();
+  }
+  settle();
+
+  QMainWindow window;
+  window.resize(900, 600);
+  window.setCentralWidget(new QLabel(QStringLiteral("view")));
+  auto* dock = new QDockWidget(QStringLiteral("Timeline"), &window);
+  dock->setObjectName(QStringLiteral("timelineDock"));
+  dock->setWidget(new QLabel(QStringLiteral("rows")));
+  window.addDockWidget(Qt::BottomDockWidgetArea, dock);
+  FloatingPanelWindow::install(dock);
+  CHECK(window.restoreState(state));
+  settle();
+  CHECK(dock->isFloating());
+  if (window.windowHandle() == nullptr) {
+    // Qt's tool window (or not shown yet) while there is nothing to own it.
+    CHECK(!FloatingPanelWindow::isSystemWindow(dock));
+    CHECK(!FloatingPanelWindow::isOwnedByMainWindow(dock));
+  }
+
+  window.show();
+  settle();
+  settle();
+  CHECK(dock->isFloating());
+  CHECK(dock->isVisible());
+  CHECK(FloatingPanelWindow::isSystemWindow(dock));
+  CHECK(ownedBy(dock, &window));
 }
 
 } // namespace
@@ -193,6 +269,7 @@ void windowTests() {
 int floatingPanelWindowTests() {
   flagsTests();
   windowTests();
+  restoredBeforeShownTests();
   return failures;
 }
 MITCAD_UNIT_TEST(floatingPanelWindowTests);

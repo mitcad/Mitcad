@@ -220,6 +220,13 @@ fn position(description: &str) -> Value {
            "description": format!("{description}: [x, y] in mm, sketch coordinates (numbers only)")})
 }
 
+/// A sketch text's anchor (mitcad#4328): each coordinate a number or a
+/// parameter or expression the text follows.
+fn text_position(description: &str) -> Value {
+    json!({"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]},
+           "description": format!("{description}: [x, y], sketch coordinates; each a number in mm, or a parameter or expression (\"w / 2\") the text follows")})
+}
+
 /// A 3D sketch's point input whose new point's coordinates may be
 /// expressions.
 fn point3(description: &str) -> Value {
@@ -466,15 +473,15 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {
                 "sketch": sketch(),
                 "text": text("The text; may be left out with value"),
-                "at": position("Where it starts (a text has no point there)"),
-                "height": number("Its height, mm"),
-                "angle": number("Its angle, radians"),
+                "at": text_position("Where it starts (a text has no point there)"),
+                "height": value_input("Its height; a parameter or expression is followed"),
+                "angle": value_input("Its angle; a parameter or expression is followed"),
                 "font": text("An installed font's family"),
                 "bold": flag(false, "Bold"),
                 "italic": flag(false, "Italic"),
                 "align": choice(&["left", "center", "right"], "Horizontal alignment"),
                 "valign": choice(&["baseline", "bottom", "middle", "top"], "Vertical alignment"),
-                "spacing": number("Extra letter spacing"),
+                "spacing": value_input("Extra letter spacing, percent (a plain number); a parameter or expression is followed"),
                 "frame": {"type": ["array", "object"], "description": "Instead of at: three point ids, or {\"corner\": [x, y], \"diagonal\": [x, y]}"},
                 "path": object("Along a curve: {\"curve\", \"above\", \"fit\"}"),
                 "flip_x": flag(false, "Mirrored across"),
@@ -498,15 +505,15 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "id": id("The text (t<n>)"),
                 "text": text("Its new text"),
-                "at": position("Where it starts"),
-                "height": number("Its height, mm"),
-                "angle": number("Its angle, radians"),
+                "at": text_position("Where it starts"),
+                "height": value_input("Its height; a parameter or expression is followed, a number replaces one"),
+                "angle": value_input("Its angle; a parameter or expression is followed, a number replaces one"),
                 "font": text("An installed font's family"),
                 "bold": {"type": "boolean"},
                 "italic": {"type": "boolean"},
                 "align": choice(&["left", "center", "right"], "Horizontal alignment"),
                 "valign": choice(&["baseline", "bottom", "middle", "top"], "Vertical alignment"),
-                "spacing": number("Extra letter spacing"),
+                "spacing": value_input("Extra letter spacing, percent (a plain number); a parameter or expression is followed, a number replaces one"),
                 "path": object("Along a curve: {\"curve\", \"above\", \"fit\"}"),
                 "flip_x": {"type": "boolean"},
                 "flip_y": {"type": "boolean"},
@@ -852,8 +859,8 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {
                 "sketch": sketch(),
                 "text": text("The content"),
-                "at": position("Its lower left corner; default [0, 0]"),
-                "module": json!({"type": "number", "default": 1, "description": "A module's size, mm"}),
+                "at": text_position("Its lower left corner; default [0, 0]"),
+                "module": value_input("A module's size, default 1 mm; a parameter or expression is followed"),
                 "angle": number("Its angle, radians"),
                 "kind": choice(&["qr"], "The code"),
                 "ecc": json!({"type": "string", "enum": ["L", "M", "Q", "H"], "default": "M", "description": "The error correction level"})
@@ -867,8 +874,8 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "id": id("The code (t<n>)"),
                 "text": text("The content"),
-                "at": position("Its lower left corner"),
-                "module": number("A module's size, mm"),
+                "at": text_position("Its lower left corner"),
+                "module": value_input("A module's size; a parameter or expression is followed, a number replaces one"),
                 "angle": number("Its angle, radians"),
                 "ecc": choice(&["L", "M", "Q", "H"], "The error correction level")
             },

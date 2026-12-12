@@ -22,7 +22,7 @@
 //!   fills it). `list_files` lists the files and how each is found,
 //!   importing nothing.
 //! - An assembly's mates become joints after the components are placed
-//!   (`sldprt_mates`, mitcad#2930): one per pair of mated components, of
+//!   (`mitcad_import_sldprt::mates`, mitcad#2930): one per pair of mated components, of
 //!   the kind their mates leave free, holding at the stored placements.
 //! - The checks: every body built and valid; each built body's box holds
 //!   its own geometry (its vertices and points along its edges); in an
@@ -165,7 +165,7 @@ struct BuiltPart {
     warnings: Vec<String>,
     /// The built bodies' stored faces with ids, for the mates' face
     /// records (mitcad#2930).
-    probes: Vec<crate::sldprt_mates::StoredProbe>,
+    probes: Vec<mitcad_import_sldprt::mates::StoredProbe>,
     /// The bodies as read, for the feature history's stored faces (read
     /// once: a large partition takes long to convert, mitcad#2930).
     read: mitcad_sldprt::PartBodies,
@@ -388,7 +388,7 @@ fn build_part_in(
             Vec::new()
         };
         values.push(value);
-        probes.extend(crate::sldprt_mates::probes(&xb.body, &xb.face_ids));
+        probes.extend(mitcad_import_sldprt::mates::probes(&xb.body, &xb.face_ids));
         bodies.push(ImportBody {
             name: Some(name),
             color: colour,
@@ -548,15 +548,15 @@ fn in_folder(dir: &Path, name: &str) -> Option<PathBuf> {
 struct Import<'a> {
     doc: &'a mut Document,
     /// The references placed, for the mates (mitcad#2930).
-    placed: Vec<crate::sldprt_mates::Placed>,
+    placed: Vec<mitcad_import_sldprt::mates::Placed>,
     /// Sub-assembly components to map the mates of: the component, its
     /// file, its configuration's id and its model's name.
     sub_assemblies: Vec<(ComponentUid, usize, u32, String)>,
     /// Each part component's stored faces with ids (the mates' frames on
     /// faces).
-    part_faces: HashMap<ComponentUid, Vec<crate::sldprt_mates::StoredProbe>>,
+    part_faces: HashMap<ComponentUid, Vec<mitcad_import_sldprt::mates::StoredProbe>>,
     /// The references the file suppresses (a mate's side may be on one).
-    left: Vec<crate::sldprt_mates::Left>,
+    left: Vec<mitcad_import_sldprt::mates::Left>,
     options: &'a Options,
     top: PathBuf,
     files: Vec<FileEntry>,
@@ -793,7 +793,7 @@ impl Import<'_> {
                     .map(|i| vec![m[i][0], m[i][1], m[i][2], t[i] * 1000.0])
                     .collect();
                 if let Ok((transform, _)) = mitcad_model::assembly::from_rows_straightened(&rows) {
-                    self.left.push(crate::sldprt_mates::Left {
+                    self.left.push(mitcad_import_sldprt::mates::Left {
                         parent,
                         name: r.instance_name(),
                         transform,
@@ -863,7 +863,7 @@ impl Import<'_> {
             };
             let occurrence = match placed {
                 Ok((c, o)) => {
-                    self.placed.push(crate::sldprt_mates::Placed {
+                    self.placed.push(mitcad_import_sldprt::mates::Placed {
                         parent,
                         name: r.instance_name(),
                         model: tree.models[sub].name.clone(),
@@ -1224,7 +1224,7 @@ impl Document {
         // The mates as joints (mitcad#2930): the assembly's own, then each
         // sub-assembly's from its file.
         let root_model = &assembly.tree.models[root];
-        let mut mates = crate::sldprt_mates::joints(
+        let mut mates = mitcad_import_sldprt::mates::joints(
             &mut import.doc.0,
             &import.placed,
             &import.part_faces,
@@ -1245,7 +1245,7 @@ impl Document {
             if list.is_empty() {
                 continue;
             }
-            let mut report = crate::sldprt_mates::joints(
+            let mut report = mitcad_import_sldprt::mates::joints(
                 &mut import.doc.0,
                 &import.placed,
                 &import.part_faces,
@@ -1433,7 +1433,7 @@ impl Document {
             import.place_all(&a.tree, root, component, &saved, &dir, 0);
             // Its own mates as joints of the component (mitcad#2930).
             let model = &a.tree.models[root];
-            crate::sldprt_mates::joints(
+            mitcad_import_sldprt::mates::joints(
                 &mut import.doc.0,
                 &import.placed,
                 &import.part_faces,

@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: MIT
 #include "HangWatchdog.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <dbghelp.h> // after windows.h
+#endif
+
 #include <algorithm>
 #include <chrono>
+#include <ctime>
+#include <string>
+#include <thread>
 #include <vector>
 
 #include <QByteArray>
 #include <QDebug>
+#include <QDir>
 #include <QStringList>
 #include <QThread>
 #include <QTimer>
 #include <QtLogging>
 
 #include "AccessibilityClients.hpp"
+#include "SessionLog.hpp"
 #include "mcp/LogRing.hpp"
 
 namespace mitcad {
@@ -50,6 +64,43 @@ QString lastUiLine() {
   return QString();
 }
 
+#ifdef _WIN32
+// The hang's minidump (mitcad#2874): `<log folder>\hang-<time>-<pid>.dmp`,
+// so that a hang inside a graphics driver shows where every thread waits.
+// Called on a thread of its own (HangWatchdog::watch): a dump of a process
+// whose UI thread holds a lock the dump needs may wait itself, and the
+// watchdog's lines go on meanwhile.
+void writeHangDump(const QString& folder) {
+  const QString path = QDir(folder).filePath(QStringLiteral("hang-%1-%2.dmp")
+                                                 .arg(static_cast<qint64>(std::time(nullptr)))
+                                                 .arg(static_cast<qulonglong>(GetCurrentProcessId())));
+  const QString shown = QDir::toNativeSeparators(path);
+  const std::wstring wide = shown.toStdWString();
+  const HANDLE file =
+      CreateFileW(wide.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    qWarning().noquote() << QStringLiteral("Hang dump not written: %1 could not be made (error %2)")
+                                .arg(shown)
+                                .arg(static_cast<qulonglong>(GetLastError()));
+    return;
+  }
+  // Every thread's stack and state and the modules: what a debugger needs
+  // to tell where the UI thread waits.
+  const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo);
+  const BOOL written =
+      MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
+  const DWORD error = written ? 0 : GetLastError();
+  CloseHandle(file);
+  if (!written) {
+    DeleteFileW(wide.c_str());
+    qWarning().noquote() << QStringLiteral("Hang dump not written: MiniDumpWriteDump failed (error %1)")
+                                .arg(static_cast<qulonglong>(error));
+    return;
+  }
+  qWarning().noquote() << QStringLiteral("Hang dump written: %1").arg(shown);
+}
+#endif
+
 } // namespace
 
 int HangWatchdog::thresholdFromEnvironment() {
@@ -80,6 +131,13 @@ HangWatchdog::HangWatchdog(int thresholdMs, QObject* parent) : QObject(parent), 
   m_timer->start();
   m_thread = QThread::create([this] { watch(); });
   m_thread->setObjectName(QStringLiteral("hang watchdog"));
+#ifdef _WIN32
+  // The first hang's minidump beside the session log (mitcad#2874), unless
+  // MITCAD_HANG_DUMP=0 or no session log is written.
+  if (qgetenv("MITCAD_HANG_DUMP").trimmed() != "0" && SessionLog::instance().running()) {
+    m_dumpFolder = SessionLog::instance().folder();
+  }
+#endif
   m_thread->start();
   qInfo().noquote() << QStringLiteral("Hang watchdog: %1 ms").arg(m_threshold);
 }
@@ -246,6 +304,13 @@ void HangWatchdog::watch() {
         }
       }
       text = QStringLiteral("UI not responding for %1 s (%2)").arg(hung / 1000).arg(known.join(QStringLiteral("; ")));
+#ifdef _WIN32
+      if (!m_dumpFolder.isEmpty() && !m_dumped) {
+        m_dumped = true;
+        // Detached: it may outlive this object (a hang that ends the run).
+        std::thread([folder = m_dumpFolder] { writeHangDump(folder); }).detach();
+      }
+#endif
     } else if (hung >= m_nextReport) {
       m_nextReport += kRepeatMs;
       text = QStringLiteral("UI not responding for %1 s").arg(hung / 1000);

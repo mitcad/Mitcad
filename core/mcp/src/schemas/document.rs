@@ -78,6 +78,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "link_reference",
     // A body's or a sketch's row's Selectable (mitcad#3244).
     "set_selectable",
+    // A body's own grain direction (mitcad#4366).
+    "set_body_grain",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -997,6 +999,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_selectable", "body": "F2.b0", "selectable": false},
                          {"cmd": "set_selectable", "sketch": "F1", "occurrence": "O1", "selectable": true},
                          {"cmd": "set_selectable", "occurrence": "O1", "selectable": false}]
+        }),
+        "set_body_grain" => json!({
+            "description": "Sets the way a body's wood grain runs: a direction in the body's own coordinates (the coordinates of the component its shape is modelled in), kept as a unit vector; without along it is cleared and the grain runs along each face's longest side again (or along a Build panel's own Grain). Textures laid along the grain (the woods, plywoods and panels) follow it in the views, the renders and the exports: faces within 60 degrees of it take it, the faces across it show end grain. Nothing is recomputed; one undo step unless nothing changes. Result: grain (the body's own direction), null when cleared.",
+            "properties": {
+                "uid": body("The body"),
+                "along": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "A direction (any length) in the body's own coordinates the grain runs along, e.g. [0, 1, 0]"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_body_grain", "uid": "F2.b0", "along": [0, 1, 0]},
+                         {"cmd": "set_body_grain", "uid": "F2.b0"}]
         }),
         _ => return None,
     };

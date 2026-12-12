@@ -18,7 +18,12 @@
 //! can be moved from where the sketch places them, `along_axis` (a length
 //! along the face's axis), `around_angle` (about the axis) and
 //! `rotation_angle` (turned on the face about their middle). Absent, they
-//! are 0 and the wrap is the sketch's.
+//! are 0 and the wrap is the sketch's. A sketch on a general cone or
+//! cylinder (mitcad#4312) takes them in the face's development
+//! ([`WrapOffsets::developed`]): along its straight lines, about the axis
+//! of the cone or cylinder of revolution that fits it best along the
+//! sketch origin's line, and turned about their middle; its taper moves
+//! the top's loops on the face's development moved by the depth.
 //!
 //! Taper (mitcad#1547): `taper_angle` tilts the walls from the normals,
 //! signed as an extrusion's taper: positive widens the profiles away from
@@ -269,18 +274,21 @@ impl<K: Kernel> Evaluate<K> for EmbossDef {
                         .to_owned(),
                 );
             }
-            // A general cone or cylinder (mitcad#4290) has no axis to move
-            // the profiles along or about.
-            if development.surface.ruled().is_some()
-                && [offsets.along, offsets.around, offsets.rotation]
-                    .iter()
-                    .any(|offset| *offset != 0.0)
-            {
-                return Err(
-                    "a sketch on a face that is neither cylindrical nor conical is embossed where \
-                     it lies: no offset along or about an axis, and no rotation"
-                        .to_owned(),
-                );
+            let raise = self.mode == EmbossMode::Raise;
+            // A general cone or cylinder (mitcad#4290) is mapped by the
+            // sketch points themselves: the offsets move the profiles in
+            // its development (mitcad#4312).
+            if let Some(ruled) = development.surface.ruled() {
+                let regions = offsets.developed(development, ruled, &regions)?;
+                let tool = super::developed::wrapped_regions(
+                    ctx,
+                    development,
+                    &regions,
+                    depth,
+                    raise,
+                    taper,
+                )?;
+                return apply_operation(ctx, operation, participants, tool, "emboss");
             }
             let axis = Axis {
                 origin: development.origin,
@@ -291,7 +299,6 @@ impl<K: Kernel> Evaluate<K> for EmbossDef {
                 frame,
                 ..(**development).clone()
             };
-            let raise = self.mode == EmbossMode::Raise;
             let tool =
                 super::developed::wrapped_regions(ctx, &moved, &regions, depth, raise, taper)?;
             return apply_operation(ctx, operation, participants, tool, "emboss");
@@ -407,6 +414,85 @@ impl WrapOffsets {
             y_axis: turn(frame.y_axis),
         };
         (frame, regions)
+    }
+}
+
+impl WrapOffsets {
+    /// The regions where the offsets put them on a general cone or
+    /// cylinder (mitcad#4312), moved in its development (where the sketch
+    /// points are the face's): turned by `rotation` about their middle,
+    /// moved `along` the sketch's y axis (the face's straight line through
+    /// the sketch's origin, away from a cone's apex) and turned `around`
+    /// the axis of the cylinder or cone of revolution that fits the face
+    /// best along that line (its normal turning as the face's does there):
+    /// on a general cylinder they move across its lines by the angle times
+    /// that cylinder's radius, on a general cone they turn about its apex
+    /// by the angle times the sine of that cone's half angle, as on a
+    /// cylinder or a cone of revolution, right-handed about the axis
+    /// counted as Along Axis counts ([`counted`]). The inputs are not
+    /// changed; a face flat along that line has no axis to turn about.
+    pub(crate) fn developed<'r>(
+        &self,
+        development: &crate::developed::Development,
+        ruled: &crate::developed::Ruled,
+        regions: &'r [ProfileRegion],
+    ) -> Result<Cow<'r, [ProfileRegion]>, String> {
+        if self.is_zero() {
+            return Ok(Cow::Borrowed(regions));
+        }
+        let mut moved: Vec<ProfileRegion> = regions.to_vec();
+        if self.rotation != 0.0 {
+            let centre = middle(regions);
+            moved = moved
+                .iter()
+                .map(|r| r.rotated(centre, self.rotation))
+                .collect();
+        }
+        if self.along != 0.0 {
+            moved = moved
+                .iter()
+                .map(|r| r.translated([0.0, self.along]))
+                .collect();
+        }
+        if self.around != 0.0 {
+            let nu = ruled.turn_rate(0.0);
+            let flat = match ruled.apex_image() {
+                Some(_) => nu.abs() < 1e-9,
+                None => nu.abs() * ruled.size < 1e-9,
+            };
+            if flat {
+                return Err(
+                    "the face is flat along its straight line through the sketch's origin, so \
+                     there is no axis to turn the profiles about: leave Around at 0 and move \
+                     them in the sketch"
+                        .to_owned(),
+                );
+            }
+            moved = match ruled.apex_image() {
+                // The radius 1 / nu: around the axis by the angle.
+                None => moved
+                    .iter()
+                    .map(|r| r.translated([self.around / nu, 0.0]))
+                    .collect(),
+                Some(apex) => {
+                    // The cone of revolution of half angle acot(|nu|)
+                    // along the line: its axis from the apex, and its turn
+                    // in the development (towards the sketch's +x when
+                    // positive, a clockwise turn in the sketch).
+                    let (line, normal) = (development.frame.y_axis, development.frame.normal());
+                    let root = (1.0 + nu * nu).sqrt();
+                    let axis = scale(sub(scale(line, nu), normal), nu.signum() / root);
+                    let counted_way = if dot(counted(axis), axis) > 0.0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let turn = self.around * nu.signum() * counted_way / root;
+                    moved.iter().map(|r| r.rotated(apex, -turn)).collect()
+                }
+            };
+        }
+        Ok(Cow::Owned(moved))
     }
 }
 

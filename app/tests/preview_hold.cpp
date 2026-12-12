@@ -8,20 +8,28 @@
 // pressed again while it is down (repeated, auto-repeated, a forwarded copy
 // with its modifier toggled) changes nothing; a Ctrl pressed with another
 // modifier, during a drag or where it may not hide does nothing. And which
-// widgets count as text fields.
+// widgets count as text fields. Hold Ctrl to hide the preview turned off
+// (mitcad#4357): Ctrl hides nothing, also with a click, a drag or the wheel,
+// each press refused once in the log; on again, the next press hides; the
+// setting is on by default and kept.
 #include "UnitTests.hpp"
 #include "framework/PreviewHold.hpp"
 
 #include <cstdio>
 
+#include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QStringList>
+#include <QTemporaryDir>
+#include <QVariant>
 #include <QWheelEvent>
+#include <QtLogging>
 
 namespace {
 
@@ -40,9 +48,11 @@ void check(bool condition, const char* expression, int line) {
 struct Recorder {
   QStringList calls;
   bool allowed = true;
+  bool turnedOn = true; // Hold Ctrl to hide the preview (mitcad#4357)
 
   mitcad::PreviewHold::Actions actions() {
     mitcad::PreviewHold::Actions result;
+    result.turnedOn = [this] { return turnedOn; };
     result.mayHide = [this] { return allowed; };
     result.hide = [this] { calls << QStringLiteral("hide"); };
     result.show = [this](const QString& why) { calls << QStringLiteral("show: ") + why; };
@@ -219,6 +229,99 @@ void shownAgainTests() {
   CHECK(record.calls == (QStringList{kHide, kReleased, kHide, kReleased}));
 }
 
+// The hold's refusals logged while a test runs ("Preview hold refused: ...").
+QStringList* refusals = nullptr;
+QtMessageHandler previousHandler = nullptr;
+
+void collectRefusals(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+  if (refusals != nullptr && message.startsWith(QStringLiteral("Preview hold refused: "))) {
+    refusals->append(message);
+    return;
+  }
+  if (previousHandler != nullptr) {
+    previousHandler(type, context, message);
+  }
+}
+
+void turnedOffTests() {
+  // Hold Ctrl to hide the preview off (mitcad#4357): Ctrl pressed alone,
+  // as the platform delivers it and again while it is down, hides nothing
+  // and is refused once; a Ctrl+click, a Ctrl + middle button drag and a
+  // Ctrl+scroll leave the preview drawn; the release shows nothing.
+  QStringList logged;
+  refusals = &logged;
+  previousHandler = qInstallMessageHandler(collectRefusals);
+  const QString refused = QStringLiteral("Preview hold refused: turned off in Preferences");
+  Recorder record;
+  record.turnedOn = false;
+  mitcad::PreviewHold hold(record.actions(), nullptr);
+  pressCtrl(hold);
+  key(hold, QEvent::KeyPress, Qt::Key_Control, Qt::ControlModifier);
+  key(hold, QEvent::KeyPress, Qt::Key_Control, Qt::ControlModifier, true);
+  CHECK(!hold.hidden());
+  CHECK(logged == QStringList{refused});
+  click(hold, Qt::LeftButton, Qt::ControlModifier);
+  mouse(hold, QEvent::MouseButtonPress, Qt::MiddleButton, Qt::MiddleButton, Qt::ControlModifier);
+  QMouseEvent moved(QEvent::MouseMove, QPointF(60, 40), QPointF(60, 40), Qt::NoButton, Qt::MiddleButton,
+                    Qt::ControlModifier);
+  hold.handle(&moved);
+  mouse(hold, QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::NoButton, Qt::ControlModifier);
+  wheel(hold, Qt::ControlModifier);
+  CHECK(!hold.hidden());
+  releaseCtrl(hold);
+  CHECK(record.calls.isEmpty());
+  // Each press is refused once, also one with Shift (the preference is
+  // asked first).
+  key(hold, QEvent::KeyPress, Qt::Key_Control, Qt::ControlModifier | Qt::ShiftModifier);
+  releaseCtrl(hold);
+  CHECK(logged == (QStringList{refused, refused}));
+  // Turned on again (Preferences changed while the command is open): the
+  // next press hides.
+  record.turnedOn = true;
+  pressCtrl(hold);
+  CHECK(hold.hidden());
+  // Turned off while Ctrl is down: the hold goes on until the release.
+  record.turnedOn = false;
+  key(hold, QEvent::KeyPress, Qt::Key_Control, Qt::ControlModifier);
+  CHECK(hold.hidden());
+  releaseCtrl(hold);
+  CHECK(record.calls == (QStringList{kHide, kReleased}));
+  CHECK(logged.size() == 2);
+  qInstallMessageHandler(previousHandler);
+  refusals = nullptr;
+  previousHandler = nullptr;
+}
+
+void settingTests() {
+  // On by default, saved off and on (Restore Defaults saves on), in a
+  // settings scope of the test's own, as the other settings tests have:
+  // app.unit names no organization, and QSettings' Windows registry then
+  // keeps nothing.
+  QTemporaryDir directory;
+  CHECK(directory.isValid());
+  const QString organization = QCoreApplication::organizationName();
+  const QString application = QCoreApplication::applicationName();
+  const QSettings::Format format = QSettings::defaultFormat();
+  QCoreApplication::setOrganizationName(QStringLiteral("MitcadPreviewHoldTest"));
+  QCoreApplication::setApplicationName(QStringLiteral("MitcadPreviewHoldTest"));
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+  const QString settingKey = QStringLiteral("panels/ctrlHidesPreview");
+  QSettings().remove(settingKey);
+  CHECK(mitcad::ctrlHidesPreview());
+  CHECK(!mitcad::saveCtrlHidesPreview(true));
+  CHECK(mitcad::saveCtrlHidesPreview(false));
+  CHECK(!mitcad::ctrlHidesPreview());
+  CHECK(QSettings().contains(settingKey) && !QSettings().value(settingKey).toBool());
+  CHECK(!mitcad::saveCtrlHidesPreview(false));
+  CHECK(mitcad::saveCtrlHidesPreview(true));
+  CHECK(mitcad::ctrlHidesPreview());
+  QSettings().remove(settingKey);
+  QCoreApplication::setOrganizationName(organization);
+  QCoreApplication::setApplicationName(application);
+  QSettings::setDefaultFormat(format);
+}
+
 void textFieldTests() {
   QLineEdit line;
   CHECK(mitcad::PreviewHold::editsText(&line));
@@ -239,6 +342,8 @@ int previewHoldTests() {
   shortcutTests();
   refusedTests();
   shownAgainTests();
+  turnedOffTests();
+  settingTests();
   textFieldTests();
   return failures;
 }

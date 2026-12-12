@@ -12,15 +12,19 @@
 # suppressed in the file (#36) into the material of the two suppressed
 # revolutions before its sketch comes in suppressed with its
 # definition, built with them (mitcad#4177; before, a placeholder: it
-# cut into no body without them). Five suppressed fillets whose edges
-# no replay edge is stay out (#40, #41, #42, #45, #46). The planes
-# along paths (#3, #6, #9, #29) are read since mitcad#4177, and the
-# extrusion #58 reads its inputs; the extrusion and the revolution
-# whose inputs are inferred or unknown (#34, #36) as before; the final
-# bodies at the stored volumes. The extrusion of a band between linked
-# arcs and their offset (#60), whose offset the sketch later made of
-# half the arcs, reads its profile: the open chains its outer loop and
-# hole leave are joined at their ends (mitcad#4220).
-parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#43,#44,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
-inferred: #34,#36
+# cut into no body without them). A suppressed fillet (#46) of the
+# closed edge where a hole meets a suppressed revolution's face, which
+# the replay splits in two at the faces' seams, comes in by the curve
+# its input stores (mitcad#4207), and the suppressed cuts (#34, #36)
+# find their body by its record while the revolutions are built: their
+# inputs are read. Four suppressed fillets stay out (#40, #41, #42,
+# #45): their stored curves are from before the tubes were enlarged
+# and the plate moved, and the edges their names give are not in the
+# design as it is now. The planes along paths (#3, #6, #9, #29) are
+# read since mitcad#4177, and the extrusion #58 reads its inputs; the
+# final bodies at the stored volumes. The extrusion of a band between
+# linked arcs and their offset (#60), whose offset the sketch later
+# made of half the arcs, reads its profile: the open chains its outer
+# loop and hole leave are joined at their ends (mitcad#4220).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#43,#44,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-5

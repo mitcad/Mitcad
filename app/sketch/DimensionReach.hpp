@@ -27,4 +27,24 @@ namespace mitcad::sketch {
 // when `reach` is empty, or when no part of `arc` is inside it.
 std::optional<QPointF> valueInReach(const QPolygonF& arc, const QPointF& placed, const QRectF& reach);
 
+// An arc dimension's arc run on to its value (mitcad#4437, GitHub
+// mitcad/Mitcad#1541): an angle's, an arc's sweep's or an arc length's arc
+// is drawn from `start` through `span` (radians, counter-clockwise when
+// positive), and its value lies on the arc's circle in the direction
+// `value` (radians) from the arc's centre. When that direction lies outside
+// the sweep (the value dragged round the circle past an arrow, or left
+// where it was while the lines moved), the arc runs on at the same radius
+// from its nearer end to the value's middle, as a linear dimension's line
+// runs on to a value placed beyond its ends.
+struct ArcRunOn {
+  double from = 0.0; // the arc's end it leaves: `start` or `start + span`
+  double to = 0.0;   // the value's direction, on from `from` (unwrapped)
+  bool atStart = false; // it leaves the arc's start
+};
+
+// The run-on of an arc from `start` through `span` to a value in the
+// direction `value`; none when the value's direction lies within the sweep
+// (its ends included) or the sweep is a whole circle.
+std::optional<ArcRunOn> arcRunOn(double start, double span, double value);
+
 } // namespace mitcad::sketch

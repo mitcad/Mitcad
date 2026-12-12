@@ -182,6 +182,29 @@ pub(crate) fn through_point(
         .collect()
 }
 
+/// Of the faces a sketch may lie on, those seen through the occurrences
+/// the file's reference of its face is in (`occurrences`, the paths
+/// [`crate::focus`] found at the reference's `_f3d.context`; a path to the
+/// occurrence or to one inside it at the same placement), mitcad#4313: a
+/// switch's top face in a board document that places the switch several
+/// times, its names fitting every copy's, the sketch drawn on one of them.
+/// All of them where no occurrence is known or none of them is seen
+/// through one.
+pub(crate) fn in_occurrences(
+    candidates: Vec<FaceCandidate>,
+    occurrences: &[Vec<OccurrenceUid>],
+) -> Vec<FaceCandidate> {
+    let inside = |c: &FaceCandidate| {
+        occurrences
+            .iter()
+            .any(|o| !o.is_empty() && c.path.starts_with(o))
+    };
+    if !candidates.iter().any(inside) {
+        return candidates;
+    }
+    candidates.into_iter().filter(|c| inside(c)).collect()
+}
+
 /// `items` without repeats (by `same`), in their order.
 fn unique<T>(items: Vec<T>, same: impl Fn(&T, &T) -> bool) -> Vec<T> {
     let mut out: Vec<T> = Vec::new();
@@ -2609,12 +2632,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// Of several faces in the plane (a face split in two by a groove),
     /// those through `face_point` (the file's record of the face the sketch
     /// is drawn on) where any is (mitcad#4081); then the sketch's points
-    /// decide ([`plane_face`]).
+    /// decide ([`plane_face`]). Faces seen through several occurrences of
+    /// one component (a part placed several times) are first narrowed to
+    /// those of the occurrences the file's reference of the face is in
+    /// (`occurrences`, [`in_occurrences`], mitcad#4313).
     pub(crate) fn linked_face_plane(
         &self,
         frame: &SketchFrame,
         points: &[(u32, [f64; 2])],
         face_point: Option<FacePoint>,
+        occurrences: &[Vec<OccurrenceUid>],
     ) -> Option<(Value, Value, SketchFrame, String)> {
         let target = self.sketch_target()?;
         let into = inverse(&self.doc.path_transform(&target));
@@ -2685,6 +2712,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         .is_ok_and(|near| geom::distance(near.point, at) <= IN_PLANE)
                 })
                 .count()
+        };
+        let candidates = if occurrences.is_empty() {
+            candidates
+        } else {
+            let all = candidates.len();
+            let kept = in_occurrences(candidates, occurrences);
+            if crate::tracing() && kept.len() < all {
+                eprintln!(
+                    "import:     {} of the {all} faces seen through the occurrence the file's reference names",
+                    kept.len()
+                );
+            }
+            kept
         };
         let candidates = match face_point {
             Some(at) => through_point(candidates, &mut |c: &FaceCandidate| {
@@ -3300,6 +3340,33 @@ mod tests {
         // have) leaves the choice to the points.
         let mut nowhere = |_: &FaceCandidate| false;
         assert_eq!(through_point(both.clone(), &mut nowhere), both);
+    }
+
+    /// mitcad#4313: a switch placed twice inside a board document, its top
+    /// faces side by side in one plane, the sketch's points on both (the
+    /// edge of one projected, a circle drawn over the other): the points
+    /// pick neither, the file's reference of the face names the occurrence
+    /// it is in (found at its `_f3d.context`, perhaps as the path to the
+    /// occurrence above the body's component), which picks its face.
+    #[test]
+    fn the_face_of_the_occurrence_the_reference_names() {
+        let fourth = candidate(&[1, 4, 7], 7.65, 1.0);
+        let fifth = candidate(&[1, 5, 8], 7.65, 1.0);
+        let both = vec![fifth.clone(), fourth.clone()];
+        let mut on_both = |_: &FaceCandidate| 6;
+        assert_eq!(plane_face(&at(7.65), both.clone(), &mut on_both), None);
+        let named = vec![vec![OccurrenceUid(1), OccurrenceUid(4)]];
+        let kept = in_occurrences(both.clone(), &named);
+        assert_eq!(kept, vec![fourth.clone()]);
+        assert_eq!(plane_face(&at(7.65), kept, &mut on_both), Some(fourth));
+        // The path to the body's own component names it too.
+        let deep = vec![vec![OccurrenceUid(1), OccurrenceUid(5), OccurrenceUid(8)]];
+        assert_eq!(in_occurrences(both.clone(), &deep), vec![fifth]);
+        // No occurrence known, or one that sees none of them: all of them.
+        assert_eq!(in_occurrences(both.clone(), &[]), both);
+        let elsewhere = vec![vec![OccurrenceUid(2)]];
+        assert_eq!(in_occurrences(both.clone(), &elsewhere), both);
+        assert_eq!(in_occurrences(both.clone(), &[Vec::new()]), both);
     }
 
     #[test]

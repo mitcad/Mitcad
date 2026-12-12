@@ -4,7 +4,8 @@
 # check-all sources: app/view/PointerPreference.cpp app/view/ViewController.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/high-contrast-pointer.mitcad-ui tools/ui-scripts/sketch-halo-face.json tools/cli
 # Preferences › Display › High-contrast pointer on macOS (mitcad#3368, the
-# sketch pen of mitcad#3609): the
+# sketch pen of mitcad#3609; Sketch pen pointer and Sketch precision cross
+# off by default and turned on in the script, mitcad#4442): the
 # shared input script of tools/ui-high-contrast-pointer-test.sh at the
 # screen's own device pixel ratio (2 on a Retina display), through the
 # real UI, Preferences being the Settings window. The arrow's picture is
@@ -28,6 +29,9 @@ export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 MITCAD_TEST_INPUT=$here/ui-scripts/high-contrast-pointer.mitcad-ui MITCAD_TEST_STEP_MS=100 \
   ui_run_app high-contrast-pointer --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/halo-face.mitcad"
 ui_expect_log '^Preferences: high-contrast pointer on$' 'the preference saved on'
+# Sketch pen pointer and Sketch precision cross off by default
+# (mitcad#4442): the high-contrast arrow in the Line tool first.
+ui_expect_log '^Sketch cursor: arrow, icon line, high contrast$' 'the high-contrast arrow in the Line tool by default'
 ui_expect_log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line, high contrast$' \
   'the high-contrast cross in the Line tool, the same hot spot'
 ui_expect_log '^Preferences: high-contrast pointer off$' 'the preference saved off'

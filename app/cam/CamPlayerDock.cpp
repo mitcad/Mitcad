@@ -12,6 +12,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDebug>
+#include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QHideEvent>
@@ -254,6 +255,38 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
       emit stockDetailChanged();
     });
   }
+  // How the stock is coloured (S6), kept per user.
+  QMenu* colour = menu->addMenu(tr("Stock Color"));
+  colour->setObjectName(QStringLiteral("camPlayerStockColour"));
+  colour->setToolTipsVisible(true);
+  auto* colours = new QActionGroup(colour);
+  const StockColour currentColour = stockColour();
+  const struct {
+    const char* name;
+    QString text;
+    QString tip;
+    StockColour colour;
+  } colourChoices[] = {
+      {"camPlayerColourComparison", tr("Comparison"),
+       tr("The stock against the part at every place: left, within the leftover stock, cut into the part"),
+       StockColour::Comparison},
+      {"camPlayerColourThickness", tr("Thickness"), tr("At the end, the material left over the part by its thickness"),
+       StockColour::Thickness},
+      {"camPlayerColourPlain", tr("Plain"), tr("The stock in one color"), StockColour::Plain},
+  };
+  for (const auto& c : colourChoices) {
+    QAction* action = colour->addAction(c.text);
+    action->setObjectName(QString::fromLatin1(c.name));
+    action->setToolTip(c.tip);
+    action->setCheckable(true);
+    action->setChecked(c.colour == currentColour);
+    colours->addAction(action);
+    const StockColour chosen = c.colour;
+    connect(action, &QAction::triggered, this, [this, chosen] {
+      QSettings().setValue(QStringLiteral("camPlayer/stockColour"), static_cast<int>(chosen));
+      emit displayChanged();
+    });
+  }
   display->setMenu(menu);
   row->addWidget(display);
   // The problems found, each a place to go to.
@@ -294,6 +327,67 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   m_problem->setWordWrap(true);
   m_problem->hide();
   layout->addWidget(m_problem);
+
+  // Leftover Stock and Tolerance (S6).
+  m_compare = new QWidget;
+  m_compare->setObjectName(QStringLiteral("camPlayerCompare"));
+  auto* compareRow = new QHBoxLayout(m_compare);
+  compareRow->setContentsMargins(0, 0, 0, 0);
+  const auto lengthBox = [this](const char* name, double low, double value, const QString& tip) {
+    auto* box = new QDoubleSpinBox;
+    box->setObjectName(QString::fromLatin1(name));
+    box->setDecimals(3);
+    box->setRange(low, 100.0);
+    box->setSingleStep(0.05);
+    box->setValue(value);
+    box->setSuffix(tr(" mm"));
+    box->setToolTip(tip);
+    box->setKeyboardTracking(false);
+    connect(box, &QDoubleSpinBox::valueChanged, this, [this] { emit compareChanged(); });
+    return box;
+  };
+  m_leftover = lengthBox("camPlayerLeftover", 0.0, 0.0,
+                         tr("The stock you expect to be left on the part, e.g. a roughing operation's Stock to Leave"));
+  m_tolerance = lengthBox("camPlayerTolerance", 0.001, 0.05, tr("How far from the leftover stock still counts as within it"));
+  m_leftoverNote = new QLabel;
+  m_leftoverNote->setObjectName(QStringLiteral("camPlayerLeftoverNote"));
+  compareRow->addWidget(new QLabel(tr("Leftover Stock:")));
+  compareRow->addWidget(m_leftover);
+  compareRow->addWidget(new QLabel(tr("Tolerance:")));
+  compareRow->addWidget(m_tolerance);
+  compareRow->addWidget(m_leftoverNote);
+  compareRow->addStretch(1);
+  // Stock to Model and the worst places (S6-3).
+  m_stockToModel = new QToolButton;
+  m_stockToModel->setObjectName(QStringLiteral("camPlayerStockToModel"));
+  m_stockToModel->setText(tr("Stock to Model"));
+  m_stockToModel->setToolTip(tr("Point at the stock: the shortest distance from there to the part (- cut into it)"));
+  m_stockToModel->setCheckable(true);
+  connect(m_stockToModel, &QToolButton::toggled, this, [this](bool on) {
+    m_stockToModelValue->setText(on ? tr("point at the stock") : QString());
+    emit stockToModelToggled(on);
+  });
+  m_stockToModelValue = new QLabel;
+  m_stockToModelValue->setObjectName(QStringLiteral("camPlayerStockToModelValue"));
+  m_stockToModelValue->setMinimumWidth(m_stockToModelValue->fontMetrics().horizontalAdvance(QStringLiteral("not judged (under an overhang)")));
+  m_frameLeft = new QToolButton;
+  m_frameLeft->setObjectName(QStringLiteral("camPlayerFrameLeftover"));
+  m_frameLeft->setText(tr("Frame Worst Leftover"));
+  m_frameLeft->setToolTip(tr("Show the place with the most material left over the leftover stock"));
+  m_frameLeft->setEnabled(false);
+  connect(m_frameLeft, &QToolButton::clicked, this, [this] { emit frameWorst(false); });
+  m_frameGouge = new QToolButton;
+  m_frameGouge->setObjectName(QStringLiteral("camPlayerFrameGouge"));
+  m_frameGouge->setText(tr("Frame Worst Gouge"));
+  m_frameGouge->setToolTip(tr("Show the place cut deepest into the part"));
+  m_frameGouge->setEnabled(false);
+  connect(m_frameGouge, &QToolButton::clicked, this, [this] { emit frameWorst(true); });
+  compareRow->addWidget(m_stockToModel);
+  compareRow->addWidget(m_stockToModelValue);
+  compareRow->addWidget(m_frameLeft);
+  compareRow->addWidget(m_frameGouge);
+  m_compare->hide();
+  layout->addWidget(m_compare);
 
   m_remaining = new QLabel;
   m_remaining->setObjectName(QStringLiteral("camPlayerRemaining"));
@@ -377,13 +471,36 @@ void CamPlayerDock::setTimeline(const cam::PlayerTimeline& timeline, const QStri
     m_slider->setSingleStep(std::max(1, m_slider->maximum() / 500));
   }
   m_problems.clear();
+  m_problemsChecked = false;
   showProblems();
   m_time = -1.0;
   setTime(0.0);
 }
 
-void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems) {
+void CamPlayerDock::clear() {
+  stop();
+  m_timeline = cam::PlayerTimeline{};
+  setWindowTitle(tr("Simulate"));
+  {
+    const QSignalBlocker block(m_slider);
+    m_slider->setRange(0, 0);
+  }
+  m_problems.clear();
+  m_problemsChecked = false;
+  showProblems();
+  // No timeChanged: there is nothing to draw.
+  m_time = 0.0;
+  showTime();
+  setReadout(cam::PlayerReadout{});
+  setRemaining(QString(), {});
+  setStockToModel(QString());
+  setWorst(false, false);
+  showCompare(false);
+}
+
+void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked) {
   m_problems = problems;
+  m_problemsChecked = checked;
   std::stable_sort(m_problems.begin(), m_problems.end(),
                    [](const cam::PlayerProblem& a, const cam::PlayerProblem& b) { return a.time < b.time; });
   showProblems();
@@ -418,6 +535,14 @@ void CamPlayerDock::showProblemLine() {
     if (m_time >= p.time - kSame && m_time <= p.end + kSame && !on.contains(p.message)) {
       on.append(p.message);
     }
+  }
+  if (on.isEmpty() && m_problemsChecked && m_problems.empty()) {
+    // All clear (S6-4): what was checked, in green.
+    m_problem->setStyleSheet(QStringLiteral("color: %1;").arg(themeColor(ColorRole::SuccessText, palette()).name()));
+    m_problem->setText(tr("✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear "
+                          "of it, within the machine's limits."));
+    m_problem->setVisible(true);
+    return;
   }
   // The error's text color by the palette shown now (a theme change
   // between two problems is followed).
@@ -492,6 +617,54 @@ void CamPlayerDock::setRemaining(const QString& text, const QList<QColor>& color
                                 swatch(colors.at(2), tr("more left")), swatch(colors.at(3), tr("cut into the part"))}
                         .join(QStringLiteral("&nbsp;&nbsp; ")));
   m_legend->show();
+}
+
+void CamPlayerDock::setComparison(const QString& text, const QList<std::pair<QColor, QString>>& legend) {
+  m_remaining->setText(text);
+  m_remaining->setVisible(!text.isEmpty());
+  if (text.isEmpty() || legend.isEmpty()) {
+    m_legend->hide();
+    return;
+  }
+  QStringList swatches;
+  for (const auto& [color, label] : legend) {
+    swatches.append(QStringLiteral("<span style=\"color:%1\">■</span> %2").arg(color.name(), label.toHtmlEscaped()));
+  }
+  m_legend->setText(swatches.join(QStringLiteral("&nbsp;&nbsp; ")));
+  m_legend->show();
+}
+
+void CamPlayerDock::showCompare(bool shown) { m_compare->setVisible(shown); }
+
+void CamPlayerDock::setLeftover(double leftover, bool agreed) {
+  {
+    const QSignalBlocker blocker(m_leftover);
+    m_leftover->setValue(leftover);
+  }
+  m_leftoverNote->setText(agreed ? tr("(the operations' Stock to Leave)")
+                                 : tr("(the operations leave different stock: type what you expect)"));
+}
+
+double CamPlayerDock::leftover() const { return m_leftover->value(); }
+
+bool CamPlayerDock::stockToModel() const { return m_stockToModel->isChecked() && m_compare->isVisible(); }
+
+void CamPlayerDock::setStockToModel(const QString& text) { m_stockToModelValue->setText(text); }
+
+void CamPlayerDock::setWorst(bool left, bool gouge) {
+  m_frameLeft->setEnabled(left);
+  m_frameGouge->setEnabled(gouge);
+}
+
+double CamPlayerDock::tolerance() const { return m_tolerance->value(); }
+
+CamPlayerDock::StockColour CamPlayerDock::stockColour() {
+  const int value =
+      QSettings().value(QStringLiteral("camPlayer/stockColour"), static_cast<int>(StockColour::Comparison)).toInt();
+  if (value == static_cast<int>(StockColour::Thickness) || value == static_cast<int>(StockColour::Plain)) {
+    return static_cast<StockColour>(value);
+  }
+  return StockColour::Comparison;
 }
 
 double CamPlayerDock::speed() const {

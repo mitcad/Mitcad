@@ -172,6 +172,53 @@ fn a_roundover_along_an_edge_runs_its_bearing_out_from_the_edge() {
 }
 
 #[test]
+fn a_bearingless_library_bit_with_the_same_cutting_tip_runs_the_modelled_path() {
+    let mut doc = routed();
+    let kind = json!({"type": "router_edge", "feature": "F3"});
+    add_operation(&mut doc, json!({"kind": kind}));
+    let original = generated(&mut doc)[0]["toolpath"].clone();
+    assert!(
+        original["moves"]
+            .as_array()
+            .is_some_and(|moves| !moves.is_empty())
+    );
+
+    // Replace the bearing-guided library bit through the tool editor's API.
+    // Auto selection and generation must both accept its bearingless equivalent.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
+            "number": 2, "shape": {"kind": "router", "profile": "roundover",
+                                    "radius": 6, "tip_diameter": 12.7},
+            "diameter": 0, "flute_length": 13, "length": 40,
+            "cutting": {"spindle_rpm": 16000, "feed": 1500, "plunge_feed": 400}
+        }}),
+    );
+    add_operation(&mut doc, json!({"kind": kind}));
+    let ops = generated(&mut doc);
+    assert_eq!(ops[1]["tool"]["number"], json!(2));
+    assert_eq!(ops[1]["toolpath"], original);
+
+    // An equal roundover radius with a narrower tip cuts a different shape.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
+            "number": 5, "shape": {"kind": "router", "profile": "roundover", "radius": 6},
+            "diameter": 0, "flute_length": 13, "length": 40,
+            "cutting": {"spindle_rpm": 16000, "feed": 1500, "plunge_feed": 400}
+        }}),
+    );
+    add_operation(&mut doc, json!({"kind": kind, "tool": 5}));
+    let ops = generated(&mut doc);
+    assert!(
+        ops[2]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not the router bit")
+    );
+}
+
+#[test]
 fn a_roundover_cuts_in_passes_and_a_dovetail_in_one() {
     let mut doc = routed();
     add_operation(

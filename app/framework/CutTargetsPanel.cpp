@@ -488,8 +488,11 @@ void CutTargetsPanel::rebuild() {
     // it turns the scope explicit with it. Rows unavailable for other
     // reasons stay disabled.
     const bool machinable = !eligible && automatic && row.value(QStringLiteral("assembly_cut")).toBool();
+    // A body the automatic scope leaves whole because the cut would take
+    // all of it (mitcad#4329): checking it turns the scope explicit too.
+    const bool keptWhole = automatic && row.value(QStringLiteral("kept_whole")).toBool();
     const bool moves =
-        machinable || (!eligible && automatic && row.value(QStringLiteral("joint_motion")).toBool());
+        machinable || keptWhole || (!eligible && automatic && row.value(QStringLiteral("joint_motion")).toBool());
     QString text = name;
     if (hidden) { text += tr(" (hidden)"); }
     if (!intersects) { text += tr(" — outside current cut"); }

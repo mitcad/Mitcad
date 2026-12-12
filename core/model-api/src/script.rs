@@ -201,6 +201,17 @@ pub trait ScriptApi<K: Kernel> {
         json: &str,
         times: Option<&mut String>,
     ) -> Result<String, ApiError>;
+
+    /// Runs a script as `run_script_timed` does and returns each step's
+    /// answer in the order of the steps (`mitcad-cli run --answers`,
+    /// mitcad#4331): a command's or a preview's result, None for a comment
+    /// or an expectation that holds. `run_script`'s array is these answers
+    /// without the Nones.
+    fn run_script_steps(
+        &mut self,
+        json: &str,
+        times: Option<&mut String>,
+    ) -> Result<Vec<Option<Value>>, ApiError>;
 }
 
 impl<K: Kernel> ScriptApi<K> for Document<K> {
@@ -211,8 +222,17 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
     fn run_script_timed(
         &mut self,
         json: &str,
-        mut times: Option<&mut String>,
+        times: Option<&mut String>,
     ) -> Result<String, ApiError> {
+        let answers = self.run_script_steps(json, times)?;
+        Ok(Value::Array(answers.into_iter().flatten().collect()).to_string())
+    }
+
+    fn run_script_steps(
+        &mut self,
+        json: &str,
+        mut times: Option<&mut String>,
+    ) -> Result<Vec<Option<Value>>, ApiError> {
         let Value::Array(steps) = read_json(json)? else {
             return Err(ApiError("a script is a JSON array of steps".to_owned()));
         };
@@ -227,6 +247,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                 check_refused(self, &expectation).map_err(fail)?;
                 self.check(&expectation).map_err(fail)?;
                 self.check_kept(&expectation, &mut kept).map_err(fail)?;
+                results.push(None);
                 match expect.pointer("/query/query").and_then(Value::as_str) {
                     Some(query) => format!("expect {query}"),
                     None => "expect".to_owned(),
@@ -234,6 +255,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
             } else if step.get("comment").is_some()
                 && step.as_object().is_some_and(|o| o.len() == 1)
             {
+                results.push(None);
                 continue;
             } else if let Some(command) = step
                 .get("preview")
@@ -267,7 +289,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                         report["status"], report["error"]
                     ))));
                 }
-                results.push(report);
+                results.push(Some(report));
                 name
             } else {
                 let name = step
@@ -275,7 +297,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                     .and_then(Value::as_str)
                     .unwrap_or("command")
                     .to_owned();
-                results.push(self.run_command(step).map_err(fail)?);
+                results.push(Some(self.run_command(step).map_err(fail)?));
                 name
             };
             if let Some(times) = times.as_deref_mut() {
@@ -283,7 +305,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                 times.push_str(&format!("Timing steps[{i}] {name}: {ms:.2} ms\n"));
             }
         }
-        Ok(Value::Array(results).to_string())
+        Ok(results)
     }
 }
 

@@ -164,7 +164,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Some(v @ Value::Object(_)) => vec![v],
             _ => return Err(format!("its {what} was not decoded")),
         };
-        let mut sketch: Option<String> = None;
+        let mut sketch: Option<FeatureUid> = None;
         let mut curves = Vec::new();
         let mut body: Option<String> = None;
         let mut edges = Vec::new();
@@ -186,8 +186,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         .ids
                         .get(&id)
                         .ok_or_else(|| format!("{what} curve {id} was left out of its sketch"))?;
-                    let uid = info.uid.to_string();
-                    if *sketch.get_or_insert_with(|| uid.clone()) != uid {
+                    if *sketch.get_or_insert(info.uid) != info.uid {
                         return Err(format!("its {what} runs through several sketches"));
                     }
                     curves.push(curve.clone());
@@ -206,7 +205,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
         }
         match (sketch, body) {
-            (Some(s), None) => Ok(json!({"sketch": s, "curves": curves})),
+            (Some(uid), None) if self.doc.spatial_sketch_def(uid).is_some() => {
+                Ok(json!({"spatial_sketch": uid.to_string(), "curves": curves}))
+            }
+            (Some(uid), None) => Ok(json!({"sketch": uid.to_string(), "curves": curves})),
             (None, Some(b)) => Ok(json!({"body": b, "edges": edges})),
             (None, None) => Err(format!("its {what} is empty")),
             _ => Err(format!("its {what} mixes sketch curves and edges")),
@@ -676,6 +678,47 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         Ok(links)
     }
 
+    /// The links of the body a primitive's plane (`{"body", "face"}`) is a
+    /// face of, where that body belongs to another component than `own`
+    /// (the primitive's; mitcad#4306), as [`Importer::body_links`]: a
+    /// cylinder on a face of an inserted design's part.
+    pub fn primitive_links(
+        &self,
+        own: ComponentUid,
+        plane: &Value,
+    ) -> Result<Map<String, Value>, String> {
+        self.links_of(
+            own,
+            plane["body"].as_str().into_iter(),
+            "the face it stands on is",
+        )
+    }
+
+    /// How `body`'s coordinates go into `own`'s where
+    /// [`Importer::primitive_links`] links it (mitcad#4306): the identity
+    /// for a body of `own`, else from the occurrence the file's reference
+    /// found it in (or its component's only one) to `own`'s first
+    /// occurrence. None where neither is known.
+    pub fn body_into(&self, own: ComponentUid, body: BodyUid) -> Option<mitcad_model::Transform> {
+        let owner = self.doc.body_component(body)?;
+        if owner == own {
+            return Some(mitcad_model::Transform::IDENTITY);
+        }
+        let assembly = self.doc.assembly();
+        let source = match self.hinted_path(body) {
+            Some(path) => path,
+            None => match assembly.paths_to(owner).as_slice() {
+                [path] => path.clone(),
+                _ => return None,
+            },
+        };
+        let target = assembly.paths_to(own).into_iter().min()?;
+        Some(
+            mitcad_model::assembly::inverse(&self.doc.path_transform(&target))
+                .after(&self.doc.path_transform(&source)),
+        )
+    }
+
     /// A unitless value (a fraction, a weight): the imported parameter's
     /// name, or its number.
     fn unitless(&self, r: &Option<Reference>) -> Option<Value> {
@@ -877,7 +920,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     note: None,
                     guess: set.guess || k > 0,
                     predicted: None,
-                    input_provenance: if set.guess || k > 0 {
+                    input_provenance: if set.guess || set.inferred || k > 0 {
                         crate::InputProvenance::Inferred
                     } else if whole_path && set.exact {
                         // Orientation (mitcad#25), twist, taper, regions
@@ -985,6 +1028,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // The component's bodies: those of the path's sketch.
         let sketch = path
             .get("sketch")
+            .or_else(|| path.get("spatial_sketch"))
             .and_then(Value::as_str)
             .and_then(|s| s.parse().ok());
         let operation = Self::operation(d.operation.as_deref());

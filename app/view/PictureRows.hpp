@@ -3,8 +3,10 @@
 
 #include <cstddef>
 #include <cstring>
+#include <utility>
 
 #include <QImage>
+#include <QSize>
 
 namespace mitcad {
 
@@ -70,5 +72,46 @@ inline PictureRows changedRows(const QImage& now, const QImage& before) {
 inline bool uploadsRows(const PictureRows& rows, int height) {
   return !rows.empty() && height > 0 && static_cast<long long>(rows.count()) * 4 <= static_cast<long long>(height) * 3;
 }
+
+// The canvas a paint layer paints into and the one it painted before
+// (mitcad#2997, mitcad#4322): two pictures of the view's size, kept while
+// the layer is shown and painted in turn, so that changedRows() compares
+// each paint with the one before it.
+//
+// The one painted before is dropped only when its size is not the view's.
+// Before mitcad#4322 a new canvas also dropped it: the paint after a whole
+// picture went up (the first one, with no picture before it to swap in)
+// made a new canvas, so it had nothing to compare with and sent the whole
+// picture again, and so on at every paint; a sketch curve's drag uploaded
+// the whole view-sized picture at each step.
+class PictureCanvases {
+public:
+  // The canvas for a paint of `pixels`, not cleared: the one painted two
+  // paints ago when it has that size, else a new one.
+  QImage& canvas(const QSize& pixels) {
+    if (m_previous.size() != pixels) {
+      m_previous = QImage();
+    }
+    if (m_canvas.size() != pixels) {
+      m_canvas = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+    }
+    return m_canvas;
+  }
+  // The one painted before the canvas (null when there is none of the
+  // canvas's size).
+  const QImage& previous() const { return m_previous; }
+  // The canvas just painted becomes the one painted before; the older one
+  // is the next paint's canvas.
+  void painted() { std::swap(m_canvas, m_previous); }
+  // Both let go (the layer hidden or drawn as a widget).
+  void clear() {
+    m_canvas = QImage();
+    m_previous = QImage();
+  }
+
+private:
+  QImage m_canvas;
+  QImage m_previous;
+};
 
 } // namespace mitcad

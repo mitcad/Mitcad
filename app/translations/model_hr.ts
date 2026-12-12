@@ -7832,6 +7832,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>Reference alatnih tijela izgubljene u datoteci: %1 od %2. Preostali alati određeni su iz dostupnih podataka</translation>
     </message>
     <message>
+        <source>%1 of its %2 wall-end offsets were found in its edges&apos; wrappers</source>
+        <translation>%1 od %2 pomaka krajeva njegove stijenke pronađeno je u omotima njegovih bridova</translation>
+    </message>
+    <message>
         <source>%1 of its bodies are not in the design at the timeline marker: edit the check to choose its bodies again</source>
         <translation>%1 njegovih tijela nije u projektu kod oznake na vremenskoj crti. Uredite provjeru kako biste ponovno odabrali tijela</translation>
     </message>
@@ -10356,14 +10360,6 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>%1: lokalni presjek izrađuje se u osnovnom ili projiciranom prikazu</translation>
     </message>
     <message>
-        <source>%1: a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %2</source>
-        <translation>%1: materijal čuva vrijednost za svaku varijantu mlaznice, a projekt jednu vrijednost po filamentu. Zapisuje se vrijednost za %2</translation>
-    </message>
-    <message>
-        <source>%1: a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
-        <translation>%1: materijal zadržava vrijednost koju projekt ne podržava (prazan popis ili popis popisa) pa je stavka izostavljena</translation>
-    </message>
-    <message>
         <source>%1: a name every system can hold is needed</source>
         <translation>%1: potreban je naziv koji podržavaju svi sustavi</translation>
     </message>
@@ -11536,10 +11532,6 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>%1: zadržite vrijednosti ili promijenite parametar</translation>
     </message>
     <message>
-        <source>%1: kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
-        <translation>%1: postavku čuvaju materijali samo nekih utora za filament. Projekt ima jedan popis za sve filamente pa se za sve preuzimaju zadane postavke programa za pripremu ispisa</translation>
-    </message>
-    <message>
         <source>%1: length %2 against FreeCAD&apos;s %3</source>
         <translation>%1: duljina %2 u usporedbi s vrijednošću %3 iz FreeCAD-a</translation>
     </message>
@@ -11758,10 +11750,6 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>%1: not a sheet template: %2</source>
         <translation>%1: nije predložak lista: %2</translation>
-    </message>
-    <message>
-        <source>%1: not a text or a list of texts, which the slicer reads: left out</source>
-        <translation>%1: izostavljeno jer nije tekst ni popis tekstova koje program za pripremu ispisa može učitati</translation>
     </message>
     <message>
         <source>%1: not an assembly file</source>
@@ -12652,10 +12640,6 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>%1: preskočeni primjerak %2 nije valjan primjerak ili je naveden dvaput</translation>
     </message>
     <message>
-        <source>%1: the slicer preset&apos;s own bookkeeping, not a setting of a project: left out</source>
-        <translation>%1: interni podatak zadane postavke programa za pripremu ispisa izostavljen je jer ne pripada postavkama projekta</translation>
-    </message>
-    <message>
         <source>%1: the spindle limit is above what the spindle can do.</source>
         <translation>%1: granična brzina vrtnje premašuje mogućnosti vretena.</translation>
     </message>
@@ -12978,6 +12962,14 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>%1; its definition did not come in: %2%3</source>
         <translation>%1; definicija nije uvezena: %2%3</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2</source>
+        <translation>%1; njegovi parametri čine ga: %2</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2, told apart by the file&apos;s result</source>
+        <translation>%1; njegovi parametri čine ga: %2, razlikovano po rezultatu datoteke</translation>
     </message>
     <message>
         <source>%1; its stored bodies: %2</source>
@@ -13542,10 +13534,6 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>; the bodies it lists were not found</source>
         <translation>, tijela koja navodi nisu pronađena</translation>
-    </message>
-    <message>
-        <source>; the design was imported before the preset&apos;s templates (include) were read, so its machine G-code and other template values may be its base preset&apos;s: import the preset from the slicer again</source>
-        <translation>; model je uvezen prije učitavanja predložaka zadane postavke (include) pa njegov G-kod stroja i druge vrijednosti predloška mogu potjecati iz osnovne zadane postavke. Ponovno uvezite zadanu postavku iz programa za pripremu ispisa</translation>
     </message>
     <message>
         <source>; the edges between the same faces that could have taken its place: %1</source>
@@ -23174,6 +23162,18 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>provrt sa stožastim upuštenjem razvija se kao okrugli provrt najmanjeg promjera unutar lima: provrti u limu režu se okomito na njega</translation>
     </message>
     <message>
+        <source>a flange with both widths and offsets: not seen</source>
+        <translation>prirubnica sa širinama i pomacima: nije uočena</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target selects several objects</source>
+        <translation>skupina njegovih pomaka ili cilja odabire više objekata</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target was not read</source>
+        <translation>skupina njegovih pomaka ili cilja nije pročitana</translation>
+    </message>
+    <message>
         <source>a rip edge lies where no two walls of the sheet meet without a bend between them</source>
         <translation>brid razreza leži tamo gdje se nikoje dvije stijenke lima ne dodiruju bez savijanja između njih</translation>
     </message>
@@ -23182,8 +23182,28 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>brid razreza mora ležati tamo gdje se dvije stijenke lima dodiruju bez savijanja između njih</translation>
     </message>
     <message>
+        <source>an edge of it has no width of its own</source>
+        <translation>jedan njegov brid nema vlastitu širinu</translation>
+    </message>
+    <message>
         <source>an item on the sheet is set aside as a forming operation: hardware pressed into it, or a feature formed into it; the sheet and the Flat Pattern keep the hole it leaves through the sheet</source>
         <translation>stavka na limu izdvojena je kao operacija oblikovanja: okov utisnut u lim ili oblik oblikovan u njemu; lim i razvijeni lim zadržavaju provrt koji ona ostavlja u limu</translation>
+    </message>
+    <message>
+        <source>an object its wall&apos;s end is on is not in the replay</source>
+        <translation>objekta na kojem je kraj njegove stijenke nema u ponovnoj izradi</translation>
+    </message>
+    <message>
+        <source>an offset of an edge&apos;s wall end has no parameter</source>
+        <translation>pomak kraja stijenke brida nema parametar</translation>
+    </message>
+    <message>
+        <source>an offset of its wall&apos;s end was not decoded</source>
+        <translation>pomak kraja njegove stijenke nije dekodiran</translation>
+    </message>
+    <message>
+        <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
+        <translation>položaj savijanja %1: MitCadova prirubnica nema takav položaj (unutra, izvana, crta savijanja, brid, tangenta na stranu)</translation>
     </message>
     <message>
         <source>choose the bodies or components to copy</source>
@@ -23200,6 +23220,14 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
         <translation>ništa nije kopirano za lijepljenje: najprije kopirajte tijela ili komponente</translation>
+    </message>
+    <message>
+        <source>only a detail view&apos;s circle cuts an edge</source>
+        <translation>brid siječe samo kružnica detaljnog prikaza</translation>
+    </message>
+    <message>
+        <source>only a straight edge, an arc or a circle is cut where the detail&apos;s circle crosses it</source>
+        <translation>samo ravni brid, luk ili kružnica dijeli se ondje gdje ga siječe kružnica detalja</translation>
     </message>
     <message>
         <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
@@ -23230,6 +23258,14 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>tijelo nije lim jednake debljine iza plohe %1 preko oblikovanih savijanja izvan razreza, stavki i stožastih upuštenja koje pretvorba obuhvaća (lim %2 mm³, tijelo %3 mm³)</translation>
     </message>
     <message>
+        <source>the printer&apos;s lists per extruder have different lengths: the slicer may misread its extruders; import the printer from the slicer again</source>
+        <translation>popisi pisača po ekstruderu imaju različite duljine: program za pripremu ispisa može pogrešno očitati njegove ekstrudere; ponovno uvezite pisač iz programa za pripremu ispisa</translation>
+    </message>
+    <message>
+        <source>the printer&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>popisi pisača po varijanti mlaznice imaju različite duljine: program za pripremu ispisa može pogrešno očitati njegove mlaznice</translation>
+    </message>
+    <message>
         <source>two walls of the sheet lie against each other face to face: a sheet cannot be ripped there</source>
         <translation>dvije stijenke lima naliježu jedna na drugu plohom uz plohu: lim se ondje ne može razrezati</translation>
     </message>
@@ -23256,6 +23292,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
         <translation>odabrano ne prikazuje nijedno tijelo za kopiranje: najprije prikažite tijela za kopiranje</translation>
+    </message>
+    <message>
+        <source>where a detail&apos;s circle cuts an edge is picked by the edge alone</source>
+        <translation>mjesto gdje kružnica detalja siječe brid odabire se samo prema bridu</translation>
     </message>
     <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
@@ -23298,6 +23338,46 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>%1 %2: ne imenuje nijedno tijelo</translation>
     </message>
     <message>
+        <source>%1 Move it within them, or take it out of the pattern.</source>
+        <translation>%1 Premjestite ga unutar njih, ili ga izvadite iz uzorka.</translation>
+    </message>
+    <message>
+        <source>%1 does not change the work offset within a program.</source>
+        <translation>%1 ne mijenja radni pomak unutar programa.</translation>
+    </message>
+    <message>
+        <source>%1 does not change the work offset within a program: write the pattern with shifted coordinates (no work offset per copy).</source>
+        <translation>%1 ne mijenja radni pomak unutar programa: napišite uzorak s pomaknutim koordinatama (nema radnog pomaka po kopiji).</translation>
+    </message>
+    <message>
+        <source>%1 does not write manual G-code here.</source>
+        <translation>%1 ne piše priručnik G-code ovdje.</translation>
+    </message>
+    <message>
+        <source>%1 does not write manual G-code here: take the manual blocks out, or post for another controller.</source>
+        <translation>%1 ovdje ne može izbaciti manual G-code. Uklonite blokove manuala ili generirajte kod za drugi kontroler.</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern %3: its copies would cut into uncut stock. Add %4 to the pattern, or take %5 out of it.</source>
+        <translation>%1 slijedi %2, koji je izvan uzorka putanje alata %3. Njegove kopije bi rezali u neobrađeni materijal. Dodajte %4 uzorku ili uklonite %5.</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern: its copies would cut into uncut stock. Add %3 to the pattern, or take %4 out of it.</source>
+        <translation>%1 slijedi %2, koji je izvan uzorka putanje alata. Njegove kopije bi rezali u neobrađeni materijal. Dodajte %3 uzorku ili uklonite %4.</translation>
+    </message>
+    <message>
+        <source>%1 has an operation the setup does not have.</source>
+        <translation>%1 ima operaciju koju postavka nema.</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup yet: pick the face it lies on and its mount holes, so that its holes are cut again</source>
+        <translation>%1 još nema postavke montaže: odaberite plohu na kojoj leži i njegove montažne provrte kako bi se njegovi provrti ponovno izbušili</translation>
+    </message>
+    <message>
+        <source>%1 has no operations.</source>
+        <translation>%1 nema operacije.</translation>
+    </message>
+    <message>
         <source>%1 has no result before the sketch</source>
         <translation>%1 nema rezultat prije skice</translation>
     </message>
@@ -23310,6 +23390,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>%1 je otvoreni brid plohe koji 3D skica ne drži povezanim (drži imenovane bridove, vrhove i elemente skice jedan po jedan)</translation>
     </message>
     <message>
+        <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
+        <translation>%1 je u %2 i %3: operacija je samo u jednom uzorku.</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 nije brid modela: kraj prijelaza je krivulja skice („c3”) ili brid, {&quot;body&quot;, &quot;edge&quot;} ili {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -23320,6 +23404,118 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>%1 odloženih stavki stopljeno je u lim bez traga provrta u koje su montirane: lim i Razvijeni lim zadržavaju svoje provrte, koji mogu biti manji; izrežite ondje svaki montažni provrt Provrtom njegova promjera</translation>
+    </message>
+    <message>
+        <source>%1 must be written in one of G54 to G59.</source>
+        <translation>%1 mora biti napisano u jednom od G54 do G59.</translation>
+    </message>
+    <message>
+        <source>%1 must be zero or more.</source>
+        <translation>%1 mora biti nula ili više.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s operations must stand together in the setup: %2 is between them.</source>
+        <translation>Operacije %1 moraju biti uzastopne u postavci. %2 je između njih.</translation>
+    </message>
+    <message>
+        <source>A dwell at the bottom is for drilling in one go, not with pecks.</source>
+        <translation>Pauza na dnu rupe dostupna je samo za bušenje u jednom prolazu, a ne za inkrementalno bušenje.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face %1 has no name.</source>
+        <translation>Ploha %1 pronađene rupe nema naziv.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face has no name.</source>
+        <translation>Lice pronađene rupe nema ime.</translation>
+    </message>
+    <message>
+        <source>A nest&apos;s sheet places its parts itself: it has no toolpath patterns.</source>
+        <translation>List za gniježđenje automatski raspoređuje svoje dijelove i ne koristi uzorke putanja alata.</translation>
+    </message>
+    <message>
+        <source>A pattern has at most %1 copies.</source>
+        <translation>Ukupno je proizvedeno %1 primjeraka.</translation>
+    </message>
+    <message>
+        <source>A pattern needs a name.</source>
+        <translation>Uzorak treba ime.</translation>
+    </message>
+    <message>
+        <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
+        <translation>Prilagođeni postprocesori ispisuju uzorke putanja alata koristeći samo prevedene koordinate. Onemogućite zasebni radni pomak za svaku kopiju.</translation>
+    </message>
+    <message>
+        <source>A setup has at most %1 patterns.</source>
+        <translation>Ukupno je proizvedeno %1 primjeraka.</translation>
+    </message>
+    <message>
+        <source>A work offset per copy needs G%1 to G%2 here, past G59: fewer copies, an earlier work offset for the setup, or shifted coordinates.</source>
+        <translation>Korištenje zasebnog radnog pomaka za svaku kopiju zahtijevalo bi G%1 do G%2, što je više od G59 Koristite manje kopija, niži početni radni pomak ili prevedene koordinate.</translation>
+    </message>
+    <message>
+        <source>Counterboring dwells at the bottom: give it a Dwelling Period.</source>
+        <translation>Protuprovalna bušenja zahtijeva pauzu na dnu. Enter njegovo trajanje u sekundama.</translation>
+    </message>
+    <message>
+        <source>Cycle Type, the dwell, the pecking depth reduction and Drill Tip Through Bottom are for mills; on a lathe drill with Peck and Chip Break.</source>
+        <translation>Vrsta ciklusa, trajanje pauze, inkrementalno smanjenje dubine bušenja i probijanje vrha bušilice primjenjuju se na glodalice. Na tokarilici koristite opcije inkrementalnog bušenja i lomljenja strugotina.</translation>
+    </message>
+    <message>
+        <source>Diameter Range needs a smallest or a largest diameter.</source>
+        <translation>Raspon promjera treba najmanji ili najveći promjer.</translation>
+    </message>
+    <message>
+        <source>Every copy of the pattern is skipped: keep at least one.</source>
+        <translation>Svaka kopija uzorka je preskočena: zadržite barem jednu.</translation>
+    </message>
+    <message>
+        <source>Hole Selection finds holes in a mill setup&apos;s bodies: on a lathe pick the points.</source>
+        <translation>Automatski odabir rupa pronalazi rupe u postavkama glodanja. Za tokarski stroj, odaberite točke bušenja.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Odabrana rupa na X%2 Y%3 je %1 duboka, ali bušenje bi se proširilo ispod njezina dna. Odaberite samo odgovarajuće dubine rupa ili promijenite dubinu dna.</translation>
+    </message>
+    <message>
+        <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
+        <translation>Najmanji promjer odabira rupa je veći od najvećeg.</translation>
+    </message>
+    <message>
+        <source>Holes are found in a mill setup&apos;s bodies: a lathe setup drills on its axis.</source>
+        <translation>Rupe se nalaze u tijelima mlina: tokarilica buši na svojoj osi.</translation>
+    </message>
+    <message>
+        <source>Lift Points</source>
+        <translation>Podignite bodove</translation>
+    </message>
+    <message>
+        <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Da biste uskladili dubinu rupe ili gornju Z visinu, prvo odaberite zid rupe za usporedbu.</translation>
+    </message>
+    <message>
+        <source>Same Diameter takes the diameter of a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Da biste uskladili promjer rupe, najprije odaberite njezin zid.</translation>
+    </message>
+    <message>
+        <source>Same Diameter takes the picked holes&apos; diameter: leave the diameters out.</source>
+        <translation>Promjer se uzima iz odabranih rupa. Ostavite polja za promjer prazna.</translation>
+    </message>
+    <message>
+        <source>Sort CAM Operations by Tool</source>
+        <translation>Sortiraj CAM operacija po alatu</translation>
+    </message>
+    <message>
+        <source>Sort by Tool needs the setup&apos;s toolpaths: %1</source>
+        <translation>Alat treba putove alata za postavljanje: %1</translation>
+    </message>
+    <message>
+        <source>Sort by Tool sorts a mill setup&apos;s operations: a lathe setup keeps its order.</source>
+        <translation>Sortiranje alata mijenja redoslijed operacija glodanja, a operacije tokarenja zadržavaju svoj izvorni redosljed.</translation>
+    </message>
+    <message>
+        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
+        <translation>Bliske i udaljene tangente su relativne prema drugom odabiru. Prvo odaberite ravni rub ili točku</translation>
     </message>
     <message>
         <source>Textured plate first layer temperature</source>
@@ -23336,6 +23532,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>That cannot be made there.</source>
         <translation>To se ondje ne može izraditi.</translation>
+    </message>
+    <message>
+        <source>That copy of the operation is not in the setup&apos;s program: its pattern skips it or is suppressed.</source>
+        <translation>Ta kopija operacije nije u programu instalacije: njegov uzorak preskače ga ili je potisnut.</translation>
     </message>
     <message>
         <source>That is not a category of the gallery.</source>
@@ -23598,6 +23798,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
         <translation>Granica je preširoka za zadani bočni korak.</translation>
     </message>
     <message>
+        <source>The break-through depth</source>
+        <translation>Dubina proboja</translation>
+    </message>
+    <message>
         <source>The calculator does not work out a %1: give its speeds by hand.</source>
         <translation>Kalkulator ne izračunava %1: zadajte brzine ručno.</translation>
     </message>
@@ -23728,6 +23932,10 @@ MitCadova biblioteka sastavnica (%2). Preuzmite je u MitCadu putem Biblioteke &g
     <message>
         <source>The controller is a post of your own that this design does not keep: put the post into the design again (Save as My Post, or from the library) or choose another controller.</source>
         <translation>Upravljačka jedinica koristi prilagođeni postprocesor koji nije spremljen u ovom modelu. Ponovno dodajte postprocesor modelu (naredbom Spremi kao moj postprocesor ili iz zbirke) ili odaberite drugu upravljačku jedinicu.</translation>
+    </message>
+    <message>
+        <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
+        <translation>Prazne stranice preklapaju se jer je razmak između kopija manji od širine prazne stranice. Povećajte razmak barem do širine praznog teksta.</translation>
     </message>
     <message>
         <source>The corner beside the bend cannot be rounded or chamfered: the bend&apos;s side there is not straight.</source>
@@ -23898,6 +24106,14 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>Operacija bušenja nema provrta. Odaberite točke, bridove ili plohe provrta.</translation>
     </message>
     <message>
+        <source>The dwell must be zero or more seconds.</source>
+        <translation>Trajanje pauze u sekundama mora biti nula ili veće.</translation>
+    </message>
+    <message>
+        <source>The dwelling period</source>
+        <translation>Vrijeme zadržavanja</translation>
+    </message>
+    <message>
         <source>The edge borders no face level with the work plane: pick its edges one by one.</source>
         <translation>Brid ne omeđuje nijednu plohu paralelnu s radnom ravninom: odaberite njezine bridove pojedinačno.</translation>
     </message>
@@ -24004,6 +24220,14 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The feature the operation runs is gone or is not a Router Edge.</source>
         <translation>Operacija koju treba obraditi više ne postoji ili nije Glodanje brida.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be above the retract height.</source>
+        <translation>Visina posmaka ne smije biti iznad visine odmicanja alata.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be below the top.</source>
+        <translation>Visina posmaka ne smije biti ispod gornje površine.</translation>
     </message>
     <message>
         <source>The feed is cut back to stay within the spindle&apos;s %1 kW.</source>
@@ -24498,6 +24722,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>Ručni G-kod %1 ne sadrži kod.</translation>
     </message>
     <message>
+        <source>The manual G-code %1 is after the program&apos;s end.</source>
+        <translation>Priručnik G-code %1 je nakon kraja programa.</translation>
+    </message>
+    <message>
         <source>The manual G-code %1 is inside the hand-over to the sub-spindle, while both spindles hold the part: put it before the parting off or after the first operation on the sub-spindle.</source>
         <translation>Ručni G-kod %1 nalazi se unutar predaje dijela pomoćnom vretenu, dok oba vretena drže dio. Premjestite ga prije odrezivanja ili nakon prve operacije na pomoćnom vretenu.</translation>
     </message>
@@ -24532,6 +24760,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The minimum cutting radius must be 0 or more.</source>
         <translation>Najmanji polumjer rezanja mora biti 0 ili veći.</translation>
+    </message>
+    <message>
+        <source>The minimum pecking depth</source>
+        <translation>Najmanja dubina koraka bušenja</translation>
     </message>
     <message>
         <source>The minimum ramp diameter must be more than 0.</source>
@@ -24776,6 +25008,46 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The parting blade does not reach the centre of the stock.</source>
         <translation>Oštrica za odrezivanje ne doseže središte pripremka.</translation>
+    </message>
+    <message>
+        <source>The pattern has no copy %1 to skip: its copies are 1 to %2.</source>
+        <translation>Uzorak nema kopiju %1 za preskočiti: njegove kopije su od 1 do %2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at least 1.</source>
+        <translation>Broj %1 uzorka mora biti najmanje 1.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at most %2.</source>
+        <translation>Broj %1 u uzorku mora biti najviše %2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 direction must not be zero.</source>
+        <translation>%1 smjer uzorka ne smije biti nula.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be at most 100 m.</source>
+        <translation>Razmak uzorka %1 mora biti najviše 100 m.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be more than zero.</source>
+        <translation>Razmak uzorka od %1 mora biti veći od nule.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s two directions must not be along each other.</source>
+        <translation>Dva smjera uzorka ne mogu biti paralelni.</translation>
+    </message>
+    <message>
+        <source>The peck depth must be more than zero.</source>
+        <translation>Dubina svakog stupnja bušenja mora biti pozitivna.</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction</source>
+        <translation>Smanjenje dubine koraka bušenja</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction and the minimum pecking depth must be zero or more.</source>
+        <translation>Smanjenje dubine i minimalna dubina po koraku bušenja moraju biti jednaki nuli ili veći.</translation>
     </message>
     <message>
         <source>The perforation cuts %1 holes.</source>
@@ -25112,6 +25384,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>The setup is not on a lathe.</source>
         <translation>Priprema obrade nije na tokarilici.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s bodies&apos; faces cannot be listed: %1</source>
+        <translation>Lica tijela postavke ne mogu se navesti: %1</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no router bit like the one the Router Edge cuts with: add it to the machine&apos;s tool library.</source>
@@ -26152,6 +26428,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>Alat %1: samo tokarski alati i unutarnji tokarski držači prihvaćaju reznu pločicu i držač.</translation>
     </message>
     <message>
+        <source>Toolpath patterns are for mill setups: a lathe setup has none.</source>
+        <translation>Oblici putanja alata su za postavke mlina: postavka tokarilice nema.</translation>
+    </message>
+    <message>
         <source>Top Constraint</source>
         <translation>Gornje ograničenje</translation>
     </message>
@@ -27108,10 +27388,6 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>%1 nema grlo (pužno kolo ga ima)</translation>
     </message>
     <message>
-        <source>a %1 hem with the parameters %2: not seen</source>
-        <translation>preklopni porub %1 s parametrima %2: nije pronađen</translation>
-    </message>
-    <message>
         <source>a %1 hem: a flange&apos;s %2 hem of its gap, radius and length, its bend past 180 degrees</source>
         <translation>preklopni porub %1: porub prirubnice %2 određen zazorom, polumjerom i duljinom, sa zavojem većim od 180 stupnjeva</translation>
     </message>
@@ -27350,6 +27626,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a 3D sketch&apos;s support is a plane or a planar face</source>
         <translation>oslonac 3D skice je ravnina ili ravna ploha</translation>
+    </message>
+    <message>
+        <source>a 3D sketch: %1 of its points off its plane where the file has them</source>
+        <translation>3D skica s %1 točaka izvan svoje ravnine na pozicijama pohranjenim u datoteci</translation>
     </message>
     <message>
         <source>a 3D view file</source>
@@ -27978,10 +28258,6 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a blend curve joins curves of the sketch or edges of the model</source>
         <translation>krivulja prijelaza spaja krivulje skice ili bridove modela</translation>
-    </message>
-    <message>
-        <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
-        <translation>prijelazna krivulja spaja krajeve krivulja skice ili bridova modela: odaberite jednu krivulju skice ili 3D skice ili jedan brid tijela</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
@@ -28950,6 +29226,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loft has no point sections</source>
         <translation>zatvoreni prijelaz nema presjeke svedene na točke</translation>
+    </message>
+    <message>
+        <source>a closed loft has no reverse edge pairing</source>
+        <translation>zatvoreni prijelaz nema obrnuto uparivanje bridova</translation>
     </message>
     <message>
         <source>a closed loop through %1</source>
@@ -31284,6 +31564,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>polje plate u rasporedu promjena filamenta identifikator je ploče</translation>
     </message>
     <message>
+        <source>a filament is assigned to an extruder the printer does not have</source>
+        <translation>filament je dodijeljen ekstruderu koji pisač nema</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>datoteka je</translation>
     </message>
@@ -33092,6 +33376,14 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>materijal nosi naziv %1</translation>
     </message>
     <message>
+        <source>a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %1</source>
+        <translation>materijal čuva vrijednost za svaku varijantu mlaznice, a projekt jednu po filamentu: zapisuje se vrijednost %1</translation>
+    </message>
+    <message>
+        <source>a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
+        <translation>materijal čuva vrijednost koju projekt ne može prenijeti (prazan popis ili popis popisa): izostavljeno</translation>
+    </message>
+    <message>
         <source>a material note points at a body</source>
         <translation>napomena o materijalu pokazuje na tijelo</translation>
     </message>
@@ -33748,6 +34040,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>napomena ostaje napomena, a kota ostaje kota</translation>
     </message>
     <message>
+        <source>a nozzle variant is of an extruder the printer does not have</source>
+        <translation>varijanta mlaznice pripada ekstruderu koji pisač nema</translation>
+    </message>
+    <message>
         <source>a number at %1 in the answer to %2</source>
         <translation>broj na %1 u odgovoru na %2</translation>
     </message>
@@ -34266,6 +34562,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a pick needs a body, or a component&apos;s occurrence</source>
         <translation>odabir zahtijeva tijelo ili pojavljivanje sastavnice</translation>
+    </message>
+    <message>
+        <source>a pick&apos;s tangent side is asked of one pick, not of a list</source>
+        <translation>Odaberite jednu stavku kako biste odredili njezinu tangentnu stranu, umjesto popisa stavki</translation>
     </message>
     <message>
         <source>a picked bend has no bend line on the Flat Pattern; pick bends of this sheet</source>
@@ -35664,6 +35964,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>preostala duljina veća od četiri bajta</translation>
     </message>
     <message>
+        <source>a repeat&apos;s count is a whole number of 1 or more</source>
+        <translation>broj ponavljanja je cijeli broj 1 ili veći</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>njegov odgovor nema autora ili tekst</translation>
     </message>
@@ -36010,6 +36314,10 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>a ruled loft has no end conditions or rails</source>
         <translation>pravčasti prijelaz nema krajnje uvjete ni vodilice</translation>
+    </message>
+    <message>
+        <source>a ruled loft through more than two sections has no reverse edge pairing</source>
+        <translation>pravocrtni prijelaz kroz više od dva presjeka nema obrnuto uparivanje bridova</translation>
     </message>
     <message>
         <source>a ruled surface along a direction needs the direction</source>
@@ -39816,10 +40124,6 @@ Tekst licence: https://spdx.org/licenses/%2.html
         <translation>izvlačenje putanje duljine 0</translation>
     </message>
     <message>
-        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals, without a taper</source>
-        <translation>izvlačenje skice na zakrivljenoj plohi ide na zadanu udaljenost duž normala plohe, bez suženja</translation>
-    </message>
-    <message>
         <source>an extrusion of a sketch on a curved face goes along the face&apos;s normals, not along a direction</source>
         <translation>izvlačenje skice na zakrivljenoj plohi ide duž normala plohe</translation>
     </message>
@@ -41042,10 +41346,6 @@ Tekst licence: https://spdx.org/licenses/%2.html
     <message>
         <source>bend position %1 is not known</source>
         <translation>položaj pregiba %1 nije poznat</translation>
-    </message>
-    <message>
-        <source>bend position %1: Mitcad&apos;s flange has no such position (inside, outside, bend line, side tangent)</source>
-        <translation>položaj pregiba %1 nije dostupan za MitCadovu prirubnicu (iznutra, izvana, na crti pregiba ili na bočnoj tangenti)</translation>
     </message>
     <message>
         <source>bend radius</source>
@@ -46158,10 +46458,6 @@ ament_package()
         <translation>filament_changes[%1]: ploča za ispis %2 ne postoji</translation>
     </message>
     <message>
-        <source>filament_map: a filament is assigned to an extruder the printer does not have</source>
-        <translation>filament_map: filament je dodijeljen ekstruderu kojeg pisač nema</translation>
-    </message>
-    <message>
         <source>file IO</source>
         <translation>čitanje i zapisivanje datoteka</translation>
     </message>
@@ -46204,6 +46500,10 @@ ament_package()
     <message>
         <source>first manual tool</source>
         <translation>prvi ručno postavljeni alat</translation>
+    </message>
+    <message>
+        <source>first move up</source>
+        <translation>početni pomak prema gore</translation>
     </message>
     <message>
         <source>first offset</source>
@@ -46494,6 +46794,10 @@ ament_package()
         <translation>slobodni brid</translation>
     </message>
     <message>
+        <source>give hidden or shown, not both: shown lists only what the view shows</source>
+        <translation>Zadajte samo jedan parametar, hidden ili shown. Parametar shown navodi samo elemente vidljive u prikazu</translation>
+    </message>
+    <message>
         <source>give target or ray</source>
         <translation>navedite cilj ili zraku</translation>
     </message>
@@ -46502,12 +46806,24 @@ ament_package()
         <translation>navedite cilj ili zraku, ne oboje</translation>
     </message>
     <message>
+        <source>give the distance from one mount to the next</source>
+        <translation>navedite razmak od jedne montaže do sljedeće</translation>
+    </message>
+    <message>
         <source>held ends of curves on faces</source>
         <translation>zadržani krajevi krivulja na plohama</translation>
     </message>
     <message>
         <source>how an assembly comes in is chosen only for a STEP or IGES file</source>
         <translation>način na koji sklop dolazi bira se samo za STEP ili IGES datoteku</translation>
+    </message>
+    <message>
+        <source>it did not become a 3D sketch</source>
+        <translation>Nije postala 3D skica</translation>
+    </message>
+    <message>
+        <source>its curves that leave its plane flattened into it: it did not solve as a 3D sketch where the file has them</source>
+        <translation>Krivulje izvan ravni skice su projicirane na nju jer se 3D skica nije mogla riješiti na pozicijama navedenim u datoteci</translation>
     </message>
     <message>
         <source>its definition does not read</source>
@@ -46530,8 +46846,16 @@ ament_package()
         <translation>njegova ravnina nije ravnina ove skice (odstupanje %1 mm)</translation>
     </message>
     <message>
+        <source>its solve moved a point %1 mm from the file&apos;s</source>
+        <translation>Rješavač skica pomaknuo je točku %1 mm od svoje pozicije u datoteci</translation>
+    </message>
+    <message>
         <source>its tools as the file keeps them: the items that made them are no longer in the design</source>
         <translation>njegovi alati onako kako ih datoteka čuva: stavke koje su ih izradile više nisu u dizajnu</translation>
+    </message>
+    <message>
+        <source>k_factor: not read; the Sheet Rules default %1 is taken</source>
+        <translation>k_factor: vrijednost nije dostupna. Korištenje standardnog pravila za lim %1</translation>
     </message>
     <message>
         <source>library_textures[%1]: %2 is listed more than once</source>
@@ -46544,6 +46868,10 @@ ament_package()
     <message>
         <source>library_textures[%1]: %2: the image is not embedded</source>
         <translation>library_textures[%1]: %2: slika nije ugrađena</translation>
+    </message>
+    <message>
+        <source>mount_setup is &quot;later&quot; or the setup&apos;s face and holes</source>
+        <translation>mount_setup je &quot;later&quot; ili ploha i provrti postavke</translation>
     </message>
     <message>
         <source>no Douglas fir set: a flat-sawn softwood</source>
@@ -46580,6 +46908,10 @@ ament_package()
     <message>
         <source>no plane</source>
         <translation>nema ravnine</translation>
+    </message>
+    <message>
+        <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
+        <translation>nijedna matica za utor sustava profila u %1 nije u bibliotekama komponenti na ovom računalu: provrt %2 ne dobiva maticu za utor; navedite maticu za utor profila</translation>
     </message>
     <message>
         <source>no spruce set: a light softwood</source>
@@ -47038,10 +47370,6 @@ ament_package()
         <translation>%1: MitCad ne prihvaća licencu %2 za dijeljene biblioteke</translation>
     </message>
     <message>
-        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
-        <translation>%1sužavanje profila na plohi koja nije ni cilindrična ni stožasta</translation>
-    </message>
-    <message>
         <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
         <translation>%1ploha skice razvija se u ravninu, ali se njezine ravne crte ne sijeku u jednoj točki niti idu usporedno</translation>
     </message>
@@ -47406,6 +47734,10 @@ ament_package()
         <translation>Mreža tijela je otvorena (ima rupe ili bridove koje dijeli više od dva trokuta) pa se dijelovi ne mogu zatvoriti za ispis. Najprije je možete zatvoriti naredbom Popravi mrežu</translation>
     </message>
     <message>
+        <source>The chamfer bit&apos;s tip must be narrower than its cutting diameter.</source>
+        <translation>Promjer vrha glodala za skošenje mora biti manji od njegova reznog promjera.</translation>
+    </message>
+    <message>
         <source>The drawing does not show the sheet&apos;s edge: the frame is placed in the middle of a sheet of size %1.</source>
         <translation>Crtež ne prikazuje rub lista. Okvir se postavlja u sredinu lista veličine %1.</translation>
     </message>
@@ -47456,6 +47788,10 @@ ament_package()
     <message>
         <source>The heights along a sloped edge do not match its outline.</source>
         <translation>Visine duž kosog brida ne odgovaraju njegovu obrisu.</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s tip diameter must be zero or more.</source>
+        <translation>Promjer vrha glodala mora biti jednak nuli ili veći.</translation>
     </message>
     <message>
         <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
@@ -48362,10 +48698,6 @@ ament_package()
         <translation>geometrija jedne strane nije učitana</translation>
     </message>
     <message>
-        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
-        <translation>skica na plohi koja nije ni cilindrična ni stožasta utiskuje se tamo gdje leži: bez odmaka duž osi ili oko osi i bez zakretanja</translation>
-    </message>
-    <message>
         <source>a sketched boundary runs along the lines drawn in the view: draw its boundary again to change how it runs</source>
         <translation>skicirana granica prati linije nacrtane u pogledu. Ponovno nacrtajte granicu kako biste promijenili njezin tijek</translation>
     </message>
@@ -48782,8 +49114,288 @@ ament_package()
         <translation>druga stavka iste vrste ima istu veličinu: njihovi se bridovi ne razlikuju</translation>
     </message>
     <message>
+        <source>%1 has a mount frame %2 already: give the face another name</source>
+        <translation>%1 već ima okvir montaže %2: dajte plohi drugi naziv</translation>
+    </message>
+    <message>
+        <source>%1 has no bodies: %2</source>
+        <translation>%1 nema tijela: %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face</source>
+        <translation>%1 nema montažnu plohu</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face %2</source>
+        <translation>%1 nema montažnu plohu %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount hole %2</source>
+        <translation>%1 nema montažni provrt %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount holes: pick its mount holes in its mount setup</source>
+        <translation>%1 nema montažnih provrta: odaberite njegove montažne provrte u postavkama montaže</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes first</source>
+        <translation>%1 nema postavke montaže: najprije odaberite plohu na kojoj leži i njegove montažne provrte</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes, then replace again</source>
+        <translation>%1 nema postavke montaže: odaberite plohu na kojoj leži i njegove montažne provrte, zatim ponovno zamijenite</translation>
+    </message>
+    <message>
+        <source>%1 holds the component the Build parts go in: mount another component</source>
+        <translation>%1 sadrži komponentu u koju idu elementi kartice Izrada: montirajte drugu komponentu</translation>
+    </message>
+    <message>
+        <source>%1 is mounted already: repeat it, or mount a copy</source>
+        <translation>montaža za %1 već je obavljena: ponovite je ili montirajte kopiju</translation>
+    </message>
+    <message>
+        <source>%1 is no ISO metric thread</source>
+        <translation>%1 nije ISO metrički navoj</translation>
+    </message>
+    <message>
+        <source>%1 is no mounted component</source>
+        <translation>%1 nije montirana komponenta</translation>
+    </message>
+    <message>
+        <source>%1 reaches past an end of %2</source>
+        <translation>%1 prelazi preko jednog kraja od %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
+        <translation>Pravila modela za %1 ne dopuštaju upućivanje na druge komponente: njegovi provrti ne mogu pratiti %2; dopustite upućivanje na druge</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
+        <translation>Pravila modela za %1 ne dopuštaju da druge komponente upućuju na njega: provrti profila ne mogu ga pratiti; dopustite upućivanje drugih</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: diameter %3</source>
+        <translation>%1: okvir montaže %2: promjer %3</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
+        <translation>%1: okvir montaže %2: promjer je %3 mm; mora biti veći od 0</translation>
+    </message>
+    <message>
+        <source>%1: unknown field `%2`; a placement is %3</source>
+        <translation>%1: nepoznato polje `%2`; položaj je %3</translation>
+    </message>
+    <message>
+        <source>%1: unknown field `%2`; a rotation is %3</source>
+        <translation>%1: nepoznato polje `%2`; zakret je %3</translation>
+    </message>
+    <message>
+        <source>3 numbers in millimetres</source>
+        <translation>3 broja u milimetrima</translation>
+    </message>
+    <message>
+        <source>3 numbers, not all zero</source>
+        <translation>3 broja, ne svi nula</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers</source>
+        <translation>3 ili 4 retka s 4 broja</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers, or an object with translation and rotation</source>
+        <translation>3 ili 4 retka s 4 broja ili objekt s pomakom i zakretom</translation>
+    </message>
+    <message>
+        <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
+        <translation>Kut vrste Obreži stijenke do pregiba vrijedi za prirubnicu s jednim zavojem po bridu. Za taj kut odaberite drugi oblik.</translation>
+    </message>
+    <message>
+        <source>Bring the holes of %1 along</source>
+        <translation>Premjesti provrte komponente %1</translation>
+    </message>
+    <message>
+        <source>Clear Grain Direction of</source>
+        <translation>Očisti smjer vlakana</translation>
+    </message>
+    <message>
+        <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
+        <translation>Provrti komponente %1 koji njezinoj montaži više nisu potrebni ostaju: koriste ih druge operacije.</translation>
+    </message>
+    <message>
+        <source>Lies wholly inside the cut, so it is left as it is.</source>
+        <translation>Leži potpuno unutar reza, pa ostaje kakav jest.</translation>
+    </message>
+    <message>
+        <source>Mount Setup of %1</source>
+        <translation>Postavke montaže za %1</translation>
+    </message>
+    <message>
+        <source>Move the mount of %1</source>
+        <translation>Premjesti montažu komponente %1</translation>
+    </message>
+    <message>
+        <source>Replace with %1</source>
+        <translation>Zamijeni s %1</translation>
+    </message>
+    <message>
+        <source>Set Grain Direction of</source>
+        <translation>Postavi smjer vlakana</translation>
+    </message>
+    <message>
+        <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
+        <translation>Rez bi uklonio samo cijela tijela drugih komponenti, pa ona ostaju kakva jesu i ništa se ne reže.</translation>
+    </message>
+    <message>
+        <source>The cut would take away a whole body of another component, so that body is left as it is.</source>
+        <translation>Rez bi uklonio cijelo tijelo druge komponente, pa to tijelo ostaje kakvo jest.</translation>
+    </message>
+    <message>
+        <source>The holes of %1 are out of date: a later step moved it. Bring them along to cut them where it is now.</source>
+        <translation>Provrti komponente %1 zastarjeli su: kasniji ju je korak pomaknuo. Premjestite ih kako bi se urezali tamo gdje se sada nalazi.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
+        <translation>Prvi pomak postprocesora prema gore je onemogućen, ali ima retke: obrišite njegove retke ili isključite Onemogućeno.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height is where its tool length offset takes the tool: name %1 in a code line of the tool length offset.</source>
+        <translation>Visina korekcije duljine postprocesora je mjesto na koje njegova korekcija duljine alata dovodi alat: navedite %1 u retku koda korekcije duljine alata.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height must be a number.</source>
+        <translation>Visina korekcije duljine postprocesora mora biti broj.</translation>
+    </message>
+    <message>
+        <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
+        <translation>Obreži stijenke do pregiba zahtijeva kut dvaju bridova jedne ravne plohe čiji zavoji napuštaju plohu s obje strane kuta. Za taj kut odaberite drugi oblik.</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
+        <translation>okvir %1 nema promjer (provrta ili osovine)</translation>
+    </message>
+    <message>
+        <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
+        <translation>krivulja prijelaza spaja krajeve krivulja skice, bridova modela ili krivuljnih značajki: odaberite jednu krivulju skice ili 3D skice, jedan brid tijela ili jednu krivuljnu značajku</translation>
+    </message>
+    <message>
+        <source>a center mark&apos;s line is picked whole or by its outer end</source>
+        <translation>crta oznake središta bira se cijela ili za njezin vanjski kraj</translation>
+    </message>
+    <message>
+        <source>a centerline is picked whole or by its start or its end</source>
+        <translation>središnjica se bira cijela ili za njezin početak ili kraj</translation>
+    </message>
+    <message>
         <source>a component of its new one is the image of several mirrored ones</source>
         <translation>jedna sastavnica novog elementa slika je više zrcaljenih sastavnica</translation>
+    </message>
+    <message>
+        <source>a copied body is in no component</source>
+        <translation>kopirano tijelo nije ni u jednoj komponenti</translation>
+    </message>
+    <message>
+        <source>a copy and paste between components needs each component placed once</source>
+        <translation>kopiranje i lijepljenje između komponenti zahtijeva da je svaka komponenta postavljena jednom</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
+        <translation>naljepnica se postavlja na plohu koja se razvija u ravninu; ova ploha je zakrivljena u dva smjera</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face twists along its straight lines</source>
+        <translation>naljepnica se postavlja na plohu koja se razvija u ravninu; ova ploha je uvijena duž svojih ravnih linija</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face whose straight lines meet in one point or run side by side; this face&apos;s do neither</source>
+        <translation>naljepnica se postavlja na plohu čije se ravne linije sijeku u jednoj točki ili idu usporedno; ravne linije ove plohe ne čine ni jedno ni drugo</translation>
+    </message>
+    <message>
+        <source>a glyph a text lays out</source>
+        <translation>glif koji tekst raspoređuje</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
+        <translation>montažni provrt je okrugli brid ili okrugla ploha provrta komponente</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the edge picked is not round</source>
+        <translation>montažni provrt je okrugli brid ili okrugla ploha provrta; odabrani brid nije okrugao</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the face picked is not round</source>
+        <translation>montažni provrt je okrugli brid ili okrugla ploha provrta; odabrana ploha nije okrugla</translation>
+    </message>
+    <message>
+        <source>a mount hole is picked twice</source>
+        <translation>montažni provrt odabran je dvaput</translation>
+    </message>
+    <message>
+        <source>a mount hole&apos;s body has no component</source>
+        <translation>tijelo montažnog provrta nema komponentu</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from end A, end B or the middle</source>
+        <translation>montirana komponenta mjeri se od kraja A, kraja B ili od sredine</translation>
+    </message>
+    <message>
+        <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
+        <translation>montirana komponenta zakreće se u četvrtinama okreta: 0, 90, 180 ili 270 stupnjeva</translation>
+    </message>
+    <message>
+        <source>a new body: it has no body to join</source>
+        <translation>novo tijelo: nema tijela s kojim bi se spojilo</translation>
+    </message>
+    <message>
+        <source>a number in radians or an angle with its unit (&quot;90 deg&quot;)</source>
+        <translation>broj u radijanima ili kut s jedinicom (&quot;90 deg&quot;)</translation>
+    </message>
+    <message>
+        <source>a piece of a cut is picked by a point on it</source>
+        <translation>dio reza bira se točkom na njemu</translation>
+    </message>
+    <message>
+        <source>a repeat makes at most 1000 copies</source>
+        <translation>ponavljanje izrađuje najviše 1000 kopija</translation>
+    </message>
+    <message>
+        <source>a rivet nut %1 needs a wall to grip, and none was found under the hole</source>
+        <translation>zakovna matica %1 treba stijenku za hvatanje, a ispod provrta nije pronađena nijedna</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole has no thread, clearance size, press fit or insert: leave out `rivet_nut` or those</source>
+        <translation>provrt zakovne matice nema navoj, provrt za vijak, stezni dosjed ni umetak: izostavite `rivet_nut` ili njih</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole is a simple hole: no counterbore, countersink, counterdrill or nut pocket</source>
+        <translation>provrt zakovne matice je jednostavan provrt: bez cilindričnog upuštenja, stožastog upuštenja, upuštenja s konusnim prijelazom ili utora za maticu</translation>
+    </message>
+    <message>
+        <source>a tapered loop on the face has a top curve for each of its curves</source>
+        <translation>petlja sa sužavanjem na plohi ima gornju krivulju za svaku svoju krivulju</translation>
+    </message>
+    <message>
+        <source>a tapered region on the face has a top for each of its loops</source>
+        <translation>područje sa sužavanjem na plohi ima vrh za svaku svoju petlju</translation>
+    </message>
+    <message>
+        <source>a value of a text is not a finite number</source>
+        <translation>vrijednost teksta nije konačan broj</translation>
+    </message>
+    <message>
+        <source>a view label&apos;s letters are %1 to %2 mm high</source>
+        <translation>slova oznake prikaza visoka su od %1 do %2 mm</translation>
+    </message>
+    <message>
+        <source>an extension line&apos;s gap is 0 to %1 mm</source>
+        <translation>razmak pomoćne crte je od 0 do %1 mm</translation>
+    </message>
+    <message>
+        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals</source>
+        <translation>izvlačenje skice na zakrivljenoj plohi ide određenu udaljenost duž normala plohe</translation>
+    </message>
+    <message>
+        <source>an object with axis and angle</source>
+        <translation>objekt s osi i kutom</translation>
     </message>
     <message>
         <source>appearance %1: not on a body</source>
@@ -48826,8 +49438,16 @@ ament_package()
         <translation>tijela izvedena iz drugog projekta čija datoteka nije pronađena među referencama. Zadržana su kako su spremljena u datoteci, bez upravljanja parametrima ovog projekta</translation>
     </message>
     <message>
+        <source>bodies of another component copied where they are in the design</source>
+        <translation>tijela druge komponente kopirana su gdje se nalaze u dizajnu</translation>
+    </message>
+    <message>
         <source>bodies stored</source>
         <translation>pohranjena tijela</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: grain must be a direction with a length</source>
+        <translation>bodies[%1]: vlakna moraju biti smjer s duljinom</translation>
     </message>
     <message>
         <source>body %1 (from %2) is neither a solid nor a mesh body</source>
@@ -49502,6 +50122,10 @@ ament_package()
         <translation>zadajte kut, razmak ili sectioned za šrafuru ili vratite njezine zadane postavke</translation>
     </message>
     <message>
+        <source>give the holes&apos; depth: a distance above 0</source>
+        <translation>navedite dubinu provrta: udaljenost veću od 0</translation>
+    </message>
+    <message>
         <source>give the image&apos;s `path` or its `data`</source>
         <translation>zadajte `path` ili `data` slike</translation>
     </message>
@@ -49528,6 +50152,10 @@ ament_package()
     <message>
         <source>give the new name in destination, not name or names</source>
         <translation>zadajte novi naziv u destination, bez name ili names</translation>
+    </message>
+    <message>
+        <source>give the offset along the profile, or a point on it</source>
+        <translation>navedite odmak duž profila ili točku na njemu</translation>
     </message>
     <message>
         <source>give the parameters or the subgroups in their order</source>
@@ -49896,10 +50524,6 @@ ament_package()
     <message>
         <source>hem bend position %1: not seen</source>
         <translation>položaj pregiba poruba %1 nije prepoznat</translation>
-    </message>
-    <message>
-        <source>hem form %1 is not known</source>
-        <translation>oblik poruba %1 nije poznat</translation>
     </message>
     <message>
         <source>herringbone gear</source>
@@ -52046,6 +52670,14 @@ ament_package()
         <translation>njegovo središte odstupa %1 mm</translation>
     </message>
     <message>
+        <source>its center line is not straight</source>
+        <translation>njezina središnjica nije ravna</translation>
+    </message>
+    <message>
+        <source>its center mark is no longer on a round face seen from the side</source>
+        <translation>njezina oznaka središta više nije na okrugloj plohi viđenoj sa strane</translation>
+    </message>
+    <message>
         <source>its center mark&apos;s arm is shortened past its center</source>
         <translation>krak njegove oznake središta skraćen je preko središta</translation>
     </message>
@@ -52482,6 +53114,10 @@ ament_package()
         <translation>smjer njegova brida nije utvrđen</translation>
     </message>
     <message>
+        <source>its edge&apos;s length was not found</source>
+        <translation>duljina njegova brida nije pronađena</translation>
+    </message>
+    <message>
         <source>its edges and sizes were not decoded</source>
         <translation>pripadni bridovi i veličine nisu dekodirani</translation>
     </message>
@@ -52764,6 +53400,10 @@ ament_package()
     <message>
         <source>its fixed section was not found (%1 fits)</source>
         <translation>fiksni presjek nije pronađen (podudaranja: %1)</translation>
+    </message>
+    <message>
+        <source>its flip byte is not known</source>
+        <translation>njegov bajt okretanja nije poznat</translation>
     </message>
     <message>
         <source>its form properties changed</source>
@@ -53270,6 +53910,10 @@ ament_package()
         <translation>njegov parametar nije učitan</translation>
     </message>
     <message>
+        <source>its parameters are those of no hem form</source>
+        <translation>njegovi parametri nisu parametri nijednog oblika poruba</translation>
+    </message>
+    <message>
         <source>its parameters did not read: %1</source>
         <translation>njegove parametre nije moguće učitati: %1</translation>
     </message>
@@ -53694,6 +54338,10 @@ ament_package()
         <translation>njegova čela stuba su nagnuta, %1</translation>
     </message>
     <message>
+        <source>its round face is no longer seen from the side: no centerline runs along it</source>
+        <translation>njezina okrugla ploha više se ne vidi sa strane: nijedna središnjica ne prolazi uz nju</translation>
+    </message>
+    <message>
         <source>its rule&apos;s %1 was not decoded</source>
         <translation>%1 pripadnog pravila nije dekodirano</translation>
     </message>
@@ -53988,6 +54636,14 @@ ament_package()
     <message>
         <source>its stored box</source>
         <translation>pohranjeni kvadar</translation>
+    </message>
+    <message>
+        <source>its stored form (%1) is not the form of its parameters</source>
+        <translation>njegov spremljeni oblik (%1) nije oblik njegovih parametara</translation>
+    </message>
+    <message>
+        <source>its stored form is not known</source>
+        <translation>njegov spremljeni oblik nije poznat</translation>
     </message>
     <message>
         <source>its stored path starts towards none of the edges it names</source>
@@ -54286,6 +54942,10 @@ ament_package()
         <translation>pripadni zid uvezen je kao %1</translation>
     </message>
     <message>
+        <source>its wall runs to an object with an offset: MitCad&apos;s flange runs to the object itself</source>
+        <translation>njegova stijenka ide do objekta s pomakom: MitCadova prirubnica ide do samog objekta</translation>
+    </message>
+    <message>
         <source>its wall square to the end wall was not seen on the stored bodies</source>
         <translation>stijenka okomita na završnu stijenku nije uočena na pohranjenim tijelima</translation>
     </message>
@@ -54300,6 +54960,10 @@ ament_package()
     <message>
         <source>its wall was not found on the stored bodies</source>
         <translation>stijenka nije pronađena na pohranjenim tijelima</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s ends are offset from picked faces, points or planes: MitCad&apos;s flange runs between picked objects only without an offset</source>
+        <translation>krajevi njegove stijenke pomaknuti su od odabranih ploha, točaka ili ravnina: MitCadova prirubnica ide samo između odabranih objekata bez pomaka</translation>
     </message>
     <message>
         <source>its wall&apos;s far end was not seen on the stored bodies</source>
@@ -54422,10 +55086,6 @@ ament_package()
         <translation>spojevi drugih komponenata drže instance koje se pomiču. Rješavaju se tek pri ponovnom izračunu</translation>
     </message>
     <message>
-        <source>k_factor: not read</source>
-        <translation>k_factor: nije učitan</translation>
-    </message>
-    <message>
         <source>k_factor: the unfold rule&apos;s K-factor is not read</source>
         <translation>k_factor: K-faktor pravila razvijanja nije učitan</translation>
     </message>
@@ -54436,6 +55096,10 @@ ament_package()
     <message>
         <source>kept as an as-built joint: %1</source>
         <translation>zadržano kao spoj u postojećem položaju: %1</translation>
+    </message>
+    <message>
+        <source>kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
+        <translation>čuvaju ih materijali samo nekih utora za filament; projekt ima jedan popis za svaki filament, pa ih vlastite zadane postavke programa za pripremu ispisa daju za sve</translation>
     </message>
     <message>
         <source>kerf width</source>
@@ -57306,6 +57970,10 @@ ament_package()
         <translation>nijedno izdanje nema manifest ažuriranja</translation>
     </message>
     <message>
+        <source>no rivet nut for the screw size %1: the sizes are %2</source>
+        <translation>nema zakovne matice za veličinu vijka %1: veličine su %2</translation>
+    </message>
+    <message>
         <source>no room for connector %1 of %2 between pieces %3 and %4</source>
         <translation>nema mjesta za spojnicu %1 elementa %2 između dijelova %3 i %4</translation>
     </message>
@@ -57344,6 +58012,14 @@ ament_package()
     <message>
         <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
         <translation>scenarij %1 ne postoji: journeys, troubles, feedback, community, groups, groups-pro, activity, links ili libraries</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
+        <translation>nijedna veličina vijka ne odgovara provrtu %1 od %2 mm: zadajte veličinu zakovne matice</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: it gets no screw</source>
+        <translation>nijedna veličina vijka ne odgovara provrtu %1 od %2 mm: ne dobiva vijak</translation>
     </message>
     <message>
         <source>no second direction</source>
@@ -57676,6 +58352,10 @@ ament_package()
     <message>
         <source>no thread length</source>
         <translation>nema duljine navoja</translation>
+    </message>
+    <message>
+        <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
+        <translation>nijedna veličina navoja ne odgovara provrtu %1 od %2 mm: navedite navoj</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -58156,6 +58836,10 @@ ament_package()
     <message>
         <source>not a surface analysis</source>
         <translation>nije analiza površine</translation>
+    </message>
+    <message>
+        <source>not a text or a list of texts, which the slicer reads: left out</source>
+        <translation>nije tekst ni popis tekstova koje program za pripremu ispisa čita: izostavljeno</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -58790,10 +59474,6 @@ ament_package()
         <translation>sada je korisnički parametar</translation>
     </message>
     <message>
-        <source>nozzle_diameter: the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
-        <translation>nozzle_diameter: pisač ima %1 ekstrudera, a model jedan promjer mlaznice koji se zapisuje za sve ekstrudere</translation>
-    </message>
-    <message>
         <source>number out of range</source>
         <translation>broj je izvan raspona</translation>
     </message>
@@ -59200,6 +59880,14 @@ ament_package()
     <message>
         <source>one bend is open and the other folded</source>
         <translation>jedan je pregib otvoren, a drugi savijen</translation>
+    </message>
+    <message>
+        <source>one end of its wall is offset from a picked face, point or plane and the other from its edge&apos;s end: not translated</source>
+        <translation>jedan kraj njegove stijenke pomaknut je od odabrane plohe, točke ili ravnine, a drugi od kraja njegova brida: nije pretvoreno</translation>
+    </message>
+    <message>
+        <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
+        <translation>jedna prirubnica na svim njezinim bridovima, a svaka stijenka završava na zavoju one druge gdje se susreću; kutni rasteretni izrez: %1</translation>
     </message>
     <message>
         <source>one flange on all its edges, mitred where they meet; corner relief: %1</source>
@@ -60654,6 +61342,10 @@ ament_package()
         <translation>odaberite kružni čeoni brid vratila ili njegovu cilindričnu bočnu plohu (rub ili stijenku rupe)</translation>
     </message>
     <message>
+        <source>pick a side of a profile placed with the Build tab</source>
+        <translation>odaberite stranu profila postavljenog karticom Izrada</translation>
+    </message>
+    <message>
         <source>pick a single flat face or a plane for the insertion slot&apos;s exit</source>
         <translation>odaberite jednu ravnu plohu ili jednu ravninu za izlaz utora za umetanje</translation>
     </message>
@@ -60676,6 +61368,10 @@ ament_package()
     <message>
         <source>pick the circular rim of an existing hole for the nut pocket</source>
         <translation>za džep matice odaberite kružni rub postojećeg provrta</translation>
+    </message>
+    <message>
+        <source>pick the component&apos;s mount holes: at least one round edge or hole face on the mount face</source>
+        <translation>odaberite montažne provrte komponente: barem jedan okrugli brid ili plohu provrta na montažnoj plohi</translation>
     </message>
     <message>
         <source>pick the curves to join</source>
@@ -61144,10 +61840,6 @@ ament_package()
     <message>
         <source>printer points</source>
         <translation>točke pisača</translation>
-    </message>
-    <message>
-        <source>printer_extruder_id: a nozzle variant is of an extruder the printer does not have</source>
-        <translation>printer_extruder_id: varijanta mlaznice odnosi se na ekstruder kojeg pisač nema</translation>
     </message>
     <message>
         <source>private projects need MitCad Cloud Pro</source>
@@ -61752,6 +62444,10 @@ ament_package()
         <translation>zamijeni plohu</translation>
     </message>
     <message>
+        <source>replace face carrying its tangent faces</source>
+        <translation>zamijeni plohu noseći njezine tangencijalne plohe</translation>
+    </message>
+    <message>
         <source>replace_component needs one replacement: a path, a library part or another component (with)</source>
         <translation>replace_component zahtijeva jednu zamjenu: put, dio iz zbirke ili drugu komponentu (with)</translation>
     </message>
@@ -61862,6 +62558,10 @@ ament_package()
     <message>
         <source>reveal height</source>
         <translation>visina špalete</translation>
+    </message>
+    <message>
+        <source>reverse edge pairing turns sections of curves or edges round, and the loft has none</source>
+        <translation>obrnuto uparivanje bridova okreće presjeke krivulja ili bridova, a prijelaz ih nema</translation>
     </message>
     <message>
         <source>reversed faces</source>
@@ -64172,6 +64872,14 @@ ament_package()
         <translation>tekstu nedostaje završni navodnik</translation>
     </message>
     <message>
+        <source>text_numbers: text t%1 does not exist</source>
+        <translation>text_numbers: tekst t%1 ne postoji</translation>
+    </message>
+    <message>
+        <source>text_numbers: the %1 of text t%2 has two values</source>
+        <translation>text_numbers: %1 teksta t%2 ima dvije vrijednosti</translation>
+    </message>
+    <message>
         <source>text_values: text t%1 does not exist</source>
         <translation>text_values: tekst t%1 ne postoji</translation>
     </message>
@@ -64326,6 +65034,10 @@ ament_package()
     <message>
         <source>the %1 condition perpendicular needs the face that the 3D sketch&apos;s curves lie on: give it as the condition&apos;s face</source>
         <translation>uvjet perpendicular elementa %1 zahtijeva plohu na kojoj leže krivulje 3D skice: zadajte je u polju face tog uvjeta</translation>
+    </message>
+    <message>
+        <source>the %1 condition tangent takes a face only at a chain of a body&apos;s edges</source>
+        <translation>uvjet %1 tangenta prihvaća plohu samo na lancu bridova tijela</translation>
     </message>
     <message>
         <source>the %1 condition&apos;s angle must lie between -90 and 90 degrees</source>
@@ -64612,8 +65324,16 @@ ament_package()
         <translation>broj kopija %2 nad kojima se broje grupe nije djeljiv s brojem grupa za skaliranje %1</translation>
     </message>
     <message>
+        <source>the %1 section&apos;s edges bound no one face: give the face to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>bridovi presjeka %1 ne omeđuju nijednu jedinstvenu plohu: navedite plohu koju treba nastaviti tangencijalno kao plohu uvjeta %2</translation>
+    </message>
+    <message>
         <source>the %1 section&apos;s edges bound no one face: give the face to leave at right angles as the %2 condition&apos;s face</source>
         <translation>bridovi presjeka %1 ne omeđuju jednu plohu. Kao face uvjeta %2 zadajte plohu od koje se kreće pod pravim kutom</translation>
+    </message>
+    <message>
+        <source>the %1 section&apos;s edges lie between the same two faces: give the one to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>bridovi presjeka %1 leže između istih dviju ploha: navedite onu koju treba nastaviti tangencijalno kao plohu uvjeta %2</translation>
     </message>
     <message>
         <source>the %1 section&apos;s edges lie between the same two faces: give the one to leave at right angles as the %2 condition&apos;s face</source>
@@ -64706,6 +65426,14 @@ ament_package()
     <message>
         <source>the 3D model folders are not an object of names and folders: %1</source>
         <translation>mape 3D modela nisu objekt s nazivima i mapama: %1</translation>
+    </message>
+    <message>
+        <source>the 3D sketch did not solve</source>
+        <translation>3D skica nije riješena</translation>
+    </message>
+    <message>
+        <source>the 3D sketch was not evaluated</source>
+        <translation>3D skica nije procijenjena</translation>
     </message>
     <message>
         <source>the 3D view cannot be made: %1</source>
@@ -65582,6 +66310,14 @@ ament_package()
     <message>
         <source>the area to analyze has no size</source>
         <translation>područje za analizu nema veličinu</translation>
+    </message>
+    <message>
+        <source>the arrow cannot slide further along its edge</source>
+        <translation>strelica ne može kliziti dalje duž svog ruba</translation>
+    </message>
+    <message>
+        <source>the arrow is on a point and cannot slide</source>
+        <translation>strelica je na točki i ne može kliziti</translation>
     </message>
     <message>
         <source>the artwork on the solder mask of the board&apos;s bottom could not be built, so it is left out: %1</source>
@@ -67288,6 +68024,14 @@ ament_package()
         <translation>kružnice uzorka središta ne leže na jednoj zajedničkoj kružnici</translation>
     </message>
     <message>
+        <source>the centerline of a round face seen from the side is picked by its face</source>
+        <translation>središnjica okrugle plohe viđene sa strane bira se za njezinu plohu</translation>
+    </message>
+    <message>
+        <source>the centerline of a round face seen from the side is picked by its start or its end</source>
+        <translation>središnjica okrugle plohe viđene sa strane bira se za njezin početak ili kraj</translation>
+    </message>
+    <message>
         <source>the centre must be finite</source>
         <translation>koordinate središta moraju biti konačne</translation>
     </message>
@@ -67446,6 +68190,10 @@ ament_package()
     <message>
         <source>the changed drive leaves out a part that other features use: %1</source>
         <translation>izmijenjeni prijenos izostavlja dio koji druge operacije upotrebljavaju: %1</translation>
+    </message>
+    <message>
+        <source>the character spacing of a text must be more than -100 %</source>
+        <translation>razmak znakova teksta mora biti veći od -100 %</translation>
     </message>
     <message>
         <source>the check of a body&apos;s geometry</source>
@@ -67816,6 +68564,10 @@ ament_package()
         <translation>komponenta</translation>
     </message>
     <message>
+        <source>the component </source>
+        <translation>komponenta </translation>
+    </message>
+    <message>
         <source>the component %1 is gone</source>
         <translation>komponenta %1 više ne postoji</translation>
     </message>
@@ -67860,6 +68612,10 @@ ament_package()
         <translation>naziv komponente je prazan</translation>
     </message>
     <message>
+        <source>the component needs a model with a solid to be mounted: a STEP, IGES or BRep file or a MitCad design; a mesh (STL, OBJ, glTF, 3MF) has no faces and holes to mount by</source>
+        <translation>komponenta za montažu treba model s punim tijelom: STEP, IGES ili BRep datoteku ili MitCad model; mreža (STL, OBJ, glTF, 3MF) nema ploha ni provrta po kojima bi se montirala</translation>
+    </message>
+    <message>
         <source>the component places no bodies</source>
         <translation>komponenta ne postavlja nijedno tijelo</translation>
     </message>
@@ -67874,6 +68630,10 @@ ament_package()
     <message>
         <source>the component&apos;s options cannot be worked out</source>
         <translation>mogućnosti komponente nije moguće odrediti</translation>
+    </message>
+    <message>
+        <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
+        <translation>stijenka komponente na provrtu %1 nije pronađena: navedite duljinu vijka</translation>
     </message>
     <message>
         <source>the components of a SubD are not in order</source>
@@ -68604,6 +69364,14 @@ ament_package()
         <translation>krivulja ne leži u jednoj ravnini (%1 je %2 mm od ravnine kroz %3 i %4). Rebro ili stijenka izrađuju se u ravnini krivulje</translation>
     </message>
     <message>
+        <source>the curve feature of the blend&apos;s first end has no curve: it was suppressed, removed or failed</source>
+        <translation>krivuljna značajka prvog kraja prijelaza nema krivulju: potisnuta je, uklonjena ili nije uspjela</translation>
+    </message>
+    <message>
+        <source>the curve feature of the blend&apos;s second end has no curve: it was suppressed, removed or failed</source>
+        <translation>krivuljna značajka drugog kraja prijelaza nema krivulju: potisnuta je, uklonjena ili nije uspjela</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>krivulja na kraju nema smjer potreban za izradu prijelaza</translation>
     </message>
@@ -68750,6 +69518,10 @@ ament_package()
     <message>
         <source>the curve of %1</source>
         <translation>krivulja elementa %1</translation>
+    </message>
+    <message>
+        <source>the curve of %1 (%2)</source>
+        <translation>krivulja %1 (%2)</translation>
     </message>
     <message>
         <source>the curve of %1 has no pieces</source>
@@ -69088,6 +69860,10 @@ ament_package()
         <translation>%1 naljepnice mora biti veće od nule, zadano je %2</translation>
     </message>
     <message>
+        <source>the decal&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>ploha naljepnice je premala ili doseže svoj vrh tamo gdje joj je sredina</translation>
+    </message>
+    <message>
         <source>the decal&apos;s face: %1</source>
         <translation>ploha naljepnice: %1</translation>
     </message>
@@ -69166,6 +69942,10 @@ ament_package()
     <message>
         <source>the depth %1 mm reaches the axis of the sketch&apos;s face</source>
         <translation>dubina od %1 mm doseže os plohe skice</translation>
+    </message>
+    <message>
+        <source>the depth is more than the face&apos;s bend allows where the profiles lie: the face moved by it along its normals would fold over</source>
+        <translation>dubina je veća nego što savijanje plohe dopušta ondje gdje leže profili: ploha pomaknuta za nju duž svojih normala preklopila bi se</translation>
     </message>
     <message>
         <source>the depth must be greater than zero</source>
@@ -69424,6 +70204,14 @@ ament_package()
         <translation>veličina detalja mora biti veća od 0 mm, zadano je %1</translation>
     </message>
     <message>
+        <source>the detail&apos;s circle does not cut the edge on its end&apos;s side</source>
+        <translation>kružnica detalja ne siječe brid na strani njegova kraja</translation>
+    </message>
+    <message>
+        <source>the detail&apos;s circle does not cut the edge on its start&apos;s side</source>
+        <translation>kružnica detalja ne siječe brid na strani njegova početka</translation>
+    </message>
+    <message>
         <source>the developed material forms %1 separate regions</source>
         <translation>razvijeni materijal tvori %1 odvojenih područja</translation>
     </message>
@@ -69466,6 +70254,10 @@ ament_package()
     <message>
         <source>the deviation: %1</source>
         <translation>odstupanje: %1</translation>
+    </message>
+    <message>
+        <source>the diameter is a length above 0</source>
+        <translation>promjer je duljina veća od 0</translation>
     </message>
     <message>
         <source>the diameter must be more than 0 mm, got %1 mm</source>
@@ -70056,6 +70848,10 @@ ament_package()
         <translation>brid se nalazi ispred ravnine presjeka</translation>
     </message>
     <message>
+        <source>the edge lies outside the detail&apos;s circle</source>
+        <translation>brid leži izvan kružnice detalja</translation>
+    </message>
+    <message>
         <source>the edge loop cannot be removed here</source>
         <translation>petlju bridova ovdje nije moguće ukloniti</translation>
     </message>
@@ -70290,6 +71086,14 @@ ament_package()
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>završna margina ne smije biti negativna, zadano je %1</translation>
+    </message>
+    <message>
+        <source>the end of a center line is picked by its line alone</source>
+        <translation>kraj središnjice bira se samo za njezinu crtu</translation>
+    </message>
+    <message>
+        <source>the end of a center mark or a centerline is a point a linear or an ordinate dimension measures from</source>
+        <translation>kraj oznake središta ili središnjice točka je od koje mjeri linearna ili ordinatna kota</translation>
     </message>
     <message>
         <source>the end of manual code that did not begin</source>
@@ -70732,6 +71536,10 @@ ament_package()
         <translation>ploha je izrezana iz svoje površine (površina plohe %1 mm², područje između parametarskih linija površine %2 mm²). Triangulacija se provodi između dvaju bridova plohe omeđenih parametarskim linijama površine, kao kod glatkog prijelaza ili pravčaste plohe</translation>
     </message>
     <message>
+        <source>the face is flat along its straight line through the sketch&apos;s origin, so there is no axis to turn the profiles about: leave Around at 0 and move them in the sketch</source>
+        <translation>ploha je ravna duž svoje ravne linije kroz ishodište skice pa nema osi oko koje bi se profili zakrenuli: ostavite Oko osi na 0 i pomaknite ih u skici</translation>
+    </message>
+    <message>
         <source>the face is flat, cylindrical or conical and lies flat exactly: it is developed exactly, and the approximate development is not needed</source>
         <translation>ploha je ravna, cilindrična ili stožasta i može se točno razviti u ravninu. Primjenjuje se točno razvijanje</translation>
     </message>
@@ -70790,6 +71598,10 @@ ament_package()
     <message>
         <source>the face it ends at was not found</source>
         <translation>završna ploha nije pronađena</translation>
+    </message>
+    <message>
+        <source>the face it stands on is</source>
+        <translation>ploha na kojoj stoji je</translation>
     </message>
     <message>
         <source>the face it wraps onto was not found on the stored bodies</source>
@@ -71696,6 +72508,14 @@ ament_package()
         <translation>datoteka ne sadrži stanje %1</translation>
     </message>
     <message>
+        <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
+        <translation>datoteka vraća %1 pojavljivanja tamo gdje su bila prije zabilježenog položaja prije stavke: zabilježeni položaj stavke postavlja ih tamo</translation>
+    </message>
+    <message>
+        <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
+        <translation>datoteka vraća jedno pojavljivanje tamo gdje je bilo prije zabilježenog položaja prije stavke: zabilježeni položaj stavke postavlja ga tamo</translation>
+    </message>
+    <message>
         <source>the file read is not the assembly these projections are linked to</source>
         <translation>učitana datoteka nije sklop s kojim su povezane ove projekcije</translation>
     </message>
@@ -71802,6 +72622,10 @@ ament_package()
     <message>
         <source>the file&apos;s schema is neither the base schema nor embedded in it</source>
         <translation>shema datoteke nije ni osnovna shema ni ugrađena u datoteku</translation>
+    </message>
+    <message>
+        <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
+        <translation>stanje datoteke zadržava svako tijelo kakvo je bilo, a alat reza kao zasebna tijela: novo tijelo</translation>
     </message>
     <message>
         <source>the files were replaced, but temporary backups remain in %1: %2</source>
@@ -72186,6 +73010,14 @@ ament_package()
     <message>
         <source>the flange&apos;s bend or wall runs into the lofted flange beside its edge: shorten it, give it offsets, or fold it the other way</source>
         <translation>pregib ili stijenka prirubnice ulazi u prijelaznu prirubnicu pokraj brida. Skratite je, zadajte odmake ili je presavijte na drugu stranu</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its end reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>rasteretni izrez zavoja prirubnice na njezinu kraju zadire u zavoj uz njezin brid: veći odmak na tom kraju ili uži izrez ostavlja susjedni zavoj cijelim</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its start reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>rasteretni izrez zavoja prirubnice na njezinu početku zadire u zavoj uz njezin brid: veći odmak na tom kraju ili uži izrez ostavlja susjedni zavoj cijelim</translation>
     </message>
     <message>
         <source>the flange&apos;s bends and walls make %1 solids</source>
@@ -72724,6 +73556,10 @@ ament_package()
         <translation>razmak za ljepilo ne smije biti negativan</translation>
     </message>
     <message>
+        <source>the grain direction must have a length</source>
+        <translation>smjer vlakana mora imati duljinu</translation>
+    </message>
+    <message>
         <source>the grain runs along the panel&apos;s width or height</source>
         <translation>vlakna idu duž širine ili visine ploče</translation>
     </message>
@@ -72856,6 +73692,10 @@ ament_package()
         <translation>koordinate položaja ručice moraju biti konačne, zadano je %1</translation>
     </message>
     <message>
+        <source>the hardware of the hole %1 is left out: %2</source>
+        <translation>pribor provrta %1 izostavljen je: %2</translation>
+    </message>
+    <message>
         <source>the hatch spacing is %1 to %2 mm on the sheet</source>
         <translation>razmak šrafure na listu mora biti od %1 do %2 mm</translation>
     </message>
@@ -72898,6 +73738,10 @@ ament_package()
     <message>
         <source>the height must be greater than zero</source>
         <translation>visina mora biti veća od nule</translation>
+    </message>
+    <message>
+        <source>the height of a text must be greater than zero</source>
+        <translation>visina teksta mora biti veća od nule</translation>
     </message>
     <message>
         <source>the height of annotation texts</source>
@@ -73036,12 +73880,36 @@ ament_package()
         <translation>provrt</translation>
     </message>
     <message>
+        <source>the hole %1 has no hole in the profile: it gets no screw</source>
+        <translation>provrt %1 nema provrt u profilu: ne dobiva vijak</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over a slot of the profile, and a rivet nut needs a wall to grip: choose Slot nut there</source>
+        <translation>provrt %1 leži nad utorom profila, a zakovnoj matici treba stijenka za stezanje: ondje odaberite Matica za utor</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over no slot of the profile: choose Drill or Tapped there</source>
+        <translation>provrt %1 ne leži iznad nijednog utora profila: ondje odaberite Bušenje ili S unutarnjim navojem</translation>
+    </message>
+    <message>
+        <source>the hole %1 meets no wall of %2 there, and a rivet nut needs a wall to grip</source>
+        <translation>provrt %1 ondje ne siječe nijednu stijenku od %2, a zakovnoj matici treba stijenka za stezanje</translation>
+    </message>
+    <message>
+        <source>the hole cannot be read: %1</source>
+        <translation>provrt se ne može pročitati: %1</translation>
+    </message>
+    <message>
         <source>the hole does not cut into any participant body: its bodies have no material where it goes; the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm)</source>
         <translation>provrt ne zahvaća nijedno tijelo koje sudjeluje u operaciji jer njegova tijela nemaju materijala na putu provrta. Povijest datoteke ne pokazuje promjenu koju je izazvao izvan geometrijske tolerancije (%1 mm)</translation>
     </message>
     <message>
         <source>the hole fitted to the thread: %1</source>
         <translation>provrt prilagođen navoju: %1</translation>
+    </message>
+    <message>
+        <source>the hole frame %1 is gone</source>
+        <translation>okvir provrta %1 više ne postoji</translation>
     </message>
     <message>
         <source>the hole has no position</source>
@@ -73054,6 +73922,14 @@ ament_package()
     <message>
         <source>the hole in a bend</source>
         <translation>rupa u pregibu</translation>
+    </message>
+    <message>
+        <source>the hole is not square to the mount face: its axis must cross the face at a right angle</source>
+        <translation>provrt nije okomit na montažnu plohu: njegova os mora sjeći plohu pod pravim kutom</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
+        <translation>provrt ondje ne dotiče nijednu stijenku komponente %1: odaberite Kroz profil ili udaljenost</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -73084,8 +73960,16 @@ ament_package()
         <translation>suženje rupe provodi je kroz stijenku ispupčenja</translation>
     </message>
     <message>
+        <source>the hole&apos;s edge has no axis</source>
+        <translation>brid provrta nema os</translation>
+    </message>
+    <message>
         <source>the hole&apos;s edge offsets must not be negative, got %1</source>
         <translation>odmaci bridova provrta ne smiju biti negativni, a zadano je %1</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s face has no axis</source>
+        <translation>ploha provrta nema os</translation>
     </message>
     <message>
         <source>the hole&apos;s offset must not be negative, got %1</source>
@@ -73126,6 +74010,10 @@ ament_package()
     <message>
         <source>the holes are round</source>
         <translation>provrti su okrugli</translation>
+    </message>
+    <message>
+        <source>the holes cannot be listed: %1</source>
+        <translation>provrti se ne mogu navesti: %1</translation>
     </message>
     <message>
         <source>the holes of %1: %2</source>
@@ -74992,8 +75880,48 @@ ament_package()
         <translation>analizi gibanja potreban je naziv</translation>
     </message>
     <message>
+        <source>the mount face cannot be read: %1</source>
+        <translation>montažna ploha ne može se pročitati: %1</translation>
+    </message>
+    <message>
+        <source>the mount face has no normal</source>
+        <translation>montažna ploha nema normalu</translation>
+    </message>
+    <message>
+        <source>the mount face is a flat face of the component: pick the face it lies on</source>
+        <translation>montažna ploha je ravna ploha komponente: odaberite plohu na kojoj leži</translation>
+    </message>
+    <message>
+        <source>the mount face is flat; the face picked is a %1 face</source>
+        <translation>montažna ploha je ravna; odabrana ploha je ploha tipa %1</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no component</source>
+        <translation>tijelo montažne plohe nema komponentu</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no result</source>
+        <translation>tijelo montažne plohe nema rezultat</translation>
+    </message>
+    <message>
         <source>the mount frame</source>
         <translation>montažni okvir</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s fields: %1</source>
+        <translation>polja montaže: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s hole: %1</source>
+        <translation>provrt montaže: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s linked point: %1</source>
+        <translation>povezana točka montaže: %1</translation>
+    </message>
+    <message>
+        <source>the mounted component has no occurrence to copy</source>
+        <translation>montirana komponenta nema instancu za kopiranje</translation>
     </message>
     <message>
         <source>the move</source>
@@ -75284,6 +76212,10 @@ ament_package()
         <translation>matica mora biti šira od vijka</translation>
     </message>
     <message>
+        <source>the nut of the hole %1 is left out: %2</source>
+        <translation>matica provrta %1 izostavljena je: %2</translation>
+    </message>
+    <message>
         <source>the nut pocket has no hole axis</source>
         <translation>džep matice nema os provrta</translation>
     </message>
@@ -75336,6 +76268,10 @@ ament_package()
         <translation>objekt &quot;%1&quot;</translation>
     </message>
     <message>
+        <source>the object a group of its offsets or target selects was not decoded</source>
+        <translation>objekt koji odabire skupina njegovih pomaka ili cilja nije dekodiran</translation>
+    </message>
+    <message>
         <source>the object at %1 does not start with its handle</source>
         <translation>objekt na %1 ne počinje svojom oznakom</translation>
     </message>
@@ -75366,6 +76302,18 @@ ament_package()
     <message>
         <source>the object it goes up to was not found</source>
         <translation>objekt do kojeg zahvat seže nije pronađen</translation>
+    </message>
+    <message>
+        <source>the object it runs to has no group</source>
+        <translation>objekt do kojeg ide nema skupinu</translation>
+    </message>
+    <message>
+        <source>the object it runs to is not selected</source>
+        <translation>objekt do kojeg ide nije odabran</translation>
+    </message>
+    <message>
+        <source>the object its wall runs to is not in the replay</source>
+        <translation>objekta do kojeg ide njegova stijenka nema u ponovnoj izradi</translation>
     </message>
     <message>
         <source>the object map&apos;s run at %1 ends past its section</source>
@@ -75530,6 +76478,10 @@ ament_package()
     <message>
         <source>the offset distance must not be zero</source>
         <translation>udaljenost odmaka ne smije biti nula</translation>
+    </message>
+    <message>
+        <source>the offset faces found by the file&apos;s history</source>
+        <translation>odmaknute plohe pronađene u povijesti datoteke</translation>
     </message>
     <message>
         <source>the offset falls into %1 outlines at this distance</source>
@@ -75818,6 +76770,10 @@ ament_package()
     <message>
         <source>the other part&apos;s face does not reach under the weld&apos;s toe; a fillet weld needs a corner between the parts</source>
         <translation>ploha drugog dijela ne doseže ispod ruba zavara. Kutni zavar zahtijeva kut između dijelova</translation>
+    </message>
+    <message>
+        <source>the other pick lies at the centre: the circle has no near or far side from it</source>
+        <translation>Druga selekcija leži u sredini, tako da kružnica nema bliže ili dalje stranice u odnosu na nju</translation>
     </message>
     <message>
         <source>the other profile is gone</source>
@@ -76640,6 +77596,14 @@ ament_package()
         <translation>odabrani element nije kružnica ni okrugla ploha</translation>
     </message>
     <message>
+        <source>the pick is not on %1: pick its own faces and holes</source>
+        <translation>odabir nije na komponenti %1: odaberite njezine vlastite plohe i provrte</translation>
+    </message>
+    <message>
+        <source>the pick is on no body of the design</source>
+        <translation>odabir nije ni na jednom tijelu modela</translation>
+    </message>
+    <message>
         <source>the picked edge is not in its chain</source>
         <translation>odabrani brid ne pripada svojem lancu</translation>
     </message>
@@ -77320,6 +78284,10 @@ ament_package()
         <translation>točka odabrana na rezu plohe elementa %1 ne leži ni na jednom njezinu dijelu</translation>
     </message>
     <message>
+        <source>the point picked on the cut of the rounded face lies on no piece of it</source>
+        <translation>točka odabrana na rezu zaobljene plohe ne leži ni na jednom njegovu dijelu</translation>
+    </message>
+    <message>
         <source>the point that picks an open edge is not finite</source>
         <translation>točka koja odabire otvoreni brid nije konačna</translation>
     </message>
@@ -77600,16 +78568,16 @@ ament_package()
         <translation>ploče za ispis zapisuju tijela koja sadrže. Izostavite visible</translation>
     </message>
     <message>
+        <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
+        <translation>postavke ispisa uvezene su prije čitanja njihovih predložaka, pa početni i završni G-kod pisača i ostale vrijednosti predložaka mogu biti one iz osnovne zadane postavke: ponovno uvezite pisač i njegove materijale naredbom Uvezi iz programa za pripremu ispisa…, prvim retkom prozora Pošalji u program za rezanje</translation>
+    </message>
+    <message>
+        <source>the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
+        <translation>pisač ima %1 ekstrudera, a model jedan promjer mlaznice, zapisan za svaki od njih</translation>
+    </message>
+    <message>
         <source>the printer has no filament change G-code: the filament changes at print heights are written with M600 as its change_filament_gcode (the slicer also writes the tool change T&lt;n&gt;, which a printer of one extruder may report as unknown)</source>
         <translation>pisač nema G-kod za promjenu filamenta. Promjene filamenta na zadanim visinama ispisa zapisuju se kao M600 u postavci change_filament_gcode (program za pripremu ispisa zapisuje i promjenu alata T&lt;n&gt;, koju pisač s jednim ekstruderom može prijaviti kao nepoznatu)</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per extruder have different lengths (%1): the slicer may misread its extruders; import the printer from the slicer again</source>
-        <translation>popisi pisača po ekstruderu imaju različite duljine (%1) pa program za pripremu ispisa može pogrešno protumačiti ekstrudere. Ponovno uvezite pisač iz tog programa</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per nozzle variant have different lengths (%1): the slicer may misread its nozzles</source>
-        <translation>popisi pisača po varijantama mlaznice imaju različite duljine (%1) pa program za pripremu ispisa može pogrešno protumačiti mlaznice</translation>
     </message>
     <message>
         <source>the printer&apos;s variant (%1), else the first</source>
@@ -77794,6 +78762,10 @@ ament_package()
     <message>
         <source>the profile&apos;s curves, cut near an end</source>
         <translation>krivulje profila, presječene blizu kraja</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s hole&apos;s diameter is a length above 0</source>
+        <translation>promjer provrta profila je duljina veća od 0</translation>
     </message>
     <message>
         <source>the profile&apos;s sketch lies on a curved face: a contour roll&apos;s profile lies in a sketch plane</source>
@@ -78856,6 +79828,10 @@ ament_package()
         <translation>kopije uklonjenog materijala ne dosežu nijedno tijelo</translation>
     </message>
     <message>
+        <source>the repeat&apos;s distance: %1</source>
+        <translation>razmak ponavljanja: %1</translation>
+    </message>
+    <message>
         <source>the repeated component would contain itself</source>
         <translation>ponovljena sastavnica sadržavala bi samu sebe</translation>
     </message>
@@ -79106,6 +80082,10 @@ ament_package()
     <message>
         <source>the rip&apos;s sketch line is unavailable</source>
         <translation>linija skice proreza nije dostupna</translation>
+    </message>
+    <message>
+        <source>the rivet nut of the hole %1 is left out: %2</source>
+        <translation>zakovna matica provrta %1 izostavljena je: %2</translation>
     </message>
     <message>
         <source>the roll could not be joined to the sheet: %1</source>
@@ -79700,6 +80680,10 @@ ament_package()
         <translation>ravnina presjeka više ne siječe okruglu plohu duž njezine osi</translation>
     </message>
     <message>
+        <source>the section&apos;s plane no longer cuts the rounded face in a circle</source>
+        <translation>ravnina presjeka više ne siječe zaobljenu plohu u krugu</translation>
+    </message>
+    <message>
         <source>the section&apos;s plane: %1</source>
         <translation>ravnina presjeka: %1</translation>
     </message>
@@ -79862,6 +80846,14 @@ ament_package()
     <message>
         <source>the set screws&apos; tap drills are too large for the hub</source>
         <translation>jezgreni provrti priteznih vijaka preveliki su za glavčinu</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount has no offset</source>
+        <translation>prva montaža skupa nema odmak</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount is gone</source>
+        <translation>prva montaža skupa više ne postoji</translation>
     </message>
     <message>
         <source>the set&apos;s span must be greater than zero, got %1 mm</source>
@@ -81178,8 +82170,16 @@ ament_package()
         <translation>kut suženja po apsolutnoj vrijednosti mora biti manji od 90 stupnjeva, zadano je %1 rad</translation>
     </message>
     <message>
+        <source>the taper angle must lie between -90 and 90 degrees, got %1 deg</source>
+        <translation>kut sužavanja mora biti između -90 i 90 stupnjeva, dobiveno je %1 deg</translation>
+    </message>
+    <message>
         <source>the taper closes part of the profile on its way, and the geometry kernel could not build that; make the angle smaller</source>
         <translation>suženje usput zatvara dio profila, što geometrijska jezgra nije mogla izraditi. Smanjite kut</translation>
+    </message>
+    <message>
+        <source>the taper closes part of the profiles before their top: use a smaller depth or a taper angle closer to zero</source>
+        <translation>sužavanje zatvara dio profila prije njihova vrha: upotrijebite manju dubinu ili kut sužavanja bliži nuli</translation>
     </message>
     <message>
         <source>the taper closes the hole</source>
@@ -81212,6 +82212,10 @@ ament_package()
     <message>
         <source>the taper&apos;s growth could not be given</source>
         <translation>povećanje dimenzije uslijed suženja nije moguće zadati</translation>
+    </message>
+    <message>
+        <source>the tapered profiles&apos; moved edges do not meet at a corner</source>
+        <translation>pomaknuti bridovi profila sa sužavanjem ne sastaju se u uglu</translation>
     </message>
     <message>
         <source>the tapped %1 sets the bore to its minor diameter, where the file drills the hole&apos;s diameter</source>
@@ -81434,8 +82438,24 @@ ament_package()
         <translation>tekst u SVG slikama zaglavlja sadrži znakove kojih nema ni u jednom fontu na ovom računalu pa ih datoteka %1 ne može iscrtati</translation>
     </message>
     <message>
+        <source>the text picked in %1 has no letters</source>
+        <translation>tekst odabran u %1 nema slova</translation>
+    </message>
+    <message>
+        <source>the text&apos;s %1 is %2</source>
+        <translation>%1 teksta je %2</translation>
+    </message>
+    <message>
+        <source>the text&apos;s height is %1 mm</source>
+        <translation>visina teksta je %1 mm</translation>
+    </message>
+    <message>
         <source>the text&apos;s offset is two numbers</source>
         <translation>odmak teksta zadaje se dvama brojevima</translation>
+    </message>
+    <message>
+        <source>the text&apos;s spacing is %1 percent</source>
+        <translation>razmak teksta je %1 posto</translation>
     </message>
     <message>
         <source>the texture image %1 cannot be read (%2)</source>
@@ -82238,8 +83258,20 @@ ament_package()
         <translation>prikazu je potreban nadređeni prikaz</translation>
     </message>
     <message>
+        <source>the view no longer draws a centerline along its round face&apos;s axis</source>
+        <translation>prikaz više ne crta središnjicu uz os svoje okrugle plohe</translation>
+    </message>
+    <message>
+        <source>the view no longer draws its automatic centerlines</source>
+        <translation>prikaz više ne crta svoje automatske središnjice</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>prikaz više ne prikazuje %1. Stil njegove linije se zadržava</translation>
+    </message>
+    <message>
+        <source>the view sees no tangent point of the circle that way</source>
+        <translation>Nijedna tangenta točka na kružnici nije vidljiva u tom smjeru</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -82316,6 +83348,14 @@ ament_package()
     <message>
         <source>the wall is found at its point in the feature&apos;s component (the file&apos;s occurrence paths to it are not translated)</source>
         <translation>stijenka se nalazi u njezinoj točki u sastavnici operacije (putanje pojavljivanja koje u datoteci vode do nje nisu pretvorene)</translation>
+    </message>
+    <message>
+        <source>the wall is too thick for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>stijenka je predebela za zakovnu maticu %1: debela je %2 mm, a zakovna matica hvata stijenke debljine od %3 do %4 mm; odaberite drugu veličinu ili izbušeni provrt ili provrt s navojem</translation>
+    </message>
+    <message>
+        <source>the wall is too thin for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>stijenka je pretanka za zakovnu maticu %1: debela je %2 mm, a zakovna matica hvata stijenke debljine od %3 do %4 mm; odaberite drugu veličinu ili izbušeni provrt ili provrt s navojem</translation>
     </message>
     <message>
         <source>the wall lies under none of them</source>
@@ -83360,6 +84400,10 @@ ament_package()
     <message>
         <source>tip (the ball&apos;s radius)</source>
         <translation>vrh (polumjer kugle)</translation>
+    </message>
+    <message>
+        <source>tip diameter</source>
+        <translation>promjer vrha</translation>
     </message>
     <message>
         <source>tire valve</source>
@@ -84884,6 +85928,10 @@ ament_package()
         <translation>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</translation>
     </message>
     <message>
+        <source>“%1” cannot be read: %2</source>
+        <translation>“%1” nije moguće pročitati: %2</translation>
+    </message>
+    <message>
         <source>“%1” cannot be used as a remote: %2</source>
         <translation>“%1” nije moguće upotrijebiti kao udaljeni repozitorij: %2</translation>
     </message>
@@ -84902,6 +85950,10 @@ ament_package()
     <message>
         <source>“%1” has an empty group name</source>
         <translation>„%1” ima prazan naziv grupe</translation>
+    </message>
+    <message>
+        <source>“%1” has no angle unit</source>
+        <translation>“%1” nema jedinicu kuta</translation>
     </message>
     <message>
         <source>“%1” has no place in the tree of groups.</source>
@@ -85020,6 +86072,10 @@ ament_package()
         <translation>„%1” nije način prikaza duljina. Odaberite jednu od vrijednosti %2</translation>
     </message>
     <message>
+        <source>“%1” is not a finite angle</source>
+        <translation>“%1” nije konačan kut</translation>
+    </message>
+    <message>
         <source>“%1” is not a length unit</source>
         <translation>„%1” nije jedinica duljine</translation>
     </message>
@@ -85090,6 +86146,10 @@ ament_package()
     <message>
         <source>“%1” is not an Ed25519 key</source>
         <translation>„%1” nije ključ Ed25519</translation>
+    </message>
+    <message>
+        <source>“%1” is not an angle</source>
+        <translation>“%1” nije kut</translation>
     </message>
     <message>
         <source>“%1” is not an answer (released, keep or declined)</source>

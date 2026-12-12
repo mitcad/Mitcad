@@ -1,0 +1,552 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: a side stored as a B-spline surface that is linear along a
+direction (an extruded spline's side as a file stores it) is drafted as the
+extrusion it is, as port patch 2971 drafts a surface of linear extrusion
+and patch 3597 one extruded within 45 degrees of the pull direction
+(mitcad#4457).
+
+The case: a closed C2 cubic spline through eight points extruded 25 up, its
+side converted to a B-spline surface (cubic along the outline, degree 1 with
+two poles up, as a file stores it), drafted 3 degrees about the bottom
+plane. Draft_Modification::InternalAdd hands only a surface of linear
+extrusion or a cylinder NewSurface does not draft to DraftedExtrusion, so
+the same side as a B-spline surface was refused ("Impossible face
+recomputation"), the common case of an imported model.
+
+1. Draft_ExtrusionOfBSplineSurface recognises a B-spline surface linear
+along one of its parameters: along it each row of poles lies on one line
+within the face's tolerance (two poles of degree 1, or more poles on the
+line), all the lines parallel and run the same way, a rational surface's
+weights one row's times one column's (an extrusion of a rational curve).
+Each point of the surface is then a convex combination of the poles'
+offsets from their lines, so the surface is the extrusion of its iso line
+at that parameter's first value along the lines within that tolerance. The
+extrusion runs so that its normal is the surface's (along the lines where
+the surface is linear along v, against them where it is linear along u, its
+section then running as v). A planar patch, linear both ways, takes the
+way closer to the pull direction. Anything else is still refused.
+
+2. InternalAdd drafts such a face with DraftedExtrusion (and so within patch
+3597's 45 degrees: a side whose lines run further off the pull direction is
+refused as an extruded one is), and NewCurve turns its rulings (its seam, an
+edge to a tangent face) on that extrusion.
+
+3. A straight edge stored as a B-spline curve (the seam of a side read from
+a file: a degree 1 curve of two poles) is the line it lies on within the
+edge's tolerance where InternalAdd takes the edges of such a side along (a
+seam, a tangent edge): NewCurve turns lines only, and the edge was refused
+("Impossible edge recomputation"). The edges of other faces are kept as
+they were.
+
+4. SeamOnDraftedExtrusion (patch 2971; the seam's two p-curves at the
+drafted side's first and last u) and DraftedExtrusionSection (patch 3459;
+the exact section of the drafted side by a plane square to the pull) take
+such a face as they take an extrusion; the old p-curve's u is its v where
+the surface is linear along u.
+
+5. Where every face of the body is stored as a B-spline surface, the top
+and the bottom are planes stored as B-spline patches. DraftedExtrusionSection
+takes such a patch (GeomLib_IsPlanarSurface within Precision::Confusion())
+as the plane it is: the rim is the drafted side's exact iso line, where
+the general intersection of the two surfaces was refused ("Impossible edge
+recomputation").
+
+6. A Geom_Plane runs on without end, a B-spline patch ends where its face
+ended: the rim of the prism drafted 3 degrees outward lies 1.3 mm outside
+its top's patch, its curve on the top could not be projected (a null
+p-curve, then a crash in NewCurve2d). Propagate grows a planar B-spline
+patch that it takes in along an edge of such a drafted side along its own
+plane by the face's size at each end (GeomLib::ExtendSurfByLength, which
+keeps the patch's parameters), the face's new surface; NewCurve2d gives the
+edges of such a face the draft does not change their old curves on it (the
+same parameters; left out, they had no curve on the face). Beside OCCT's
+own drafted faces (planes, cylinders, cones, extrusions) such a patch is
+kept as it was: grown beside a drafted plane in OCCT's DRAW case
+draft/angle/H8 (a prism of a planar B-spline patch), its edges first lost
+their curves on it. Drafted inward the rim lies inside the patch, and that
+draft was done without items 5 and 6.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4457.
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 5d93c4d7..ad7d6044 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -56,6 +56,14 @@
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(Draft_Modification, BRepTools_Modification)
+ 
++// mitcad#4457: a B-spline surface linear along a direction as the
++// extrusion it is (Draft_Modification_1.cxx).
++occ::handle<Geom_SurfaceOfLinearExtrusion> Draft_ExtrusionOfBSplineSurface(
++  const occ::handle<Geom_Surface>& theS,
++  const double                     theTol,
++  const gp_Dir*                    theDirection,
++  bool&                            theAlongV);
++
+ // mitcad#2971: the curve on a surface DraftedExtrusion
+ // (Draft_Modification_1.cxx) made of the seam edge of the face it replaces
+ // (a straight line along a ruling, NewCurve's turned line from the
+@@ -84,8 +92,23 @@ static occ::handle<Geom2d_Curve> SeamOnDraftedExtrusion(const TopoDS_Edge&
+   }
+   // mitcad#3597: or a cylinder DraftedExtrusion drafted as the extrusion of
+   // its circle (its u the cylinder's, the seam at u = 0 and 2 pi).
+-  if (anOld->DynamicType() != STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
+-      && anOld->DynamicType() != STANDARD_TYPE(Geom_CylindricalSurface))
++  // mitcad#4457: or a B-spline surface linear along a direction, drafted
++  // as the extrusion of its section: the new u is the old one where it is
++  // linear along v, the old v where it is linear along u.
++  bool isAlongV = true;
++  if (anOld->DynamicType() == STANDARD_TYPE(Geom_BSplineSurface))
++  {
++    if (Draft_ExtrusionOfBSplineSurface(anOld,
++                                        std::max(BRep_Tool::Tolerance(theF), Precision::Confusion()),
++                                        nullptr,
++                                        isAlongV)
++          .IsNull())
++    {
++      return aNull;
++    }
++  }
++  else if (anOld->DynamicType() != STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
++           && anOld->DynamicType() != STANDARD_TYPE(Geom_CylindricalSurface))
+   {
+     return aNull;
+   }
+@@ -95,9 +118,15 @@ static occ::handle<Geom2d_Curve> SeamOnDraftedExtrusion(const TopoDS_Edge&
+   {
+     return aNull;
+   }
+-  const double anOldU = anOldPC->Value(0.5 * (aT1 + aT2)).X();
+-  double       aOU1, aOU2, aOV1, aOV2, aU1, aU2, aV1, aV2;
++  const gp_Pnt2d anOldP = anOldPC->Value(0.5 * (aT1 + aT2));
++  const double   anOldU = isAlongV ? anOldP.X() : anOldP.Y();
++  double         aOU1, aOU2, aOV1, aOV2, aU1, aU2, aV1, aV2;
+   anOld->Bounds(aOU1, aOU2, aOV1, aOV2);
++  if (!isAlongV)
++  {
++    aOU1 = aOV1;
++    aOU2 = aOV2;
++  }
+   aNew->Bounds(aU1, aU2, aV1, aV2);
+   const double aU = std::abs(anOldU - aOU1) <= std::abs(anOldU - aOU2) ? aU1 : aU2;
+   gp_Pnt       aP;
+@@ -398,9 +427,28 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+     throw Standard_DomainError();
+   };
+ 
++  // mitcad#4457: a planar B-spline patch Propagate grew along its plane
++  // (a new surface of the face that is not drafted itself, its RootFace
++  // null) keeps the old patch's parameters: the curves on it of the edges
++  // the draft does not change are their old ones, given anew for the new
++  // surface (left out, the edges had no curve on the face).
++  const bool isGrown = myFMap.Contains(F) && myFMap.FindFromKey(F).NewGeometry()
++                       && myFMap.FindFromKey(F).RootFace().IsNull();
++  const auto anOldOnGrown = [&]() {
++    double aF, aL;
++    C = BRep_Tool::CurveOnSurface(E, F, aF, aL);
++    if (C.IsNull())
++    {
++      return false;
++    }
++    C   = occ::down_cast<Geom2d_Curve>(C->Copy());
++    Tol = BRep_Tool::Tolerance(E);
++    return true;
++  };
++
+   if (!myEMap.Contains(E))
+   {
+-    return false;
++    return isGrown && anOldOnGrown();
+   }
+ 
+   double Fp, Lp;
+@@ -428,7 +476,7 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+       BRep_Tool::Range(E, Fpi, Lpi);
+       if (Fpi <= Fp && Fp <= Lpi && Fpi <= Lp && Lp <= Lpi)
+       {
+-        return false;
++        return isGrown && anOldOnGrown();
+       }
+     }
+ 
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index 8a7d6294..6c119aa4 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -88,6 +88,9 @@
+ #include <BRepBndLib.hxx>
+ #include <Bnd_Box.hxx>
+ #include <Geom_BSplineSurface.hxx>
++#include <GeomLib.hxx>
++#include <GeomLib_IsPlanarSurface.hxx>
++#include <Geom_BoundedSurface.hxx>
+ #include <Geom_OffsetCurve.hxx>
+ #include <GeomConvert.hxx>
+ #include <GeomConvert_ApproxCurve.hxx>
+@@ -103,6 +106,13 @@ static bool Choose(
+ 
+ static double Parameter(const occ::handle<Geom_Curve>&, const gp_Pnt&, int&);
+ 
++// mitcad#4457: defined below, also used by Draft_Modification.cxx.
++occ::handle<Geom_SurfaceOfLinearExtrusion> Draft_ExtrusionOfBSplineSurface(
++  const occ::handle<Geom_Surface>& theS,
++  const double                     theTol,
++  const gp_Dir*                    theDirection,
++  bool&                            theAlongV);
++
+ // mitcad#3843: the continuity of two faces along an edge as Choose needs
+ // it. The edge's coded regularity, and where none above C0 is coded (a
+ // body whose regularities were never encoded), the faces' own continuity
+@@ -377,6 +387,196 @@ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&
+   return aSurface;
+ }
+ 
++// mitcad#4457: a B-spline surface that is linear along one of its
++// parameters, the form in which a file stores an extruded side: along that
++// parameter each row of poles lies on one line, within theTol, all the
++// lines parallel and run the same way (a row of two poles of degree 1, or
++// more poles on the line), and a rational surface's weights are one row's
++// times one column's. It is the extrusion of its iso line at that
++// parameter's first value along the lines, within theTol (each point is a
++// convex combination of the poles' offsets from their lines), the iso
++// line's parameter running as the surface's other one does. theAlongV:
++// whether the surface is linear along v (the section runs along u) or
++// along u. The extrusion runs so that its normal is the surface's (along
++// the lines where the surface is linear along v, against them along u).
++// Where it is linear both ways (a planar patch), the way whose lines run
++// closer to theDirection where one is given, else along v. Null for any
++// other surface.
++occ::handle<Geom_SurfaceOfLinearExtrusion> Draft_ExtrusionOfBSplineSurface(
++  const occ::handle<Geom_Surface>& theS,
++  const double                     theTol,
++  const gp_Dir*                    theDirection,
++  bool&                            theAlongV)
++{
++  occ::handle<Geom_SurfaceOfLinearExtrusion> aResult;
++  const occ::handle<Geom_BSplineSurface>     aBS = occ::down_cast<Geom_BSplineSurface>(theS);
++  if (aBS.IsNull())
++  {
++    return aResult;
++  }
++  const bool isRational = aBS->IsURational() || aBS->IsVRational();
++  double     aBestCos   = -1.;
++  for (int aWay = 0; aWay < 2; ++aWay)
++  {
++    const bool isAlongV = aWay == 0;
++    // A periodic way closes on itself: no line.
++    if (isAlongV ? aBS->IsVPeriodic() : aBS->IsUPeriodic())
++    {
++      continue;
++    }
++    const int aNbRows = isAlongV ? aBS->NbUPoles() : aBS->NbVPoles();
++    const int aNbLine = isAlongV ? aBS->NbVPoles() : aBS->NbUPoles();
++    if (aNbRows < 2 || aNbLine < 2)
++    {
++      continue;
++    }
++    const auto aPole = [&](const int i, const int j) {
++      return isAlongV ? aBS->Pole(i, j) : aBS->Pole(j, i);
++    };
++    const auto aWeight = [&](const int i, const int j) {
++      return isAlongV ? aBS->Weight(i, j) : aBS->Weight(j, i);
++    };
++    // The lines' direction: the longest row's.
++    gp_Vec anE(0., 0., 0.);
++    for (int i = 1; i <= aNbRows; ++i)
++    {
++      const gp_Vec aRow(aPole(i, 1), aPole(i, aNbLine));
++      if (aRow.SquareMagnitude() > anE.SquareMagnitude())
++      {
++        anE = aRow;
++      }
++    }
++    if (anE.Magnitude() <= theTol)
++    {
++      continue;
++    }
++    anE.Normalize();
++    bool isLinear = true;
++    for (int i = 1; i <= aNbRows && isLinear; ++i)
++    {
++      const gp_Pnt aFirst = aPole(i, 1);
++      isLinear            = gp_Vec(aFirst, aPole(i, aNbLine)).Dot(anE) > theTol;
++      for (int j = 2; j <= aNbLine && isLinear; ++j)
++      {
++        const gp_Vec anOff(aFirst, aPole(i, j));
++        isLinear = (anOff - anOff.Dot(anE) * anE).Magnitude() <= theTol;
++        if (isLinear && isRational)
++        {
++          const double aProduct = aWeight(i, j) * aWeight(1, 1);
++          isLinear = std::abs(aProduct - aWeight(i, 1) * aWeight(1, j)) <= 1.e-9 * aProduct;
++        }
++      }
++    }
++    if (!isLinear)
++    {
++      continue;
++    }
++    const double aCos = theDirection != nullptr ? std::abs(anE.Dot(gp_Vec(*theDirection))) : 0.;
++    if (!aResult.IsNull() && aCos <= aBestCos)
++    {
++      continue;
++    }
++    double aU1, aU2, aV1, aV2;
++    aBS->Bounds(aU1, aU2, aV1, aV2);
++    const occ::handle<Geom_Curve> aSection = isAlongV ? aBS->VIso(aV1) : aBS->UIso(aU1);
++    // The surface's normal Su ^ Sv: the section's tangent ^ E where it is
++    // linear along v, E ^ the section's tangent where along u.
++    aResult = new Geom_SurfaceOfLinearExtrusion(aSection,
++                                                isAlongV ? gp_Dir(anE) : gp_Dir(anE.Reversed()));
++    aBestCos  = aCos;
++    theAlongV = isAlongV;
++  }
++  return aResult;
++}
++
++// mitcad#4457: the line a B-spline curve lies on within theTol (its poles
++// within theTol of the line from its first pole to its last, running from
++// the first to the last): a straight edge a file stores as a B-spline curve
++// (a side's seam, a ruling between it and a tangent face), which NewCurve
++// turns as it turns a line. Null where the curve is not straight.
++static occ::handle<Geom_Line> StraightLine(const occ::handle<Geom_BSplineCurve>& theC,
++                                           const double                          theTol)
++{
++  occ::handle<Geom_Line> aNull;
++  const int              aNb = theC->NbPoles();
++  if (aNb < 2)
++  {
++    return aNull;
++  }
++  const gp_Pnt aFirst = theC->Pole(1);
++  const gp_Vec aChord(aFirst, theC->Pole(aNb));
++  if (aChord.Magnitude() <= std::max(theTol, Precision::Confusion()))
++  {
++    return aNull;
++  }
++  const gp_Lin aLin(aFirst, gp_Dir(aChord));
++  for (int i = 2; i < aNb; ++i)
++  {
++    if (aLin.Distance(theC->Pole(i)) > theTol)
++    {
++      return aNull;
++    }
++  }
++  return new Geom_Line(aLin);
++}
++
++// mitcad#4457: the surface theS of the face theF (located as the face is)
++// grown along its own plane by the face's size at each end of a direction
++// in which it is neither periodic nor closed, where it is a B-spline patch
++// lying in a plane within Precision::Confusion() (GeomLib::ExtendSurfByLength
++// keeps its parameters). Null for any other surface, or where it cannot be
++// grown so.
++static occ::handle<Geom_BoundedSurface> PlanarPatchGrown(const TopoDS_Face&               theF,
++                                                         const occ::handle<Geom_Surface>& theS)
++{
++  occ::handle<Geom_BoundedSurface>       aNull;
++  const occ::handle<Geom_BSplineSurface> aBS = occ::down_cast<Geom_BSplineSurface>(theS);
++  if (aBS.IsNull())
++  {
++    return aNull;
++  }
++  GeomLib_IsPlanarSurface aPlanar(aBS, Precision::Confusion());
++  if (!aPlanar.IsPlanar())
++  {
++    return aNull;
++  }
++  Bnd_Box aBox;
++  BRepBndLib::Add(theF, aBox, false);
++  if (aBox.IsVoid())
++  {
++    return aNull;
++  }
++  const double aLength = std::sqrt(aBox.SquareExtent());
++  if (aLength <= Precision::Confusion())
++  {
++    return aNull;
++  }
++  occ::handle<Geom_BoundedSurface> aGrown = occ::down_cast<Geom_BoundedSurface>(aBS->Copy());
++  try
++  {
++    for (int aWay = 0; aWay < 2; ++aWay)
++    {
++      const bool isU = aWay == 0;
++      if (isU ? (aBS->IsUPeriodic() || aBS->IsUClosed()) : (aBS->IsVPeriodic() || aBS->IsVClosed()))
++      {
++        continue;
++      }
++      GeomLib::ExtendSurfByLength(aGrown, aLength, 1, isU, false);
++      GeomLib::ExtendSurfByLength(aGrown, aLength, 1, isU, true);
++    }
++  }
++  catch (const Standard_Failure&)
++  {
++    return aNull;
++  }
++  if (aGrown.IsNull())
++  {
++    return aNull;
++  }
++  GeomLib_IsPlanarSurface aStill(aGrown, Precision::Confusion());
++  return aStill.IsPlanar() ? aGrown : aNull;
++}
++
+ // mitcad#3459: where the face theF, a side extruded along the pull
+ // direction, was drafted by DraftedExtrusion into theNew (a B-spline surface
+ // linear in v between two rails, each lying in a plane square to the pull
+@@ -399,11 +599,32 @@ static bool DraftedExtrusionSection(const TopoDS_Face&               theF,
+     anOld = occ::down_cast<Geom_RectangularTrimmedSurface>(anOld)->BasisSurface();
+   }
+   const occ::handle<Geom_BSplineSurface> aSide  = occ::down_cast<Geom_BSplineSurface>(theNew);
+-  const occ::handle<Geom_Plane>          aPlane = occ::down_cast<Geom_Plane>(thePlane);
++  occ::handle<Geom_Plane>                aPlane = occ::down_cast<Geom_Plane>(thePlane);
++  // mitcad#4457: or a plane stored as another surface (a B-spline patch
++  // whose poles lie in a plane, as a file stores the top of an extruded
++  // side), within Precision::Confusion(). The general intersection of the
++  // drafted side with such a top was refused ("Impossible edge
++  // recomputation").
++  if (aPlane.IsNull() && !thePlane.IsNull()
++      && thePlane->DynamicType() == STANDARD_TYPE(Geom_BSplineSurface))
++  {
++    GeomLib_IsPlanarSurface aPlanar(thePlane, Precision::Confusion());
++    if (aPlanar.IsPlanar())
++    {
++      aPlane = new Geom_Plane(aPlanar.Plan());
++    }
++  }
+   // mitcad#3597: or a cylinder DraftedExtrusion drafted as the extrusion
+-  // of its circle.
++  // of its circle. mitcad#4457: or a B-spline surface linear along a
++  // direction, drafted as the extrusion it is.
++  bool isAlongV = true;
+   if ((occ::down_cast<Geom_SurfaceOfLinearExtrusion>(anOld).IsNull()
+-       && occ::down_cast<Geom_CylindricalSurface>(anOld).IsNull())
++       && occ::down_cast<Geom_CylindricalSurface>(anOld).IsNull()
++       && Draft_ExtrusionOfBSplineSurface(anOld,
++                                          std::max(BRep_Tool::Tolerance(theF), Precision::Confusion()),
++                                          nullptr,
++                                          isAlongV)
++            .IsNull())
+       || aSide.IsNull() || aPlane.IsNull() || aSide->VDegree() != 1 || aSide->NbVPoles() != 2
+       || aSide->NbVKnots() != 2 || aSide->IsURational() || aSide->IsVRational()
+       || aSide->IsVPeriodic())
+@@ -462,6 +683,9 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+   }
+   occ::handle<Geom_Surface> NewS;
+   occ::handle<Geom_Circle>  theCircle;
++  // mitcad#4457: the surface whose rulings NewCurve turns: the face's own,
++  // or the extrusion a B-spline side is.
++  occ::handle<Geom_Surface> aRuledS = S;
+ 
+   bool postponed = (!Flag);
+   if (postponed)
+@@ -553,6 +777,24 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+         NewS = DraftedExtrusion(F, anExtrusion, oris, Direction, Angle, NeutralPlane);
+       }
+     }
++    else if (NewS.IsNull() && S->DynamicType() == STANDARD_TYPE(Geom_BSplineSurface))
++    {
++      // mitcad#4457: a B-spline surface linear along a direction (an
++      // extruded side as a file stores it) is drafted as the extrusion it
++      // is, within the face's tolerance; its rulings (a seam, an edge to a
++      // tangent face) are turned on that extrusion (NewCurve below).
++      bool                                             isAlongV = true;
++      const occ::handle<Geom_SurfaceOfLinearExtrusion> anExtrusion =
++        Draft_ExtrusionOfBSplineSurface(S,
++                                        std::max(BRep_Tool::Tolerance(F), Precision::Confusion()),
++                                        &Direction,
++                                        isAlongV);
++      if (!anExtrusion.IsNull())
++      {
++        NewS    = DraftedExtrusion(F, anExtrusion, oris, Direction, Angle, NeutralPlane);
++        aRuledS = anExtrusion;
++      }
++    }
+     if (NewS.IsNull())
+     {
+       badShape = F;
+@@ -688,6 +930,20 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+         {
+           C = occ::down_cast<Geom_TrimmedCurve>(C)->BasisCurve();
+         }
++        // mitcad#4457: a straight edge stored as a B-spline curve (the seam
++        // of a side read from a file, a ruling between it and a tangent
++        // face) is the line it lies on within its tolerance: NewCurve turns
++        // lines only. Only on a face drafted as such a side; OCCT's own
++        // faces keep their edges as they were.
++        if (aRuledS != S && C->DynamicType() == STANDARD_TYPE(Geom_BSplineCurve))
++        {
++          const occ::handle<Geom_Line> aLine =
++            StraightLine(occ::down_cast<Geom_BSplineCurve>(C), BRep_Tool::Tolerance(edg));
++          if (!aLine.IsNull())
++          {
++            C = aLine;
++          }
++        }
+         occ::handle<Geom_Curve> NewC;
+         Draft_EdgeInfo          EInf(true);
+         if (postponed)
+@@ -719,7 +975,7 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+         }
+         else
+         {
+-          NewC = NewCurve(C, S, oris, Direction, Angle, NeutralPlane, Flag);
++          NewC = NewCurve(C, aRuledS, oris, Direction, Angle, NeutralPlane, Flag);
+           if (NewC.IsNull())
+           {
+             badShape = edg;
+@@ -894,8 +1150,48 @@ bool Draft_Modification::Propagate()
+             NewS          = new Geom_RectangularTrimmedSurface(NewS, 0., 2. * M_PI, vmin, vmax);
+           }
+         }
++        // mitcad#4457: a plane stored as a B-spline patch (the top or the
++        // bottom of an extruded side as a file stores it) is bounded where
++        // the face ends, while a Geom_Plane runs on: a side drafted outward
++        // crosses it outside the patch (the rim of the spline prism drafted
++        // 3 degrees outward lies 1.3 mm beyond it), the rim's curve on it
++        // could not be projected and the draft failed. Such a face gets its
++        // surface grown along its own plane (GeomLib::ExtendSurfByLength,
++        // which keeps the patch's parameters, so the curves on it of its
++        // other edges hold) by the face's size each way. Only beside a face
++        // drafted as such a side (a B-spline surface), along the edge that
++        // brought it in: OCCT's own drafts of planes, cylinders and cones
++        // keep such a neighbour as it was.
++        bool isBesideSide = false;
++        for (NCollection_List<TopoDS_Shape>::Iterator aBeside(myEFMap.FindFromKey(Ed));
++             aBeside.More() && !isBesideSide;
++             aBeside.Next())
++        {
++          const TopoDS_Face& aG = TopoDS::Face(aBeside.Value());
++          if (aG.IsSame(F) || !myFMap.Contains(aG) || myFMap.FindFromKey(aG).RootFace().IsNull())
++          {
++            continue;
++          }
++          TopLoc_Location           aGLoc;
++          occ::handle<Geom_Surface> aGS = BRep_Tool::Surface(aG, aGLoc);
++          if (aGS->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface))
++          {
++            aGS = occ::down_cast<Geom_RectangularTrimmedSurface>(aGS)->BasisSurface();
++          }
++          isBesideSide = aGS->DynamicType() == STANDARD_TYPE(Geom_BSplineSurface);
++        }
++        bool isGrown = false;
++        if (isBesideSide && typs == STANDARD_TYPE(Geom_BSplineSurface))
++        {
++          occ::handle<Geom_BoundedSurface> aGrown = PlanarPatchGrown(F, NewS);
++          if (!aGrown.IsNull())
++          {
++            NewS    = aGrown;
++            isGrown = true;
++          }
++        }
+ 
+-        Draft_FaceInfo FInf(NewS, false);
++        Draft_FaceInfo FInf(NewS, isGrown);
+         myFMap.Add(F, FInf);
+       }
+       myEMap.ChangeFromKey(Ed).Add(F);

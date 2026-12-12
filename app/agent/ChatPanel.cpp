@@ -1715,6 +1715,11 @@ QString ChatPanel::cardText(const QJsonObject& entry) const {
     // A circuit board read from its file (mitcad#2648).
     return tr("%1 wants to insert the circuit board %2.").arg(agent, path);
   }
+  if (kind == QStringLiteral("import_file")) {
+    // A mesh or CAD file read into the design, by path or sent inline
+    // (mitcad#4405).
+    return tr("%1 wants to import %2 into the design.").arg(agent, path);
+  }
   if (kind == QStringLiteral("document_new")) {
     // A new design beside this one (mitcad#1266).
     return path.isEmpty() ? tr("%1 wants to make a new design beside this one.").arg(agent)

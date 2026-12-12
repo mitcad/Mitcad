@@ -15,9 +15,11 @@ on, found from the build itself rather than from a list kept by hand:
   (every file under it, less the folders of other CMake directories and
   of Rust crates, and less the files that tests name: a cli test's JSON
   counts only for its test), its listed sources, and for a crate that
-  Corrosion builds (cargo-build_<crate>) the crate's Rust closure; with
-  them the build files (BUILD_FILES), the compiler and the build's
-  options;
+  Corrosion builds (cargo-build_<crate>) the crate's Rust closure, and
+  for a target that links a Rust library by its file (RUST_LINKED: the
+  bridge, with mold, has no dependency on the cargo build) that library's
+  Rust closure; with them the build files (BUILD_FILES), the compiler and
+  the build's options;
 - for a crate's tests (core/cargo-tests.cmake run <package>, the fixture
   build, the doctests' cargo test --doc -p ...) the Rust closure of each
   package: the folders of the workspace crates it depends on (with dev-
@@ -59,14 +61,21 @@ WHOLE_TREE = {"repo.spdx"}
 # Tests that run only in the full check (--mode all, check-all --full):
 # long, and seldom what a change breaks.
 FULL_ONLY = {"app.appimage", "core.doctests_release",
-             # The whole .sldprt corpus read: containers, XT bodies, feature
-             # histories, mates (mitcad#2929, mitcad#2930).
-             "sldprt.corpus_reads"}
+             # The whole .sldprt corpus read in twelve shards: containers, XT
+             # bodies, feature histories, mates (mitcad#2929, mitcad#2930).
+             *(f"sldprt.corpus_reads.{i}" for i in range(1, 13))}
 # What every C++ build depends on beyond its targets' folders.
 BUILD_FILES = ["CMakeLists.txt", "CMakePresets.json", "cmake", "triplets", "vcpkg.json",
                "third_party", "rust-toolchain.toml"]
 # What every Rust build depends on beyond its crates.
 RUST_FILES = ["rust-toolchain.toml", "core/Cargo.toml", "core/.cargo"]
+# The CMake targets that link a Rust library, by the library's crate. With
+# mold the bridge links the library by its file (MITCAD_RUST_LINK_ONLY,
+# core/CMakeLists.txt), so no target of the bridge's closure depends on
+# cargo-build_mitcad_ffi; every program with the bridge (mitcad-cli, the
+# application, test_core_bridge, ...) is still built from the crate's
+# closure (mitcad#4428).
+RUST_LINKED = {"mitcad_bridge": "mitcad_ffi"}
 INTERPRETERS = re.compile(r"^(bash|sh|python[0-9.]*)(\.exe)?$")
 INCLUDE = re.compile(rb'include_(?:str|bytes)!\s*\(\s*"([^"]+)"')
 OPTIONS = re.compile(r"^(MITCAD_[A-Z0-9_]+:BOOL|CMAKE_BUILD_TYPE:STRING)=")
@@ -76,8 +85,15 @@ def md5(data):
     return hashlib.md5(data).hexdigest()
 
 
+def posix(path):
+    """A relative path with forward slashes, on every platform (as the
+    Rust twin in tools/testrun writes them)."""
+    return path.replace(os.sep, "/") if os.sep != "/" else path
+
+
 class Tree:
-    """The source tree's files and their digests, by path relative to it."""
+    """The source tree's files and their digests, by path relative to it
+    (forward slashes)."""
 
     def __init__(self, source, build):
         self.source = os.path.realpath(source)
@@ -99,7 +115,7 @@ class Tree:
         if path == self.source:
             return "."
         if path.startswith(self.source + os.sep):
-            return os.path.relpath(path, self.source)
+            return posix(os.path.relpath(path, self.source))
         return None
 
     def abs(self, rel):
@@ -136,10 +152,10 @@ class Tree:
             return []
         found = []
         for current, dirs, names in os.walk(path):
-            crel = os.path.relpath(current, self.source)
+            crel = posix(os.path.relpath(current, self.source))
             keep = []
             for d in dirs:
-                drel = os.path.normpath(os.path.join(crel, d))
+                drel = posix(os.path.normpath(os.path.join(crel, d)))
                 if flat or self.skipped_dir(drel, rel):
                     continue
                 if not nested and (drel in self.cmake_dirs or drel in self.crate_dirs or
@@ -148,7 +164,7 @@ class Tree:
                 keep.append(d)
             dirs[:] = keep
             for n in names:
-                frel = os.path.normpath(os.path.join(crel, n))
+                frel = posix(os.path.normpath(os.path.join(crel, n)))
                 if not docs and n.endswith(".md"):
                     continue
                 if not test_files and frel in self.test_files:
@@ -163,18 +179,20 @@ class Tree:
 class Cargo:
     """The workspace's crates and their resolved dependencies."""
 
-    def __init__(self, tree):
+    def __init__(self, tree, meta=None):
+        """meta: this `cargo metadata` output instead of running cargo."""
         self.tree = tree
         self.ok = False
         self.memo = {}
         manifest = tree.abs("core/Cargo.toml")
-        try:
-            out = subprocess.run(["cargo", "metadata", "--offline", "--locked", "--format-version", "1",
-                                  "--manifest-path", manifest],
-                                 capture_output=True, check=True, timeout=300).stdout
-            meta = json.loads(out)
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return
+        if meta is None:
+            try:
+                out = subprocess.run(["cargo", "metadata", "--offline", "--locked", "--format-version", "1",
+                                      "--manifest-path", manifest],
+                                     capture_output=True, check=True, timeout=300).stdout
+                meta = json.loads(out)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return
         self.packages = {p["id"]: p for p in meta["packages"]}
         self.nodes = {n["id"]: n for n in (meta.get("resolve") or {}).get("nodes", [])}
         self.by_name = {}
@@ -278,10 +296,10 @@ class CMake:
             return
         dirs = [d["source"] for d in config["directories"]]
         for d in dirs:
-            tree.cmake_dirs.add(os.path.normpath(d))
+            tree.cmake_dirs.add(posix(os.path.normpath(d)))
         for ref in config["targets"]:
             t = self.load(reply, ref["jsonFile"])
-            t["dir"] = os.path.normpath(dirs[ref["directoryIndex"]])
+            t["dir"] = posix(os.path.normpath(dirs[ref["directoryIndex"]]))
             self.targets[t["id"]] = t
             for a in t.get("artifacts", []):
                 path = a["path"] if os.path.isabs(a["path"]) else os.path.join(build, a["path"])
@@ -336,9 +354,10 @@ class CMake:
                 if rel:
                     lines.add(f"{rel} {self.tree.digest(rel)}")
             m = re.match(r"^_?cargo-build_(.+)$", t["name"])
-            if m:
-                crate = cargo.closure(m.group(1), dev=False)
-                lines.update(crate if crate is not None else ["unknown crate " + m.group(1)])
+            linked = m.group(1) if m else RUST_LINKED.get(t["name"])
+            if linked:
+                crate = cargo.closure(linked, dev=False)
+                lines.update(crate if crate is not None else ["unknown crate " + linked])
         for f in BUILD_FILES:
             lines.update(self.tree.lines(self.tree.files(f)))
         self.memo[tid] = sorted(lines)
@@ -383,14 +402,9 @@ def normalized(test, tree):
     return text.replace(tree.build, "<build>").replace(tree.source, "<source>")
 
 
-def plan(args):
-    tree = Tree(args.source, args.build)
-    listing = subprocess.run(["ctest", "--test-dir", args.build, "--show-only=json-v1"],
-                             capture_output=True, check=True).stdout
-    tests = json.loads(listing)["tests"]
-    exclude = re.compile(args.exclude) if args.exclude else None
-    cmake = CMake(tree, args.build)
-    cargo = Cargo(tree)
+def fingerprint_lines(tests, tree, cmake, cargo):
+    """A function giving what a test's fingerprint is made of (its lines,
+    with its fixtures'), for the tests of ctest's listing."""
     # The files tests name.
     for test in tests:
         for word in test_strings(test):
@@ -467,16 +481,29 @@ def plan(args):
                     lines += [f"fixture {fixture} {setup} {md5(chr(10).join(with_fixtures(setup, seen)).encode())}"]
         return sorted(set(lines))
 
+    return lambda name: with_fixtures(name, {name}) if name in own else None
+
+
+def plan(args):
+    tree = Tree(args.source, args.build)
+    listing = subprocess.run(["ctest", "--test-dir", args.build, "--show-only=json-v1"],
+                             capture_output=True, check=True).stdout
+    tests = json.loads(listing)["tests"]
+    exclude = re.compile(args.exclude) if args.exclude else None
+    cmake = CMake(tree, args.build)
+    cargo = Cargo(tree)
+    lines_of = fingerprint_lines(tests, tree, cmake, cargo)
     for name in args.explain or []:
-        if name in own:
-            sys.stderr.write(f"== {name}\n" + "".join(x + "\n" for x in with_fixtures(name, {name})))
+        lines = lines_of(name)
+        if lines is not None:
+            sys.stderr.write(f"== {name}\n" + "".join(x + "\n" for x in lines))
     forced = set(args.force or [])
     out = []
     for test in tests:
         name = test["name"]
         if exclude and exclude.search(name):
             continue
-        fingerprint = md5("\n".join(with_fixtures(name, {name})).encode())
+        fingerprint = md5("\n".join(lines_of(name)).encode())
         if name in forced:
             action, reason = "run", "named"
         elif args.forced_only:

@@ -295,6 +295,7 @@ pub(super) fn lift(path: &Toolpath, flat_tip: f64, tip: impl Fn([f64; 2]) -> f64
     Toolpath {
         moves: joined(moves),
         cycles: path.cycles.clone(),
+        dwells: path.dwells.clone(),
     }
 }
 

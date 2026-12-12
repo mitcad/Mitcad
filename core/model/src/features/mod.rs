@@ -1281,7 +1281,10 @@ pub(crate) struct Env<'a, S> {
     pub history: &'a [FeatureResult<S>],
     /// Every component's bodies, for linked geometry (mitcad#100).
     pub components: &'a BTreeMap<ComponentUid, Arc<BodyState<S>>>,
-    /// Every occurrence's placement at this point of the timeline.
+    /// Every occurrence's placement at this point of the timeline: where
+    /// it is built, also while it is posed, except for a feature that
+    /// places occurrences, which sees the poses (mitcad#4340,
+    /// `assembly_pose::reads_pose`).
     pub placements: &'a BTreeMap<OccurrenceUid, Transform>,
     /// Where the occurrences inside flexible occurrences are at this point
     /// (mitcad#1793), read by linked geometry (mitcad#1805).
@@ -2161,7 +2164,10 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
     }
 
     /// An occurrence's placement at this point of the timeline: its own
-    /// transform, moved by the features before this one.
+    /// transform, moved by the features before this one. A posed
+    /// occurrence is where it is built (mitcad#4340: a pose changes no
+    /// shape), except for a feature that places occurrences
+    /// ([`Env::placements`]).
     pub fn placement(&mut self, uid: OccurrenceUid) -> Transform {
         let placed = self.env.placements.get(&uid).copied();
         self.reads.push(Read::Placement(

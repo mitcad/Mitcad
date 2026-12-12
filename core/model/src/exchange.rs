@@ -167,7 +167,9 @@ pub struct ExportPlacement {
     pub print_materials: BTreeMap<BodyUid, Option<String>>,
     /// With no bodies listed (mitcad#3191): only the bodies the design
     /// shows (a placement whose body and occurrences are all shown, as the
-    /// `instances` query's `visible`; within `within` when given), the
+    /// `instances` query's `visible`, and while something is isolated one
+    /// the isolation shows, mitcad#4280: [`Document::shown_instances`];
+    /// within `within` when given), each at its shown placements, the
     /// others left out as hidden; none shown is an error. Not with bodies
     /// listed or with print plates, which have scopes of their own.
     pub visible: bool,
@@ -213,6 +215,9 @@ pub struct Exported {
     /// whose image cannot be read); 3MF with a slicer's settings: what the
     /// slicer does not take as the design has it (mitcad#640).
     pub warnings: Vec<String>,
+    /// 3MF with a slicer's settings (mitcad#4397): the warnings of
+    /// `warnings` about the slicer's keys, with their keys as data.
+    pub keyed_warnings: Vec<crate::print_files::KeyedWarning>,
     /// 3MF with a slicer's settings (mitcad#640): the filament slot of each
     /// written part (0 the first), in `parts` order.
     pub slots: Vec<usize>,
@@ -872,15 +877,22 @@ impl<K: Kernel> Document<K> {
         let inside = |i: &InstanceView| within.is_none_or(|w| i.path.starts_with(w));
         let placed = |body: BodyUid| instances.iter().any(|i| i.body == body && inside(i));
         // Only the bodies the design shows (mitcad#3191): a body with a
-        // shown placement (in the occurrence, when given); in components'
-        // coordinates too, where the placements are not written.
+        // shown placement (in the occurrence, when given), visible and,
+        // while something is isolated, in the isolation (mitcad#4280); in
+        // components' coordinates too, where the placements are not written.
+        let isolation = if placement.visible {
+            self.isolation()
+        } else {
+            Vec::new()
+        };
+        let shows = |i: &InstanceView| crate::document::instance_shown(&isolation, i);
         if placement.visible {
             let listed = if design { None } else { Some(self.instances()) };
             let views = listed.as_deref().unwrap_or(instances.as_slice());
             chosen.retain(|b| {
                 views
                     .iter()
-                    .any(|i| i.body == b.uid && i.visible && inside(i))
+                    .any(|i| i.body == b.uid && shows(i) && inside(i))
             });
             if chosen.is_empty() {
                 return Err(invalid("there are no visible bodies to export"));
@@ -978,7 +990,8 @@ impl<K: Kernel> Document<K> {
         };
         // A body's placements: by the occurrences picked (mitcad#856), else
         // by the shown occurrences of its component, by all of them when
-        // none is shown; once in component coordinates.
+        // none is shown; once in component coordinates. Of the visible
+        // bodies, only the placements the isolation shows (mitcad#4280).
         let instances_of = |body: BodyUid| {
             let mine: Vec<&InstanceView> = instances
                 .iter()
@@ -988,7 +1001,7 @@ impl<K: Kernel> Document<K> {
             let shown: Vec<&InstanceView> = mine
                 .iter()
                 .copied()
-                .filter(|i| picked.map_or(i.visible, |paths| paths.contains(&i.path)))
+                .filter(|i| picked.map_or(shows(i), |paths| paths.contains(&i.path)))
                 .collect();
             if shown.is_empty() && picked.is_none() {
                 mine
@@ -2236,6 +2249,7 @@ impl<K: Kernel> Document<K> {
                 .zip(written.own_values)
                 .collect();
             exported.warnings.extend(written.warnings);
+            exported.keyed_warnings.extend(written.keyed_warnings);
         }
         let data = mitcad_3mf::write(&model).map_err(|e| invalid(e.to_string()))?;
         std::fs::write(path, data).map_err(|e| invalid(format!("cannot write {path}: {e}")))?;

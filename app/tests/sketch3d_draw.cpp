@@ -640,6 +640,20 @@ void commandTests() {
   cmd = splineCommand(QStringLiteral("F2"), four, false, true, false);
   CHECK(cmd.value(QStringLiteral("closed")).toBool() && !cmd.contains(QStringLiteral("degree")));
   CHECK(cmd.value(QStringLiteral("points")).toArray().size() == 4);
+  // The Degree field's degree (mitcad#4358): 2 with four points a
+  // quadratic, 5 with six a quintic, 5 with three a quadratic (n - 1); a
+  // fit point spline takes none.
+  CHECK(splineCommand(QStringLiteral("F2"), four, true, false, false, 2).value(QStringLiteral("degree")).toInt() == 2);
+  const std::vector<PlacedPoint> six{loose({0, 0, 0}),   loose({10, 0, 0}), loose({10, 10, 5}),
+                                     loose({0, 10, 9}),  loose({0, 20, 9}), loose({10, 20, 4})};
+  CHECK(splineCommand(QStringLiteral("F2"), six, true, false, false, 5).value(QStringLiteral("degree")).toInt() == 5);
+  const std::vector<PlacedPoint> three{loose({0, 0, 0}), loose({10, 0, 0}), loose({10, 10, 5})};
+  CHECK(splineCommand(QStringLiteral("F2"), three, true, false, false, 5).value(QStringLiteral("degree")).toInt() == 2);
+  CHECK(!splineCommand(QStringLiteral("F2"), four, false, false, false, 5).contains(QStringLiteral("degree")));
+  CHECK(madeSplineDegree(5, 3) == 2 && splineDegreeLowered(5, 3) && !splineDegreeLowered(5, 6));
+  CHECK(madeSplineDegree(1, 6) == 1 && madeSplineDegree(9, 10) == kSplineDegreeMax);
+  CHECK(splineDegreeOf(2.0) == 2 && splineDegreeOf(5.0) == 5);
+  CHECK(!splineDegreeOf(0.0) && !splineDegreeOf(6.0) && !splineDegreeOf(2.5));
   // The follow-ups in one undo step: an attachment for a linked point the
   // spline's command cannot take, an offset typed from the point before,
   // a Point on Curve on this sketch's curve.
@@ -697,6 +711,14 @@ void curveTests() {
   CHECK(through);
   const std::vector<Xyz> control = controlSplinePreview(fit);
   CHECK(same(control.front(), fit.front()) && same(control.back(), fit.back()));
+  // Degree 1 (mitcad#4358): the control polygon itself, through the
+  // middle control point.
+  const std::vector<Xyz> polyline = controlSplinePreview(fit, 1);
+  bool cornered = false;
+  for (const Xyz& p : polyline) {
+    cornered = cornered || same(p, fit[1]);
+  }
+  CHECK(cornered && same(polyline.back(), fit.back()));
   // The directions a Tangent Arc continues: a line's from its other end,
   // an arc's along its turn.
   const Sketch3dModel model = Sketch3dModel::read(QJsonDocument::fromJson(QByteArray(R"({

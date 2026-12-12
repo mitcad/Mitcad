@@ -260,6 +260,7 @@ fn turn_path(p: &Toolpath, a: f64) -> Toolpath {
         [xy[0], xy[1], q[2]]
     };
     Toolpath {
+        dwells: Vec::new(),
         moves: p
             .moves
             .iter()
@@ -299,6 +300,7 @@ fn op(job: &Job, region: Region) -> PocketOp {
         heights: Heights {
             clearance: 10.0,
             retract: 2.0,
+            feed: None,
         },
         stock_to_leave: 0.0,
         cutting: Cutting {
@@ -719,6 +721,7 @@ fn svg(job: &Job, r: &RunResult) -> String {
     );
     let outline = |c: &Contour| {
         let o = Toolpath {
+            dwells: Vec::new(),
             moves: {
                 let mut v = vec![Move::Rapid {
                     to: [c.vertices[0].x, c.vertices[0].y, 0.0],

@@ -3087,11 +3087,15 @@ void addQrCode(CommandRegistry& registry, SketchController& c) {
     }
     QJsonObject cmd = base(c, "sketch.add_code");
     cmd.insert(QStringLiteral("text"), content);
-    cmd.insert(QStringLiteral("module"), module);
+    // Module Size, Corner X and Corner Y as their expressions: a parameter
+    // or a formula stays with the code, a plain number is its own
+    // (mitcad#4390). An empty or invalid corner is 0, as before.
+    cmd.insert(QStringLiteral("module"), s.expression(QStringLiteral("module")));
     cmd.insert(QStringLiteral("ecc"), s.choice(QStringLiteral("ecc")));
-    const double x = s.value(QStringLiteral("x"));
-    const double y = s.value(QStringLiteral("y"));
-    cmd.insert(QStringLiteral("at"), QJsonArray{std::isnan(x) ? 0.0 : x, std::isnan(y) ? 0.0 : y});
+    const auto corner = [&s](const QString& id) -> QJsonValue {
+      return std::isnan(s.value(id)) ? QJsonValue(0.0) : QJsonValue(s.expression(id));
+    };
+    cmd.insert(QStringLiteral("at"), QJsonArray{corner(QStringLiteral("x")), corner(QStringLiteral("y"))});
     return Built::of(cmd);
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
@@ -3115,8 +3119,11 @@ InputDef positionInput(const QString& id, const QString& label) {
 void setPosition(CommandState& s, const sketch::TextData& text, const CommandContext& context) {
   if (const auto at = sketch::freeTextPosition(text)) {
     const double unit = context.unitMillimetres();
-    s.setText(QStringLiteral("x"), QString::number(at->x / unit, 'g', 12));
-    s.setText(QStringLiteral("y"), QString::number(at->y / unit, 'g', 12));
+    // A coordinate that follows a parameter shows its formula (mitcad#4328).
+    s.setText(QStringLiteral("x"),
+              text.xExpression.isEmpty() ? QString::number(at->x / unit, 'g', 12) : text.xExpression);
+    s.setText(QStringLiteral("y"),
+              text.yExpression.isEmpty() ? QString::number(at->y / unit, 'g', 12) : text.yExpression);
   }
   s.setObject(QStringLiteral("opened"), QJsonObject{{QStringLiteral("id"), text.id}});
 }
@@ -3129,7 +3136,15 @@ bool filledFrom(const CommandState& s, const QString& id) {
 // A changed Position as `at`. The build reads the sketch as it was before
 // the last preview (mitcad#3146), so the text's `at` is its own, not the
 // one a preview moved it to.
+// A place that follows a parameter, or a formula typed, goes as the typed
+// expressions, so that the text keeps following them; a number typed over
+// a formula replaces it (mitcad#4328).
 void insertChangedPosition(QJsonObject& cmd, const CommandState& s, const sketch::TextData& text) {
+  if (sketch::positionAsExpressions(text, s.text(QStringLiteral("x")), s.text(QStringLiteral("y")))) {
+    cmd.insert(QStringLiteral("at"),
+               QJsonArray{s.expression(QStringLiteral("x")), s.expression(QStringLiteral("y"))});
+    return;
+  }
   if (const auto at = sketch::changedTextPosition(text, s.value(QStringLiteral("x")), s.value(QStringLiteral("y")))) {
     cmd.insert(QStringLiteral("at"), QJsonArray{at->x, at->y});
   }
@@ -3173,7 +3188,10 @@ void addEditCode(CommandRegistry& registry, SketchController& c) {
   };
   const auto fill = [](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
     s.setText(QStringLiteral("content"), t.text);
-    s.setText(QStringLiteral("module"), QString::number(t.height / context.unitMillimetres(), 'g', 12));
+    // A size that follows a parameter shows its formula (mitcad#4328).
+    s.setText(QStringLiteral("module"), t.heightExpression.isEmpty()
+                                            ? QString::number(t.height / context.unitMillimetres(), 'g', 12)
+                                            : t.heightExpression);
     s.setChoice(QStringLiteral("ecc"), t.ecc);
     setPosition(s, t, context);
   };
@@ -3212,7 +3230,8 @@ void addEditCode(CommandRegistry& registry, SketchController& c) {
     QJsonObject cmd = base(c, "sketch.edit_code");
     cmd.insert(QStringLiteral("id"), picked.first().name);
     cmd.insert(QStringLiteral("text"), content);
-    cmd.insert(QStringLiteral("module"), s.value(QStringLiteral("module")));
+    // Its expression: a parameter or formula is kept (mitcad#4328).
+    cmd.insert(QStringLiteral("module"), s.expression(QStringLiteral("module")));
     cmd.insert(QStringLiteral("ecc"), s.choice(QStringLiteral("ecc")));
     insertChangedPosition(cmd, s, *code);
     return Built::of(cmd);
@@ -3536,8 +3555,14 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
   const auto fill = [&c](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
     s.setText(QStringLiteral("content"), t.text);
     s.setText(QStringLiteral("value"), t.value);
-    s.setText(QStringLiteral("height"), QString::number(t.height / context.unitMillimetres(), 'g', 12));
-    s.setText(QStringLiteral("angle"), QStringLiteral("%1 deg").arg(t.angle * 180.0 / 3.14159265358979323846, 0, 'g', 12));
+    // A number that follows a parameter shows its formula (mitcad#4328).
+    s.setText(QStringLiteral("height"), t.heightExpression.isEmpty()
+                                            ? QString::number(t.height / context.unitMillimetres(), 'g', 12)
+                                            : t.heightExpression);
+    s.setText(QStringLiteral("angle"),
+              t.angleExpression.isEmpty()
+                  ? QStringLiteral("%1 deg").arg(t.angle * 180.0 / 3.14159265358979323846, 0, 'g', 12)
+                  : t.angleExpression);
     setPosition(s, t, context);
     if (!t.fontFile.isEmpty()) {
       // The file where it is now: where it was read, or one of the same
@@ -3552,7 +3577,8 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     s.setChoice(QStringLiteral("align"), t.align);
     s.setChecked(QStringLiteral("wrap"), t.wrap);
     s.setChoice(QStringLiteral("valign"), t.valign);
-    s.setText(QStringLiteral("spacing"), QString::number(t.spacing));
+    s.setText(QStringLiteral("spacing"),
+              t.spacingExpression.isEmpty() ? QString::number(t.spacing) : t.spacingExpression);
     s.setChecked(QStringLiteral("flip_x"), t.flipX);
     s.setChecked(QStringLiteral("flip_y"), t.flipY);
     if (!t.path.isEmpty()) {
@@ -3646,9 +3672,12 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     if (!value.isEmpty() || (edited != nullptr && !edited->value.isEmpty())) {
       cmd.insert(QStringLiteral("value"), value);
     }
-    cmd.insert(QStringLiteral("height"), s.value(QStringLiteral("height")));
+    // Height, Angle and Character Spacing (%) as their expressions: a
+    // parameter or a formula is kept with the text, a plain number stays a
+    // number (mitcad#4328).
+    cmd.insert(QStringLiteral("height"), s.expression(QStringLiteral("height")));
     if (!std::isnan(s.value(QStringLiteral("angle")))) {
-      cmd.insert(QStringLiteral("angle"), s.value(QStringLiteral("angle")));
+      cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
     }
     // A changed Position of a text without a frame or a path (mitcad#1911).
     if (edited != nullptr && s.items(QStringLiteral("path")).isEmpty()) {
@@ -3676,7 +3705,7 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       cmd.insert(QStringLiteral("valign"), s.choice(QStringLiteral("valign")));
     }
     if (!std::isnan(s.value(QStringLiteral("spacing")))) {
-      cmd.insert(QStringLiteral("spacing"), s.value(QStringLiteral("spacing")));
+      cmd.insert(QStringLiteral("spacing"), s.expression(QStringLiteral("spacing")));
     }
     cmd.insert(QStringLiteral("flip_x"), s.checked(QStringLiteral("flip_x")));
     cmd.insert(QStringLiteral("flip_y"), s.checked(QStringLiteral("flip_y")));

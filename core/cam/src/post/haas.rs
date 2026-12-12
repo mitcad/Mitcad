@@ -53,8 +53,17 @@ fn pointed(s: String) -> String {
 }
 
 impl PostProcessor for HaasClassic {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "haas_pre_ngc"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::Fanuc)
     }
     fn label(&self) -> &'static str {
         "Haas pre-NGC"
@@ -118,6 +127,11 @@ impl PostProcessor for HaasClassic {
     }
     fn dwell(&self, out: &mut Output, seconds: f64) {
         out.line(format!("G4 P{}", pointed(out.seconds(seconds))));
+    }
+    /// With a point, as its G4: seconds (without one the control reads
+    /// milliseconds).
+    fn cycle_dwell(&self, out: &Output, seconds: f64) -> String {
+        pointed(out.seconds(seconds))
     }
     fn park(&self, out: &mut Output, at: P3) {
         out.line(format!("G53 G0 Z{}", out.len(at[2])));

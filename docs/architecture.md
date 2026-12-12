@@ -69,6 +69,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/serp` (`mitcad-serp`) | Rust | `.serp` files, format versions 1 to 9 (mitcad#1870): the bare JSON scene or its zip, units, layers with their paths and colours, objects with their B-rep data (OCCT's binary format, read by the kernel's `import_brep`) or meshes, blocks, and the kinds the import leaves out, counted; a newer version refused in words. The model makes the bodies, folders and block components (`exchange/serp_import.rs`) ([README](../core/serp/README.md)). No geometry. |
 | `core/xt` (`mitcad-xt`) | Rust | XT data in its neutral binary form (mitcad#2929): the schemas (the base schema and the differences files embed), the nodes, and the conversion of bodies to the neutral B-rep model of `core/asm` with their colours ([README](../core/xt/README.md)). No geometry. |
 | `core/sldprt` (`mitcad-sldprt`) | Rust | `.sldprt` parts and `.sldasm` assemblies (mitcad#2929): the compound-file and record containers, configurations and the XT bodies each keeps (read by `core/xt`), the assembly's instance tree with its placements ([README](../core/sldprt/README.md)). No geometry. |
+| `core/import-sldprt` (`mitcad-import-sldprt`) | Rust | The `.sldasm` import's mates as joints of the model (mitcad#2930), on any kernel of the model: the bridges' import runs it on OCCT, its unit tests run without one (`core.import-sldprt`, mitcad#4444). |
 | `core/pcb` (`mitcad-pcb`) | Rust | Printed circuit boards from `.kicad_pcb` files (mitcad#2648): the S-expressions, the board's outline joined into loops and areas, its thickness, the holes a choice drills, the footprints with their placements (the bottom side turned over), properties, 3D models and courtyards, each outer side's copper, silkscreen and solder mask artwork with their texts, knockout texts and text boxes laid out from a font's outlines as the board program lays them out (mitcad#2847, mitcad#3141, mitcad#3192), the footprints that are only artwork, the fonts the file embeds (Zstandard, `ruzstd`), the project file's text variables put in, and where a 3D model's path leads; the model builds the linked board's design from it (`document/board_design.rs`, `board_link.rs`) ([README](../core/pcb/README.md)). No geometry. |
 | `core/usdz` (`mitcad-usdz`) | Rust | USDZ writer: the binary USD layer (crate format 0.8.0, LZ4 and USD's integer coding written here, no USD library) of a scene of meshes, `Xform`s and `UsdPreviewSurface` materials, packed with its textures 64-byte aligned; time-sampled transforms of an animated scene (mitcad#1597); a checking reader for tests (mitcad#123). |
 | `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries in git repositories ([libraries.md](libraries.md)), a library of one's own edited for the Library Manager and a Community library's version kept as a clone (mitcad#2776). |
@@ -250,7 +251,10 @@ design in a project.
   everywhere, so a call of theirs that does not return would hold the
   recompute and its Cancel for good: the OCCT kernel runs each fillet's and
   chamfer's call on a thread of its own (`core/ffi/src/kernel/abandon.rs`,
-  mitcad#1917) while the evaluation's thread waits. So do the other calls
+  mitcad#1917; the time limit, the cancel and the count of calls given up
+  are `mitcad_model::abandon`, `core/model-base/src/abandon.rs`, with the
+  OCCT kernel's part given as hooks, mitcad#4444) while the evaluation's
+  thread waits. So do the other calls
   seen to run on without returning (mitcad#1922): shells and offsets
   (Shell, Offset Face, Thicken, Offset Surface: OCCT's offset looks at
   the range only between its steps), sweeps (Sweep, Pipe, Coil, Helix,
@@ -1039,7 +1043,11 @@ design in a project.
   origin lies on the sheet, so views in line share a coordinate. The
   application paints the query's groups with the query's pens (the
   writers' line widths) in a sheet view of its own
-  ([app/COMMANDS.md](../app/COMMANDS.md), "Drawings"). Annotations on
+  ([app/COMMANDS.md](../app/COMMANDS.md), "Drawings"), each text
+  stretched to the `width` the layout measures it (Helvetica's advances,
+  `sheet::text_width`, mitcad#4412), whatever font the platform gives for
+  Helvetica, so that texts laid out one after another (a value and its
+  tolerance stack) stand on the screen as in the PDF. Annotations on
   views (phase 2, stored in `core/model/src/drawing/annotate_def.rs`,
   laid out by `core/model-drawing/src/annotate.rs`,
   `api/drawing_annotations.rs`)
@@ -1292,7 +1300,16 @@ design in a project.
   see it where the view shows it, and joints move it from there; a joined
   occurrence whose Assembly Pose is off is shown where it was before the
   first joint-family feature moved it (`Recomputed::as_built`, applied in
-  `Document::set_result`). No undo step, no timeline feature.
+  `Document::set_result`). No undo step, no timeline feature. A pose
+  changes no shape (mitcad#4340): only the features that place
+  occurrences (`assembly_pose::reads_pose`: Move of components, captured
+  positions, the joint family) read the posed placements; every other
+  feature's `Env::placements` holds each posed occurrence where it is
+  built (`assembly_pose::Unposed`, kept by the walk in
+  `Recomputed::unposed`: its own placement moved by the same Moves until
+  a feature puts it somewhere), so cuts, linked geometry and patterns
+  from a posed occurrence come out as built and the pose moves the
+  result rigidly.
 - **Assembly constraints** (mitcad#148, `core/model/src/constraints.rs`,
   `features/constraint_set.rs`): a `constraint_set` feature's rows (align,
   angle, center, tangent, insert, axis insert) each hold geometry of one
@@ -1556,7 +1573,12 @@ design in a project.
   evaluates the extrusion as a new body, tries its tool against the
   visible bodies of its owning component (boxes first, then
   `Kernel::tool_contacts`, Join's contact test) and reports Join, Cut or
-  New Body with the bodies. Added previews consider bodies at the marker;
+  New Body with the bodies. Cut is decided at the tool's start
+  (mitcad#4284): for each side, the same extrusion 0.000002 mm long from where
+  that side begins is evaluated in place of the feature in the preview's
+  state, kept when `tool_contacts` finds it inside the tool, and tested
+  against the touched bodies, so a tool dragged through a body stays a
+  Cut. Added previews consider bodies at the marker;
   edited previews compute a temporary state strictly before the edited
   feature, excluding its result and all later geometry regardless of the
   marker. The report and retained geometry remain the supplied definition's
@@ -1934,7 +1956,10 @@ design in a project.
   store) and `Document::router_run` gives them to Router Edge milling
   (`document/cam/router.rs`), which places them in the setup's work
   coordinates and runs them with the engine's `ops::router_edge` and the
-  same bit (`CamTool::engine_router`; the engine's `ToolShape::Router` is
+  matching cutting profile. Its cutting tip can be dimensioned separately
+  from the modelled guide bearing, so the CNC bit follows the feature's
+  original lines and arcs even without a bearing
+  (`CamTool::engine_router`; the engine's `ToolShape::Router` is
   the cutter seen from below for the stock simulation). An inside corner
   onto a round edge stops the bearing where the edges moved out by its
   radius cross (`crossing`: line and circle, or two circles); a custom
@@ -2195,7 +2220,14 @@ the `Shape` type.
   map between the two surfaces' parameters, u' = ±u + b, v' = ±v + d, the
   periods taken from an edge they share): OCCT's own move of curves onto
   another frame's surface is right only for cylinders (a torus or cone
-  whose axis points the other way stayed apart). A face closed round its
+  whose axis points the other way stayed apart). Pieces of one surface
+  closed round in u whose spans of u cross its seam are moved into one
+  span first (`across_the_seam`, mitcad#2930); the same move joins pieces
+  that lie a whole period apart (mitcad#4313: a lid's rim joined onto the
+  corner holders below it, each rounded corner one cylinder, the holder's
+  wall at the parameters -90 to 0 degrees and the rim's at 270 to 360; the
+  edge between them held two curves on the one surface, as a seam does,
+  and OCCT's merge left the two faces apart). A face closed round its
   axis whose seam is in pieces at several angles (pieces joined with their
   seams apart, OCCT's merge included, which leaves the rim between two
   seams as an edge) is made anew with one seam by OCCT's shape healing.
@@ -3481,6 +3513,21 @@ replaced by that area, keyed by the own curves; the layout's sides are
 renumbered to match. The pieces replaced are kept with the output
 (`OwnRegions::earlier`), so that a stored key of one still resolves to it
 exactly.
+When a change of the face takes its edges off the own curves a stored
+piece's key names (a face shortened past a ring its long edges cut), the
+key traces no outline and is found by likeness among the regions
+(`Layout::best_matches`, mitcad#4410): the key's own curves on a region's
+boundary, its holes included, count before the automatic boundaries
+(`Layout::is_automatic`), so that the
+piece is found in the own area it lay in, not in the face's leftover that
+holds the same face edges and a piece of the area's rim.
+A face edge inside an own area bounds no region but is still the face's:
+the check that a key's face edges are still there asks the layout
+(`Layout::has_curve`), not only the regions' loops, so that a face lying
+wholly inside an own area still finds the area. A stored piece found
+exactly that lies in a region another reference finds
+(`SketchOutput::piece_within`) is left out of the feature's regions
+(`found_regions`), as the regions compose odd/even.
 Component/design copies remap the feature owners in bare profile region
 keys as well as nested face, boundary and source-segment references,
 rebuilding canonical edge and segment-neighbour order. Curve and glyph
@@ -4291,7 +4338,10 @@ it and compares the two.
   converts and uploads only those rows into it, found by comparing the
   canvas with the one painted before (`app/view/PictureRows.hpp`,
   mitcad#2997: the whole view-sized picture at each pointer move let a
-  Line's preview trail fast moves), and the whole picture goes up where
+  Line's preview trail fast moves; `PictureCanvases` keeps the one
+  painted before also when a paint needs a new canvas, mitcad#4322:
+  before, the paint after a whole picture dropped it, and every paint
+  sent the whole picture), and the whole picture goes up where
   most of it changed (a camera move). OCCT lets
   a texture go only at the second full frame after it, and a frame in
   which only the picture changed is an immediate one, so the view draws a
@@ -4474,7 +4524,11 @@ it and compares the two.
   bridge). The memory guard of model commands (mitcad#1480,
   `core/ffi/src/command_memory.rs` over
   `mitcad_model::monitor::memory_guard`) measures the process every 0.02 s
-  while a model command (not one of the bridge's imports, undo or redo) computes and, at 85 % of its
+  while a model command (not one of the bridge's imports, nor one of
+  `memory_guard::UNGUARDED_COMMANDS`: undo and redo, the file's
+  bookkeeping `mark_saved` and `set_version_release`, and
+  `restore_command`, `discard_command` and `clear_cache`, which take no
+  memory, take work back or free it, mitcad#4281) computes and, at 85 % of its
   tightest memory limit, when the memory grows so fast that it would
   get there within 0.1 s (a boolean's threads can add gigabytes a second,
   mitcad#1493), or after a failed allocation in the kernel,
@@ -4503,7 +4557,16 @@ it and compares the two.
   and looks ahead with the same code (`MemoryGrowth`, `low_ahead`;
   mitcad#1505), only from 50 % of the limit and at growth kept up over two
   measurements, and cuts the definition being evaluated short instead of
-  failing the import. The wait cursor is a guard of the wait
+  failing the import. A refusal of a model command that Open runs on the
+  UI thread around its job (a new window's untitled design, the Save asked
+  before the design is replaced, the window shown, the steps after the
+  design is installed, a design open already shown again) is caught where
+  Open asks for it (`framework/OpenSteps.hpp`, `runOpenStep`; mitcad#4335):
+  the open fails as any failed open does, a window made for it is closed,
+  and a refusal after the design is open is said in its message band;
+  `Application::notify`'s last resort (mitcad#4281) is not reached. The
+  UI test driver's `command-memory-limit <MiB>` gives the guard a limit of
+  its own at a step (1 refuses every guarded command). The wait cursor is a guard of the wait
   (`app/framework/WaitCursor`, mitcad#268): restored once, by the dialog
   or at the end, logged; one left on is cleared when the window is idle.
   Hover, clicks and candidate-point enumeration all suspend while a job
@@ -5532,7 +5595,20 @@ it and compares the two.
   until the toolbar panel shows on Wayland (mitcad#2031), `wayland;xcb` there
   only with `MITCAD_WAYLAND=1`, `xcb` elsewhere, the user's `QT_QPA_PLATFORM`
   first, `QT_XCB_GL_INTEGRATION=xcb_egl` wherever X11 may run; the log's
-  `Display platform:` line says which runs and why. The view is a texture
+  `Display platform:` line says which runs and why, and so does the
+  Diagnostics section of every report, a crash report's as the crashed run
+  wrote it in the report's `display:` line (mitcad#4344). On native
+  Wayland with NVIDIA's EGL (Qt's EGL display's vendor) a document frame
+  whose last design left it is kept hidden and used again for the next
+  document window (`DocumentFrame::make`, `retire`) instead of deleted:
+  destroying its Wayland EGL window crashed in NVIDIA's egl-wayland2
+  (GitHub mitcad/Mitcad#1509). Such a run ends after the window manager
+  and the session log's clean end without QApplication's teardown, which
+  would destroy the kept windows (`endWithKeptDocumentWindows`,
+  `framework/DisplayPlatform.hpp`; a staged restart or update starts first,
+  `framework/EndRoutines.hpp`); the `Display platform:` line then ends
+  "emptied document windows are kept for reuse". X11, XWayland, Mesa,
+  Windows and macOS delete emptied frames as before. The view is a texture
   Qt composes with the widgets over it (the Start page, the Floating
   rows and cards); the first frame after an attach logs `View composition:`
   with the platform, the top-level window's surface type and format (its
@@ -5549,7 +5625,27 @@ it and compares the two.
   `QOpenGLWidget::frameSwapped`, `Frame presented with:`) and the round's
   result (`Paint check …: painted and presented: …; not painted: …`) go to
   the log, for a native Wayland desktop that allows no screenshot of the
-  window. The start-up's `Graphics environment:` line
+  window. The window's own request for a frame (`QWindow::requestUpdate`:
+  on native Wayland the title bar's buttons, which Qt draws, ask for one on
+  hover, and Qt repaints the whole window for it) starts a round of its own,
+  `after a repaint of the whole window`, that forces no paint, once per set
+  of widgets shown (mitcad#4349). A widget that tells Qt it paints all of
+  itself opaque (`Qt::WA_OpaquePaintEvent`, an opaque auto-filled
+  background) is kept as drawn by such a repaint, so no widget over or
+  around the view may declare that when it can cover the whole window: Qt
+  then clears the whole window of the view's texture on such a repaint
+  (the window's format has alpha on Wayland) and paints none of those
+  widgets again, and the view showed through a blank Start page. The
+  Start page paints all of itself without declaring it; a round names
+  such widgets (`opaque widgets cover the whole window: …`,
+  `PaintWatch::opaqueCover`). `tools/ui-start-page-wayland-repaint-test.sh`
+  runs that repaint on native Wayland in a headless Weston (mitcad#4388):
+  the test driver's `window-repaint` step asks the window for the frame
+  (`PaintWatch::requestWindowRepaint`, which also starts the round again
+  for widgets already checked so), in both layouts at scale 1 and 1.5,
+  with the Start page and with a design open, and once with the page
+  declared opaque again (`start-page-opaque on`), which the round must
+  name. The start-up's `Graphics environment:` line
   (`framework/GraphicsEnvironment.hpp`) names the session, the graphics
   cards the kernel lists and the render offload and Qt scaling variables
   set (a hybrid laptop's NVIDIA offload). After the graphics check, a

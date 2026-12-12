@@ -41,14 +41,9 @@ impl<K: Kernel> Document<K> {
         let only = selection.as_ref().map(|s| s.ids.as_slice());
         let run = self.compute_cam_setup(index, only);
         let machine = run.machine.ok_or_else(|| invalid(NO_MACHINE))?;
-        let program = Self::cam_program(setup, &run).map_err(invalid)?;
-        // The program's operations are the computed ones, in order.
-        let ids: Vec<u32> = run
-            .operations
-            .iter()
-            .filter(|c| matches!(c.result, Some(Ok(_))))
-            .map(|c| c.id)
-            .collect();
+        let (program, placed) = self.cam_program_placed(setup, &run).map_err(invalid)?;
+        // Each program operation's id and, in a pattern, copy (PT1).
+        let ids: Vec<(u32, Option<u32>)> = placed.iter().map(|p| (p.id, p.copy)).collect();
         let t = timeline(
             &program,
             &TimelineSettings {
@@ -84,11 +79,11 @@ impl<K: Kernel> Document<K> {
         let run = self.compute_turning(index, only)?;
         let program = Self::turn_program(setup, &run).map_err(invalid)?;
         turn::playback::two_axis(&program).map_err(invalid)?;
-        let ids: Vec<u32> = run
+        let ids: Vec<(u32, Option<u32>)> = run
             .operations
             .iter()
             .filter(|c| matches!(c.result, Some(Ok(_))))
-            .map(|c| c.id)
+            .map(|c| (c.id, None))
             .collect();
         let machine = &run.machine.machine;
         let t = turn::timeline::timeline(&program, Some(machine));
@@ -112,7 +107,9 @@ impl<K: Kernel> Document<K> {
 
 /// A timeline as `cam_timeline`'s answer, `head` its first fields; the
 /// program's operations by their ids (`ids` in the program's order).
-fn timeline_answer(t: &Timeline, ids: &[u32], head: Value) -> Value {
+/// `ids`: each program operation's setup operation and, in a toolpath
+/// pattern (PT1), its copy (written as `copy` only then).
+fn timeline_answer(t: &Timeline, ids: &[(u32, Option<u32>)], head: Value) -> Value {
     let turning = head
         .get("turning")
         .and_then(Value::as_bool)
@@ -146,8 +143,8 @@ fn timeline_answer(t: &Timeline, ids: &[u32], head: Value) -> Value {
                     row
                 })
                 .collect();
-            json!({
-                "id": ids.get(op.index),
+            let mut row = json!({
+                "id": ids.get(op.index).map(|p| p.0),
                 "name": op.name,
                 "tool": {"number": op.tool, "name": op.tool_name},
                 "spindle_rpm": op.spindle_rpm,
@@ -155,7 +152,11 @@ fn timeline_answer(t: &Timeline, ids: &[u32], head: Value) -> Value {
                 "link": secs(op.link),
                 "duration": secs(op.duration),
                 "moves": moves,
-            })
+            });
+            if let Some(copy) = ids.get(op.index).and_then(|p| p.1) {
+                row["copy"] = json!(copy);
+            }
+            row
         })
         .collect();
     let events: Vec<Value> = t

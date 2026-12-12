@@ -18,12 +18,16 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
 #include "../src/history.hpp"
@@ -511,6 +515,67 @@ void test_distinct_edges_and_vertices_keep_the_earlier_order() {
   CHECK(detail::vertex_order(points) == earlier_points);
 }
 
+// (mitcad#4342) A merged history that marks a face removed and still gives
+// it an image in the result: the defeaturing that takes a chamfer's corner
+// pieces away rebuilt a face far from them that way, and the face lost its
+// names (a later chamfer then found none of the edges along it). Such a
+// history comes from a merge: the face generated a face the next step
+// removes (its generated list left empty marks it removed) and was
+// modified. The names go to the modified image; a face removed without an
+// image keeps none.
+void test_removed_face_with_an_image_keeps_its_names() {
+  const TopoDS_Shape input_box = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape();
+  std::vector<TopoDS_Face> input_faces;
+  for (TopExp_Explorer ex(input_box, TopAbs_FACE); ex.More(); ex.Next()) {
+    input_faces.push_back(TopoDS::Face(ex.Current()));
+  }
+  CHECK(input_faces.size() == 6);
+  std::vector<Shape::NamedFace> named;
+  for (std::size_t i = 0; i < input_faces.size(); ++i) {
+    named.push_back({input_faces[i], NameList{"F1:face" + std::to_string(i)}});
+  }
+  const Shape input(input_box, named);
+  // The result: a box of the same size elsewhere, its faces in the input's
+  // order, each the image of the input's face at its place.
+  const TopoDS_Shape result_box = BRepPrimAPI_MakeBox(gp_Pnt(20.0, 0.0, 0.0), 10.0, 10.0, 10.0).Shape();
+  std::vector<TopoDS_Face> result_faces;
+  for (TopExp_Explorer ex(result_box, TopAbs_FACE); ex.More(); ex.Next()) {
+    result_faces.push_back(TopoDS::Face(ex.Current()));
+  }
+  CHECK(result_faces.size() == 6);
+  // A face apart from both, which the first face generated.
+  const TopoDS_Shape apart = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, 50.0), gp::DZ()), 0.0, 1.0, 0.0, 1.0)
+                                 .Face();
+  BRepTools_History first;
+  for (std::size_t i = 0; i < input_faces.size(); ++i) {
+    first.AddModified(input_faces[i], result_faces[i]);
+  }
+  first.AddGenerated(input_faces[0], apart);
+  // The second face removed with no image.
+  BRepTools_History second;
+  second.Remove(apart);
+  first.Merge(second);
+  BRepTools_History third;
+  third.Remove(result_faces[1]);
+  first.Merge(third);
+  // The case: the first face removed and modified at once.
+  CHECK(first.IsRemoved(input_faces[0]));
+  CHECK(first.Modified(input_faces[0]).Extent() == 1);
+  CHECK(first.IsRemoved(input_faces[1]));
+  CHECK(first.Modified(input_faces[1]).IsEmpty());
+
+  detail::FaceNamer namer(result_box);
+  namer.carry(first, input);
+  namer.finish();
+  const ShapePtr out = namer.shape();
+  CHECK(names_at(*out, result_faces[0]) == NameList{"F1:face0"});
+  // The face removed without an image: its image unnamed.
+  CHECK(names_at(*out, result_faces[1]).empty());
+  for (std::size_t i = 2; i < result_faces.size(); ++i) {
+    CHECK(names_at(*out, result_faces[i]) == NameList{"F1:face" + std::to_string(i)});
+  }
+}
+
 } // namespace
 
 void naming_tests() {
@@ -524,6 +589,7 @@ void naming_tests() {
   test_distinct_pieces_keep_the_earlier_order();
   test_symmetric_edges_and_vertices_keep_their_numbers_under_noise();
   test_distinct_edges_and_vertices_keep_the_earlier_order();
+  test_removed_face_with_an_image_keeps_its_names();
 }
 
 } // namespace test

@@ -7,7 +7,10 @@
 // change, operation and move, play, end, reverse), the time slider, the
 // time and the speed; the readouts under it (work and machine
 // coordinates, feed, spindle, tool, operation, what the machine does);
-// the material left at the end with the legend of the stock's shades;
+// the material left at the end with the legend of the stock's shades, or
+// with Stock Color Comparison (simulation S6) the stock compared with the
+// part at every place: Leftover Stock and Tolerance, the legend of the
+// classes and the report in words;
 // the problems the simulation found (simulation S5) as red marks on the
 // slider (hover: what each is), Previous / Next Problem, Stop at Problems
 // (play stops at each), a Problems menu (click: go there) and a line in
@@ -27,11 +30,14 @@
 #include <QString>
 #include <QTimer>
 
+#include <utility>
+
 #include "CamPlayback.hpp"
 
 class QAction;
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QLabel;
 class QSlider;
 class QToolButton;
@@ -55,13 +61,36 @@ public:
   // shades (`colors`: the stock, thin, thick and cut into the part); an
   // empty text hides both.
   void setRemaining(const QString& text, const QList<QColor>& colors);
+  // The stock compared with the part (S6) in words with the legend of the
+  // classes (colour, words); an empty text hides both.
+  void setComparison(const QString& text, const QList<std::pair<QColor, QString>>& legend);
+  // Leftover Stock and Tolerance (S6): shown with Comparison on a milling
+  // setup that has a part; the leftover as Simulate begins (the
+  // operations' Stock to Leave when they agree: `agreed`), the tolerance
+  // 0.05 mm, both kept while the dock is open.
+  void showCompare(bool shown);
+  void setLeftover(double leftover, bool agreed);
+  double leftover() const;
+  double tolerance() const;
+  // Stock to Model (S6-3): on, the reading under the mouse on the stock in
+  // words beside it (`setStockToModel`); Frame Worst Leftover and Frame
+  // Worst Gouge, enabled when there is one.
+  bool stockToModel() const;
+  void setStockToModel(const QString& text);
+  void setWorst(bool left, bool gouge);
   // The problems on the timeline (after setTimeline, which clears them).
-  void setProblems(const std::vector<cam::PlayerProblem>& problems);
+  // `checked`: the simulation looks for them (a milling setup's): with
+  // none found, a green line says so (S6-4).
+  void setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked = true);
   const std::vector<cam::PlayerProblem>& problems() const { return m_problems; }
   // Whether play stops at each problem, kept per user (on by default).
   bool stopAtProblems() const;
   void stop();
   bool playing() const { return m_timer.isActive(); }
+  // No run: stopped, no timeline, problems, readouts or words of the stock,
+  // titled "Simulate" (the window's design replaced, mitcad#4343). The
+  // Display choices and the speed stay.
+  void clear();
   // Times the machine's: 0.1 to 200; Max (0) plays the whole program in
   // about ten seconds when that is faster than 200x.
   double speed() const;
@@ -81,6 +110,11 @@ public:
   // 0.02 mm, at most four million). Read when Simulate begins.
   enum class StockDetail { Coarse, Normal, Fine };
   static StockDetail stockDetail();
+  // How the stock is coloured (S6), kept per user: Comparison (the
+  // default: the stock compared with the part at every place), Thickness
+  // (the material left at the end, as before S6) or Plain.
+  enum class StockColour { Comparison, Thickness, Plain };
+  static StockColour stockColour();
   // The `cam_playback` query's `resolution` (0: the tools') and
   // `max_nodes` for it.
   static double stockResolution(StockDetail detail);
@@ -90,6 +124,11 @@ signals:
   void timeChanged(double seconds);
   // A Display choice changed.
   void displayChanged();
+  // Leftover Stock or Tolerance changed (S6).
+  void compareChanged();
+  // Stock to Model turned on or off; a Frame Worst button (S6-3).
+  void stockToModelToggled(bool on);
+  void frameWorst(bool gouge);
   // Stock Detail changed: it takes effect when Simulate begins again.
   void stockDetailChanged();
   // Closed by its button or Escape.
@@ -116,6 +155,7 @@ private:
 
   cam::PlayerTimeline m_timeline;
   std::vector<cam::PlayerProblem> m_problems;
+  bool m_problemsChecked = false;
   double m_time = 0.0;
   QSlider* m_slider = nullptr;
   QToolButton* m_previousProblem = nullptr;
@@ -138,6 +178,14 @@ private:
   QLabel* m_tool = nullptr;
   QLabel* m_operation = nullptr;
   QLabel* m_action = nullptr;
+  QWidget* m_compare = nullptr;
+  QDoubleSpinBox* m_leftover = nullptr;
+  QDoubleSpinBox* m_tolerance = nullptr;
+  QLabel* m_leftoverNote = nullptr;
+  QToolButton* m_stockToModel = nullptr;
+  QLabel* m_stockToModelValue = nullptr;
+  QToolButton* m_frameLeft = nullptr;
+  QToolButton* m_frameGouge = nullptr;
   QLabel* m_remaining = nullptr;
   QLabel* m_legend = nullptr;
   QHash<int, QToolButton*> m_keyButtons; // the slider's keys

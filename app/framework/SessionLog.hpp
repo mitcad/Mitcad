@@ -23,7 +23,9 @@
 //   process is gone: that session ended unexpectedly (a crash, a hang the
 //   user ended, a kill), and the window says so (ReportCenter).
 // - Crash dumps (report/CrashHandler.hpp, Windows minidumps
-//   crash-<time>-<pid>.dmp) go into the same folder; the newest 5 are kept.
+//   crash-<time>-<pid>.dmp) go into the same folder; the newest 5 are kept,
+//   and so are the newest 5 hang dumps (HangWatchdog.hpp,
+//   hang-<time>-<pid>.dmp).
 // - Logs stay on the computer: Send Feedback offers this session's and the
 //   previous one's files, attached only by the user's choice. A log may
 //   contain file paths, design names and entity names, never passwords or

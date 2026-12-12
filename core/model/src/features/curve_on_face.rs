@@ -430,6 +430,36 @@ fn end_curve<K: Kernel>(
     })
 }
 
+/// Where a curve on a face's held ends lie (mitcad#4413, GitHub
+/// mitcad/Mitcad#1515): its curve's start where its start is held, its end
+/// where its end is, in the feature's coordinates; none for a free end. A
+/// held end's fit point only picks the target's nearer end, so the panel
+/// marks the end here, where the model holds it, not at that point. The
+/// preview's report gives it as `curve_on_face`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct CurveOnFaceHeld {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<Vec3>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<Vec3>,
+}
+
+/// [`CurveOnFaceHeld`] of a curve on a face made as `def` says, its curve's
+/// pieces in order along it; none when neither end is held or the curve
+/// has no length.
+pub fn held_ends(def: &CurveOnFaceDef, curve: &[PathCurve]) -> Option<CurveOnFaceHeld> {
+    let start = def.start.condition != EndCondition::Free;
+    let end = def.end.condition != EndCondition::Free;
+    if !start && !end {
+        return None;
+    }
+    let run = super::curve_run(curve)?;
+    Some(CurveOnFaceHeld {
+        start: start.then_some(run.start),
+        end: end.then_some(run.end),
+    })
+}
+
 /// The fit points checked: two to [`MAX_POINTS`], finite, no two next to
 /// each other at one place.
 pub(crate) fn check_points(points: &[Vec3]) -> Result<(), String> {

@@ -782,6 +782,14 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Alumīnijs 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Misiņš C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Varš C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastmasa (POM, neilons, PE)</translation>
     </message>
@@ -800,6 +808,38 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Plywood</source>
         <translation>Saplāksnis</translation>
+    </message>
+    <message>
+        <source>Selected Holes</source>
+        <translation>Izvēlētie caurumi</translation>
+    </message>
+    <message>
+        <source>Same Diameter</source>
+        <translation>Tas pats diametrs</translation>
+    </message>
+    <message>
+        <source>Diameter Range</source>
+        <translation>Diametra diapazons</translation>
+    </message>
+    <message>
+        <source>Drilling - Rapid Out</source>
+        <translation>Urbšana ar ātru instrumenta ievilkšanu</translation>
+    </message>
+    <message>
+        <source>Spot Drilling</source>
+        <translation>Punktveida urbšana</translation>
+    </message>
+    <message>
+        <source>Counterboring - Dwell and Rapid Out</source>
+        <translation>Uzgaļu urbšana ar pauzi un ātru instrumenta ievilkšanu</translation>
+    </message>
+    <message>
+        <source>Chip Breaking - Partial Retract</source>
+        <translation>Skaidu laušana ar daļēju instrumenta ievilkšanu</translation>
+    </message>
+    <message>
+        <source>Deep Drilling - Full Retract</source>
+        <translation>Dziļa urbšana ar pilnu instrumenta ievilkšanu</translation>
     </message>
     <message>
         <source>From Tool Library…</source>
@@ -1234,6 +1274,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Termiski iespiežams ieliktnis</translation>
     </message>
     <message>
+        <source>Rivet Nut</source>
+        <translation>Kniedējamais uzgrieznis</translation>
+    </message>
+    <message>
         <source>Faces, Edges and Vertices</source>
         <translation>Skaldnes, malas un virsotnes</translation>
     </message>
@@ -1436,6 +1480,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>As above</source>
         <translation>Tāpat kā iepriekš</translation>
+    </message>
+    <message>
+        <source>Along an Edge or Axis</source>
+        <translation>Gar malu vai asi</translation>
     </message>
     <message>
         <source>Triangles</source>
@@ -1740,6 +1788,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Diagonal</source>
         <translation>Diagonāli</translation>
+    </message>
+    <message>
+        <source>Trim Walls to Bend</source>
+        <translation>Apgriezt sienas līdz locījumam</translation>
     </message>
     <message>
         <source>Aligned</source>
@@ -2394,6 +2446,30 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Gar Y</translation>
     </message>
     <message>
+        <source>Along −X</source>
+        <translation>Gar −X</translation>
+    </message>
+    <message>
+        <source>Along −Y</source>
+        <translation>Gar −Y</translation>
+    </message>
+    <message>
+        <source>As Set</source>
+        <translation>Kā konfigurēts</translation>
+    </message>
+    <message>
+        <source>Order by Operation</source>
+        <translation>Kārtot pēc apstrādes darbības</translation>
+    </message>
+    <message>
+        <source>Preserve Order</source>
+        <translation>Saglabāt kārtību</translation>
+    </message>
+    <message>
+        <source>Order by Tool</source>
+        <translation>Kārtot pēc griešanas instrumenta</translation>
+    </message>
+    <message>
         <source>Along Z (standing)</source>
         <translation>Gar Z (stāvot)</translation>
     </message>
@@ -2504,6 +2580,58 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>End B</source>
         <translation>Gals B</translation>
+    </message>
+    <message>
+        <source>Drill</source>
+        <translation>Urbt</translation>
+    </message>
+    <message>
+        <source>Slot nut</source>
+        <translation>Rievas uzgrieznis</translation>
+    </message>
+    <message>
+        <source>First wall</source>
+        <translation>Pirmā siena</translation>
+    </message>
+    <message>
+        <source>Through profile</source>
+        <translation>Caur profilu</translation>
+    </message>
+    <message>
+        <source>Socket head ISO 4762</source>
+        <translation>Cilindriska galva ar sešstūra ligzdu ISO 4762</translation>
+    </message>
+    <message>
+        <source>Hexagon head ISO 4017</source>
+        <translation>Sešstūra galva ISO 4017</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642</source>
+        <translation>Zemapmetuma galva ISO 10642</translation>
+    </message>
+    <message>
+        <source>Rivet nut</source>
+        <translation>Kniedējamais uzgrieznis</translation>
+    </message>
+    <message>
+        <source>Flat head</source>
+        <translation>Plakana galva</translation>
+    </message>
+    <message>
+        <source>Reduced head</source>
+        <translation>Samazināta galva</translation>
+    </message>
+    <message>
+        <source>In the design</source>
+        <translation>Dizainā</translation>
+    </message>
+    <message>
+        <source>From Library…</source>
+        <translation>No bibliotēkas…</translation>
+    </message>
+    <message>
+        <source>From Web…</source>
+        <translation>No tīmekļa…</translation>
     </message>
     <message>
         <source>Flat</source>
@@ -3952,6 +4080,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Construction</source>
         <translation>Palīgģeometrija</translation>
+    </message>
+    <message>
+        <source>Tangent to Face</source>
+        <translation>Pieskare virsmai</translation>
     </message>
 </context>
 <context>
@@ -13937,10 +14069,6 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Paceļ vai nolaiž skiču profilus uz sejas, plakanas, iesaiņotas vai projicētas</translation>
     </message>
     <message>
-        <source>Profiles of one sketch; a text&apos;s letters are profiles too</source>
-        <translation>Vienas skices profili; arī teksta burti ir profili</translation>
-    </message>
-    <message>
         <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
         <translation>Lai izveidotu sienu gar līkni, izmantojiet funkciju Thin Extrude (Plāna ekstrūzija) vai Web (Tīkls).</translation>
     </message>
@@ -13977,24 +14105,28 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Gar asi</translation>
     </message>
     <message>
-        <source>Moves the wrapped profiles along the face&apos;s axis from where the sketch puts them</source>
-        <translation>Pārvieto iesaiņotos profilus gar sejas asi no vietas, kur skices tos novieto</translation>
+        <source>Moves the profiles along the face&apos;s axis; on a free-form face, along its straight lines</source>
+        <translation>Pārvieto profilus pa sejas asi; brīvas formas sejai – pa tās taisnēm</translation>
+    </message>
+    <message>
+        <source>Turns the profiles about the face&apos;s axis; on a free-form face, the axis that fits it best</source>
+        <translation>Pagriež profilus ap sejas asi; brīvas formas sejai – ap asi, kas tai vislabāk piestāv</translation>
+    </message>
+    <message>
+        <source>Turns the profiles on the face about their center</source>
+        <translation>Pagriež profilus uz sejas ap to centru</translation>
     </message>
     <message>
         <source>Around</source>
         <translation>Apkārt</translation>
     </message>
     <message>
-        <source>Turns the wrapped profiles about the face&apos;s axis</source>
-        <translation>Pagriezt iesaiņotos profilus ap sejas asi</translation>
+        <source>Profiles of one sketch; click a text&apos;s outline for the whole text</source>
+        <translation>Vienas skices profili; noklikšķiniet uz teksta kontūras, lai atlasītu visu tekstu</translation>
     </message>
     <message>
         <source>Rotation</source>
         <translation>Rotācija</translation>
-    </message>
-    <message>
-        <source>Turns the wrapped profiles on the face about their center</source>
-        <translation>Pārvērš iesaiņotos profilus uz sejas par to centru</translation>
     </message>
     <message>
         <source>The bodies it joins or cuts; none: the face&apos;s body, or all</source>
@@ -16489,8 +16621,8 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Hole Tap veids</translation>
     </message>
     <message>
-        <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin) or Heat-Set Insert</source>
-        <translation>Vienkāršs, vītņots, atstarpe (skrūvei), nospiediet Fit (satver tapu) vai Heat-Set Insert</translation>
+        <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert or Rivet Nut</source>
+        <translation>Vienkāršs, Ar vītni, Sprauga (skrūvei), Presējams savienojums (tur tapu), Termiski iespiežams ieliktnis vai Kniedējamais uzgrieznis</translation>
     </message>
     <message>
         <source>Drill Point</source>
@@ -16505,8 +16637,204 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Metriskās vai collu skrūves; collas plakanas galvas iegremdēšana ir 82 grādi</translation>
     </message>
     <message>
+        <source>Click the component to mount.</source>
+        <translation>Noklikšķiniet uz komponenta, kuru stiprināt.</translation>
+    </message>
+    <message>
+        <source>Click a side of a profile to mount it on.</source>
+        <translation>Noklikšķiniet uz profila sāna, uz kura stiprināt.</translation>
+    </message>
+    <message>
+        <source>drilled Ø%1 mm</source>
+        <translation>izurbts Ø%1 mm</translation>
+    </message>
+    <message>
+        <source>tapped %1</source>
+        <translation>ar vītni %1</translation>
+    </message>
+    <message>
+        <source>a slot nut, no hole</source>
+        <translation>rievas uzgrieznis, bez cauruma</translation>
+    </message>
+    <message>
+        <source>a rivet nut %1 for a %2 mm wall (grip %3 mm) in a Ø%4 mm hole</source>
+        <translation>kniedējamais uzgrieznis %1 %2 mm biezai sienai (satvērums %3 mm) caurumā Ø%4 mm</translation>
+    </message>
+    <message>
+        <source>no hole</source>
+        <translation>bez cauruma</translation>
+    </message>
+    <message>
+        <source>Hole %1: %2</source>
+        <translation>Caurums %1: %2</translation>
+    </message>
+    <message>
+        <source>, screw %1 mm</source>
+        <translation>, skrūve %1 mm</translation>
+    </message>
+    <message>
+        <source>Mount Component</source>
+        <translation>Stiprināt komponentu</translation>
+    </message>
+    <message>
+        <source>Puts any component on a profile and cuts its holes into the profile</source>
+        <translation>Novieto jebkuru komponentu uz profila un izgriež tā caurumus profilā</translation>
+    </message>
+    <message>
+        <source>In the design: click it; From Library… and From Web… bring one in first</source>
+        <translation>Dizainā: noklikšķiniet uz tā; No bibliotēkas… un No tīmekļa… vispirms ienes vienu</translation>
+    </message>
+    <message>
+        <source>Click the component to mount: a bracket, a motor, a plate</source>
+        <translation>Noklikšķiniet uz komponenta, kuru stiprināt: kronšteina, motora, plātnes</translation>
+    </message>
+    <message>
+        <source>Mount Face</source>
+        <translation>Stiprinājuma skaldne</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
+        <translation>Tā plakanā skaldne, kas atrodas uz profila; tikai tad, ja tam vēl nav stiprinājuma iestatīšanas</translation>
+    </message>
+    <message>
+        <source>Mount Holes</source>
+        <translation>Stiprinājuma caurumi</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim or a hole&apos;s wall; the holes of its size are marked</source>
+        <translation>Tā caurumi uz šīs skaldnes: mala vai cauruma siena; tiek atzīmēti tā paša izmēra caurumi</translation>
+    </message>
+    <message>
+        <source>Profile Side</source>
+        <translation>Profila sāns</translation>
+    </message>
+    <message>
+        <source>Click a side of a profile; Shift+click mounts at once</source>
+        <translation>Noklikšķiniet uz profila sāna; Shift+click stiprina uzreiz</translation>
+    </message>
+    <message>
+        <source>Along the profile, to the component&apos;s near side from End A or End B</source>
+        <translation>Gar profilu, līdz komponenta tuvākajai pusei no gala A vai gala B</translation>
+    </message>
+    <message>
+        <source>Across the side from its middle</source>
+        <translation>Pāri sānam no tā vidus</translation>
+    </message>
+    <message>
+        <source>End for end along the profile</source>
+        <translation>Apgriezts gals pret galu gar profilu</translation>
+    </message>
+    <message>
+        <source>Profile Hole</source>
+        <translation>Profila caurums</translation>
+    </message>
+    <message>
+        <source>Auto: a slot nut where the hole is over a slot, else a drilled hole; Rivet nut: in a tube&apos;s wall</source>
+        <translation>Automātiski: rievas uzgrieznis, kur caurums atrodas virs rievas, citādi izurbts caurums; Kniedējamais uzgrieznis: caurules sienā</translation>
+    </message>
+    <message>
+        <source>Head</source>
+        <translation>Galva</translation>
+    </message>
+    <message>
+        <source>The rivet nut&apos;s head: a flat collar or a thin reduced one</source>
+        <translation>Kniedējamā uzgriežņa galva: plakana apmale vai plāna, samazināta galva</translation>
+    </message>
+    <message>
+        <source>Screws</source>
+        <translation>Skrūves</translation>
+    </message>
+    <message>
+        <source>Library screws in the holes, their length chosen for the component and hole</source>
+        <translation>Bibliotēkas skrūves caurumos, to garumu izvēlas pēc komponenta un cauruma</translation>
+    </message>
+    <message>
+        <source>Washer</source>
+        <translation>Paplāksne</translation>
+    </message>
+    <message>
         <source>Nut</source>
         <translation>Rieksti</translation>
+    </message>
+    <message>
+        <source>A nut behind a drilled hole</source>
+        <translation>Uzgrieznis aiz izurbta cauruma</translation>
+    </message>
+    <message>
+        <source>Screw Length</source>
+        <translation>Skrūves garums</translation>
+    </message>
+    <message>
+        <source>0: the next standard length up from what the screw needs</source>
+        <translation>0: nākamais standarta garums virs tā, kāds nepieciešams skrūvei</translation>
+    </message>
+    <message>
+        <source>Mount</source>
+        <translation>Stiprināt</translation>
+    </message>
+    <message>
+        <source>Click one of its holes on that face: all holes of its size are marked</source>
+        <translation>Noklikšķiniet uz viena no tā caurumiem uz šīs skaldnes: tiek atzīmēti visi tā paša izmēra caurumi</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount holes.</source>
+        <translation>Atlasiet komponenta stiprinājuma caurumus.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Mount sets the component up and mounts it.</source>
+        <translation>
+            <numerusform>Atlasīto stiprinājuma caurumu skaits: %n. Stiprināt sagatavo komponentu un nostiprina to.</numerusform>
+            <numerusform>Atlasīto stiprinājuma caurumu skaits: %n. Stiprināt sagatavo komponentu un nostiprina to.</numerusform>
+            <numerusform>Atlasīto stiprinājuma caurumu skaits: %n. Stiprināt sagatavo komponentu un nostiprina to.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face and its mount holes.</source>
+        <translation>Atlasiet komponenta stiprinājuma skaldni un stiprinājuma caurumus.</translation>
+    </message>
+    <message>
+        <source>Mount Setup</source>
+        <translation>Stiprināšanas iestatījumi</translation>
+    </message>
+    <message>
+        <source>Picks the face and holes a replacement is mounted by, then replaces</source>
+        <translation>Izvēlas virsmu un caurumus, ar kuriem tiek nostiprināts aizstājējs, pēc tam aizvieto</translation>
+    </message>
+    <message>
+        <source>The replacement&apos;s flat face that lies on the profile</source>
+        <translation>Aizstājēja plakanā virsma, kas atrodas uz profila</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Aizvietot</translation>
+    </message>
+    <message>
+        <source>Click the face of %1 that lies on the profile</source>
+        <translation>Noklikšķiniet uz %1 virsmas, kas atrodas uz profila</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount face.</source>
+        <translation>Izvēlieties aizstājēja stiprinājuma virsmu.</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount holes.</source>
+        <translation>Izvēlieties aizstājēja stiprinājuma caurumus.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n mount hole(s) picked: Replace sets %1 up and cuts its holes again.</source>
+        <translation>
+            <numerusform>Izvēlēto stiprinājuma caurumu skaits: %n. Aizvietot iestata %1 un atkal izgriež tā caurumus.</numerusform>
+            <numerusform>Izvēlēto stiprinājuma caurumu skaits: %n. Aizvietot iestata %1 un atkal izgriež tā caurumus.</numerusform>
+            <numerusform>Izvēlēto stiprinājuma caurumu skaits: %n. Aizvietot iestata %1 un atkal izgriež tā caurumus.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No replacement is waiting for its mount setup.</source>
+        <translation>Neviens aizstājējs negaida savus stiprināšanas iestatījumus.</translation>
+    </message>
+    <message>
+        <source>Pick the replacement&apos;s mount face and its mount holes.</source>
+        <translation>Izvēlieties aizstājēja stiprinājuma virsmu un stiprinājuma caurumus.</translation>
     </message>
     <message>
         <source>Screw Size</source>
@@ -16607,6 +16935,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Heat-set insert</source>
         <translation>Termoizturīgs ieliktnis</translation>
+    </message>
+    <message>
+        <source>Rivet nut</source>
+        <translation>Kniedējamais uzgrieznis</translation>
     </message>
     <message>
         <source>%1 hole, %2</source>
@@ -16967,6 +17299,30 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Visu skaldnes caurumu robežas, saskaitītas kopā</translation>
+    </message>
+    <message>
+        <source>The length of a picked edge or curve could not be measured.</source>
+        <translation>Atlasītās malas vai līknes garumu nevarēja izmērīt.</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 curves</source>
+        <translation>Atlase 1: līknes – %1</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 edges</source>
+        <translation>Atlase 1: malas – %1</translation>
+    </message>
+    <message>
+        <source>The lengths of the picked curves added together, each curve once</source>
+        <translation>Atlasīto līkņu garumi saskaitīti, katra līkne vienu reizi</translation>
+    </message>
+    <message>
+        <source>The lengths of the picked edges added together, each edge once</source>
+        <translation>Atlasīto malu garumi saskaitīti, katra mala vienu reizi</translation>
+    </message>
+    <message>
+        <source>%1 curves</source>
+        <translation>līknes: %1</translation>
     </message>
     <message>
         <source>Point %1: on %2</source>
@@ -17915,6 +18271,38 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>An origin is geometry the panel cannot show, such as a fixed point, axis or plane.</source>
         <translation>Izcelsme ir ģeometrija, ko panelis nevar parādīt, piemēram, fiksēts punkts, ass vai plakne.</translation>
+    </message>
+    <message>
+        <source>Axis point</source>
+        <translation>Ass punkts</translation>
+    </message>
+    <message>
+        <source>Sphere center</source>
+        <translation>Sfēras centrs</translation>
+    </message>
+    <message>
+        <source>Torus center</source>
+        <translation>Tora centrs</translation>
+    </message>
+    <message>
+        <source>Face center</source>
+        <translation>Skaldnes centrs</translation>
+    </message>
+    <message>
+        <source>Circle center</source>
+        <translation>Apļa centrs</translation>
+    </message>
+    <message>
+        <source>Edge midpoint</source>
+        <translation>Malas viduspunkts</translation>
+    </message>
+    <message>
+        <source>Arc center</source>
+        <translation>Loka centrs</translation>
+    </message>
+    <message>
+        <source>Line start</source>
+        <translation>Līnijas sākums</translation>
     </message>
     <message>
         <source>%1 Limits</source>
@@ -19023,6 +19411,30 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>unknown</source>
         <translation>nezināms</translation>
+    </message>
+    <message>
+        <source>Pick a straight edge, axis or sketch line for the grain.</source>
+        <translation>Izvēlieties taisnu malu, asi vai skices līniju šķiedru virzienam.</translation>
+    </message>
+    <message>
+        <source>The grain runs along a straight edge, axis or sketch line: pick one.</source>
+        <translation>Šķiedras iet gar taisnu malu, asi vai skices līniju: izvēlieties vienu.</translation>
+    </message>
+    <message>
+        <source>Which way the wood grain of the picked bodies runs</source>
+        <translation>Uz kuru pusi iet izvēlēto ķermeņu koka šķiedras</translation>
+    </message>
+    <message>
+        <source>A Build panel&apos;s grain is set in its own panel</source>
+        <translation>Build paneļa šķiedru virzienu iestata paša paneļa iestatījumos</translation>
+    </message>
+    <message>
+        <source>Grain Direction</source>
+        <translation>Šķiedru virziens</translation>
+    </message>
+    <message>
+        <source>A straight edge, axis or sketch line the grain runs along</source>
+        <translation>Taisna mala, ass vai skices līnija, gar kuru iet šķiedras</translation>
     </message>
     <message>
         <source>Gives bodies, or a component&apos;s default, a material</source>
@@ -20323,6 +20735,18 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
         <translation>Izlaistas kopijas pēc skaitļa (2, 5): noklikšķiniet uz punktiem skatā</translation>
+    </message>
+    <message>
+        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
+        <translation>Nostiprināts komponents atkārtojas tikai gar savu profilu: atstājiet 2. virzienu tukšu.</translation>
+    </message>
+    <message>
+        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
+        <translation>Nostiprināts komponents atkārtojas pēc attāluma no viena līdz nākamajam: izvēlieties Atstarpes.</translation>
+    </message>
+    <message>
+        <source>Repeat Mounted Component</source>
+        <translation>Atkārtot nostiprināto komponentu</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -21903,6 +22327,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>Cutting Length</source>
         <translation>Griešanas garums (mm)</translation>
+    </message>
+    <message>
+        <source>Tip Diameter</source>
+        <translation>Gala diametrs</translation>
     </message>
     <message>
         <source>Bearing Diameter</source>
@@ -25733,6 +26161,10 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Sekcijas secībā: skiču līknes vai malu ķēdes, vai profili un sejas; punkti pirmais vai pēdējais</translation>
     </message>
     <message>
+        <source>Join the sections&apos; other ends, to untwist the loft</source>
+        <translation>Savienot griezumu otrus galus, lai atgrieztu bēniņus</translation>
+    </message>
+    <message>
         <source>Rails</source>
         <translation>Sliedes</translation>
     </message>
@@ -26441,8 +26873,8 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>Kā bēniņi atstāj sadaļu: bezmaksas, virziens, pieskāriens, gluda, perpendikulāra vai tip</translation>
     </message>
     <message>
-        <source>The face the section lies on, to leave at right angles; none: the section&apos;s own face or plane</source>
-        <translation>Seja, uz kuras atrodas sekcija, lai atstātu taisnā leņķī; neviens: sekcijas paša seja vai plakne</translation>
+        <source>The face to leave at right angles or to continue; none: the section&apos;s own face</source>
+        <translation>Virsma, no kuras iziet taisnā leņķī vai kuru turpina; nav: paša griezuma virsma</translation>
     </message>
     <message>
         <source>Takeoff Angle</source>
@@ -26801,8 +27233,8 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
         <translation>3D līkne, kas gludi savieno divu līkņu vai malu galus</translation>
     </message>
     <message>
-        <source>A sketch curve or a model edge, picked near the end to join</source>
-        <translation>Skices līkne vai modeļa mala, kas izvēlēta tuvu galam, lai savienotu</translation>
+        <source>A sketch curve, a model edge or a curve feature, picked near the end to join</source>
+        <translation>Skices līkne, modeļa mala vai līknes iezīme, izvēlēta tuvu savienojamajam galam</translation>
     </message>
     <message>
         <source>Continuity 1</source>
@@ -28644,6 +29076,14 @@ Pārbaudiet interneta savienojumu un vēlreiz atveriet pamācību.</translation>
     <message>
         <source>No other configuration row changes the ticked parts.</source>
         <translation>Neviena cita konfigurācijas rinda nemaina atzīmētās daļas.</translation>
+    </message>
+    <message>
+        <source>Reading the presets…</source>
+        <translation>Sākotnējo iestatījumu nolasīšana…</translation>
+    </message>
+    <message>
+        <source>Reading the configuration rows…</source>
+        <translation>Konfigurācijas rindu nolasīšana…</translation>
     </message>
     <message>
         <source>%1 is outside this design&apos;s project, so a link to it is not followed: changes to the file will not come in.</source>
@@ -30569,6 +31009,22 @@ Kopā turot, komponenti iegūst: %2</translation>
         <source>Not read</source>
         <translation>Nelasīts</translation>
     </message>
+    <message numerus="yes">
+        <source>%n setting(s)</source>
+        <translation>
+            <numerusform>%n iestatījums</numerusform>
+            <numerusform>%n iestatījumi</numerusform>
+            <numerusform>%n iestatījumu</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other setting(s)</source>
+        <translation>
+            <numerusform>vēl %n iestatījums</numerusform>
+            <numerusform>vēl %n iestatījumi</numerusform>
+            <numerusform>vēl %n iestatījumu</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Slicer settings (*.3mf *.json *.ini *.bbscfg *.bbsflmt *.zip *.orca_printer *.orca_filament);;All files (*)</source>
         <translation>Slicer iestatījumi (*.3mf *.json *.ini *.bbscfg *.bbsflmt *.zip *.orca_printer *.orca_filament);;Visi faili (*)</translation>
@@ -31242,12 +31698,28 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Koniskā līkne: noklikšķiniet uz pleca, kur satiekas gala tangenti.</translation>
     </message>
     <message>
-        <source>%1: click points; double-click or Enter finishes.</source>
-        <translation>%1: noklikšķiniet uz punktiem; dubultklikšķi vai Enter apdari.</translation>
-    </message>
-    <message>
         <source>%1: click points, or drag to set a point&apos;s tangent; double-click or Enter finishes; click the first point to close.</source>
         <translation>%1: noklikšķiniet uz punktiem vai velciet, lai iestatītu punkta tangens; dubultklikšķi vai Enter pabeigta; noklikšķinot uz pirmā punkta, lai aizvērtu.</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>Pakāpe</translation>
+    </message>
+    <message>
+        <source>%1: click control points; double-click or Enter finishes (Tab: Degree).</source>
+        <translation>%1: noklikšķiniet uz kontrolpunktiem; dubultklikšķis vai Enter pabeidz (Tab: Pakāpe).</translation>
+    </message>
+    <message>
+        <source>The degree is a whole number from 1 to 5; it stays %1.</source>
+        <translation>Pakāpe ir vesels skaitlis no 1 līdz 5; tā paliek %1.</translation>
+    </message>
+    <message>
+        <source>With %1 points the spline is of degree %2: degree %3 needs at least %4 points.</source>
+        <translation>Ar %1 punktiem splaina pakāpe ir %2: %3. pakāpei ir vajadzīgi vismaz %4 punkti.</translation>
+    </message>
+    <message>
+        <source>%1: made of degree %2, as degree %3 needs at least %4 points</source>
+        <translation>%1: izveidots ar %2. pakāpi, jo %3. pakāpei ir vajadzīgi vismaz %4 punkti</translation>
     </message>
     <message>
         <source>Point: click where it goes.</source>
@@ -33183,6 +33655,10 @@ Kopā turot, komponenti iegūst: %2</translation>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Mount</source>
+        <translation>Stiprināt</translation>
+    </message>
+    <message>
         <source>Sketch</source>
         <translation>Skice</translation>
     </message>
@@ -33787,6 +34263,13 @@ Kopā turot, komponenti iegūst: %2</translation>
     </message>
 </context>
 <context>
+    <name>SavedState</name>
+    <message>
+        <source>%1 is saved, but the window could not mark it as saved: %2</source>
+        <translation>%1 ir saglabāts, bet logs nevar atzīmēt to kā saglabāto: %2</translation>
+    </message>
+</context>
+<context>
     <name>Selection</name>
     <message>
         <source>%1 of %2</source>
@@ -33815,6 +34298,14 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Mount frame</source>
         <translation>Montāžas rāmis</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Teksts</translation>
+    </message>
+    <message>
+        <source>Text of %1</source>
+        <translation>%1 teksts</translation>
     </message>
     <message>
         <source>Origin</source>
@@ -38705,6 +39196,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Rokasgrāmata G-code %1</translation>
     </message>
     <message>
+        <source>pattern %1 (its operations stay)</source>
+        <translation>toolpath modelis %1 (tās operācijas tiek saglabātas)</translation>
+    </message>
+    <message>
         <source>points profile %1</source>
         <translation>Punktu profils %1</translation>
     </message>
@@ -38860,9 +39355,33 @@ Kopā turot, komponenti iegūst: %2</translation>
         <source>Paste %1</source>
         <translation>Pasta %1</translation>
     </message>
+    <message numerus="yes">
+        <source>Paste New %n Component(s)</source>
+        <translation>
+            <numerusform>Ielīmēt %n jaunu komponentu</numerusform>
+            <numerusform>Ielīmēt %n jaunus komponentus</numerusform>
+            <numerusform>Ielīmēt %n jaunus komponentus</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Paste %n Component(s)</source>
+        <translation>
+            <numerusform>Ielīmēt %n komponentu</numerusform>
+            <numerusform>Ielīmēt %n komponentus</numerusform>
+            <numerusform>Ielīmēt %n komponentus</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Could not copy: %1</source>
         <translation>Nevar kopēt: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design.</source>
+        <translation>
+            <numerusform>Nokopēts %n komponents: Ielīmēt to novieto atkal šajā modelī vai ievieto tā ķermeņus citā atvērtā modelī.</numerusform>
+            <numerusform>Nokopēti %n komponenti: Ielīmēt tos novieto atkal šajā modelī vai ievieto to ķermeņus citā atvērtā modelī.</numerusform>
+            <numerusform>Nokopēti %n komponenti: Ielīmēt tos novieto atkal šajā modelī vai ievieto to ķermeņus citā atvērtā modelī.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Copied 1 body: Paste puts it into this design or another open design.</source>
@@ -39052,6 +39571,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Release from Pattern</source>
         <translation>Atbrīvošanās no parauga</translation>
+    </message>
+    <message>
+        <source>Bring the Holes Along</source>
+        <translation>Pārnest caurumus līdzi</translation>
     </message>
     <message>
         <source>Show When…</source>
@@ -39576,6 +40099,14 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Pēc procesa…</translation>
     </message>
     <message>
+        <source>Sort by Tool</source>
+        <translation>Kārtot pēc griešanas instrumenta</translation>
+    </message>
+    <message>
+        <source>A lathe setup keeps its order</source>
+        <translation>Virpošanas operācijas saglabā sākotnējo kārtību</translation>
+    </message>
+    <message>
         <source>Update Tools from Crib…</source>
         <translation>Atjaunināt rīkus no Crib…</translation>
     </message>
@@ -39594,6 +40125,30 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Simulate from Raw Stock</source>
         <translation>Simulēt no Raw Stock</translation>
+    </message>
+    <message>
+        <source>Edit Pattern…</source>
+        <translation>Rediģēt rīkceļa rakstu…</translation>
+    </message>
+    <message>
+        <source>It is the pattern&apos;s only operation: Delete the pattern instead</source>
+        <translation>Šī ir vienīgā apstrādes darbība šablonā. Tā vietā izdzēsiet rakstu</translation>
+    </message>
+    <message>
+        <source>Only the pattern&apos;s first or last operation can leave it</source>
+        <translation>No modeļa var noņemt tikai pirmo vai pēdējo apstrādes darbību</translation>
+    </message>
+    <message>
+        <source>Remove from Pattern</source>
+        <translation>Noņemt no rīkjoslas raksta</translation>
+    </message>
+    <message>
+        <source>Add to New Pattern</source>
+        <translation>Pievienot jaunam rīkceļa šablonam</translation>
+    </message>
+    <message>
+        <source>A lathe setup has no patterns</source>
+        <translation>Instrumentu ceļa modeļi nav pieejami virpas iestatījumiem</translation>
     </message>
     <message>
         <source>It is the setup&apos;s first operation</source>
@@ -39819,6 +40374,22 @@ Kopā turot, komponenti iegūst: %2</translation>
         <source>Make Unselectable</source>
         <translation>Padarīt neatlasāmu</translation>
     </message>
+    <message numerus="yes">
+        <source>Ground %n Component(s)</source>
+        <translation>
+            <numerusform>Fiksēt %n komponentu</numerusform>
+            <numerusform>Fiksēt %n komponentus</numerusform>
+            <numerusform>Fiksēt %n komponentus</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Unground %n Component(s)</source>
+        <translation>
+            <numerusform>Atbrīvot %n komponentu</numerusform>
+            <numerusform>Atbrīvot %n komponentus</numerusform>
+            <numerusform>Atbrīvot %n komponentus</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Delete Components</source>
         <translation>Dzēst komponentus</translation>
@@ -39956,6 +40527,14 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Iestatījums saistītajā noformējumā, kuru nevar atvērt šeit</translation>
     </message>
     <message>
+        <source>1 linked component: its material is set in its linked design</source>
+        <translation>1 saistīts komponents: tā materiāls ir iestatīts tā saistītajā modelī</translation>
+    </message>
+    <message>
+        <source>%1 linked components: their materials are set in their linked designs</source>
+        <translation>saistīti komponenti: %1; to materiāli ir iestatīti to saistītajos modeļos</translation>
+    </message>
+    <message>
         <source>Assign to &amp;All</source>
         <translation>&amp;Piešķirt visiem</translation>
     </message>
@@ -40085,6 +40664,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Print orientation: %1</source>
         <translation>Drukas orientācija: %1</translation>
+    </message>
+    <message>
+        <source>Grain along a chosen direction</source>
+        <translation>Šķiedras gar izvēlētu virzienu</translation>
     </message>
     <message>
         <source>Appearance = %1</source>
@@ -40418,6 +41001,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <source>Preset: %1</source>
         <translation>Iepriekš iestatīts: %1</translation>
     </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Noklikšķiniet uz tā ar peles labo pogu un izvēlieties Pārnest caurumus līdzi.</translation>
+    </message>
     <message numerus="yes">
         <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
         <translation>
@@ -40493,6 +41080,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>%1: manual G-code, written as it is; neither simulated nor read back</source>
         <translation>%1: manuāls G-kods, uzrakstīts tāds, kāds tas ir; ne simulēts, ne nolasīts</translation>
+    </message>
+    <message>
+        <source>Suppressed: its operations are cut once, where they are</source>
+        <translation>Atspējots: apstrādes operācijas tiek palaistas vienreiz to sākotnējās pozīcijās</translation>
     </message>
     <message>
         <source>toolpath up to date</source>
@@ -42343,6 +42934,14 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Alumīnijs 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Misiņš C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Varš C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastmasa (POM, neilons, PE)</translation>
     </message>
@@ -43028,6 +43627,34 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Punktu atstatums no 0,02 mm, ne vairāk kā četri miljoni punktu. Vajag vairāk atmiņas.</translation>
     </message>
     <message>
+        <source>Stock Color</source>
+        <translation>Sagataves krāsa</translation>
+    </message>
+    <message>
+        <source>Comparison</source>
+        <translation>Salīdzinājums</translation>
+    </message>
+    <message>
+        <source>The stock against the part at every place: left, within the leftover stock, cut into the part</source>
+        <translation>Salīdziniet apstrādāto sagatavi ar modeli katrā punktā, lai parādītu lieko materiālu, materiālu atļaujas robežās un griezumus detaļā</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Biezums</translation>
+    </message>
+    <message>
+        <source>At the end, the material left over the part by its thickness</source>
+        <translation>Parādiet atlikušā materiāla biezumu uz gatavās daļas</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <translation>Vienkāršs</translation>
+    </message>
+    <message>
+        <source>The stock in one color</source>
+        <translation>Rādīt sagataves tukšu vienā krāsā</translation>
+    </message>
+    <message>
         <source>The tool tip in the work coordinates (mm)</source>
         <translation>Instrumenta gals darba koordinātās (mm)</translation>
     </message>
@@ -43064,6 +43691,54 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Mašīna:</translation>
     </message>
     <message>
+        <source> mm</source>
+        <translation> mm</translation>
+    </message>
+    <message>
+        <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
+        <translation>Paredzamais materiāla biezums, kas paliek uz detaļas, piemēram, pielaide, kas norādīta raupjai apstrādei</translation>
+    </message>
+    <message>
+        <source>How far from the leftover stock still counts as within it</source>
+        <translation>Pieļaujamā novirze no paredzamā atlikušā materiāla biezuma</translation>
+    </message>
+    <message>
+        <source>Leftover Stock:</source>
+        <translation>Apstrādes uzlaide:</translation>
+    </message>
+    <message>
+        <source>Tolerance:</source>
+        <translation>Pielaide:</translation>
+    </message>
+    <message>
+        <source>Stock to Model</source>
+        <translation>Attālums no sagataves līdz modelim</translation>
+    </message>
+    <message>
+        <source>Point at the stock: the shortest distance from there to the part (- cut into it)</source>
+        <translation>Norādiet uz sagataves tukšumu, lai izmērītu īsāko attālumu līdz detaļai. Negatīvā vērtība norāda uz griezumu detaļā</translation>
+    </message>
+    <message>
+        <source>point at the stock</source>
+        <translation>Punkts pie sagataves tukšā</translation>
+    </message>
+    <message>
+        <source>Frame Worst Leftover</source>
+        <translation>Pietuvināt līdz lielākajam materiāla pārpalikumam</translation>
+    </message>
+    <message>
+        <source>Show the place with the most material left over the leftover stock</source>
+        <translation>Parādiet, kur atlikušais materiāls visvairāk pārsniedz apstrādes pieļaujamo daudzumu</translation>
+    </message>
+    <message>
+        <source>Frame Worst Gouge</source>
+        <translation>Pietuvināt līdz dziļākajam nevēlamajam griezumam</translation>
+    </message>
+    <message>
+        <source>Show the place cut deepest into the part</source>
+        <translation>Rādīt dziļāko griezumu gatavajā daļā</translation>
+    </message>
+    <message>
         <source>Simulate: %1</source>
         <translation>Simulēt: %1</translation>
     </message>
@@ -43082,6 +43757,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>The problems the simulation found: choose one to go there</source>
         <translation>Problēmas, kas tika atrastas simulācijā: izvēlieties vienu, lai tur dotos</translation>
+    </message>
+    <message>
+        <source>✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine&apos;s limits.</source>
+        <translation>✓ Nav problēmu: nav iegriezumu gatavajā detaļā, nav strauju kustību sagatavē, turētājs un vārpsta ir brīvi no sagataves, un tiek ievērotas mašīnas robežas.</translation>
     </message>
     <message>
         <source>Not shown yet for lathe setups</source>
@@ -43106,6 +43785,14 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>cut into the part</source>
         <translation>Izgriezt daļā</translation>
+    </message>
+    <message>
+        <source>(the operations&apos; Stock to Leave)</source>
+        <translation>(apstrādes pieļaujamais lielums, kas norādīts operācijām)</translation>
+    </message>
+    <message>
+        <source>(the operations leave different stock: type what you expect)</source>
+        <translation>(operācijām ir dažādas apstrādes pielaides: ievadiet paredzamo vērtību)</translation>
     </message>
 </context>
 <context>
@@ -44731,6 +45418,14 @@ Klikšķis: %2</translation>
     <message>
         <source>Shows or hides %1</source>
         <translation>Parāda vai slēpj %1</translation>
+    </message>
+    <message>
+        <source>Make Default</source>
+        <translation>Padarīt par noklusēto</translation>
+    </message>
+    <message>
+        <source>Back to Built-in Default</source>
+        <translation>Rūpnīcas noklusējuma atjaunošana</translation>
     </message>
     <message numerus="yes">
         <source>and %n more</source>
@@ -48044,6 +48739,10 @@ Klikšķis: %2</translation>
         <translation>Importa detaļas</translation>
     </message>
     <message>
+        <source>Details</source>
+        <translation>Sīkāka informācija</translation>
+    </message>
+    <message>
         <source>&amp;Copy</source>
         <translation>&amp;Kopēt</translation>
     </message>
@@ -50070,6 +50769,11 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Komanda</translation>
     </message>
     <message>
+        <source>Component</source>
+        <comment>selection card: the selected components&apos; row</comment>
+        <translation>Komponents</translation>
+    </message>
+    <message>
         <source>the design is open read-only</source>
         <translation>Noformējums ir atvērts tikai lasīšanai</translation>
     </message>
@@ -51264,8 +51968,8 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>X un Y: pārbaudiet vērtības.</translation>
     </message>
     <message>
-        <source>A decal goes on a planar, cylindrical or conical face.</source>
-        <translation>Decal iet uz plakana, cilindriska vai koniska sejas.</translation>
+        <source>A decal goes on a planar, cylindrical or conical face, or one that unrolls flat.</source>
+        <translation>Uzlīmi novieto uz plakanas, cilindriskas vai konusveida sejas vai uz tādas, kas izklājas plaknē.</translation>
     </message>
     <message>
         <source>Select a face.</source>
@@ -52967,6 +53671,30 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Izvēlieties, ko sagriezt: sejas, skiču profili, malas vai skiču līknes.</translation>
     </message>
     <message>
+        <source>Dwelling Period</source>
+        <translation>Aiztures laiks</translation>
+    </message>
+    <message>
+        <source>Pecking Depth Reduction</source>
+        <translation>Urbšanas soļa dziļuma samazinājums</translation>
+    </message>
+    <message>
+        <source>Minimum Pecking Depth</source>
+        <translation>Minimālais urbšanas soļa dziļums</translation>
+    </message>
+    <message>
+        <source>Break-Through Depth</source>
+        <translation>Caururbšanas dziļums</translation>
+    </message>
+    <message>
+        <source>Minimum Diameter</source>
+        <translation>Minimālais diametrs</translation>
+    </message>
+    <message>
+        <source>Maximum Diameter</source>
+        <translation>Maksimālais diametrs</translation>
+    </message>
+    <message>
         <source>Top</source>
         <translation>Augšā</translation>
     </message>
@@ -52997,6 +53725,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>Retract Height</source>
         <translation>Ievilkt augstumu</translation>
+    </message>
+    <message>
+        <source>Feed Height</source>
+        <translation>Padeves augstums</translation>
     </message>
     <message>
         <source>Spindle Speed (rpm)</source>
@@ -53199,6 +53931,14 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Alumīnijs 7075</translation>
     </message>
     <message>
+        <source>Brass C360</source>
+        <translation>Misiņš C360</translation>
+    </message>
+    <message>
+        <source>Copper C110</source>
+        <translation>Varš C110</translation>
+    </message>
+    <message>
         <source>Plastic (POM, nylon, PE)</source>
         <translation>Plastmasa (POM, neilons, PE)</translation>
     </message>
@@ -53281,6 +54021,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>Auto: the clearance height</source>
         <translation>Auto: klīrenss augstums</translation>
+    </message>
+    <message>
+        <source>Auto: the retract height</source>
+        <translation>Automātiski: instrumenta ievilkšanas augstums</translation>
     </message>
     <message>
         <source>Auto: the depth of the picks</source>
@@ -53435,6 +54179,22 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>G30 bloks</translation>
     </message>
     <message>
+        <source>Before the first tool change, like G53 G0 Z0; empty: the safe height</source>
+        <translation>Pirms pirmās instrumenta nomaiņas, piemēram, G53 G0 Z0. Atstājiet tukšu, lai izmantotu drošo augstumu</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Atspējots</translation>
+    </message>
+    <message>
+        <source>No move before the first tool change, not even to the safe height</source>
+        <translation>Nav kustības pirms pirmās instrumenta maiņas, pat ne līdz drošajam augstumam</translation>
+    </message>
+    <message>
+        <source>First move up</source>
+        <translation>Sākotnējā augšupējā kustība</translation>
+    </message>
+    <message>
         <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
         <translation>Izmaiņu līnijas, ko veic kontroliera mainītājs: {tool}, {name}</translation>
     </message>
@@ -53453,6 +54213,22 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>Next tool</source>
         <translation>Nākamais rīks</translation>
+    </message>
+    <message>
+        <source>The tool length offset after a change: {tool}, {length}, {clearance}</source>
+        <translation>Instrumenta garuma korekcija pēc maiņas: {tool}, {length}, {clearance}</translation>
+    </message>
+    <message>
+        <source>Tool length offset</source>
+        <translation>Instrumenta garuma korekcija</translation>
+    </message>
+    <message>
+        <source>{clearance} in millimeters; the first tool goes across at it. Empty: none</source>
+        <translation>{clearance} milimetros; pirmais instruments šķērso šajā augstumā. Tukšs: nav</translation>
+    </message>
+    <message>
+        <source>Length offset height</source>
+        <translation>Garuma korekcijas augstums</translation>
     </message>
     <message>
         <source>None</source>
@@ -53705,6 +54481,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
         <translation>Ieraksts ir kopija: MitCad atjauninājumi nemaina to, ko tas raksta. Vērtības iekavās tiek aizpildītas programmas rakstīšanas laikā; rinda iekavās ir komentārs.</translation>
+    </message>
+    <message>
+        <source>Type the length offset height as a number in millimeters.</source>
+        <translation>Ierakstiet garuma korekcijas augstumu kā skaitli milimetros.</translation>
     </message>
     <message>
         <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
@@ -54133,12 +54913,52 @@ Nosaukums:</translation>
         <translation>Bloks %1</translation>
     </message>
     <message>
-        <source>G-code of your own between the operations, such as pulling the bar after parting off</source>
-        <translation>Jūsu pašu G-kods starp operācijām, piemēram, stieņa vilkšana pēc atdalīšanas</translation>
+        <source>G-code of your own between operations: a stop to move a clamp, a bar pull on a lathe</source>
+        <translation>Ievietojiet pielāgotu G-code starp operācijām, piemēram, apstāšanās, lai pārvietotu skavu vai stieņa vilkšanu virpā</translation>
     </message>
     <message>
-        <source>Manual code: not simulated, not read back. Before it the program stops the coolant and the spindle and takes the tool to its change position; after it the program sets the modes, the work offset, the next tool and its spindle again.</source>
-        <translation>Manuālais kods: nav simulēts, nav nolasīts atpakaļ.Pirms tam programma aptur dzesēšanas šķidrumu un vārpstu un pārvieto instrumentu uz mainīgo pozīciju; pēc tam programma atkal iestata režīmus, darba ofsetu, nākamo instrumentu un tā vārpstu.</translation>
+        <source>Manual code: not simulated, not read back. Before it the program stops the coolant and the spindle and takes the tool clear (to its change position on a lathe, to the safe height on a mill); after it the program sets the modes, the work offset, the next tool and its spindle again.</source>
+        <translation>Manuālais kods netiek simulēts un nolasīts atpakaļ. Pirms šī bloka programma aptur dzesēšanas šķidrumu un vārpstu un ievelk instrumentu līdz maiņas pozīcijai virpā vai drošam augstumam frēzmašīnā. Pēc bloka tā atkal iestata režīmus, darba ofsetu, nākamo instrumentu un vārpsta.</translation>
+    </message>
+    <message>
+        <source>Where the tool lifts between cuts (rapids end here without a Feed Height); empty: just above the top</source>
+        <translation>Augstums, līdz kuram instruments ievelkas starp griezumiem. Ātrās kustības šeit beidzas, ja padeves augstums nav iestatīts. Atstājiet tukšu, lai ievilktu tieši virs augšējās virsmas</translation>
+    </message>
+    <message>
+        <source>Rapids end here, then the tool feeds; between the top and the Retract Height; empty: Retract Height</source>
+        <translation>Augstums, kur ātra kustība beidzas un instruments sāk barot. Iestatiet to starp augšējo virsmu un ievilkšanas augstumu. Atstājiet tukšu, lai izmantotu ievilkšanu augstums</translation>
+    </message>
+    <message>
+        <source>Cycle Type</source>
+        <translation>Cikla veids</translation>
+    </message>
+    <message>
+        <source>Auto: spot drill spots; others by depth: 1 x dia. in one go, 4 x chip breaking, deeper full retract</source>
+        <translation>Citi urbji izmanto vienu gājienu līdz 1 diametra dziļumam, skaidu laušanu līdz 4 diametru dziļumam un pilnīgu ievilkšanos dziļāku caurumu urbšanai. Automātiski: punktveida urbjmašīna veic punktu urbšanu.</translation>
+    </message>
+    <message>
+        <source>Seconds at the bottom of each hole (G82); needed for Counterboring</source>
+        <translation>Pauze katra urbuma apakšā sekundēs (G82). Nepieciešams, lai veiktu preturbšanu</translation>
+    </message>
+    <message>
+        <source>Each peck after the first this much shorter; the pecks are then written as moves, not as a cycle</source>
+        <translation>Saīsināt katru urbšanas soli pēc pirmā par šo daudzumu. Programma raksta atsevišķas kustības, nevis konservētu ciklu</translation>
+    </message>
+    <message>
+        <source>The reduced pecks never get shorter than this</source>
+        <translation>Katra urbšanas pakāpes dziļums nedrīkst būt mazāks par šo vērtību</translation>
+    </message>
+    <message>
+        <source>Drill Tip Through Bottom</source>
+        <translation>Izvadīt urbja galu caur atveres dibenu</translation>
+    </message>
+    <message>
+        <source>Goes deeper by the drill&apos;s point length, so the full diameter comes through the bottom</source>
+        <translation>Pievienot garumu urbja uzgali, lai pilns diametrs iet caur apakšā</translation>
+    </message>
+    <message>
+        <source>How much further below the bottom the full diameter goes</source>
+        <translation>Papildu attālums, kurā pilnais urbja diametrs sniedzas ārpus apakšas</translation>
     </message>
     <message>
         <source>This setup cannot be machined yet: %1</source>
@@ -54251,6 +55071,46 @@ Nosaukums:</translation>
     <message>
         <source>On the main spindle after the sub-spindle&apos;s operations: Generate refuses it.</source>
         <translation>Uz galvenās vārpstas pēc apakšvārpstas operācijām: Ģenerēt to atsakās.</translation>
+    </message>
+    <message>
+        <source>Selection Mode</source>
+        <translation>Atlases režīms</translation>
+    </message>
+    <message>
+        <source>Selected Holes: the picks; Same Diameter: as wide as a picked hole; Diameter Range: Min to Max</source>
+        <translation>Atlasītie caurumi: izmantojiet atlasi. Vienāds diametrs: izmantojiet izvēlētā cauruma diametru. Diametra diapazons: izmantoiet minimālo un maksimālo</translation>
+    </message>
+    <message>
+        <source>The smallest hole taken (its narrowest step); empty: no smallest</source>
+        <translation>Minimālais cauruma diametrs, mērot šaurākajā solī. Atstājiet tukšu, ja nav zemākās robežas</translation>
+    </message>
+    <message>
+        <source>The largest hole taken (its narrowest step); empty: no largest</source>
+        <translation>Maksimālais cauruma diametrs, mērot šaurākajā solī. Atstājiet tukšu, ja nav augšējās robežas</translation>
+    </message>
+    <message>
+        <source>Only Same Hole Depth</source>
+        <translation>Tikai pats caurums dziļums</translation>
+    </message>
+    <message>
+        <source>Only holes as deep as a picked one</source>
+        <translation>Tikai caurumi tik dziļi, kā izvēlēts viens</translation>
+    </message>
+    <message>
+        <source>Only Same Z Top Height</source>
+        <translation>Match top Z augstums tikai</translation>
+    </message>
+    <message>
+        <source>Only holes whose top is level with a picked one&apos;s</source>
+        <translation>Tikai caurumi ar tādu pašu augšējo augstumu kā izvēlētais caurums</translation>
+    </message>
+    <message>
+        <source>Include Partial Holes</source>
+        <translation>Iekļaut daļējus caurumus</translation>
+    </message>
+    <message>
+        <source>Also holes cut open at an edge (not a whole circle)</source>
+        <translation>Ietver caurumus, kas atvērti malā, kuras apļveida šķērsgriezums ir nepilnīgs</translation>
     </message>
     <message>
         <source>Stock Contours</source>
@@ -54427,10 +55287,6 @@ Nosaukums:</translation>
     <message>
         <source>Where the tool travels between cuts; empty: the setup&apos;s safe height</source>
         <translation>Kur instruments pārvietojas starp griezumiem; tukšs: uzstādīšanas drošais augstums</translation>
-    </message>
-    <message>
-        <source>Where rapids end before a cut; empty: a little above the top</source>
-        <translation>Kur krāces beidzas pirms griešanas; tukšs: nedaudz virs augšas</translation>
     </message>
     <message>
         <source>Feeds and speeds</source>
@@ -54733,16 +55589,8 @@ Nosaukums:</translation>
         <translation>Vairākas kabatas sagriež līmeni pa līmenim; off: katra kabata līdz apakšai pirms nākamā</translation>
     </message>
     <message>
-        <source>Peck Drilling</source>
-        <translation>Peck Urbšanas iekārtas</translation>
-    </message>
-    <message>
         <source>Drilling</source>
         <translation>Urbšana</translation>
-    </message>
-    <message>
-        <source>Back out to clear the chips after each step down</source>
-        <translation>Atpakaļ ārā, lai notīrītu mikroshēmas pēc katra soļa uz leju</translation>
     </message>
     <message>
         <source>Canned Cycle</source>
@@ -55139,6 +55987,82 @@ Nosaukums:</translation>
     <message>
         <source>The toolpaths changed: Simulate again to play them.</source>
         <translation>Rīkceļi ir mainījušies: simulēt vēlreiz, lai atskaņotu tos.</translation>
+    </message>
+    <message>
+        <source>more than the leftover left</source>
+        <translation>Vairāk materiāla nekā apstrādes piemaksa</translation>
+    </message>
+    <message>
+        <source>within the leftover</source>
+        <translation>apstrādes piemaksas robežās</translation>
+    </message>
+    <message>
+        <source>less left than the leftover</source>
+        <translation>Mazāk materiāla nekā apstrādes pieļaujamais daudzums</translation>
+    </message>
+    <message>
+        <source>cut into the part</source>
+        <translation>Izgriezt daļā</translation>
+    </message>
+    <message>
+        <source>not judged (under an overhang)</source>
+        <translation>nenovērtēts (zem pārkares)</translation>
+    </message>
+    <message>
+        <source>point at the stock</source>
+        <translation>Punkts pie sagataves tukšā</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>nav materiāla</translation>
+    </message>
+    <message>
+        <source>more than %1</source>
+        <translation>vairāk nekā %1</translation>
+    </message>
+    <message>
+        <source>-%1 (cut into the part)</source>
+        <translation>-%1 (sagriezts gatavajā daļā)</translation>
+    </message>
+    <message>
+        <source>+%1</source>
+        <translation>+%1</translation>
+    </message>
+    <message>
+        <source>Compared with the part, Leftover Stock %1 ± %2:</source>
+        <translation>Salīdzinot ar gatavo daļu, apstrādes piemaksa %1 ± %2:</translation>
+    </message>
+    <message>
+        <source>more than %1 left in places.</source>
+        <translation>Dažās vietās paliek vairāk nekā %1 materiālu.</translation>
+    </message>
+    <message>
+        <source>up to %1 left.</source>
+        <translation>līdz %1 materiāla paliekām.</translation>
+    </message>
+    <message>
+        <source>nothing more than the leftover left.</source>
+        <translation>nekāds materiāls nepaliek ārpus apstrādes piemaksas.</translation>
+    </message>
+    <message>
+        <source>No cut into the part.</source>
+        <translation>Gatavajā daļā nav griezumu.</translation>
+    </message>
+    <message>
+        <source>Less left than the leftover in places: down to %1.</source>
+        <translation>Dažās jomās ir mazāk materiāla nekā apstrādes pabalsts: tik maz kā %1.</translation>
+    </message>
+    <message>
+        <source>%1 mm² under overhangs not judged.</source>
+        <translation>%1 mm² zem pārkarēm netika novērtēti.</translation>
+    </message>
+    <message>
+        <source>Accuracy ±%1.</source>
+        <translation>Precizitāte ± %1.</translation>
+    </message>
+    <message>
+        <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
+        <translation>Simulētā tukšā izšķirtspēja ir pārāk zema šai pielaidei. Atlasiet Display ▸ Blank Detail ▸ Fine un palaidiet simulāciju vēlreiz.</translation>
     </message>
     <message>
         <source>Add a setup on a router first: New Setup with a milling machine.</source>
@@ -58007,6 +58931,14 @@ Ievieto saglabāto modeli.</translation>
         <translation>Leņķis ir no 0,5° līdz 90°.</translation>
     </message>
     <message>
+        <source>Send Details</source>
+        <translation>Sūtīšanas informācija</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Brīdinājumi</translation>
+    </message>
+    <message>
         <source>3D Print</source>
         <translation>3D drukāšana</translation>
     </message>
@@ -59300,6 +60232,131 @@ Vienmēr izdzēst visas izmaiņas? Šīs izmaiņas tiks zaudētas.</translation>
         <source>%1 has a high-resolution texture at %2 on the internet (%3 to download). MitCad keeps it on this computer and in the design. Fetch it? This allows texture sources on the internet; Preferences, Textures changes this later.</source>
         <translation>%1 ir augstas izšķirtspējas tekstūra %2 internetā (%3 lejupielādei). MitCad glabā to šajā datorā un modelī. Vai ielādēt? Tas atļauj tekstūru avotus internetā; Iestatījumi, Tekstūras to vēlāk maina.</translation>
     </message>
+    <message>
+        <source>Select operations of a milling setup in the Browser (none in a pattern), then New Pattern.</source>
+        <translation>Pārlūkprogrammā atlasiet frēzēšanas operācijas, kas atrodas ārpus jebkura instrumenta ceļa modeļa, un pēc tam atlasiet Jauns modelis.</translation>
+    </message>
+    <message>
+        <source>%1: give a whole number of copies, 1 or more.</source>
+        <translation>%1: dod veselu skaitu kopiju, 1 vai vairāk.</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
+        <translation>%1: ievadiet pozitīvu attālumu vai atstājiet tukšu, lai izmantotu tukšo dimensiju plus 10 mm.</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>Daudzums</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Attālums starp kopijām</translation>
+    </message>
+    <message>
+        <source>Quantity 2</source>
+        <translation>Daudzums 2</translation>
+    </message>
+    <message>
+        <source>Spacing 2</source>
+        <translation>Atstarpe 2</translation>
+    </message>
+    <message>
+        <source>New Pattern</source>
+        <translation>Jauns rīkceļa raksts</translation>
+    </message>
+    <message>
+        <source>Cuts operations again at more places: several parts from one program</source>
+        <translation>Atkārtojiet apstrādes darbības vairākās pozīcijās, lai izgatavotu vairākas detaļas ar vienu programmu</translation>
+    </message>
+    <message>
+        <source>Operations outside the pattern cut the first part only.</source>
+        <translation>Darbības ārpus toolpath modelis mašīna tikai pirmo daļu.</translation>
+    </message>
+    <message>
+        <source>Empty: Pattern</source>
+        <translation>Noklusējuma nosaukums: Pattern</translation>
+    </message>
+    <message>
+        <source>Direction 1</source>
+        <translation>1. virziens</translation>
+    </message>
+    <message>
+        <source>Along the setup&apos;s work X or Y</source>
+        <translation>Gar darba koordinātu sistēmas X vai Y asi</translation>
+    </message>
+    <message>
+        <source>How many copies along it, the operations where they are counted as the first</source>
+        <translation>Kopiju skaits šajā virzienā. Sākotnējās apstrādes operācijas tiek uzskatītas par pirmo kopiju</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
+        <translation>Attālums starp kopijām. Atstājiet tukšu, lai izmantotu tukšo dimensiju gar šo asi plus 10 mm</translation>
+    </message>
+    <message>
+        <source>Second Direction</source>
+        <translation>Otrais virziens</translation>
+    </message>
+    <message>
+        <source>Copies along a second direction too: a grid of parts</source>
+        <translation>Atkārtojiet otrajā virzienā, lai izveidotu detaļu režģi</translation>
+    </message>
+    <message>
+        <source>Direction 2</source>
+        <translation>2. virziens</translation>
+    </message>
+    <message>
+        <source>Operation Order</source>
+        <translation>Apstrādes operāciju secība</translation>
+    </message>
+    <message>
+        <source>By operation: each on all copies, then the next; Preserve: copy by copy; By tool: grouped by tool</source>
+        <translation>Pēc darbības: veikt katru darbību ar visām kopijām pirms nākamās darbības. Saglabāt secību: apstrādāt katru kopiju pēc kārtas. Pēc rīka: grupēt pēc griešanas rīka</translation>
+    </message>
+    <message>
+        <source>Skipped Copies</source>
+        <translation>Izlaistas kopijas</translation>
+    </message>
+    <message>
+        <source>Copies not cut, by number (like 3, 5): numbered along Direction 1, row by row along Direction 2</source>
+        <translation>Izlaižamo kopiju skaits, piemēram, 3, 5 Kopijas tiek numurētas pa 1. virzienu, rindas pēc rindas pa 2. virziena</translation>
+    </message>
+    <message>
+        <source>Work Offset per Copy</source>
+        <translation>Darba koordinātu nobīde uz vienu kopiju</translation>
+    </message>
+    <message>
+        <source>Each copy in its own work offset (G55, G56 …) with the first copy&apos;s coordinates</source>
+        <translation>Izmantot atsevišķu darba nobīdi katrai kopijai (G55, G56…) un saglabāt pirmās kopijas koordinātas</translation>
+    </message>
+    <message>
+        <source>Copies the selected components for a Paste in this design or another open one</source>
+        <translation>Kopē atlasītos komponentus, lai tos ielīmētu šajā modelī vai citā atvērtā modelī</translation>
+    </message>
+    <message>
+        <source>Assigns a material to the selected components&apos; bodies</source>
+        <translation>Piešķir materiālu atlasīto komponentu ķermeņiem</translation>
+    </message>
+    <message>
+        <source>Ground</source>
+        <comment>assembly: fix an occurrence in place</comment>
+        <translation>Fiksēt</translation>
+    </message>
+    <message>
+        <source>Fixes the selected components in place</source>
+        <translation>Fiksē atlasītos komponentus to vietā</translation>
+    </message>
+    <message>
+        <source>Unground</source>
+        <translation>Atbrīvot</translation>
+    </message>
+    <message>
+        <source>Lets the selected components move again</source>
+        <translation>Ļauj atlasītajiem komponentiem atkal kustēties</translation>
+    </message>
+    <message>
+        <source>Whether the view picks the selected components; off, it passes them by</source>
+        <translation>Vai skats atlasa atlasītos komponentus; ja izslēgts, tas tiem iet garām</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -59646,6 +60703,30 @@ Vienmēr izdzēst visas izmaiņas? Šīs izmaiņas tiks zaudētas.</translation>
     <message>
         <source>Choose Bodies… lets you pick which bodies get it.</source>
         <translation>Izvēlēties ķermeņi... ļauj jums izvēlēties, kuras struktūras saņem to.</translation>
+    </message>
+    <message>
+        <source>The bodies of the selected components are made of different materials.</source>
+        <translation>Atlasīto komponentu ķermeņi ir izgatavoti no dažādiem materiāliem.</translation>
+    </message>
+    <message>
+        <source>A material binding drives bodies of the selected components.</source>
+        <translation>Materiāla saistījums vada atlasīto komponentu ķermeņus.</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 – %2</translation>
+    </message>
+    <message>
+        <source>1 more</source>
+        <translation>vēl 1</translation>
+    </message>
+    <message>
+        <source>%1 more</source>
+        <translation>vēl %1</translation>
+    </message>
+    <message>
+        <source>Bodies: %1.</source>
+        <translation>Ķermeņi: %1.</translation>
     </message>
 </context>
 <context>
@@ -60133,6 +61214,14 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     <message>
         <source>(put right)</source>
         <translation>(novietot pa labi)</translation>
+    </message>
+    <message>
+        <source>Details…</source>
+        <translation>Sīkāka informācija…</translation>
+    </message>
+    <message>
+        <source>Click to see the details.</source>
+        <translation>Noklikšķiniet, lai skatītu sīkāku informāciju.</translation>
     </message>
     <message>
         <source>Click to select the feature.</source>
@@ -63915,6 +65004,33 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::ReleaseNotesWindow</name>
+    <message>
+        <source>Release Notes Since %1</source>
+        <translation>Laidienu piezīmes kopš %1</translation>
+    </message>
+    <message>
+        <source>MitCad %1</source>
+        <translation>MitCad %1</translation>
+    </message>
+    <message>
+        <source>Released %1</source>
+        <translation>Izdots %1</translation>
+    </message>
+    <message>
+        <source>Release page</source>
+        <translation>Laidiena lapa</translation>
+    </message>
+    <message>
+        <source>No notes were written for this release.</source>
+        <translation>Šim laidienam piezīmes nav rakstītas.</translation>
+    </message>
+    <message>
+        <source>Older releases are on the releases page</source>
+        <translation>Vecāki laidieni ir laidienu lapā</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::RemoteController</name>
     <message>
         <source>Sync</source>
@@ -65946,6 +67062,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
             <numerusform>Atsaucēm nav atbilstības (skaits: %n). To darbības ir atzīmētas kā bojātas, kamēr tām nepiešķir jaunu ģeometriju.</numerusform>
             <numerusform>Atsaucēm nav atbilstības (skaits: %n). To darbības ir atzīmētas kā bojātas, kamēr tām nepiešķir jaunu ģeometriju.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: OK asks for the face it lies on and its mount holes, then replaces it and cuts its holes again.</source>
+        <translation>%1 nav stiprināšanas iestatījumu: Labi pieprasa virsmu, uz kuras tas atrodas, un tā stiprinājuma caurumus, pēc tam to aizvieto un atkal izgriež tā caurumus.</translation>
     </message>
 </context>
 <context>
@@ -69557,8 +70677,8 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Piezīmes pa&amp;r laidienu</translation>
     </message>
     <message>
-        <source>Opens the release&apos;s page</source>
-        <translation>Atver izlaiduma lapu</translation>
+        <source>Shows what changed in the releases since this version</source>
+        <translation>Rāda, kas mainījies laidienos kopš šīs versijas</translation>
     </message>
     <message>
         <source>&amp;Install</source>
@@ -70560,6 +71680,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Rīkjosla, konteksts, navigācijas josla un saraksti Skatīt › Vizuālā stila izvēlnes no A līdz Z</translation>
     </message>
     <message>
+        <source>&amp;Hold Ctrl to hide the preview</source>
+        <translation>&amp;Turiet nospiestu Ctrl, lai paslēptu priekšskatījumu</translation>
+    </message>
+    <message>
+        <source>In a command, Ctrl held alone hides the preview until Ctrl is released</source>
+        <translation>Komandā vien turēts Ctrl paslēpj priekšskatījumu, līdz Ctrl tiek atlaists</translation>
+    </message>
+    <message>
         <source>Show the v&amp;ersion in the view</source>
         <translation>Rādīt v&amp;ersiju skatā</translation>
     </message>
@@ -70874,6 +72002,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Projected geometry follows its source when the design changes</source>
         <translation>Projektētā ģeometrija seko tās avotam, kad dizains mainās</translation>
+    </message>
+    <message>
+        <source>Add constra&amp;ints while drawing</source>
+        <translation>Pievienot ierobež&amp;ojumus zīmējot</translation>
+    </message>
+    <message>
+        <source>Drawing tools add the constraints that their snaps and inferences show</source>
+        <translation>Zīmēšanas rīki pievieno ierobežojumus, ko rāda to piesaistes un secinājumi</translation>
     </message>
     <message>
         <source>Assembly</source>
@@ -71622,6 +72758,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Shows a pen as the 3D view&apos;s pointer while a sketch is edited; off, the arrow</source>
         <translation>Rāda pildspalvu kā 3D skata rādītāju, kamēr tiek rediģēta skice; izslēgts, bultiņa</translation>
+    </message>
+    <message>
+        <source>Sketch precision cross</source>
+        <translation>Skices precizitātes krusts</translation>
+    </message>
+    <message>
+        <source>Shows a precision cross as the pointer of a running sketch tool; off, the arrow</source>
+        <translation>Rāda precizitātes krustu kā darbojoša skices rīka rādītāju; izslēgts: bultiņa</translation>
     </message>
     <message>
         <source>Al&amp;ways show corners in drawings</source>
@@ -73052,6 +74196,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 vēlas ievietot shēmas plates %2.</translation>
     </message>
     <message>
+        <source>%1 wants to import %2 into the design.</source>
+        <translation>%1 vēlas importēt %2 modelī.</translation>
+    </message>
+    <message>
         <source>%1 wants to make a new design beside this one.</source>
         <translation>%1 vēlas izveidot jaunu dizainu blakus šim vienam.</translation>
     </message>
@@ -74241,6 +75389,130 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <source>Start</source>
         <translation>Sākums</translation>
     </message>
+    <message>
+        <source> and </source>
+        <translation> un </translation>
+    </message>
+    <message>
+        <source>No holes found</source>
+        <translation>Nav atrasti caurumi</translation>
+    </message>
+    <message>
+        <source>No more holes found: %1 picked, %2</source>
+        <translation>Nav atrasti vairāk caurumi: %1 izvēlēti, %2</translation>
+    </message>
+    <message>
+        <source>1 hole</source>
+        <translation>1 caurums</translation>
+    </message>
+    <message>
+        <source>%1 holes</source>
+        <translation>%1 caurumi</translation>
+    </message>
+    <message>
+        <source>%1 found: %2</source>
+        <translation>%1 atrasts: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2 picked, %3 found, %4</source>
+        <translation>%1: %2 izvēlēts, %3 atrasts, %4</translation>
+    </message>
+    <message>
+        <source>%1 × %2 copies</source>
+        <translation>%1 × %2 kopijas</translation>
+    </message>
+    <message>
+        <source>%1 along %2 and %3 along %4</source>
+        <translation>%1 virzienā %2 un %3 virzienā%4</translation>
+    </message>
+    <message>
+        <source>1 copy</source>
+        <translation>1 kopija</translation>
+    </message>
+    <message>
+        <source>%1 copies</source>
+        <translation>%1 eksemplāri</translation>
+    </message>
+    <message>
+        <source>%1 apart along %2</source>
+        <translation>atstarpe %1 virzienā %2</translation>
+    </message>
+    <message>
+        <source>preserve order</source>
+        <translation>saglabāt kārtību</translation>
+    </message>
+    <message>
+        <source>order by tool</source>
+        <translation>Kārtot pēc griešanas instrumenta</translation>
+    </message>
+    <message>
+        <source>order by operation</source>
+        <translation>Kārtot pēc apstrādes darbības</translation>
+    </message>
+    <message>
+        <source>copy %1 skipped</source>
+        <translation>copy %1 izlaists</translation>
+    </message>
+    <message>
+        <source>copies %1 skipped</source>
+        <translation>%1 kopijas izlaistas</translation>
+    </message>
+    <message>
+        <source>a work offset each</source>
+        <translation>atsevišķs darba koordinātu nobīde katrai kopijai</translation>
+    </message>
+    <message>
+        <source>Skipped Copies: give copy numbers, like 3, 5 (copy 1 is the operations where they are).</source>
+        <translation>Enter izlaižamo kopiju skaits, piemēram, 3, 5. Kopija 1 attēlo operācijas to sākotnējā atrašanās vietā.</translation>
+    </message>
+    <message>
+        <source>1 tool change</source>
+        <translation>1 instrumenta maiņa</translation>
+    </message>
+    <message>
+        <source>%1 tool changes</source>
+        <translation>%1 instrumentu maiņas</translation>
+    </message>
+    <message>
+        <source>Sorted by tool: %1, was %2.</source>
+        <translation>Sakārtoti pēc instrumenta: %1, bija %2.</translation>
+    </message>
+    <message>
+        <source>The operations are in tool order already: %1.</source>
+        <translation>Darbības ir rīku kārtībā jau: %1.</translation>
+    </message>
+    <message>
+        <source>Nothing could move: %1.</source>
+        <translation>Nevar pārkārtot operācijas: %1.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: it is a rest machining of it.</source>
+        <translation>%1 paliek pēc %2, jo tā apstrādā materiālu, kas palicis pēc šīs darbības.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past the manual G-code after it.</source>
+        <translation>%1 paliek pēc %2, jo neviena operācija nevar pārvietoties tālāk par nākamo rokasgrāmatu G-code.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past a suppressed operation.</source>
+        <translation>%1 paliek pēc %2, jo neviena operācija nevar pārvietoties aiz atspējotas operācijas.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: nothing moves past a rest machining of the previous operations.</source>
+        <translation>%1 paliek pēc %2, jo neviena operācija nevar pārvietoties aiz operācijas, kas apstrādā materiālu, ko atstāj iepriekšējās operācijas.</translation>
+    </message>
+    <message>
+        <source>%1 stays after %2: it cuts where %2 cuts.</source>
+        <translation>%1 paliek pēc %2, jo tas sagriež tajā pašā vietā kā %2.</translation>
+    </message>
+    <message>
+        <source>1 more operation is kept apart from its tool.</source>
+        <translation>1 papildu operāciju nevar grupēt ar citām operācijām, izmantojot savu rīku.</translation>
+    </message>
+    <message>
+        <source>%1 more operations are kept apart from their tools.</source>
+        <translation>%1 papildu operācijas nevar grupēt ar citām operācijām, izmantojot to rīkus.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -74741,12 +76013,28 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Malas pagarinājuma krustpunkts</translation>
     </message>
     <message>
+        <source>End of Center Mark</source>
+        <translation>Centra atzīmes gals</translation>
+    </message>
+    <message>
+        <source>End of Centerline</source>
+        <translation>Vidusslīnijas gals</translation>
+    </message>
+    <message>
         <source>Seam of %1</source>
         <translation>Seam no %1</translation>
     </message>
     <message>
         <source>Seam point of %1</source>
         <translation>Šuves punkts %1</translation>
+    </message>
+    <message>
+        <source>Tangent near point of %1</source>
+        <translation>Tuvu pieskāriena punkts %1</translation>
+    </message>
+    <message>
+        <source>Tangent far point of %1</source>
+        <translation>Tālu pieskares punkts %1</translation>
     </message>
     <message>
         <source>Rim point of %1</source>
@@ -74783,6 +76071,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Outline of %1</source>
         <translation>%1. gada kontūra</translation>
+    </message>
+    <message>
+        <source>Detail boundary point of %1</source>
+        <translation>Detaļskata robežpunkts %1</translation>
     </message>
     <message>
         <source>Center of %1</source>
@@ -75005,6 +76297,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Noklikšķiniet uz punkta, lai izmērītu no sākuma (Esc: izvēlieties citu sākumu)</translation>
     </message>
     <message>
+        <source>Click a circle, an arc or a rounded face</source>
+        <translation>Noklikšķiniet uz riņķa līnijas, loka vai noapaļotas skaldnes</translation>
+    </message>
+    <message>
         <source>Sheet %1</source>
         <translation>Lapa %1</translation>
     </message>
@@ -75165,6 +76461,18 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Centrālās līnijas sasniedzamība (mm)</translation>
     </message>
     <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
+        <translation>Cik tālu katra palīglīnija atrodas no malas, stūra vai centra atzīmes, no kuras tā sākas, mm</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
+        <translation>Palīglīnijas atstarpe ir no 0 līdz 10 mm.</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (mm)</source>
+        <translation>Palīglīniju atstarpe (mm)</translation>
+    </message>
+    <message>
         <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
         <translation>Cik tālu sekcijas burts atrodas aiz tās bultiņas uz griešanas līnijas, mm</translation>
     </message>
@@ -75175,6 +76483,18 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Section Letter Gap (mm)</source>
         <translation>Sekcija Letter Gap (mm)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
+        <translation>Skatu etiķešu burtu augstums un griezumu un detaļu burtu augstums, mm</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
+        <translation>Skata etiķetes augstums ir no 1.8 līdz 20 mm.</translation>
+    </message>
+    <message>
+        <source>View Label Height (mm)</source>
+        <translation>Skata etiķetes augstums (mm)</translation>
     </message>
     <message>
         <source>New section views cut only along their line, not across the whole view</source>
@@ -75541,6 +76861,14 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Samontēts</translation>
     </message>
     <message>
+        <source>The named view is no longer in the design.</source>
+        <translation>Nosauktā skata modelī vairs nav.</translation>
+    </message>
+    <message>
+        <source>The named view has no direction to take.</source>
+        <translation>Nosauktajam skatam nav virziena, ko pārņemt.</translation>
+    </message>
+    <message>
         <source>The occurrences and bodies the view draws</source>
         <translation>Notikumi un ķermeņi, ko attēlots skats</translation>
     </message>
@@ -75567,6 +76895,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Click on a view.</source>
         <translation>Noklikšķiniet uz skata.</translation>
+    </message>
+    <message>
+        <source>Nothing round there: click a circle, an arc or a rounded face.</source>
+        <translation>Tur nav nekā apaļa: noklikšķiniet uz riņķa līnijas, loka vai noapaļotas skaldnes.</translation>
     </message>
     <message>
         <source>Nothing to pick there: click an edge, a circle or a corner of the view.</source>
@@ -75667,6 +76999,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Direction</source>
         <translation>Virziens</translation>
+    </message>
+    <message>
+        <source>Prefix</source>
+        <translation>Prefikss</translation>
     </message>
     <message>
         <source>Tolerance…</source>
@@ -76379,6 +77715,18 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Stores the title block in the sheet; Save as Template… then keeps it in a library</source>
         <translation>Saglabā virsraksta bloku lapā; saglabāt kā veidni... pēc tam saglabā to bibliotēkā</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centrs</translation>
+    </message>
+    <message>
+        <source>Tangent Near</source>
+        <translation>Tangenta tuvumā</translation>
+    </message>
+    <message>
+        <source>Tangent Far</source>
+        <translation>Tangentas attālums</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -77846,6 +79194,14 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Pievienojiet citus failus, kas parāda problēmu: eksportēto modeli, attēlu</translation>
     </message>
     <message>
+        <source>Paste &amp;Image</source>
+        <translation>Ielīmēt &amp;attēlu</translation>
+    </message>
+    <message>
+        <source>Paste Image</source>
+        <translation>Ielīmēt attēlu</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>&amp;Priekšskatīt…</translation>
     </message>
@@ -77946,6 +79302,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Versija, sistēma, grafika</translation>
     </message>
     <message>
+        <source>The pasted picture; drag on it to crop</source>
+        <translation>Ielīmētais attēls; velciet uz tā, lai apgrieztu</translation>
+    </message>
+    <message>
         <source>The region; drag on it to crop</source>
         <translation>Reģions; velciet uz tā, lai apgrieztu</translation>
     </message>
@@ -78008,6 +79368,22 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
         <translation>Nosūtīt šo ziņojumu uz MitCad Cloud no šī datora, nepiesakoties vai nenorādot e-pasta adresi</translation>
+    </message>
+    <message>
+        <source>Use the picture on the clipboard as the screenshot, in place of the one taken</source>
+        <translation>Izmantot starpliktuvē esošo attēlu kā ekrānuzņēmumu uzņemtā vietā</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no picture: copy one first, for example with the system&apos;s screenshot tool</source>
+        <translation>Starpliktuvē nav attēla: vispirms nokopējiet kādu, piemēram, ar sistēmas ekrānuzņēmumu rīku</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Picture</source>
+        <translation>&amp;Viss attēls</translation>
+    </message>
+    <message>
+        <source>The picture you pasted; drag over the part to keep</source>
+        <translation>Jūsu ielīmētais attēls; velciet pāri daļai, ko paturēt</translation>
     </message>
     <message>
         <source>Add Files to the Report</source>
@@ -78261,6 +79637,14 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Screenshot (attached by you in the issue form)</source>
         <translation>Ekrānuzņēmums (jūs to pievienojāt problēmas veidlapā)</translation>
+    </message>
+    <message>
+        <source>The screenshot is %1, larger than the %2 a report takes: crop it in the form or leave it out.</source>
+        <translation>Ekrānuzņēmums ir %1, lielāks par %2, ko ņem ziņojums: apgrieziet to veidlapā vai izlaidiet.</translation>
+    </message>
+    <message>
+        <source>The screenshot is %1, larger than the %2 an issue takes: crop it in the form or leave it out.</source>
+        <translation>Ekrānuzņēmums ir %1, lielāks par %2, ko ņem problēmas pieteikums: apgrieziet to veidlapā vai izlaidiet.</translation>
     </message>
     <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
@@ -78934,6 +80318,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Puses</translation>
     </message>
     <message>
+        <source>Degree</source>
+        <translation>Pakāpe</translation>
+    </message>
+    <message>
         <source>Text Height</source>
         <translation>Teksta augstums</translation>
     </message>
@@ -78976,6 +80364,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>a polygon has 3 to 256 sides</source>
         <translation>Daudzstūrim ir 3 līdz 256 malas</translation>
+    </message>
+    <message>
+        <source>the degree is a whole number from 1 to 5</source>
+        <translation>pakāpe ir vesels skaitlis no 1 līdz 5</translation>
     </message>
     <message>
         <source>%1 must be greater than zero.</source>
@@ -79058,8 +80450,12 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Fit Point Spline: noklikšķiniet uz tās punktiem; Enter vai dubultklikšķis to pārtrauc, klikšķis uz tā pirmā punkta to aizver.</translation>
     </message>
     <message>
-        <source>Control Point Spline: click its control points; Enter or a double-click ends it.</source>
-        <translation>Kontroles punkts Spline: noklikšķiniet uz tās kontroles punktiem; Enter vai dubultklikšķis to beidz.</translation>
+        <source>Control Point Spline: click its control points; Enter or a double-click ends it. Degree sets its degree.</source>
+        <translation>Kontrolpunktu splains: noklikšķiniet uz tā kontrolpunktiem; Enter vai dubultklikšķis to pabeidz. Pakāpe nosaka tā pakāpi.</translation>
+    </message>
+    <message>
+        <source>With %1 points the spline is of degree %2: degree %3 needs at least %4 points.</source>
+        <translation>Ar %1 punktiem splaina pakāpe ir %2: %3. pakāpei ir vajadzīgi vismaz %4 punkti.</translation>
     </message>
     <message>
         <source>The pointer&apos;s place is unstable here (%1 seen edge-on): choose another plane, type the values or turn the view.</source>
@@ -79112,6 +80508,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Text: type the text and press Enter.</source>
         <translation>Teksts: ievadiet tekstu un nospiediet Enter.</translation>
+    </message>
+    <message>
+        <source>The last spline is of degree %1, as degree %2 needs at least %3 points.</source>
+        <translation>Pēdējā splaina pakāpe ir %1, jo %2. pakāpei ir vajadzīgi vismaz %3 punkti.</translation>
     </message>
     <message>
         <source>%1 seen edge-on: the last place is kept</source>
@@ -79708,6 +81108,10 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
     <message>
         <source>Drag: the handle sets the fit point&apos;s tangent, direction and length; the point stays (double-click a handle: automatic again).</source>
         <translation>Velciet: rokturis nosaka fit punkta tangentu, virzienu un garumu; punkts paliek (dubulto klikšķi uz roktura: automātiski atkal).</translation>
+    </message>
+    <message>
+        <source>Drag: the text&apos;s position follows %1 and stays there; a number typed into Edit Text&apos;s Position replaces the formula.</source>
+        <translation>Vilkšana: teksta pozīcija seko %1 un paliek tur; skaitlis, kas ievadīts Rediģēt tekstu laukā Pozīcija, aizstāj formulu.</translation>
     </message>
     <message>
         <source>Drag: the text&apos;s anchor snaps to points and curves (Shift or Alt: no snap).</source>
@@ -80340,6 +81744,14 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
         <translation>Novietot rādītāju uz līnijas, lai piestiprinātu to pie paplašinājuma un vietā, kur divi šādi paplašinājumi satiekas</translation>
     </message>
     <message>
+        <source>Point alignment</source>
+        <translation>Punktu izlīdzināšana</translation>
+    </message>
+    <message>
+        <source>Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint</source>
+        <translation>Pārvietojiet kursoru virs punkta, lai to nofiksētu horizontāli vai vertikāli. Novietojot punktu šādā veidā, starp punktiem tiek pievienots horizontāls vai vertikāls ierobežojums</translation>
+    </message>
+    <message>
         <source>Snap to grid</source>
         <translation>Pieķerties režģim</translation>
     </message>
@@ -80348,12 +81760,24 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
         <translation>Snap uz līniju paplašinājumi</translation>
     </message>
     <message>
+        <source>Snap to point alignment</source>
+        <translation>Pieķeršanās horizontālam vai vertikālam līdzinājumam ar punktu</translation>
+    </message>
+    <message>
         <source>Snap to</source>
         <translation>Piespraust pie</translation>
     </message>
     <message>
         <source>Show dimensions</source>
         <translation>Rādīt izmērus</translation>
+    </message>
+    <message>
+        <source>Show axes</source>
+        <translation>Rādīt asis</translation>
+    </message>
+    <message>
+        <source>Draw the sketch&apos;s X and Y axes; hidden axes still snap and show under the pointer</source>
+        <translation>Zīmēt skices X un Y asis; paslēptās asis joprojām piesaista un tiek rādītas zem rādītāja</translation>
     </message>
     <message>
         <source>Dimension text</source>

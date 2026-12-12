@@ -100,6 +100,8 @@
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
 #include "../cloud/CloudLinks.hpp"
+#include "../files/StartPage.hpp"
+#include "PaintWatch.hpp"
 #include "GlassCard.hpp"
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
@@ -113,6 +115,7 @@
 #include "TreeItemDelegate.hpp"
 #include "mitcad/geometry/geometry.hpp"
 #include "mitcad/io/mesh.hpp"
+#include "mitcad_bridge/lib.h"
 
 namespace mitcad {
 
@@ -138,6 +141,15 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"screen-change", 0, 0, TestDriver::kPlain},
     // A MitCad link handed to the app as the system hands one (mitcad#2403).
     {"open-link", 1, 1, TestDriver::kIdle},
+    // The memory guard of model commands with a limit of its own
+    // (mitcad#4335): every guarded command refused, as with no memory left.
+    {"command-memory-limit", 1, 1, TestDriver::kIdle},
+    // The main window asked for a frame of its own, which Qt answers with a
+    // repaint of the whole window, as the title bar's buttons do on hover
+    // on native Wayland; and the Start page declared opaque again, the
+    // mistake that left it blank there (mitcad#4349, mitcad#4388).
+    {"window-repaint", 0, 0, TestDriver::kPlain},
+    {"start-page-opaque", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -227,6 +239,50 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
       return;
     }
     receiver->deliver(a.at(0), LinkReceiver::Source::Test);
+  } else if (name == QLatin1String("command-memory-limit")) {
+    // The commands' own limit in MiB beside the process's (mitcad#4335):
+    // 1 is exceeded from the start, so the guard refuses every model
+    // command it guards before it runs, as when the system has no memory
+    // left; 0 is the application's own setting again (main.cpp).
+    double mib = 0;
+    if (!toNumber(a.at(0), mib) || mib < 0) {
+      fail(line, QStringLiteral("command-memory-limit <MiB, 0 for none>, not '%1'").arg(a.at(0)));
+      return;
+    }
+    guard_command_memory(mib);
+    qInfo().noquote() << QStringLiteral("TestDriver: command memory limit %1 MiB").arg(mib);
+  } else if (name == QLatin1String("window-repaint")) {
+    // Through the window's paint watch (framework/PaintWatch.hpp), once its
+    // earlier round has ended: the request then starts a round "after a
+    // repaint of the whole window" of its own (mitcad#4388).
+    QPointer<PaintWatch> watch = m_main ? m_main->findChild<PaintWatch*>() : nullptr;
+    if (watch.isNull()) {
+      fail(line, QStringLiteral("window-repaint: the window has no paint watch in this run"));
+      return;
+    }
+    whenReady([watch] { return watch.isNull() || !watch->running(); },
+              (PaintWatch::kCheckMs / 1000.0) + 5,
+              QStringLiteral("window-repaint: the paint watch's earlier round did not end"), [this, watch, line] {
+                if (watch.isNull() || !watch->requestWindowRepaint()) {
+                  fail(line, QStringLiteral("window-repaint: the window has no native window"));
+                  return;
+                }
+                qInfo().noquote() << QStringLiteral("TestDriver: a repaint of the whole window requested");
+              });
+  } else if (name == QLatin1String("start-page-opaque")) {
+    // `on`: Qt::WA_OpaquePaintEvent on the Start page, as before mitcad#4349,
+    // for a test's check that its watch catches that (mitcad#4388).
+    if (a.at(0) != QLatin1String("on") && a.at(0) != QLatin1String("off")) {
+      fail(line, QStringLiteral("start-page-opaque on|off, not '%1'").arg(a.at(0)));
+      return;
+    }
+    StartPage* page = m_main ? m_main->findChild<StartPage*>() : nullptr;
+    if (page == nullptr) {
+      fail(line, QStringLiteral("start-page-opaque: the window has no Start page"));
+      return;
+    }
+    page->setAttribute(Qt::WA_OpaquePaintEvent, a.at(0) == QLatin1String("on"));
+    qInfo().noquote() << QStringLiteral("TestDriver: Start page declared opaque: %1").arg(a.at(0));
   }
 }
 

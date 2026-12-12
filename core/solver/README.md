@@ -340,7 +340,26 @@ let a = s.analyze();                           // a.dof, a.body_dof, a.redundant
   faces have that place far along what they leave nearly free, and the
   iteration walked there (mitcad#4025: an imported assembly whose every
   row held where its parts were turned 2.9e-4 rad and its frames and
-  profiles slid 10 mm apart in one solve).
+  profiles slid 10 mm apart in one solve). Where every residual is
+  within the conflict tolerance where the bodies were before the solve
+  (and no joint has a start value) and no constraint or joint is turned
+  the wrong way there (parallel and twist rows hold as well half a turn
+  over), the bodies stay there: placing snaps the rows one by one and
+  can leave some farther off than the rows disagree (mitcad#4389).
+  Otherwise the run from the placed start begins with a damping as large
+  as the normal matrix's largest diagonal entry (`solve::lm_damped`), so
+  that each step moves the bodies about as far as the rows are off and
+  stops at the first place where they agree within the tolerance, not a
+  nearly Gauss-Newton step that slides them along what the rows leave
+  nearly free (a frame loop of 42 rows slid 19 µm;
+  `tests/rigid/rigid_constraints.rs` has a loop with a plane 1e-3 rad
+  off the others). The undamped run from the placed start runs too, as
+  it did before: of the two places that hold within the tolerance and
+  are not turned over, the one that moves the bodies least from where
+  they were is taken, the place of the run before only when neither
+  holds (the damped run alone can stop short of the tolerance; with it
+  alone, a mirrored frame assembly's rigid relationships turned a square
+  profile half a turn about its edge).
 - **Drag.** `drag(body, point, target)` turns the body about `point`,
   so the point's motion is the body's translation, a goal of the sketch
   solver's drag iteration; targets are let go (read the values to drive

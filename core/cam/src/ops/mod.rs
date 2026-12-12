@@ -109,8 +109,14 @@ pub struct Heights {
     /// stock and the clamps.
     pub clearance: f64,
     /// Rapids end here above the material before a plunge at the plunge
-    /// feed; between `top` and `clearance`.
+    /// feed; between `top` and `clearance`. The tool lifts here between
+    /// passes.
     pub retract: f64,
+    /// Feed Height (LK4a): where the rapid down before a plunge or an
+    /// entry ends, the feed starting there; between `top` and `retract`.
+    /// None: at `retract`, as before (files without it unchanged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<f64>,
 }
 
 impl Heights {
@@ -128,7 +134,26 @@ impl Heights {
                 "The clearance height must not be below the retract height.",
             ));
         }
+        if let Some(feed) = self.feed {
+            if !feed.is_finite() {
+                return Err(CamError::new("The heights must be numbers."));
+            }
+            if feed < top - 1e-9 {
+                return Err(CamError::new("The feed height must not be below the top."));
+            }
+            if feed > self.retract + 1e-9 {
+                return Err(CamError::new(
+                    "The feed height must not be above the retract height.",
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// Where the rapid down before a plunge or an entry ends (LK4a): the
+    /// Feed Height, else the retract height.
+    pub fn approach(&self) -> f64 {
+        self.feed.unwrap_or(self.retract)
     }
 }
 
@@ -180,6 +205,8 @@ pub(crate) fn check_cutter(
     Ok(())
 }
 
+#[cfg(test)]
+mod feed_height_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,7 +388,8 @@ mod tests {
         assert!(
             Heights {
                 clearance: 10.0,
-                retract: 2.0
+                retract: 2.0,
+                feed: None,
             }
             .validate(0.0)
             .is_ok()
@@ -369,7 +397,8 @@ mod tests {
         assert!(
             Heights {
                 clearance: 1.0,
-                retract: 2.0
+                retract: 2.0,
+                feed: None,
             }
             .validate(0.0)
             .is_err()
@@ -377,7 +406,8 @@ mod tests {
         assert!(
             Heights {
                 clearance: 10.0,
-                retract: -1.0
+                retract: -1.0,
+                feed: None,
             }
             .validate(0.0)
             .is_err()

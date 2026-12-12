@@ -649,12 +649,15 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
             }
         };
         let def = retrimmed.as_ref().unwrap_or(def);
-        // Texts that follow text parameters (mitcad#664) take their values.
+        // Texts that follow text parameters (mitcad#664) take their values,
+        // and numbers of texts that follow parameters theirs (mitcad#4328).
         let valued;
-        let def = if def.text_values.is_empty() {
+        let def = if def.text_values.is_empty() && def.text_numbers.is_empty() {
             def
         } else {
-            valued = def.with_parameter_texts(&mut |id| ctx.param_text(id))?;
+            let mut d = def.with_parameter_texts(&mut |id| ctx.param_text(id))?;
+            d.apply_text_numbers(&mut |id| ctx.param(id))?;
+            valued = d;
             &valued
         };
         let texts = def.text_outlines(&solved, ctx.kernel)?;

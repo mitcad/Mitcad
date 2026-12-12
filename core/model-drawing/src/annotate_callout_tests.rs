@@ -18,6 +18,8 @@ fn frame(map: &ViewMap) -> Frame<'_> {
         text: DIMENSION_TEXT,
         standard: Standard::Iso,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     }
 }
 
@@ -233,6 +235,8 @@ fn frame_to(map: &ViewMap, standard: Standard) -> Frame<'_> {
     Frame {
         standard,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
         ..frame(map)
     }
 }

@@ -335,6 +335,8 @@ mod tests {
             text: 3.5,
             standard: crate::Standard::Iso,
             separator: crate::DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         }
     }
 

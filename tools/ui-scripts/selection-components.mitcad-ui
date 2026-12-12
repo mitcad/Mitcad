@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# The selection card's Component row and Paste of several copied
+# components (mitcad#4355, GitHub mitcad/Mitcad#1419; docs/user-guide.md
+# "The selection card" and "Copy bodies into another design"), on
+# selection-components.json (Base:1 at the origin and Lid:1 50 mm along Y,
+# in the root, which is active):
+#   1. Base:1 and Lid:1 selected in the Browser: the card shows the
+#      Component row with its five buttons (Copy, Move/Copy, Material,
+#      Ground, Selectable checked) and no Create row.
+#   2. Each button for both: Ground grounds both (one undo step) and the
+#      button reads Unground, which ungrounds them; Selectable turns both
+#      off and on again; Material opens Material ▸ of both components'
+#      bodies; Move/Copy starts with both as its objects (cancelled).
+#   3. Copy, then Paste on the root's row: two new occurrences of Base and
+#      Lid where their originals are, Move/Copy on both, placed 50 mm along
+#      X, the pastes and the placement one undo step; Undo takes it back.
+#   4. Paste New: two new components, one undo step.
+# Run by tools/ui-selection-components-test.sh (Linux, the Floating and
+# the Docked layout).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Both components selected in the Browser.
+mark
+click-logged '^Browser Root/Base:1 at '
+wait-log '^Selected: 1 component '
+wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Ground [|] Selectable [(]checked[)]$'
+wait-idle
+# The row's places as the two components' card has it (their text above
+# it is longer than one component's).
+mark
+click-logged '^Browser Root/Lid:1 at ' left ctrl
+wait-log '^Selected: 2 components'
+wait-log '^Selection card component Selectable at '
+expect-no-log '^Selection card component: '
+wait-log '^Selection card section Component: '
+expect-no-log '^Selection card create: [^n]'
+wait-idle
+capture-undo-depth start
+
+# 2. Ground and Unground: both, one undo step each.
+mark
+click-logged '^Selection card component Ground at '
+wait-log '^Selection card component chose Ground for 2 components$'
+wait-log '^Ground Base:1, Lid:1$'
+wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Unground [|] Selectable [(]checked[)]$'
+wait-log '^Selection card component Unground at '
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'occurrences.0.grounded' '^true$'
+expect-model-text '{"query":"components"}' 'occurrences.1.grounded' '^true$'
+mark
+click-logged '^Selection card component Unground at '
+wait-log '^Unground Base:1, Lid:1$'
+wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Ground [|] Selectable [(]checked[)]$'
+wait-log '^Selection card component Ground at '
+wait-idle
+expect-model-text '{"query":"components"}' 'occurrences.0.grounded' '^false$'
+expect-model-text '{"query":"components"}' 'occurrences.1.grounded' '^false$'
+
+# Selectable off for both, then on again.
+mark
+click-logged '^Selection card component Selectable at '
+wait-log '^Selection card component chose Selectable for 2 components$'
+wait-log '^Unselectable: Base:1, Lid:1$'
+wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Ground [|] Selectable$'
+wait-log '^Selection card component Selectable at '
+wait-idle
+mark
+click-logged '^Selection card component Selectable at '
+wait-log '^Selectable: Base:1, Lid:1$'
+wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Ground [|] Selectable [(]checked[)]$'
+wait-log '^Selection card component Selectable at '
+wait-idle
+
+# Material ▸ of both components' bodies; closed without a pick.
+mark
+click-logged '^Selection card component Material at '
+wait-log '^Selection card component chose Material for 2 components$'
+wait-log '^Material for 2 components: bodies F2[.]b0, F4[.]b0$'
+wait-log '^Context menu Material: .*More…'
+key Escape
+wait-idle
+
+# Move/Copy with both as its objects; cancelled.
+mark
+click-logged '^Selection card component Move/Copy at '
+wait-log '^Selection card component chose Move/Copy for 2 components$'
+wait-log '^Command Move/Copy started'
+wait-log '^Move/Copy Objects: 2 components'
+wait-idle 30
+mark
+button '^Cancel$'
+wait-log '^Command Move/Copy cancelled'
+wait-idle
+
+# 3. Copy, then Paste on the root's row (the active component).
+mark
+click-logged '^Browser Root/Base:1 at '
+wait-log '^Selected: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/Lid:1 at ' left ctrl
+wait-log '^Selected: 2 components'
+wait-log '^Selection card component Copy at '
+wait-idle
+mark
+click-logged '^Selection card component Copy at '
+wait-log '^Copied components: Base:1, Lid:1$'
+expect-log '^Status info: Copied 2 component'
+wait-idle
+capture-undo-depth before
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Pasted Base:1, Lid:1 as Base:[0-9]+, Lid:[0-9]+$' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Move/Copy Objects: 2 components'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+qt-type-now input_tx '50 mm'
+wait-log '^Move/Copy X Distance: 50 mm = ' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Placed Base:[0-9]+ at [(]50, 0, 0[)]$' 30
+wait-log '^Placed Lid:[0-9]+ at [(]50, 50, 0[)]$' 30
+wait-log '^Pasted 2 components as one step: '
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"components"}' 'components.name=Base.occurrences' '^2$'
+expect-model-text '{"query":"components"}' 'components.name=Lid.occurrences' '^2$'
+mark
+command edit.undo
+wait-log '^Undo: Paste 2 Component'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"components"}' 'components.name=Base.occurrences' '^1$'
+expect-model-text '{"query":"components"}' 'components.name=Lid.occurrences' '^1$'
+
+# 4. Paste New: two new components, one undo step.
+mark
+context-menu-logged '^Browser Root at ' 'Paste New'
+wait-log '^Pasted Base:1, Lid:1 [(]new components[)] as ' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+qt-type-now input_tx '50 mm'
+wait-log '^Move/Copy X Distance: 50 mm = ' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Pasted 2 components as one step: ' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"components"}' 'components.3.occurrences' '^1$'
+expect-model-text '{"query":"components"}' 'components.4.occurrences' '^1$'
+expect-model-text '{"query":"components"}' 'components.name=Base.occurrences' '^1$'
+expect-never 'TestDriver: FAIL'
+quit

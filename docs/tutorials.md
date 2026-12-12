@@ -831,7 +831,8 @@ mitcad.on("mismatch", event => showHint(event.got));   // the page's own
   both), `point` (a point of the sketch, the origin's too), `center` (a
   circle's or an arc's), `midpoint`, `quadrant`, `intersection`, `curve`
   (along a curve of the sketch), `extension` (on a line's extension),
-  `body_vertex`, `body_midpoint`, `body_edge`, `body_center`,
+  `alignment` (level or plumb with a point the pointer rested on,
+  mitcad#4282), `body_vertex`, `body_midpoint`, `body_edge`, `body_center`,
   `body_section` (where the sketch plane cuts a body), `grid` and `free`
   (no snap). The log has `Guide: step <id> point at grid (10, 5), not its
   origin` and `Guide: step <id> done: a point at origin (0, 0)`.

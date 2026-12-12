@@ -9628,14 +9628,6 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1.height doit être positif et ne pas dépasser %2 mm, valeur reçue %3</translation>
     </message>
     <message>
-        <source>%1: a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %2</source>
-        <translation>%1&#xa0;: un matériau garde une valeur par variante de buse, et le projet une par filament&#xa0;: écrit comme valeur de %2</translation>
-    </message>
-    <message>
-        <source>%1: a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
-        <translation>%1&#xa0;: un matériau garde une valeur que le projet ne peut pas porter (une liste vide ou une liste de listes)&#xa0;: omis</translation>
-    </message>
-    <message>
         <source>%1: its materials cannot be taken from its design (%2); its bodies keep theirs</source>
         <translation>%1&#xa0;: impossible de reprendre ses matériaux de sa conception (%2)&#xa0;; ses corps gardent les leurs</translation>
     </message>
@@ -9646,10 +9638,6 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: its templates nest more than %2 deep</source>
         <translation>%1&#xa0;: ses modèles s&apos;imbriquent sur plus de %2 niveaux</translation>
-    </message>
-    <message>
-        <source>%1: kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
-        <translation>%1&#xa0;: gardé par les matériaux de certains emplacements de filament seulement&#xa0;; le projet a une liste pour tous les filaments, donc les préréglages du trancheur lui-même les donnent pour tous</translation>
     </message>
     <message>
         <source>%1: its share along the curve (the point stays on the curve where it is)</source>
@@ -9682,10 +9670,6 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: up must not be along the line of sight</source>
         <translation>%1&#xa0;: le vecteur haut ne doit pas suivre la ligne de visée</translation>
-    </message>
-    <message>
-        <source>%1: the slicer preset&apos;s own bookkeeping, not a setting of a project: left out</source>
-        <translation>%1&#xa0;: la gestion interne du préréglage du trancheur, pas un réglage de projet&#xa0;: omis</translation>
     </message>
     <message>
         <source>%1: the templates it includes include or inherit %2 in a loop</source>
@@ -9736,16 +9720,8 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: un tracé de découpe s&apos;écrit en DXF ou en PDF</translation>
     </message>
     <message>
-        <source>%1: not a text or a list of texts, which the slicer reads: left out</source>
-        <translation>%1&#xa0;: ni un texte ni une liste de textes, ce que lit le trancheur&#xa0;: omis</translation>
-    </message>
-    <message>
         <source>%1: the plane or face it is on is missing</source>
         <translation>%1&#xa0;: le plan ou la face qui le porte est manquant</translation>
-    </message>
-    <message>
-        <source>; the design was imported before the preset&apos;s templates (include) were read, so its machine G-code and other template values may be its base preset&apos;s: import the preset from the slicer again</source>
-        <translation>; la conception a été importée avant la lecture des modèles du préréglage (include), donc son G-code machine et d&apos;autres valeurs de modèle sont peut-être ceux de son préréglage de base&#xa0;: importez de nouveau le préréglage depuis le trancheur</translation>
     </message>
     <message>
         <source>A curve: reference curve of %1:</source>
@@ -16014,6 +15990,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 coulisse gauche</translation>
     </message>
     <message>
+        <source>%1 Move it within them, or take it out of the pattern.</source>
+        <translation>%1 Déplacez-le à l&apos;intérieur d&apos;eux, ou sortez-le du schéma.</translation>
+    </message>
+    <message>
         <source>%1 Right Slide</source>
         <translation>%1 coulisse droite</translation>
     </message>
@@ -16178,6 +16158,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 distances ou longueurs entre des points hors du plan de l&apos;esquisse gardées comme distances dans l&apos;espace du fichier</translation>
     </message>
     <message>
+        <source>%1 does not change the work offset within a program.</source>
+        <translation>%1 ne change pas le décalage de travail dans un programme.</translation>
+    </message>
+    <message>
+        <source>%1 does not change the work offset within a program: write the pattern with shifted coordinates (no work offset per copy).</source>
+        <translation>%1 ne modifie pas le décalage de travail dans un programme: écrivez le motif avec des coordonnées décalées (aucun décalage par copie).</translation>
+    </message>
+    <message>
         <source>%1 does not flip: it has no second leg that goes where its first does</source>
         <translation>%1 ne se retourne pas : il n&apos;a pas de seconde branche qui va là où va la première</translation>
     </message>
@@ -16194,6 +16182,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1&#xa0;: le champ %2 n&apos;est pas utilisé</translation>
     </message>
     <message>
+        <source>%1 does not write manual G-code here.</source>
+        <translation>%1 n&apos;écrit pas le manuel G-code ici.</translation>
+    </message>
+    <message>
+        <source>%1 does not write manual G-code here: take the manual blocks out, or post for another controller.</source>
+        <translation>%1 n&apos;écrit pas le manuel G-code ici: retirez les blocs manuels, ou postez pour un autre contrôleur.</translation>
+    </message>
+    <message>
         <source>%1 faces in the data, %2 names</source>
         <translation>%1 faces dans les données, %2 noms</translation>
     </message>
@@ -16204,6 +16200,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 fixed curves lying on linked curves follow the same edges (copies of earlier projections whose link the file lost)</source>
         <translation>%1 courbes fixes situées sur des courbes liées suivent les mêmes arêtes (copies de projections antérieures dont le fichier a perdu le lien)</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern %3: its copies would cut into uncut stock. Add %4 to the pattern, or take %5 out of it.</source>
+        <translation>%1 suit %2, qui est en dehors du modèle de chemin d&apos;outil %3. Ses copies couperaient dans un matériau non usiné. Ajouter %4 au modèle ou supprimer %5.</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern: its copies would cut into uncut stock. Add %3 to the pattern, or take %4 out of it.</source>
+        <translation>%1 suit %2, qui est en dehors du modèle de chemin d&apos;outil. Ses copies couperaient dans un matériau non usiné. Ajouter %3 au modèle ou supprimer %4.</translation>
     </message>
     <message>
         <source>%1 follows the points a profile: change its Geometry first.</source>
@@ -16242,8 +16246,16 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 contient une conversation enregistrée&#xa0;: la version l&apos;exclut, mais le fichier du projet n&apos;a pas pu être écrit sans elle (%2)</translation>
     </message>
     <message>
+        <source>%1 has a mount frame %2 already: give the face another name</source>
+        <translation>%1 a déjà un repère de montage %2&#xa0;: donnez un autre nom à la face</translation>
+    </message>
+    <message>
         <source>%1 has a saved chat conversation that could not be taken out of the file, so this version cannot be sent to a remote repository</source>
         <translation>%1 contient une conversation enregistrée qui n&apos;a pas pu être retirée du fichier, donc cette version ne peut pas être envoyée vers un dépôt distant</translation>
+    </message>
+    <message>
+        <source>%1 has an operation the setup does not have.</source>
+        <translation>%1 a une opération que l&apos;installation n&apos;a pas.</translation>
     </message>
     <message>
         <source>%1 has more than one portion to keep</source>
@@ -16252,6 +16264,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 has no bodies, sketches or construction geometry to link</source>
         <translation>%1 n&apos;a ni corps, ni esquisses, ni géométrie de construction à lier</translation>
+    </message>
+    <message>
+        <source>%1 has no bodies: %2</source>
+        <translation>%1 n&apos;a pas de corps&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 has no command for mist coolant; use flood coolant.</source>
@@ -16276,6 +16292,38 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 has no history to discard: no feature of it made its bodies</source>
         <translation>%1 n&apos;a pas d&apos;historique à abandonner : aucune de ses fonctions n&apos;a créé ses corps</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face</source>
+        <translation>%1 n&apos;a pas de face de montage</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face %2</source>
+        <translation>%1 n&apos;a pas de face de montage %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount hole %2</source>
+        <translation>%1 n&apos;a pas de trou de montage %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount holes: pick its mount holes in its mount setup</source>
+        <translation>%1 n&apos;a pas de trou de montage&#xa0;: désignez ses trous de montage dans sa préparation du montage</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup yet: pick the face it lies on and its mount holes, so that its holes are cut again</source>
+        <translation>%1 n&apos;a pas encore de configuration de montage : désignez la face sur laquelle il repose et ses trous de montage, afin que ses trous soient percés de nouveau</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes first</source>
+        <translation>%1 n&apos;a pas de préparation du montage&#xa0;: désignez d&apos;abord la face sur laquelle il repose et ses trous de montage</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes, then replace again</source>
+        <translation>%1 n&apos;a pas de préparation du montage&#xa0;: désignez la face sur laquelle il repose et ses trous de montage, puis remplacez de nouveau</translation>
+    </message>
+    <message>
+        <source>%1 has no operations.</source>
+        <translation>%1 n&apos;a aucune opération.</translation>
     </message>
     <message>
         <source>%1 has no release</source>
@@ -16304,6 +16352,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 holds a circle tangent to %2, which a derived offset computes</source>
         <translation>%1 maintient un cercle tangent à %2, qu&apos;un décalage dérivé calcule</translation>
+    </message>
+    <message>
+        <source>%1 holds the component the Build parts go in: mount another component</source>
+        <translation>%1 contient le composant où vont les pièces de Construction&#xa0;: montez un autre composant</translation>
     </message>
     <message>
         <source>%1 images (such as a logo) are not kept: add them with Edit Title Block.</source>
@@ -16406,6 +16458,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 est maintenu à sa position pilotée par %2 sur %3, qui ne peut pas bouger</translation>
     </message>
     <message>
+        <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
+        <translation>%1 est dans %2 et %3: une opération est dans un seul modèle.</translation>
+    </message>
+    <message>
         <source>%1 is in a rigid group with %2, a copy that its pattern places</source>
         <translation>%1 est dans un groupe rigide avec %2, une copie que son réseau place</translation>
     </message>
@@ -16426,12 +16482,20 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 est créé après %2 dans la chronologie&#xa0;; déplacez-le d&apos;abord avant %3</translation>
     </message>
     <message>
+        <source>%1 is mounted already: repeat it, or mount a copy</source>
+        <translation>%1 est déjà monté&#xa0;: répétez-le ou montez une copie</translation>
+    </message>
+    <message>
         <source>%1 is neither a face, a body nor a plane</source>
         <translation>%1 n&apos;est ni une face, ni un corps, ni un plan</translation>
     </message>
     <message>
         <source>%1 is neither a plane nor a line</source>
         <translation>%1 n&apos;est ni un plan ni une ligne</translation>
+    </message>
+    <message>
+        <source>%1 is no ISO metric thread</source>
+        <translation>%1 n&apos;est pas un filetage métrique ISO</translation>
     </message>
     <message>
         <source>%1 is no axis: give x, y, z (-x, ...), a vector or geometry</source>
@@ -16452,6 +16516,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 is no longer on a side</source>
         <translation>%1 n&apos;est plus sur un côté</translation>
+    </message>
+    <message>
+        <source>%1 is no mounted component</source>
+        <translation>%1 n&apos;est pas un composant monté</translation>
     </message>
     <message>
         <source>%1 is no part of the Build tab</source>
@@ -16766,6 +16834,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1&#xa0;: doit être supérieur à zéro</translation>
     </message>
     <message>
+        <source>%1 must be written in one of G54 to G59.</source>
+        <translation>%1 doit être écrit dans l&apos;un des G54 à G59.</translation>
+    </message>
+    <message>
+        <source>%1 must be zero or more.</source>
+        <translation>%1&#xa0;: la valeur doit être nulle ou positive.</translation>
+    </message>
+    <message>
         <source>%1 needs the sheet&apos;s developed form, but %2 bevels corners through the thickness that the sheet&apos;s flat outline could not take, so they cannot be flattened; Corner Chamfer on the same corners says why</source>
         <translation>%1 a besoin de la forme développée de la feuille, mais %2 chanfreine des coins à travers l&apos;épaisseur que le contour déplié de la feuille n&apos;a pas pu recevoir, ils ne peuvent donc pas être dépliés ; Chanfrein d&apos;angle sur les mêmes coins en donne la raison</translation>
     </message>
@@ -16880,6 +16956,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 points où les courbes d&apos;esquisses antérieures coupent son plan, comme leurs sections liées (déduits de leur position)</translation>
+    </message>
+    <message>
+        <source>%1 reaches past an end of %2</source>
+        <translation>%1 dépasse une extrémité de %2</translation>
     </message>
     <message>
         <source>%1 references no other component&apos;s geometry; it is fixed already</source>
@@ -17030,8 +17110,20 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>La conception de %1 n&apos;a aucun des repères de trou de %2&#xa0;; sa fixation va sur le repère de la face</translation>
     </message>
     <message>
+        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
+        <translation>La règle de conception de %1 l&apos;empêche de référencer d&apos;autres composants&#xa0;: ses trous ne peuvent pas suivre %2&#xa0;; autorisez-le à en référencer d&apos;autres</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
+        <translation>La règle de conception de %1 empêche d&apos;autres composants de le référencer&#xa0;: les trous du profilé ne peuvent pas le suivre&#xa0;; autorisez les références des autres</translation>
+    </message>
+    <message>
         <source>%1&apos;s joint is gone</source>
         <translation>la liaison de %1 a disparu</translation>
+    </message>
+    <message>
+        <source>%1&apos;s operations must stand together in the setup: %2 is between them.</source>
+        <translation>Les opérations de %1 doivent être consécutives dans la configuration. %2 est entre elles.</translation>
     </message>
     <message>
         <source>%1&apos;s source is gone</source>
@@ -17410,6 +17502,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1 : plusieurs entrées portent ce nom</translation>
     </message>
     <message>
+        <source>%1: mount frame %2: diameter %3</source>
+        <translation>%1&#xa0;: repère de montage %2&#xa0;: diamètre %3</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
+        <translation>%1&#xa0;: repère de montage %2&#xa0;: le diamètre est de %3 mm&#xa0;; il doit être supérieur à 0</translation>
+    </message>
+    <message>
         <source>%1: mount frame %2: height %3</source>
         <translation>%1&#xa0;: repère de montage %2&#xa0;: hauteur %3</translation>
     </message>
@@ -17614,6 +17714,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>%1&#xa0;: la valeur de %2 %3 n&apos;est pas finie</translation>
     </message>
     <message>
+        <source>%1: unknown field `%2`; a placement is %3</source>
+        <translation>%1&#xa0;: champ inconnu `%2`&#xa0;; un placement est %3</translation>
+    </message>
+    <message>
+        <source>%1: unknown field `%2`; a rotation is %3</source>
+        <translation>%1&#xa0;: champ inconnu `%2`&#xa0;; une rotation est %3</translation>
+    </message>
+    <message>
         <source>%1a hollow loft that is closed, along a center line or through rails</source>
         <translation>%1un lissage creux fermé, le long d&apos;une ligne médiane ou par des rails</translation>
     </message>
@@ -17624,10 +17732,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>%1a surface loft through sections with holes</source>
         <translation>%1un lissage surfacique par des sections avec des trous</translation>
-    </message>
-    <message>
-        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
-        <translation>%1une dépouille de profils sur une face ni cylindrique ni conique</translation>
     </message>
     <message>
         <source>%1end conditions of a hollow loft</source>
@@ -17690,6 +17794,22 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>1 pièce a été rejouée, mais ses corps enregistrés remplacent ce que le rejeu n&apos;a pas pu faire correspondre</translation>
     </message>
     <message>
+        <source>3 numbers in millimetres</source>
+        <translation>3 nombres en millimètres</translation>
+    </message>
+    <message>
+        <source>3 numbers, not all zero</source>
+        <translation>3 nombres, pas tous nuls</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers</source>
+        <translation>3 ou 4 lignes de 4 nombres</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers, or an object with translation and rotation</source>
+        <translation>3 ou 4 lignes de 4 nombres, ou un objet avec translation et rotation</translation>
+    </message>
+    <message>
         <source>3MF color #%1%2%3</source>
         <translation>Couleur 3MF #%1%2%3</translation>
     </message>
@@ -17732,6 +17852,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>A Diagonal corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Un angle Diagonale demande un jeu d&apos;angle supérieur à 0 ; à 0, les parois se toucheraient le long d&apos;une ligne.</translation>
+    </message>
+    <message>
+        <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
+        <translation>Un coin Ajuster les parois au pli est prévu pour une collerette avec un pli sur chaque arête&#xa0;; choisissez une autre forme pour ce coin.</translation>
     </message>
     <message>
         <source>A Y axis or a B head mills with live tools on a C axis.</source>
@@ -17838,6 +17962,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>L&apos;angle d&apos;une fraise à queue d&apos;aronde doit être compris entre 0 et 45 degrés.</translation>
     </message>
     <message>
+        <source>A dwell at the bottom is for drilling in one go, not with pecks.</source>
+        <translation>Une pause au fond du trou n&apos;est disponible que pour le forage à passage unique, pas pour le perçage incrémentiel.</translation>
+    </message>
+    <message>
         <source>A face of the operation goes all round the part: turn it (grooving) instead.</source>
         <translation>Une face de l&apos;opération fait tout le tour de la pièce&#xa0;: tournez-la plutôt (rainurage).</translation>
     </message>
@@ -17876,6 +18004,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>A flipped outline is not one of the contour&apos;s outlines: take it out of Flipped Outlines.</source>
         <translation>Un contour retourné ne fait pas partie des contours du contournage&#xa0;: retirez-le de Contours retournés.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face %1 has no name.</source>
+        <translation>La face d&apos;un trou trouvé %1 n&apos;a pas de nom.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face has no name.</source>
+        <translation>La face d&apos;un trou trouvé n&apos;a pas de nom.</translation>
     </message>
     <message>
         <source>A glTF resource is outside the model folder.</source>
@@ -17986,6 +18122,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Une imbrication nécessite une feuille brute ou une chute.</translation>
     </message>
     <message>
+        <source>A nest&apos;s sheet places its parts itself: it has no toolpath patterns.</source>
+        <translation>Une feuille d&apos;imbrication arrange ses pièces automatiquement et n&apos;utilise pas de motifs de chemin d&apos;outils.</translation>
+    </message>
+    <message>
         <source>A nest&apos;s sheets are machined on a mill, not on a lathe.</source>
         <translation>Les feuilles d&apos;une imbrication sont usinées sur une fraiseuse, pas sur un tour.</translation>
     </message>
@@ -18000,6 +18140,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>A partial-profile insert&apos;s depth is not known for a trapezoidal thread: give the thread&apos;s depth.</source>
         <translation>La profondeur d&apos;une plaquette à profil partiel n&apos;est pas connue pour un filetage trapézoïdal&#xa0;: indiquez la profondeur du filetage.</translation>
+    </message>
+    <message>
+        <source>A pattern has at most %1 copies.</source>
+        <translation>Un motif a au plus %1 copies.</translation>
+    </message>
+    <message>
+        <source>A pattern needs a name.</source>
+        <translation>Un motif a besoin d&apos;un nom.</translation>
     </message>
     <message>
         <source>A plane that limits the contour flange&apos;s width runs along its edge and does not cross it.</source>
@@ -18054,6 +18202,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Un post-processeur personnel nécessite un nom d&apos;au plus %1 caractères.</translation>
     </message>
     <message>
+        <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
+        <translation>Désactivez le décalage de travail séparé pour chaque copie. Disable the separate work offset for each copy.</translation>
+    </message>
+    <message>
         <source>A post&apos;s id is 1 to 64 letters, digits, underscores or hyphens.</source>
         <translation>L&apos;identifiant d&apos;un post-processeur compte de 1 à 64 lettres, chiffres, traits de soulignement ou traits d&apos;union.</translation>
     </message>
@@ -18088,6 +18240,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>A setup has at most %1 blocks of manual G-code.</source>
         <translation>Un montage a au plus %1 blocs de G-code manuel.</translation>
+    </message>
+    <message>
+        <source>A setup has at most %1 patterns.</source>
+        <translation>Une configuration a au plus %1 motifs.</translation>
     </message>
     <message>
         <source>A setup that hands the part over to the sub-spindle is posted whole: post the setup.</source>
@@ -18152,6 +18308,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>A tutorial page reads only the design of its own window (%1), not %2</source>
         <translation>Une page de tutoriel ne lit que la conception de sa propre fenêtre (%1), pas %2</translation>
+    </message>
+    <message>
+        <source>A work offset per copy needs G%1 to G%2 here, past G59: fewer copies, an earlier work offset for the setup, or shifted coordinates.</source>
+        <translation>L&apos;utilisation d&apos;un décalage de travail distinct par copie nécessiterait G%1 à G%2, dépassant G59 Utilisez moins de copies, un décalage initial plus faible ou des coordonnées traduites.</translation>
     </message>
     <message>
         <source>A zone that moves with the sub-spindle needs a name and bounds from a minimum up to a maximum.</source>
@@ -18402,6 +18562,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Feuillure du fond</translation>
     </message>
     <message>
+        <source>Bring the holes of %1 along</source>
+        <translation>Entraîner les trous de %1</translation>
+    </message>
+    <message>
         <source>C&apos;Bore Depth</source>
         <translation>C&apos;Bore Depth</translation>
     </message>
@@ -18452,6 +18616,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Choose the operations to post: none were chosen.</source>
         <translation>Choisissez les opérations à post-traiter&#xa0;: aucune n&apos;a été choisie.</translation>
+    </message>
+    <message>
+        <source>Clear Grain Direction of</source>
+        <translation>Effacer le sens du fil de</translation>
     </message>
     <message>
         <source>Clear Print Orientation of</source>
@@ -18514,6 +18682,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Cosmetic Thread</translation>
     </message>
     <message>
+        <source>Counterboring dwells at the bottom: give it a Dwelling Period.</source>
+        <translation>Le contre-alésage nécessite une pause au bas. Enter sa durée en secondes.</translation>
+    </message>
+    <message>
         <source>Crown Drive</source>
         <translation>Engrenage à roue de champ</translation>
     </message>
@@ -18540,6 +18712,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Cut size</source>
         <translation>Dimensions de découpe</translation>
+    </message>
+    <message>
+        <source>Cycle Type, the dwell, the pecking depth reduction and Drill Tip Through Bottom are for mills; on a lathe drill with Peck and Chip Break.</source>
+        <translation>Le type de cycle, la durée de la pause, la réduction incrémentielle de la profondeur de perçage et l&apos;ouverture du foret s&apos;appliquent aux fraiseuses.</translation>
     </message>
     <message>
         <source>D without G96 to use it</source>
@@ -18592,6 +18768,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Diagonal corners with the gap of its own corner settings</source>
         <translation>Angles diagonaux avec le jeu de leurs propres réglages d&apos;angle</translation>
+    </message>
+    <message>
+        <source>Diameter Range needs a smallest or a largest diameter.</source>
+        <translation>La plage de diamètre nécessite un plus petit ou un plus grand diamètre.</translation>
     </message>
     <message>
         <source>Discard History of %1</source>
@@ -18656,6 +18836,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>End Caps x%1</source>
         <translation>Embouts x%1</translation>
+    </message>
+    <message>
+        <source>Every copy of the pattern is skipped: keep at least one.</source>
+        <translation>Toutes les copies du patron sont ignorées : gardez au moins une.</translation>
     </message>
     <message>
         <source>Every pair of the design&apos;s %1 bodies was checked (%2 pairs, more than %3); such a check can take minutes. Give bodies to check only those that can meet.</source>
@@ -18902,8 +19086,28 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Hole Dia.</translation>
     </message>
     <message>
+        <source>Hole Selection finds holes in a mill setup&apos;s bodies: on a lathe pick the points.</source>
+        <translation>Pour un tour, sélectionnez les points de perçage et cliquez sur le bouton « Percer ».</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Le trou sélectionné à X%2 Y%3 a une profondeur de %1, mais le forage s&apos;étendrait au-dessous de son fond. Sélectionnez uniquement les profondeurs de trou correspondantes ou modifiez la profondeur du fond.</translation>
+    </message>
+    <message>
+        <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
+        <translation>Le plus petit diamètre de la sélection de trou est plus grand que le plus grand.</translation>
+    </message>
+    <message>
         <source>Hole Thread</source>
         <translation>Hole Thread</translation>
+    </message>
+    <message>
+        <source>Holes are found in a mill setup&apos;s bodies: a lathe setup drills on its axis.</source>
+        <translation>Les trous se trouvent dans les corps d&apos;une installation de fraisage : une installation de tour perce sur son axe.</translation>
+    </message>
+    <message>
+        <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
+        <translation>Les trous de %1 dont son montage n&apos;a plus besoin restent&#xa0;: d&apos;autres fonctions les utilisent.</translation>
     </message>
     <message>
         <source>Housing Bore %1</source>
@@ -19018,6 +19222,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Rainure du couvercle</translation>
     </message>
     <message>
+        <source>Lies wholly inside the cut, so it is left as it is.</source>
+        <translation>Se trouve entièrement dans la coupe : il est donc laissé tel quel.</translation>
+    </message>
+    <message>
+        <source>Lift Points</source>
+        <translation>Augmenter les points</translation>
+    </message>
+    <message>
         <source>Link to Assembly works while the design is edited in place in an assembly</source>
         <translation>Lier à l&apos;assemblage fonctionne pendant que la conception est modifiée sur place dans un assemblage</translation>
     </message>
@@ -19130,12 +19342,20 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Plus de deux arêtes de la bride se rejoignent en un coin&#xa0;; à un coin, deux parois se rejoignent, laissez donc de côté les arêtes qui en feraient une troisième.</translation>
     </message>
     <message>
+        <source>Mount Setup of %1</source>
+        <translation>Préparation du montage de %1</translation>
+    </message>
+    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Déplacer %1 paramètres vers le groupe %2</translation>
     </message>
     <message>
         <source>Move %1 to Group %2</source>
         <translation>Déplacer %1 vers le groupe %2</translation>
+    </message>
+    <message>
+        <source>Move the mount of %1</source>
+        <translation>Déplacer le montage de %1</translation>
     </message>
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
@@ -19248,6 +19468,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>On the diameter a live tool mills the faces round the spindle axis or the sketch geometry wrapped onto it, and drills holes at points.</source>
         <translation>Sur le diamètre, un outil motorisé fraise les faces autour de l&apos;axe de broche ou la géométrie d&apos;esquisse enroulée sur celui-ci, et perce des trous aux points.</translation>
+    </message>
+    <message>
+        <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Pour faire correspondre la profondeur du trou ou la hauteur Z supérieure, sélectionnez d&apos;abord une paroi de trou pour comparaison.</translation>
     </message>
     <message>
         <source>Only a Contour ramps down its outlines.</source>
@@ -19594,6 +19818,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Réparer agit sur des corps maillés (triangles d&apos;un fichier STL, OBJ ou 3MF)&#xa0;; le corps désigné n&apos;en est pas un</translation>
     </message>
     <message>
+        <source>Replace with %1</source>
+        <translation>Remplacer par %1</translation>
+    </message>
+    <message>
         <source>Replayed, but its bodies differ from those stored in the file.</source>
         <translation>Rejoué, mais ses corps diffèrent de ceux enregistrés dans le fichier.</translation>
     </message>
@@ -19678,6 +19906,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Fraisage de bord nécessite des arêtes de la face ou une trajectoire</translation>
     </message>
     <message>
+        <source>Same Diameter takes the diameter of a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Pour faire correspondre le diamètre d&apos;un trou, sélectionnez d&apos;abord sa paroi.</translation>
+    </message>
+    <message>
+        <source>Same Diameter takes the picked holes&apos; diameter: leave the diameters out.</source>
+        <translation>Le diamètre est pris à partir des trous sélectionnés. Laissez les champs de diamètre vides.</translation>
+    </message>
+    <message>
         <source>Save Property Form %1</source>
         <translation>Enregistrer le formulaire de propriétés %1</translation>
     </message>
@@ -19700,6 +19936,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Set Estlcam to these units before running it.</source>
         <translation>Réglez Estlcam sur ces unités avant de l&apos;exécuter.</translation>
+    </message>
+    <message>
+        <source>Set Grain Direction of</source>
+        <translation>Définir le sens du fil de</translation>
     </message>
     <message>
         <source>Set Print Orientation of</source>
@@ -19782,6 +20022,18 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Certaines liaisons de %1 ne tiennent pas ensemble à leurs valeurs de repos, elles gardent donc les positions avec lesquelles le fichier a été enregistré&#xa0;; donnez-leur des valeurs de repos auxquelles elles tiennent ensemble pour les amener au repos</translation>
     </message>
     <message>
+        <source>Sort CAM Operations by Tool</source>
+        <translation>Trier CAM Opérations par outil</translation>
+    </message>
+    <message>
+        <source>Sort by Tool needs the setup&apos;s toolpaths: %1</source>
+        <translation>L&apos;outil a besoin des chemins d&apos;outils de la configuration: %1</translation>
+    </message>
+    <message>
+        <source>Sort by Tool sorts a mill setup&apos;s operations: a lathe setup keeps its order.</source>
+        <translation>Les opérations de tournage conservent leur ordre d&apos;origine.</translation>
+    </message>
+    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Vitesse de broche (tr/min)</translation>
     </message>
@@ -19854,6 +20106,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Sortir %1 de son groupe</translation>
     </message>
     <message>
+        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
+        <translation>Les tangentes proches et éloignées sont relatives à une autre sélection. Sélectionner d’abord un bord droit ou un point</translation>
+    </message>
+    <message>
         <source>Tap Drill Depth</source>
         <translation>Tap Drill Depth</translation>
     </message>
@@ -19868,6 +20124,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Tensile strength</source>
         <translation>Résistance à la traction</translation>
+    </message>
+    <message>
+        <source>That copy of the operation is not in the setup&apos;s program: its pattern skips it or is suppressed.</source>
+        <translation>Cette copie de l&apos;opération n&apos;est pas dans le programme d&apos;installation : son motif la saute ou est supprimé.</translation>
     </message>
     <message>
         <source>The %1 of %2 cannot be read: %3.</source>
@@ -20018,6 +20278,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Le maillage du corps est ouvert (il a des trous ou des arêtes de plus de deux triangles), les morceaux qui en sont séparés ne peuvent donc pas être fermés pour l&apos;impression ; Réparer le maillage peut d&apos;abord le fermer</translation>
     </message>
     <message>
+        <source>The break-through depth</source>
+        <translation>Profondeur de débouchage</translation>
+    </message>
+    <message>
         <source>The calculator does not work out a %1: give its speeds by hand.</source>
         <translation>Le calculateur ne détermine pas de %1&#xa0;: indiquez ses vitesses à la main.</translation>
     </message>
@@ -20032,6 +20296,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The calculator works for milling: give a lathe&apos;s speeds by hand.</source>
         <translation>Le calculateur fonctionne pour le fraisage&#xa0;: indiquez à la main les vitesses d&apos;un tour.</translation>
+    </message>
+    <message>
+        <source>The chamfer bit&apos;s tip must be narrower than its cutting diameter.</source>
+        <translation>Le diamètre de pointe de la fraise à chanfreiner doit être inférieur à son diamètre de coupe.</translation>
     </message>
     <message>
         <source>The chamfer has no edges.</source>
@@ -20106,6 +20374,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>La commande numérique est un post-processeur personnel que cette conception ne conserve pas&#xa0;: remettez le post-processeur dans la conception (Enregistrer en post-processeur personnel, ou depuis la bibliothèque) ou choisissez une autre commande numérique.</translation>
     </message>
     <message>
+        <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
+        <translation>Les blancs se chevauchent parce que l’espacement entre les copies est inférieur à la largeur des blancs, augmentez l’espaciement au moins jusqu’à atteindre la largeur du blanc.</translation>
+    </message>
+    <message>
         <source>The cross-section does not start on the edge: its first line must begin on the edge&apos;s corner, on the face&apos;s front or back.</source>
         <translation>La section ne commence pas sur l&apos;arête&#xa0;: sa première ligne doit partir de l&apos;angle de l&apos;arête, sur l&apos;avant ou l&apos;arrière de la face.</translation>
     </message>
@@ -20144,6 +20416,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The cut no longer reaches a component it machines in this assembly; that component is left as it is.</source>
         <translation>La coupe n&apos;atteint plus un composant qu&apos;elle usine dans cet assemblage&#xa0;; ce composant est laissé tel quel.</translation>
+    </message>
+    <message>
+        <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
+        <translation>La coupe n&apos;enlèverait que des corps entiers d&apos;autres composants : ils sont donc laissés tels quels et rien n&apos;est coupé.</translation>
+    </message>
+    <message>
+        <source>The cut would take away a whole body of another component, so that body is left as it is.</source>
+        <translation>La coupe enlèverait un corps entier d&apos;un autre composant : ce corps est donc laissé tel quel.</translation>
     </message>
     <message>
         <source>The design has no feature</source>
@@ -20196,6 +20476,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The drawing&apos;s revision table becomes MitCad&apos;s own, above the title block.</source>
         <translation>Le tableau des révisions du dessin devient celui de MitCad, au-dessus du cartouche.</translation>
+    </message>
+    <message>
+        <source>The dwell must be zero or more seconds.</source>
+        <translation>La durée de la pause en secondes doit être zéro ou supérieure.</translation>
+    </message>
+    <message>
+        <source>The dwelling period</source>
+        <translation>Temps de temporisation</translation>
     </message>
     <message>
         <source>The edge borders no face level with the work plane: pick its edges one by one.</source>
@@ -20284,6 +20572,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The faces around lie on the same surfaces as the deleted faces and close over them, so the body&apos;s shape is unchanged: only the edges around the deleted faces are gone.</source>
         <translation>Les faces voisines sont sur les mêmes surfaces que les faces supprimées et les recouvrent, donc la forme du corps ne change pas : seules les arêtes autour des faces supprimées disparaissent.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be above the retract height.</source>
+        <translation>La hauteur d’avance ne peut pas dépasser la hauteur de retrait.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be below the top.</source>
+        <translation>La hauteur d’avance ne peut pas être inférieure à la face supérieure.</translation>
     </message>
     <message>
         <source>The feed is cut back to stay within the spindle&apos;s %1 kW.</source>
@@ -20412,6 +20708,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The holder&apos;s picture is not valid.</source>
         <translation>L&apos;image du porte-outil n&apos;est pas valide.</translation>
+    </message>
+    <message>
+        <source>The holes of %1 are out of date: a later step moved it. Bring them along to cut them where it is now.</source>
+        <translation>Les trous de %1 sont périmés&#xa0;: une étape ultérieure l&apos;a déplacé. Entraînez-les pour les percer là où il se trouve maintenant.</translation>
     </message>
     <message>
         <source>The insert code %1 is too short: an insert code looks like CNMG 120408.</source>
@@ -20550,6 +20850,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Le G-code manuel %1 ne contient pas de code.</translation>
     </message>
     <message>
+        <source>The manual G-code %1 is after the program&apos;s end.</source>
+        <translation>Le manuel G-code %1 est après la fin du programme.</translation>
+    </message>
+    <message>
         <source>The manual G-code %1 is inside the hand-over to the sub-spindle, while both spindles hold the part: put it before the parting off or after the first operation on the sub-spindle.</source>
         <translation>Le G-code manuel %1 se trouve dans le transfert vers la contre-broche, pendant que les deux broches tiennent la pièce&#xa0;: placez-le avant le tronçonnage ou après la première opération sur la contre-broche.</translation>
     </message>
@@ -20576,6 +20880,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The minimum cutting radius must be 0 or more.</source>
         <translation>Le rayon de coupe minimal doit être nul ou positif.</translation>
+    </message>
+    <message>
+        <source>The minimum pecking depth</source>
+        <translation>Profondeur minimale de passe</translation>
     </message>
     <message>
         <source>The minimum ramp diameter must be more than 0.</source>
@@ -20734,6 +21042,46 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>L&apos;angle de la plaquette à profil partiel n&apos;est pas celui du filetage&#xa0;: indiquez la profondeur du filetage.</translation>
     </message>
     <message>
+        <source>The pattern has no copy %1 to skip: its copies are 1 to %2.</source>
+        <translation>Le motif n&apos;a pas de copie %1 à sauter: ses copies sont de 1 à %2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at least 1.</source>
+        <translation>Le nombre de %1 du motif doit être au moins 1.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at most %2.</source>
+        <translation>Le nombre de %1 du motif doit être au plus %2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 direction must not be zero.</source>
+        <translation>La direction %1 du motif ne doit pas être nulle.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be at most 100 m.</source>
+        <translation>L&apos;espacement %1 du modèle doit être au plus de 100 m.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be more than zero.</source>
+        <translation>L&apos;espacement %1 du motif doit être supérieur à zéro.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s two directions must not be along each other.</source>
+        <translation>Les deux directions du motif ne peuvent pas être parallèles.</translation>
+    </message>
+    <message>
+        <source>The peck depth must be more than zero.</source>
+        <translation>La profondeur de chaque incrément de forage doit être positive.</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction</source>
+        <translation>Réduction de la profondeur de passe</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction and the minimum pecking depth must be zero or more.</source>
+        <translation>La réduction de profondeur et la profondeur minimale par incrément de forage doivent être toutes deux égales à zéro ou supérieures.</translation>
+    </message>
+    <message>
         <source>The perforation cuts %1 holes.</source>
         <translation>La perforation découpe %1 trous.</translation>
     </message>
@@ -20774,8 +21122,20 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>L&apos;extension de fichier du post-processeur compte de 1 à 8 lettres ou chiffres, sans le point.</translation>
     </message>
     <message>
+        <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
+        <translation>Le premier mouvement vers le haut du post-processeur est désactivé mais comporte des lignes : effacez ses lignes ou décochez Désactivé.</translation>
+    </message>
+    <message>
         <source>The post&apos;s header has more than %1 lines.</source>
         <translation>L&apos;en-tête du post-processeur a plus de %1 lignes.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height is where its tool length offset takes the tool: name %1 in a code line of the tool length offset.</source>
+        <translation>La hauteur de la correction de longueur du post-processeur est celle où sa correction de longueur d&apos;outil amène l&apos;outil : nommez %1 dans une ligne de code de la correction de longueur d&apos;outil.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height must be a number.</source>
+        <translation>La hauteur de la correction de longueur du post-processeur doit être un nombre.</translation>
     </message>
     <message>
         <source>The post&apos;s line numbers start at most at 99990 and go up by 1 to 1000.</source>
@@ -20874,6 +21234,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>La longueur de coupe de la fraise doit être nulle ou positive.</translation>
     </message>
     <message>
+        <source>The router bit&apos;s tip diameter must be zero or more.</source>
+        <translation>Le diamètre de pointe de la fraise doit être supérieur ou égal à zéro.</translation>
+    </message>
+    <message>
         <source>The same machine is given twice.</source>
         <translation>La même machine est indiquée deux fois.</translation>
     </message>
@@ -20896,6 +21260,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>The setup is not on a lathe.</source>
         <translation>Le montage n&apos;est pas sur un tour.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s bodies&apos; faces cannot be listed: %1</source>
+        <translation>Les visages des corps de la configuration ne peuvent pas être listés: %1</translation>
     </message>
     <message>
         <source>The spacing between parts must not be negative.</source>
@@ -21596,6 +21964,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>Outil %1&#xa0;: seuls les outils de tournage et les barres d&apos;alésage prennent une plaquette et un porte-outil.</translation>
     </message>
     <message>
+        <source>Toolpath patterns are for mill setups: a lathe setup has none.</source>
+        <translation>Les modèles de chemin d&apos;outil sont pour les configurations de fraisage: une configuration de tour n&apos;en a pas.</translation>
+    </message>
+    <message>
         <source>Top Constraint</source>
         <translation>Contrainte supérieure</translation>
     </message>
@@ -21738,6 +22110,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>Tree tip diameter</source>
         <translation>Diamètre de pointe de l&apos;arbre</translation>
+    </message>
+    <message>
+        <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
+        <translation>Ajuster les parois au pli nécessite un coin formé de deux arêtes d&apos;une même face plane dont les plis quittent la face de part et d&apos;autre du coin&#xa0;; choisissez une autre forme pour ce coin.</translation>
     </message>
     <message>
         <source>Trim in %1</source>
@@ -22342,6 +22718,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>un repère %1 n&apos;a pas de cellules (un repère de grille en a)</translation>
     </message>
     <message>
+        <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
+        <translation>un repère %1 n&apos;a pas de diamètre (celui d&apos;un trou ou d&apos;un arbre)</translation>
+    </message>
+    <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>un repère %1 n&apos;a pas d&apos;empreinte (un repère de grille ou de pied en a une)</translation>
     </message>
@@ -22408,10 +22788,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
         <translation>un %1 n&apos;a pas de pointe à faire glisser le long de son arête&#xa0;: glissent le triangle d&apos;un symbole de référence, la flèche d&apos;un cadre de tolérance, la pointe d&apos;un symbole d&apos;état de surface, la flèche d&apos;un symbole de soudure et la flèche d&apos;une note ou d&apos;un repère</translation>
-    </message>
-    <message>
-        <source>a %1 hem with the parameters %2: not seen</source>
-        <translation>un ourlet %1 avec les paramètres %2&#xa0;: non vu</translation>
     </message>
     <message>
         <source>a %1 hem: a flange&apos;s %2 hem of its gap, radius and length, its bend past 180 degrees</source>
@@ -22608,6 +22984,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a 3D sketch&apos;s point has three coordinates [x, y, z], not %1</source>
         <translation>le point d&apos;une esquisse 3D a trois coordonnées [x, y, z], pas %1</translation>
+    </message>
+    <message>
+        <source>a 3D sketch: %1 of its points off its plane where the file has them</source>
+        <translation>un croquis 3D avec %1 points en dehors de son plan aux positions stockées dans le fichier</translation>
     </message>
     <message>
         <source>a B-curve that is not in 3D</source>
@@ -23064,6 +23444,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a blend curve joins curves of the sketch or edges of the model</source>
         <translation>une courbe de raccord joint des courbes de l&apos;esquisse ou des arêtes du modèle</translation>
+    </message>
+    <message>
+        <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
+        <translation>une courbe de raccordement relie des extrémités de courbes d&apos;esquisse, d&apos;arêtes du modèle ou de fonctions de courbe : désigner une courbe d&apos;une esquisse ou d&apos;une esquisse 3D, une arête d&apos;un corps ou une fonction de courbe</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
@@ -23762,6 +24146,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>le bras d&apos;une marque de centre est raccourci au-delà de son centre&#xa0;: donnez-lui un dépassement plus grand</translation>
     </message>
     <message>
+        <source>a center mark&apos;s line is picked whole or by its outer end</source>
+        <translation>la ligne d&apos;une marque de centre se choisit entière ou par son extrémité extérieure</translation>
+    </message>
+    <message>
         <source>a center pattern is of circles seen end on</source>
         <translation>un réseau de marques de centre s&apos;applique à des cercles vus de bout</translation>
     </message>
@@ -23776,6 +24164,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a centerline between edges needs parallel edges</source>
         <translation>une ligne d&apos;axe entre des arêtes nécessite des arêtes parallèles</translation>
+    </message>
+    <message>
+        <source>a centerline is picked whole or by its start or its end</source>
+        <translation>une ligne d&apos;axe se choisit entière ou par son début ou sa fin</translation>
     </message>
     <message>
         <source>a centerline of one pick is a round face&apos;s axis, not a %1</source>
@@ -24016,6 +24408,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loft has no point sections</source>
         <translation>un lissage fermé n&apos;a pas de sections ponctuelles</translation>
+    </message>
+    <message>
+        <source>a closed loft has no reverse edge pairing</source>
+        <translation>un lissage fermé n&apos;a pas d&apos;appariement d&apos;arêtes à inverser</translation>
     </message>
     <message>
         <source>a closed loop through %1</source>
@@ -24490,8 +24886,16 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>un corps copié n&apos;a pas de données de forme&#xa0;: copiez de nouveau les corps</translation>
     </message>
     <message>
+        <source>a copied body is in no component</source>
+        <translation>un corps copié n&apos;est dans aucun composant</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>un corps copié est introuvable</translation>
+    </message>
+    <message>
+        <source>a copy and paste between components needs each component placed once</source>
+        <translation>copier-coller entre composants exige que chaque composant soit placé une seule fois</translation>
     </message>
     <message>
         <source>a copy has the design&apos;s own parameters: insert it linked to give it options, or change the copy&apos;s parameters</source>
@@ -25184,6 +25588,18 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a decal goes on a face of a body</source>
         <translation>une décalcomanie se place sur une face d&apos;un corps</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
+        <translation>une décalcomanie se place sur une face développable à plat ; cette face se courbe dans deux directions</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face twists along its straight lines</source>
+        <translation>une décalcomanie se place sur une face développable à plat ; cette face se vrille le long de ses droites</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face whose straight lines meet in one point or run side by side; this face&apos;s do neither</source>
+        <translation>une décalcomanie se place sur une face dont les droites se rejoignent en un point ou sont parallèles ; celles de cette face ne le sont pas</translation>
     </message>
     <message>
         <source>a decal goes on a planar, cylindrical or conical face; a face is a %1</source>
@@ -26206,6 +26622,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>le plateau d&apos;un programme de changement de filament est un identifiant de plateau</translation>
     </message>
     <message>
+        <source>a filament is assigned to an extruder the printer does not have</source>
+        <translation>un filament est affecté à une extrudeuse que l&apos;imprimante n&apos;a pas</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>un fichier est</translation>
     </message>
@@ -26736,6 +27156,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a glue flap&apos;s taper is from 0 to 60 degrees and its inset not negative</source>
         <translation>le rétrécissement d&apos;une patte de collage va de 0 à 60 degrés et son retrait n&apos;est pas négatif</translation>
+    </message>
+    <message>
+        <source>a glyph a text lays out</source>
+        <translation>un glyphe qu&apos;un texte met en page</translation>
     </message>
     <message>
         <source>a glyph contour is not closed</source>
@@ -27834,6 +28258,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>un matériau est nommé %1</translation>
     </message>
     <message>
+        <source>a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %1</source>
+        <translation>un matériau garde une valeur pour chaque variante de buse, et le projet une par filament&#xa0;: écrite comme la valeur de %1</translation>
+    </message>
+    <message>
+        <source>a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
+        <translation>un matériau garde une valeur que le projet ne peut pas contenir (une liste vide ou une liste de listes)&#xa0;: omise</translation>
+    </message>
+    <message>
         <source>a material note points at a body</source>
         <translation>une note de matériau pointe vers un corps</translation>
     </message>
@@ -28154,8 +28586,36 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>une étude de mouvement %1 existe</translation>
     </message>
     <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
+        <translation>un trou de montage est une arête ronde ou la face ronde d&apos;un trou du composant</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the edge picked is not round</source>
+        <translation>un trou de montage est une arête ronde ou la face ronde d&apos;un trou&#xa0;; l&apos;arête désignée n&apos;est pas ronde</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the face picked is not round</source>
+        <translation>un trou de montage est une arête ronde ou la face ronde d&apos;un trou&#xa0;; la face désignée n&apos;est pas ronde</translation>
+    </message>
+    <message>
+        <source>a mount hole is picked twice</source>
+        <translation>un trou de montage est désigné deux fois</translation>
+    </message>
+    <message>
+        <source>a mount hole&apos;s body has no component</source>
+        <translation>le corps d&apos;un trou de montage n&apos;a pas de composant</translation>
+    </message>
+    <message>
         <source>a mount preview needs a path or a library part, not both</source>
         <translation>un aperçu de montage nécessite un chemin ou un composant de bibliothèque, pas les deux</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from end A, end B or the middle</source>
+        <translation>un composant monté est mesuré depuis l&apos;extrémité A, l&apos;extrémité B ou le milieu</translation>
+    </message>
+    <message>
+        <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
+        <translation>un composant monté tourne par quarts de tour&#xa0;: 0, 90, 180 ou 270 degrés</translation>
     </message>
     <message>
         <source>a move along some of the axes only</source>
@@ -28310,6 +28770,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>un nouveau corps n&apos;a pas de corps participants</translation>
     </message>
     <message>
+        <source>a new body: it has no body to join</source>
+        <translation>un nouveau corps&#xa0;: il n’a aucun corps auquel se joindre</translation>
+    </message>
+    <message>
         <source>a new body: it keeps the body it runs to apart and has no other body to join</source>
         <translation>un nouveau corps&#xa0;: il garde à part le corps qu&apos;il atteint et n&apos;a aucun autre corps à joindre</translation>
     </message>
@@ -28418,12 +28882,20 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>une note reste une note, une cote une cote</translation>
     </message>
     <message>
+        <source>a nozzle variant is of an extruder the printer does not have</source>
+        <translation>une variante de buse appartient à une extrudeuse que l&apos;imprimante n&apos;a pas</translation>
+    </message>
+    <message>
         <source>a number at %1 in the answer to %2</source>
         <translation>un nombre à %1 dans la réponse à %2</translation>
     </message>
     <message>
         <source>a number in internal units (%1) without a display unit</source>
         <translation>un nombre en unités internes (%1) sans unité d&apos;affichage</translation>
+    </message>
+    <message>
+        <source>a number in radians or an angle with its unit (&quot;90 deg&quot;)</source>
+        <translation>un nombre en radians ou un angle avec son unité (&quot;90 deg&quot;)</translation>
     </message>
     <message>
         <source>a number or a percentage</source>
@@ -28930,6 +29402,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>un élément désigné nécessite un corps, ou l&apos;occurrence d&apos;un composant</translation>
     </message>
     <message>
+        <source>a pick&apos;s tangent side is asked of one pick, not of a list</source>
+        <translation>Sélectionner un élément pour déterminer son côté tangent, plutôt qu&apos;une liste d&apos;éléments</translation>
+    </message>
+    <message>
         <source>a picked bend has no bend line on the Flat Pattern; pick bends of this sheet</source>
         <translation>un pli désigné n&apos;a pas de ligne de pli sur le déplié&#xa0;; désignez des plis de cette tôle</translation>
     </message>
@@ -28988,6 +29464,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a piece number after &apos;#&apos;</source>
         <translation>un numéro de morceau après «&#xa0;#&#xa0;»</translation>
+    </message>
+    <message>
+        <source>a piece of a cut is picked by a point on it</source>
+        <translation>un morceau d&apos;une coupe se choisit par un point sur lui</translation>
     </message>
     <message>
         <source>a piece of it is neither a line, an arc nor a spline</source>
@@ -30230,6 +30710,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>une face retirée n&apos;a pas de point intérieur</translation>
     </message>
     <message>
+        <source>a repeat makes at most 1000 copies</source>
+        <translation>une répétition fait au plus 1000 copies</translation>
+    </message>
+    <message>
+        <source>a repeat&apos;s count is a whole number of 1 or more</source>
+        <translation>le nombre de répétitions est un entier supérieur ou égal à 1</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>une de ses réponses n&apos;a pas d&apos;auteur ou pas de texte</translation>
     </message>
@@ -30422,6 +30910,18 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>une ligne de contremarche de longueur nulle</translation>
     </message>
     <message>
+        <source>a rivet nut %1 needs a wall to grip, and none was found under the hole</source>
+        <translation>un écrou à sertir %1 a besoin d&apos;une paroi à saisir, et aucune n&apos;a été trouvée sous le trou</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole has no thread, clearance size, press fit or insert: leave out `rivet_nut` or those</source>
+        <translation>le trou d&apos;un écrou à sertir n&apos;a ni filetage, ni trou de passage, ni ajustement serré, ni insert&#xa0;: omettez `rivet_nut` ou ceux-ci</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole is a simple hole: no counterbore, countersink, counterdrill or nut pocket</source>
+        <translation>le trou d&apos;un écrou à sertir est un trou simple&#xa0;: ni lamage, ni fraisure, ni contre-perçage, ni logement d&apos;écrou</translation>
+    </message>
+    <message>
         <source>a role such as &apos;side&apos;</source>
         <translation>un rôle comme «&#xa0;side&#xa0;»</translation>
     </message>
@@ -30496,6 +30996,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a ruled loft has no end conditions or rails</source>
         <translation>un lissage réglé n&apos;a ni conditions d&apos;extrémité ni rails</translation>
+    </message>
+    <message>
+        <source>a ruled loft through more than two sections has no reverse edge pairing</source>
+        <translation>un lissage réglé passant par plus de deux sections n&apos;a pas d&apos;appariement d&apos;arêtes à inverser</translation>
     </message>
     <message>
         <source>a ruled surface along a direction needs the direction</source>
@@ -31060,10 +31564,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>une esquisse sur une face courbe ne donne ses profils qu&apos;aux fonctions de son propre composant</translation>
-    </message>
-    <message>
-        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
-        <translation>une esquisse sur une face ni cylindrique ni conique est estampée là où elle se trouve&#xa0;: pas de décalage le long d&apos;un axe ni autour d&apos;un axe, et pas de rotation</translation>
     </message>
     <message>
         <source>a sketch path</source>
@@ -34074,6 +34574,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>une extension par le préfixe «&#xa0;%1&#xa0;», que le fichier ne déclare pas</translation>
     </message>
     <message>
+        <source>an extension line&apos;s gap is 0 to %1 mm</source>
+        <translation>le jeu d&apos;une ligne d&apos;attache est de 0 à %1 mm</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>une extension de mode %1</translation>
     </message>
@@ -34328,6 +34832,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>an object type without a class</source>
         <translation>un type d&apos;objet sans classe</translation>
+    </message>
+    <message>
+        <source>an object with axis and angle</source>
+        <translation>un objet avec axe et angle</translation>
     </message>
     <message>
         <source>an object without a name</source>
@@ -35232,10 +35740,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>bend position %1 is not known</source>
         <translation>la position de pli %1 est inconnue</translation>
-    </message>
-    <message>
-        <source>bend position %1: Mitcad&apos;s flange has no such position (inside, outside, bend line, side tangent)</source>
-        <translation>position de pli %1&#xa0;: le rebord de MitCad n&apos;a pas cette position (intérieur, extérieur, ligne de pli, tangente au côté)</translation>
     </message>
     <message>
         <source>bend radius</source>
@@ -37034,6 +37538,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>premier outil manuel</translation>
     </message>
     <message>
+        <source>first move up</source>
+        <translation>Mouvement initial à la hausse</translation>
+    </message>
+    <message>
         <source>flat end</source>
         <translation>fin plate</translation>
     </message>
@@ -37148,6 +37656,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>give either a splitting plane or cut positions, not both</source>
         <translation>donnez soit un plan de scission, soit des positions de coupe, pas les deux</translation>
+    </message>
+    <message>
+        <source>give hidden or shown, not both: shown lists only what the view shows</source>
+        <translation>Indiquez soit hidden, soit shown. L’option shown ne liste que les éléments visibles dans la vue</translation>
     </message>
     <message>
         <source>give target or ray</source>
@@ -37292,6 +37804,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>it could not be built</source>
         <translation>elle n&apos;a pas pu être construite</translation>
+    </message>
+    <message>
+        <source>it did not become a 3D sketch</source>
+        <translation>Il n&apos;est pas devenu un croquis 3D</translation>
     </message>
     <message>
         <source>it does not cut through the material in %1, so its walls cannot be made square to the sheet</source>
@@ -37604,6 +38120,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>its curve was not read</source>
         <translation>sa courbe n&apos;a pas été lue</translation>
+    </message>
+    <message>
+        <source>its curves that leave its plane flattened into it: it did not solve as a 3D sketch where the file has them</source>
+        <translation>Les courbes en dehors du plan d&apos;esquisse ont été projetées sur celui-ci parce que l&apos;esquisse 3D ne pouvait pas être résolue aux positions spécifiées dans le fichier</translation>
     </message>
     <message>
         <source>its curves were not read</source>
@@ -37926,6 +38446,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>son esquisse n&apos;a pas été lue</translation>
     </message>
     <message>
+        <source>its solve moved a point %1 mm from the file&apos;s</source>
+        <translation>Le solveur de croquis a déplacé un point %1 mm de sa position dans le fichier</translation>
+    </message>
+    <message>
         <source>its source curves do not join into one chain</source>
         <translation>ses courbes sources ne forment pas une seule chaîne</translation>
     </message>
@@ -38024,6 +38548,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>joints and other assembly features (%1)</source>
         <translation>liaisons et autres fonctions d&apos;assemblage (%1)</translation>
+    </message>
+    <message>
+        <source>k_factor: not read; the Sheet Rules default %1 is taken</source>
+        <translation>k_factor: valeur non disponible. Utilisation de la règle de tôle par défaut %1</translation>
     </message>
     <message>
         <source>kerf width</source>
@@ -39612,6 +40140,14 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>the 3D model folders are not an object of names and folders: %1</source>
         <translation>les dossiers de modèles 3D ne sont pas un objet de noms et de dossiers&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the 3D sketch did not solve</source>
+        <translation>Le croquis 3D n&apos;a pas été résolu</translation>
+    </message>
+    <message>
+        <source>the 3D sketch was not evaluated</source>
+        <translation>Le croquis 3D n&apos;a pas été évalué</translation>
     </message>
     <message>
         <source>the Coincident partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -42446,6 +42982,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>l&apos;autre pièce doit être un composant de Construction placé</translation>
     </message>
     <message>
+        <source>the other pick lies at the centre: the circle has no near or far side from it</source>
+        <translation>L&apos;autre sélection se trouve au centre, donc le cercle n&apos;a pas de côté plus proche ou plus éloigné par rapport à lui</translation>
+    </message>
+    <message>
         <source>the output holes reach the disc&apos;s centre: their circle must be more than %1 mm across</source>
         <translation>les trous de sortie atteignent le centre du disque : leur cercle doit faire plus de %1 mm de diamètre</translation>
     </message>
@@ -44006,6 +44546,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>la vue sur laquelle la profondeur d’une coupe locale a été désignée ne la coupe plus en travers&#xa0;: elle coupe à sa valeur de profondeur</translation>
     </message>
     <message>
+        <source>the view sees no tangent point of the circle that way</source>
+        <translation>Aucun point tangent sur le cercle n&apos;est visible dans cette direction</translation>
+    </message>
+    <message>
         <source>the view the depth is picked on cannot be drawn, so nothing on it can be picked</source>
         <translation>la vue sur laquelle la profondeur est désignée ne peut pas être dessinée, donc rien n’y peut être désigné</translation>
     </message>
@@ -44312,6 +44856,10 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>tip (the ball&apos;s radius)</source>
         <translation>pointe (rayon de la sphère)</translation>
+    </message>
+    <message>
+        <source>tip diameter</source>
+        <translation>diamètre de pointe</translation>
     </message>
     <message>
         <source>too many nodes</source>
@@ -44642,10 +45190,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>faces à découper en panneaux</translation>
     </message>
     <message>
-        <source>filament_map: a filament is assigned to an extruder the printer does not have</source>
-        <translation>filament_map&#xa0;: un filament est affecté à un extrudeur que l&apos;imprimante n&apos;a pas</translation>
-    </message>
-    <message>
         <source>hanging flex items</source>
         <translation>éléments souples suspendus</translation>
     </message>
@@ -44748,10 +45292,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
         <translation>rien à convertir&#xa0;: aucune des entités sélectionnées n&apos;est une géométrie projetée ou une courbe de décalage</translation>
-    </message>
-    <message>
-        <source>nozzle_diameter: the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
-        <translation>nozzle_diameter&#xa0;: l&apos;imprimante a %1 extrudeurs et la conception un seul diamètre de buse, écrit pour chacun d&apos;eux</translation>
     </message>
     <message>
         <source>offset %1 is no longer linked to its source</source>
@@ -44876,14 +45416,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>the sketch line runs along the sketch&apos;s normal</source>
         <translation>la ligne d&apos;esquisse suit la normale de l&apos;esquisse</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per extruder have different lengths (%1): the slicer may misread its extruders; import the printer from the slicer again</source>
-        <translation>les listes par extrudeur de l&apos;imprimante ont des longueurs différentes (%1)&#xa0;: le trancheur risque de mal lire ses extrudeurs&#xa0;; importez de nouveau l&apos;imprimante depuis le trancheur</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per nozzle variant have different lengths (%1): the slicer may misread its nozzles</source>
-        <translation>les listes par variante de buse de l&apos;imprimante ont des longueurs différentes (%1)&#xa0;: le trancheur risque de mal lire ses buses</translation>
     </message>
     <message>
         <source>the parameter `%1`, which this import cannot read</source>
@@ -48080,10 +48612,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>hem bend position %1: not seen</source>
         <translation>position de pli de l&apos;ourlet %1&#xa0;: non vue</translation>
-    </message>
-    <message>
-        <source>hem form %1 is not known</source>
-        <translation>la forme d&apos;ourlet %1 est inconnue</translation>
     </message>
     <message>
         <source>herringbone gear</source>
@@ -52798,10 +53326,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
         <translation>les repères d&apos;un repère d&apos;arête sont %1</translation>
     </message>
     <message>
-        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals, without a taper</source>
-        <translation>une extrusion d&apos;une esquisse sur une face courbe s&apos;étend sur une distance le long des normales de la face, sans dépouille</translation>
-    </message>
-    <message>
         <source>an extrusion of a sketch on a curved face goes along the face&apos;s normals, not along a direction</source>
         <translation>une extrusion d&apos;une esquisse sur une face courbe suit les normales de la face, pas une direction</translation>
     </message>
@@ -55754,10 +56278,6 @@ Texte de la licence&#xa0;: https://spdx.org/licenses/%2.html
     <message>
         <source>joints of other components hold occurrences that move: only a recompute solves them</source>
         <translation>des liaisons d&apos;autres composants maintiennent des occurrences qui se déplacent&#xa0;: seul un recalcul les résout</translation>
-    </message>
-    <message>
-        <source>k_factor: not read</source>
-        <translation>k_factor&#xa0;: non lu</translation>
     </message>
     <message>
         <source>k_factor: the unfold rule&apos;s K-factor is not read</source>
@@ -62400,6 +62920,10 @@ ament_package()
         <translation>indiquez la taille du plateau selon X et Y, ou aucune des deux (celle de l&apos;imprimante)</translation>
     </message>
     <message>
+        <source>give the distance from one mount to the next</source>
+        <translation>indiquez la distance d&apos;un montage au suivant</translation>
+    </message>
+    <message>
         <source>give the parameters or the subgroups in their order</source>
         <translation>indiquez les paramètres ou les sous-groupes dans leur ordre</translation>
     </message>
@@ -62764,6 +63288,10 @@ ament_package()
         <translation>études de mouvement et jeux de contacts</translation>
     </message>
     <message>
+        <source>mount_setup is &quot;later&quot; or the setup&apos;s face and holes</source>
+        <translation>mount_setup vaut &quot;later&quot; ou la face et les trous de la configuration</translation>
+    </message>
+    <message>
         <source>needs as and path</source>
         <translation>nécessite as et path</translation>
     </message>
@@ -62826,6 +63354,10 @@ ament_package()
     <message>
         <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
         <translation>aucun scénario %1&#xa0;: journeys, troubles, feedback, community, groups, groups-pro, activity, links ou libraries</translation>
+    </message>
+    <message>
+        <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
+        <translation>aucun écrou pour rainure du système du profilé dans %1 ne figure dans les bibliothèques de composants de cet ordinateur : le trou %2 n&apos;a pas d&apos;écrou pour rainure ; nommez l&apos;écrou pour rainure du profilé</translation>
     </message>
     <message>
         <source>no spline fits the points: the fit&apos;s equations are singular</source>
@@ -69866,10 +70398,6 @@ ament_package()
         <translation>les blocs du cycle ne sont pas dans le programme</translation>
     </message>
     <message>
-        <source>printer_extruder_id: a nozzle variant is of an extruder the printer does not have</source>
-        <translation>printer_extruder_id&#xa0;: une variante de buse appartient à une extrudeuse que l&apos;imprimante n&apos;a pas</translation>
-    </message>
-    <message>
         <source>&quot;entities&quot; is empty: give the points, curves and texts to scale</source>
         <translation>«&#xa0;entities&#xa0;» est vide&#xa0;: donnez les points, les courbes et les textes à mettre à l&apos;échelle</translation>
     </message>
@@ -70500,6 +71028,10 @@ ament_package()
         <translation>%1 n&apos;a plus la liaison</translation>
     </message>
     <message>
+        <source>%1 of its %2 wall-end offsets were found in its edges&apos; wrappers</source>
+        <translation>%1 de ses %2 décalages d&apos;extrémité de paroi trouvés dans les enveloppes de ses arêtes</translation>
+    </message>
+    <message>
         <source>%1 placed blocks do not match the shapes of their block (scaled, mirrored or changed after placing): each came in as a body where the file has it</source>
         <translation>%1 blocs placés ne correspondent pas aux formes de leur bloc (mis à l&apos;échelle, en symétrie ou modifiés après placement)&#xa0;: chacun a été importé comme corps, là où le fichier le place</translation>
     </message>
@@ -70746,6 +71278,14 @@ ament_package()
     <message>
         <source>%1; 1 edge the file no longer has taken as the edges joining the others along their common face</source>
         <translation>%1&#xa0;; 1 arête que le fichier n&apos;a plus a été prise comme les arêtes reliant les autres le long de leur face commune</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2</source>
+        <translation>%1&#xa0;; ses paramètres en font %2</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2, told apart by the file&apos;s result</source>
+        <translation>%1&#xa0;; ses paramètres en font %2, distingué par le résultat du fichier</translation>
     </message>
     <message>
         <source>1 body is not valid as the file has it: it came in as it is</source>
@@ -71516,10 +72056,6 @@ ament_package()
         <translation>un pli sans rayon intérieur ne peut pas porter de raidisseur</translation>
     </message>
     <message>
-        <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
-        <translation>une courbe de raccordement relie des extrémités de courbes d&apos;esquisse ou d&apos;arêtes du modèle&#xa0;: désignez une courbe d&apos;une esquisse ou d&apos;une esquisse 3D, ou une arête d&apos;un corps</translation>
-    </message>
-    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>un corps que cette référence prend en entier n&apos;a pas besoin de faces ou d&apos;arêtes sélectionnées en plus</translation>
     </message>
@@ -71684,6 +72220,10 @@ ament_package()
         <translation>une facette à côté de ce pli n&apos;a pas de largeur</translation>
     </message>
     <message>
+        <source>a flange with both widths and offsets: not seen</source>
+        <translation>un rebord avec largeurs et décalages&#xa0;: non repéré</translation>
+    </message>
+    <message>
         <source>a flange&apos;s bend has no radius</source>
         <translation>le pli d&apos;une bride n&apos;a pas de rayon</translation>
     </message>
@@ -71726,6 +72266,14 @@ ament_package()
     <message>
         <source>a gear with lantern teeth needs the number of pins of the lantern gear it drives</source>
         <translation>un engrenage à denture pour lanterne nécessite le nombre de fuseaux de la lanterne qu&apos;il entraîne</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target selects several objects</source>
+        <translation>un groupe de ses décalages ou de la cible sélectionne plusieurs objets</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target was not read</source>
+        <translation>un groupe de ses décalages ou de la cible n&apos;a pas été lu</translation>
     </message>
     <message>
         <source>a helix without a radius, a pitch or a turn</source>
@@ -71996,6 +72544,14 @@ ament_package()
         <translation>une distance tangente a besoin d&apos;un cercle ou d&apos;un arc et d&apos;une ligne, d&apos;un cercle, d&apos;un arc ou d&apos;un point</translation>
     </message>
     <message>
+        <source>a tapered loop on the face has a top curve for each of its curves</source>
+        <translation>une boucle en dépouille sur la face a une courbe supérieure pour chacune de ses courbes</translation>
+    </message>
+    <message>
+        <source>a tapered region on the face has a top for each of its loops</source>
+        <translation>une région en dépouille sur la face a un sommet pour chacune de ses boucles</translation>
+    </message>
+    <message>
         <source>a two-sided pattern has no third direction</source>
         <translation>un réseau des deux côtés n&apos;a pas de troisième direction</translation>
     </message>
@@ -72004,8 +72560,16 @@ ament_package()
         <translation>un réseau des deux côtés nécessite une deuxième direction</translation>
     </message>
     <message>
+        <source>a value of a text is not a finite number</source>
+        <translation>une valeur d&apos;un texte n&apos;est pas un nombre fini</translation>
+    </message>
+    <message>
         <source>a vertex is listed twice in the setbacks</source>
         <translation>un sommet est indiqué deux fois dans les retraits</translation>
+    </message>
+    <message>
+        <source>a view label&apos;s letters are %1 to %2 mm high</source>
+        <translation>les lettres d&apos;un libellé de vue mesurent de %1 à %2 mm de hauteur</translation>
     </message>
     <message>
         <source>a weld symbol counts 1 to %1 welds</source>
@@ -72064,6 +72628,10 @@ ament_package()
         <translation>une arête est prolongée d&apos;une distance supérieure à zéro</translation>
     </message>
     <message>
+        <source>an edge of it has no width of its own</source>
+        <translation>une de ses arêtes n&apos;a pas de largeur propre</translation>
+    </message>
+    <message>
         <source>an edge of the cut could not be laid flat with the sheet</source>
         <translation>une arête de la coupe n&apos;a pas pu être mise à plat avec la tôle</translation>
     </message>
@@ -72074,6 +72642,10 @@ ament_package()
     <message>
         <source>an extrusion of a body face has no surface, curves or wrap</source>
         <translation>une extrusion d&apos;une face de corps n&apos;a ni surface, ni courbes, ni enroulement</translation>
+    </message>
+    <message>
+        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals</source>
+        <translation>une extrusion d&apos;une esquisse sur une face courbe s&apos;étend sur une distance le long des normales de la face</translation>
     </message>
     <message>
         <source>an image of the format %1 cannot be traced</source>
@@ -72092,8 +72664,20 @@ ament_package()
         <translation>une intersection</translation>
     </message>
     <message>
+        <source>an object its wall&apos;s end is on is not in the replay</source>
+        <translation>un objet sur lequel se trouve l&apos;extrémité de sa paroi n&apos;est pas dans le rejeu</translation>
+    </message>
+    <message>
         <source>an offset curve needs a face of a body to measure along</source>
         <translation>une courbe décalée nécessite une face d&apos;un corps le long de laquelle mesurer</translation>
+    </message>
+    <message>
+        <source>an offset of an edge&apos;s wall end has no parameter</source>
+        <translation>un décalage de l&apos;extrémité de paroi d&apos;une arête n&apos;a pas de paramètre</translation>
+    </message>
+    <message>
+        <source>an offset of its wall&apos;s end was not decoded</source>
+        <translation>un décalage de l&apos;extrémité de sa paroi n&apos;a pas été décodé</translation>
     </message>
     <message>
         <source>an origin axis that is not one</source>
@@ -72112,6 +72696,10 @@ ament_package()
         <translation>soudure à l&apos;envers</translation>
     </message>
     <message>
+        <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
+        <translation>position de pliage %1&#xa0;: le rebord de MitCad n&apos;a pas cette position (intérieur, extérieur, ligne de pliage, arête, tangente au côté)</translation>
+    </message>
+    <message>
         <source>bend_relief.type: the rule&apos;s bend relief shape is not decoded</source>
         <translation>bend_relief.type : la forme du dégagement de pli de la règle n&apos;est pas décodée</translation>
     </message>
@@ -72126,6 +72714,14 @@ ament_package()
     <message>
         <source>block %1 cannot be deleted: it has an instance; explode or delete it first</source>
         <translation>le bloc %1 ne peut pas être supprimé&#xa0;: il a une référence&#xa0;; décomposez-la ou supprimez-la d&apos;abord</translation>
+    </message>
+    <message>
+        <source>bodies of another component copied where they are in the design</source>
+        <translation>corps d&apos;un autre composant copiés là où ils se trouvent dans la conception</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: grain must be a direction with a length</source>
+        <translation>bodies[%1] : le fil doit être une direction de longueur non nulle</translation>
     </message>
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
@@ -72300,8 +72896,16 @@ ament_package()
         <translation>donnez l&apos;image du décalque&#xa0;: son `path` ou ses `data`</translation>
     </message>
     <message>
+        <source>give the holes&apos; depth: a distance above 0</source>
+        <translation>donnez la profondeur des trous&#xa0;: une distance supérieure à 0</translation>
+    </message>
+    <message>
         <source>give the members whose joints are welded, or leave `members` out for all</source>
         <translation>donnez les éléments de structure dont les assemblages sont soudés, ou omettez `members` pour tous</translation>
+    </message>
+    <message>
+        <source>give the offset along the profile, or a point on it</source>
+        <translation>donnez le décalage le long du profilé, ou un point sur celui-ci</translation>
     </message>
     <message>
         <source>give to: where the step goes</source>
@@ -72440,6 +73044,14 @@ ament_package()
         <translation>ses cellules ne sont pas coupées (mode `%1`), et la grille de cellules de MitCad coupe</translation>
     </message>
     <message>
+        <source>its center line is not straight</source>
+        <translation>sa ligne d&apos;axe n&apos;est pas droite</translation>
+    </message>
+    <message>
+        <source>its center mark is no longer on a round face seen from the side</source>
+        <translation>sa marque de centre n&apos;est plus sur une face ronde vue de côté</translation>
+    </message>
+    <message>
         <source>its cut of the assembly</source>
         <translation>sa coupe de l&apos;assemblage</translation>
     </message>
@@ -72448,8 +73060,16 @@ ament_package()
         <translation>sa direction `%1` n&apos;est ni vers l&apos;extérieur ni vers l&apos;intérieur</translation>
     </message>
     <message>
+        <source>its edge&apos;s length was not found</source>
+        <translation>la longueur de son arête n&apos;a pas été trouvée</translation>
+    </message>
+    <message>
         <source>its extrusions up to an object mirrored as they are (a guess the history checks)</source>
         <translation>ses extrusions jusqu&apos;à un objet copiées par symétrie telles quelles (une supposition que l&apos;historique vérifie)</translation>
+    </message>
+    <message>
+        <source>its flip byte is not known</source>
+        <translation>son octet d&apos;inversion n&apos;est pas connu</translation>
     </message>
     <message>
         <source>its geometry is gone or gives no direction</source>
@@ -72508,6 +73128,10 @@ ament_package()
         <translation>son décalage est le paramètre %1, qui est aussi utilisé par %2</translation>
     </message>
     <message>
+        <source>its parameters are those of no hem form</source>
+        <translation>ses paramètres ne sont ceux d&apos;aucune forme d&apos;ourlet</translation>
+    </message>
+    <message>
         <source>its plane on the assembly</source>
         <translation>son plan sur l&apos;assemblage</translation>
     </message>
@@ -72528,8 +73152,20 @@ ament_package()
         <translation>le début et la fin de sa plage ont des unités différentes (%1 et %2)</translation>
     </message>
     <message>
+        <source>its round face is no longer seen from the side: no centerline runs along it</source>
+        <translation>sa face ronde n&apos;est plus vue de côté : aucune ligne d&apos;axe ne la longe</translation>
+    </message>
+    <message>
         <source>its snap inset is left out: MitCad does not move edges onto the lattice</source>
         <translation>son retrait d&apos;accrochage est omis&#xa0;: MitCad ne déplace pas les arêtes sur le treillis</translation>
+    </message>
+    <message>
+        <source>its stored form (%1) is not the form of its parameters</source>
+        <translation>sa forme enregistrée (%1) n&apos;est pas la forme de ses paramètres</translation>
+    </message>
+    <message>
+        <source>its stored form is not known</source>
+        <translation>sa forme enregistrée n&apos;est pas connue</translation>
     </message>
     <message>
         <source>its thicknesses run from %1 to %2 mm</source>
@@ -72560,8 +73196,20 @@ ament_package()
         <translation>l&apos;unité %1 de sa variable n&apos;est pas connue de cette importation</translation>
     </message>
     <message>
+        <source>its wall runs to an object with an offset: MitCad&apos;s flange runs to the object itself</source>
+        <translation>sa paroi va jusqu&apos;à un objet avec décalage&#xa0;: le rebord de MitCad va jusqu&apos;à l&apos;objet lui-même</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s ends are offset from picked faces, points or planes: MitCad&apos;s flange runs between picked objects only without an offset</source>
+        <translation>les extrémités de sa paroi sont décalées de faces, points ou plans choisis&#xa0;: le rebord de MitCad ne va qu&apos;entre des objets choisis sans décalage</translation>
+    </message>
+    <message>
         <source>joint&apos;s depth into the end face&apos;s part</source>
         <translation>profondeur de l&apos;assemblage dans l&apos;élément de la face d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
+        <translation>gardés par les matériaux de certains emplacements de filament seulement&#xa0;; le projet a une seule liste pour tous les filaments, donc les préréglages propres au trancheur les donnent pour tous</translation>
     </message>
     <message>
         <source>laid flat approximately by %1 triangles: lengths along its edges differ from the faces&apos; by up to %2 mm, across it by up to %3 mm</source>
@@ -72752,12 +73400,28 @@ ament_package()
         <translation>aucune face plane ni aucun plan de construction perpendiculaire au plan de l&apos;esquisse ne se trouve à la distance de la cote</translation>
     </message>
     <message>
+        <source>no rivet nut for the screw size %1: the sizes are %2</source>
+        <translation>pas d&apos;écrou à sertir pour la taille de vis %1&#xa0;: les tailles sont %2</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
+        <translation>aucune taille de vis ne convient au trou %1 de %2 mm&#xa0;: indiquez la taille de l&apos;écrou à sertir</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: it gets no screw</source>
+        <translation>aucune taille de vis ne convient au trou %1 de %2 mm&#xa0;: il ne reçoit pas de vis</translation>
+    </message>
+    <message>
         <source>no sketch of a cap came out</source>
         <translation>aucune esquisse d&apos;une face d&apos;extrémité n&apos;a été obtenue</translation>
     </message>
     <message>
         <source>no source edit is active</source>
         <translation>aucune modification de source n&apos;est active</translation>
+    </message>
+    <message>
+        <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
+        <translation>aucune taille de filetage ne convient au trou %1 de %2 mm&#xa0;: donnez le filetage</translation>
     </message>
     <message>
         <source>no tool feature</source>
@@ -72790,6 +73454,10 @@ ament_package()
     <message>
         <source>not a surface analysis</source>
         <translation>pas une analyse de surface</translation>
+    </message>
+    <message>
+        <source>not a text or a list of texts, which the slicer reads: left out</source>
+        <translation>ni un texte ni une liste de textes, ce que lit le trancheur&#xa0;: omis</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -72876,6 +73544,14 @@ ament_package()
         <translation>sur la face avec l&apos;axe Y</translation>
     </message>
     <message>
+        <source>one end of its wall is offset from a picked face, point or plane and the other from its edge&apos;s end: not translated</source>
+        <translation>une extrémité de sa paroi est décalée d&apos;une face, d&apos;un point ou d&apos;un plan choisi et l&apos;autre de l&apos;extrémité de son arête&#xa0;: non converti</translation>
+    </message>
+    <message>
+        <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
+        <translation>une collerette sur toutes ses arêtes, chaque paroi s&apos;arrêtant au pli de l&apos;autre là où elles se rencontrent&#xa0;; dégagement d&apos;angle&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, mitred where they meet; corner relief: %1</source>
         <translation>une collerette sur toutes ses arêtes, à onglet là où elles se rencontrent ; dégagement d&apos;angle : %1</translation>
     </message>
@@ -72898,6 +73574,10 @@ ament_package()
     <message>
         <source>only a compound train has gaps between its stages</source>
         <translation>seul un train composé a des écarts entre ses étages</translation>
+    </message>
+    <message>
+        <source>only a detail view&apos;s circle cuts an edge</source>
+        <translation>seul le cercle d&apos;une vue de détail coupe une arête</translation>
     </message>
     <message>
         <source>only a fillet weld&apos;s size measures its throat or its leg</source>
@@ -72930,6 +73610,10 @@ ament_package()
     <message>
         <source>only a straight edge can be extended, and this edge is curved</source>
         <translation>seule une arête droite peut être prolongée, et cette arête est courbe</translation>
+    </message>
+    <message>
+        <source>only a straight edge, an arc or a circle is cut where the detail&apos;s circle crosses it</source>
+        <translation>seule une arête droite, un arc ou un cercle est coupé là où le cercle du détail le croise</translation>
     </message>
     <message>
         <source>only a weld symbol has welds</source>
@@ -73028,6 +73712,14 @@ ament_package()
         <translation>des réseaux parmi les fonctions</translation>
     </message>
     <message>
+        <source>pick a side of a profile placed with the Build tab</source>
+        <translation>désignez un côté d&apos;un profilé placé avec l&apos;onglet Construction</translation>
+    </message>
+    <message>
+        <source>pick the component&apos;s mount holes: at least one round edge or hole face on the mount face</source>
+        <translation>désignez les trous de montage du composant&#xa0;: au moins une arête ronde ou une face de trou sur la face de montage</translation>
+    </message>
+    <message>
         <source>pick the ends to cap</source>
         <translation>désignez les extrémités à boucher</translation>
     </message>
@@ -73096,6 +73788,10 @@ ament_package()
         <translation>mode rayon (G8), mais le programme écrit X comme un diamètre</translation>
     </message>
     <message>
+        <source>replace face carrying its tangent faces</source>
+        <translation>remplacer la face en emportant ses faces tangentes</translation>
+    </message>
+    <message>
         <source>replace_component needs one replacement: a path, a library part or another component (with)</source>
         <translation>replace_component demande un seul remplaçant&#xa0;: un chemin, un composant de bibliothèque ou un autre composant (with)</translation>
     </message>
@@ -73106,6 +73802,10 @@ ament_package()
     <message>
         <source>retarget: %1 lost its parameter</source>
         <translation>réaffectation&#xa0;: %1 a perdu son paramètre</translation>
+    </message>
+    <message>
+        <source>reverse edge pairing turns sections of curves or edges round, and the loft has none</source>
+        <translation>l&apos;inversion de l&apos;appariement des arêtes retourne les sections de courbes ou d&apos;arêtes, et le lissage n&apos;en a pas</translation>
     </message>
     <message>
         <source>rib %1 of the boss: %2</source>
@@ -73284,6 +73984,14 @@ ament_package()
         <translation>le texte t%1 n&apos;a aucun contour à décomposer</translation>
     </message>
     <message>
+        <source>text_numbers: text t%1 does not exist</source>
+        <translation>text_numbers : le texte t%1 n&apos;existe pas</translation>
+    </message>
+    <message>
+        <source>text_numbers: the %1 of text t%2 has two values</source>
+        <translation>text_numbers : le %1 du texte t%2 a deux valeurs</translation>
+    </message>
+    <message>
         <source>texts are not block geometry</source>
         <translation>les textes ne sont pas de la géométrie de bloc</translation>
     </message>
@@ -73302,6 +74010,10 @@ ament_package()
     <message>
         <source>the %1 condition perpendicular needs the face that the 3D sketch&apos;s curves lie on: give it as the condition&apos;s face</source>
         <translation>la perpendicularité de la condition %1 demande la face sur laquelle se trouvent les courbes de l&apos;esquisse 3D&#xa0;: donnez-la comme face de la condition</translation>
+    </message>
+    <message>
+        <source>the %1 condition tangent takes a face only at a chain of a body&apos;s edges</source>
+        <translation>la condition %1 tangent n&apos;accepte une face que sur une chaîne d&apos;arêtes d&apos;un corps</translation>
     </message>
     <message>
         <source>the %1 joint of %2 and %3: the members touch along no edge, so no weld can be placed</source>
@@ -73356,8 +74068,16 @@ ament_package()
         <translation>le diamètre du cercle roulant %1 doit être supérieur à zéro, reçu %2</translation>
     </message>
     <message>
+        <source>the %1 section&apos;s edges bound no one face: give the face to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>les arêtes de la section %1 ne délimitent aucune face unique : indiquez la face à prolonger en tangence comme face de la condition %2</translation>
+    </message>
+    <message>
         <source>the %1 section&apos;s edges bound no one face: give the face to leave at right angles as the %2 condition&apos;s face</source>
         <translation>les arêtes de la section %1 ne délimitent aucune face unique&#xa0;: donnez la face à quitter à angle droit comme face de la condition %2</translation>
+    </message>
+    <message>
+        <source>the %1 section&apos;s edges lie between the same two faces: give the one to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>les arêtes de la section %1 se trouvent entre les deux mêmes faces : indiquez celle à prolonger en tangence comme face de la condition %2</translation>
     </message>
     <message>
         <source>the %1 section&apos;s edges lie between the same two faces: give the one to leave at right angles as the %2 condition&apos;s face</source>
@@ -73474,6 +74194,14 @@ ament_package()
     <message>
         <source>the angle is empty</source>
         <translation>l&apos;angle est vide</translation>
+    </message>
+    <message>
+        <source>the arrow cannot slide further along its edge</source>
+        <translation>la flèche ne peut pas glisser plus loin le long de son arête</translation>
+    </message>
+    <message>
+        <source>the arrow is on a point and cannot slide</source>
+        <translation>la flèche est sur un point et ne peut pas glisser</translation>
     </message>
     <message>
         <source>the assembly around %1 in %2</source>
@@ -73808,12 +74536,24 @@ ament_package()
         <translation>la profondeur des cellules doit être supérieure à zéro, reçu %1</translation>
     </message>
     <message>
+        <source>the centerline of a round face seen from the side is picked by its face</source>
+        <translation>la ligne d&apos;axe d&apos;une face ronde vue de côté se choisit par sa face</translation>
+    </message>
+    <message>
+        <source>the centerline of a round face seen from the side is picked by its start or its end</source>
+        <translation>la ligne d&apos;axe d&apos;une face ronde vue de côté se choisit par son début ou sa fin</translation>
+    </message>
+    <message>
         <source>the chamfer (%1 mm) is less than the corners&apos; round (%2 mm): give at least %3 mm</source>
         <translation>le chanfrein (%1 mm) est inférieur à l&apos;arrondi des coins (%2 mm)&#xa0;: donnez au moins %3 mm</translation>
     </message>
     <message>
         <source>the chamfer sets no corner back: listed setbacks need the Blend corner type</source>
         <translation>le chanfrein ne met aucun coin en retrait&#xa0;: les retraits indiqués demandent le type de coin Raccordement</translation>
+    </message>
+    <message>
+        <source>the character spacing of a text must be more than -100 %</source>
+        <translation>l&apos;espacement des caractères d&apos;un texte doit être supérieur à -100 %</translation>
     </message>
     <message>
         <source>the chord tolerance must be positive, got %1</source>
@@ -73856,6 +74596,10 @@ ament_package()
         <translation>les triangles du corps combiné&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the component </source>
+        <translation>le composant </translation>
+    </message>
+    <message>
         <source>the component is gone</source>
         <translation>le composant a disparu</translation>
     </message>
@@ -73866,6 +74610,14 @@ ament_package()
     <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>le composant lui-même n&apos;est pas une occurrence qu&apos;il peut déplacer</translation>
+    </message>
+    <message>
+        <source>the component needs a model with a solid to be mounted: a STEP, IGES or BRep file or a MitCad design; a mesh (STL, OBJ, glTF, 3MF) has no faces and holes to mount by</source>
+        <translation>le composant a besoin d&apos;un modèle avec un solide pour être monté&#xa0;: un fichier STEP, IGES ou BRep ou une conception MitCad&#xa0;; un maillage (STL, OBJ, glTF, 3MF) n&apos;a ni faces ni trous par lesquels monter</translation>
+    </message>
+    <message>
+        <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
+        <translation>la paroi du composant au trou %1 est introuvable&#xa0;: donnez la longueur de la vis</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -73996,12 +74748,24 @@ ament_package()
         <translation>la courbe se recoupe ou se touche elle-même : un balayage ou un tuyau le long de cette courbe, ou un lissage passant par elle, se recouperait là et est refusé</translation>
     </message>
     <message>
+        <source>the curve feature of the blend&apos;s first end has no curve: it was suppressed, removed or failed</source>
+        <translation>la fonction de courbe de la première extrémité du raccord n&apos;a pas de courbe : elle a été désactivée, supprimée ou a échoué</translation>
+    </message>
+    <message>
+        <source>the curve feature of the blend&apos;s second end has no curve: it was suppressed, removed or failed</source>
+        <translation>la fonction de courbe de la seconde extrémité du raccord n&apos;a pas de courbe : elle a été désactivée, supprimée ou a échoué</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>la courbe n&apos;a pas de direction à son extrémité pour un raccordement</translation>
     </message>
     <message>
         <source>the curve is part of a block instance, which keeps the shape of its block: explode it first (Explode Block) or edit the block (Edit Block)</source>
         <translation>la courbe fait partie d&apos;une référence de bloc, qui garde la forme de son bloc&#xa0;: décomposez-la d&apos;abord (Décomposer le bloc) ou modifiez le bloc (Modifier le bloc)</translation>
+    </message>
+    <message>
+        <source>the curve of %1 (%2)</source>
+        <translation>la courbe de %1 (%2)</translation>
     </message>
     <message>
         <source>the curve on a face links %1, which none of its ends meets</source>
@@ -74080,12 +74844,20 @@ ament_package()
         <translation>la valeur %1 du décalque doit être supérieure à zéro, reçu %2</translation>
     </message>
     <message>
+        <source>the decal&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>la face de la décalcomanie est trop petite ou aboutit à son sommet au niveau de son milieu</translation>
+    </message>
+    <message>
         <source>the decal&apos;s face: %1</source>
         <translation>la face du décalque&#xa0;: %1</translation>
     </message>
     <message>
         <source>the dedendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm for these teeth, got %3</source>
         <translation>le diamètre du cercle roulant de pied doit être supérieur à %1 mm et inférieur à %2 mm pour ces dents, reçu %3</translation>
+    </message>
+    <message>
+        <source>the depth is more than the face&apos;s bend allows where the profiles lie: the face moved by it along its normals would fold over</source>
+        <translation>la profondeur dépasse ce que permet la courbure de la face là où se trouvent les profils : la face déplacée de cette valeur le long de ses normales se replierait sur elle-même</translation>
     </message>
     <message>
         <source>the design has no bodies at the timeline marker</source>
@@ -74114,6 +74886,18 @@ ament_package()
     <message>
         <source>the detail must be from %1 to %2 cubes along the longest side, got %3</source>
         <translation>le détail doit être de %1 à %2 cubes sur le côté le plus long, reçu %3</translation>
+    </message>
+    <message>
+        <source>the detail&apos;s circle does not cut the edge on its end&apos;s side</source>
+        <translation>le cercle du détail ne coupe pas l&apos;arête du côté de sa fin</translation>
+    </message>
+    <message>
+        <source>the detail&apos;s circle does not cut the edge on its start&apos;s side</source>
+        <translation>le cercle du détail ne coupe pas l&apos;arête du côté de son début</translation>
+    </message>
+    <message>
+        <source>the diameter is a length above 0</source>
+        <translation>le diamètre est une longueur supérieure à 0</translation>
     </message>
     <message>
         <source>the dimensions kept at their values can&apos;t hold on the scaled geometry: scale them with the geometry instead</source>
@@ -74212,6 +74996,10 @@ ament_package()
         <translation>l&apos;arête n&apos;est pas sur une seule facette plane du bord par lissage&#xa0;: un bord tombé se place sur une arête droite d&apos;une facette plane</translation>
     </message>
     <message>
+        <source>the edge lies outside the detail&apos;s circle</source>
+        <translation>l&apos;arête se trouve hors du cercle du détail</translation>
+    </message>
+    <message>
         <source>the edge of the blend&apos;s first end is no longer on its body: pick the end again</source>
         <translation>l&apos;arête de la première extrémité du raccord n&apos;est plus sur son corps&#xa0;: désignez à nouveau l&apos;extrémité</translation>
     </message>
@@ -74294,6 +75082,14 @@ ament_package()
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>la marge d&apos;extrémité ne doit pas être négative, reçu %1</translation>
+    </message>
+    <message>
+        <source>the end of a center line is picked by its line alone</source>
+        <translation>l&apos;extrémité d&apos;une ligne d&apos;axe se choisit par sa seule ligne</translation>
+    </message>
+    <message>
+        <source>the end of a center mark or a centerline is a point a linear or an ordinate dimension measures from</source>
+        <translation>l&apos;extrémité d&apos;une marque de centre ou d&apos;une ligne d&apos;axe est un point à partir duquel une cote linéaire ou ordonnée mesure</translation>
     </message>
     <message>
         <source>the end of manual code that did not begin</source>
@@ -74420,6 +75216,10 @@ ament_package()
         <translation>la face est découpée dans sa surface (son aire est de %1 mm², celle de sa surface entre ses lignes de paramètre %2 mm²)&#xa0;: la triangulation s&apos;effectue entre deux arêtes d&apos;une face délimitée par les lignes de paramètre de sa surface, comme une face de lissage ou une face réglée</translation>
     </message>
     <message>
+        <source>the face is flat along its straight line through the sketch&apos;s origin, so there is no axis to turn the profiles about: leave Around at 0 and move them in the sketch</source>
+        <translation>la face est plane le long de sa droite passant par l&apos;origine de l&apos;esquisse, il n&apos;y a donc pas d&apos;axe autour duquel faire tourner les profils : laisser Autour à 0 et les déplacer dans l&apos;esquisse</translation>
+    </message>
+    <message>
         <source>the face is flat, cylindrical or conical and lies flat exactly: it is developed exactly, and the approximate development is not needed</source>
         <translation>la face est plane, cylindrique ou conique et se met exactement à plat&#xa0;: elle est développée exactement, et le développement approché n&apos;est pas nécessaire</translation>
     </message>
@@ -74470,6 +75270,10 @@ ament_package()
     <message>
         <source>the face is not round: %1</source>
         <translation>la face n&apos;est pas ronde&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the face it stands on is</source>
+        <translation>la face sur laquelle il repose est</translation>
     </message>
     <message>
         <source>the face of %1 has no plane</source>
@@ -75168,6 +75972,14 @@ ament_package()
         <translation>le fichier n&apos;en conserve aucun résultat dans son propre composant (sa modification porte sur d&apos;autres composants), et aucune de ses parties n&apos;y a été trouvée</translation>
     </message>
     <message>
+        <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
+        <translation>le fichier remet %1 occurrences là où elles étaient avant la position capturée précédant l&apos;élément : une position capturée de l&apos;élément les place là</translation>
+    </message>
+    <message>
+        <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
+        <translation>le fichier remet une occurrence là où elle était avant la position capturée précédant l&apos;élément : une position capturée de l&apos;élément la place là</translation>
+    </message>
+    <message>
         <source>the file records no placement of it</source>
         <translation>le fichier n&apos;enregistre aucun placement de celui-ci</translation>
     </message>
@@ -75234,6 +76046,10 @@ ament_package()
     <message>
         <source>the file&apos;s placements kept, not the recorded one</source>
         <translation>les positions du fichier conservées, et non celle enregistrée</translation>
+    </message>
+    <message>
+        <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
+        <translation>l&apos;état du fichier conserve chaque corps tel quel et l&apos;outil de la coupe comme corps à part entière : un nouveau corps</translation>
     </message>
     <message>
         <source>the files were replaced, but temporary backups remain in %1: %2</source>
@@ -75450,6 +76266,14 @@ ament_package()
     <message>
         <source>the flange&apos;s bend or wall runs into the lofted flange beside its edge: shorten it, give it offsets, or fold it the other way</source>
         <translation>le pli ou la paroi du rebord entre dans le rebord lissé à côté de son arête&#xa0;: raccourcissez-le, donnez-lui des décalages ou pliez-le dans l&apos;autre sens</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its end reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>le dégagement de pli de la collerette à son extrémité atteint le pli voisin de son arête : un décalage plus grand à cette extrémité, ou un dégagement plus étroit, laisse le pli voisin entier</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its start reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>le dégagement de pli de la collerette à son début atteint le pli voisin de son arête : un décalage plus grand à cette extrémité, ou un dégagement plus étroit, laisse le pli voisin entier</translation>
     </message>
     <message>
         <source>the flange&apos;s bends and walls make %1 solids</source>
@@ -75820,6 +76644,10 @@ ament_package()
         <translation>le rétrécissement et le retrait de la patte de collage ne laissent aucune patte&#xa0;: raccourcissez-la ou réduisez son rétrécissement</translation>
     </message>
     <message>
+        <source>the grain direction must have a length</source>
+        <translation>le sens du fil doit avoir une longueur</translation>
+    </message>
+    <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>la grille des axes d&apos;une intersection est introuvable</translation>
     </message>
@@ -75876,6 +76704,10 @@ ament_package()
         <translation>les moitiés utilisent des règles de tôlerie différentes</translation>
     </message>
     <message>
+        <source>the hardware of the hole %1 is left out: %2</source>
+        <translation>la visserie du trou %1 est omise&#xa0;: %2</translation>
+    </message>
+    <message>
         <source>the header ends early</source>
         <translation>l&apos;en-tête se termine prématurément</translation>
     </message>
@@ -75906,6 +76738,10 @@ ament_package()
     <message>
         <source>the header&apos;s column %1 is none of a materials file: %2</source>
         <translation>la colonne %1 de l&apos;en-tête n&apos;est aucune de celles d&apos;un fichier de matériaux&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>the height of a text must be greater than zero</source>
+        <translation>la hauteur d&apos;un texte doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the height of annotation texts</source>
@@ -76028,8 +76864,32 @@ ament_package()
         <translation>le perçage</translation>
     </message>
     <message>
+        <source>the hole %1 has no hole in the profile: it gets no screw</source>
+        <translation>le trou %1 n&apos;a pas de trou dans le profilé&#xa0;: il ne reçoit pas de vis</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over a slot of the profile, and a rivet nut needs a wall to grip: choose Slot nut there</source>
+        <translation>le trou %1 se trouve sur une rainure du profil, et un écrou à sertir a besoin d&apos;une paroi pour s&apos;agripper&#xa0;: choisissez Écrou pour rainure à cet endroit</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over no slot of the profile: choose Drill or Tapped there</source>
+        <translation>le trou %1 n&apos;est sur aucune rainure du profilé&#xa0;: choisissez Percé ou Taraudé à cet endroit</translation>
+    </message>
+    <message>
+        <source>the hole %1 meets no wall of %2 there, and a rivet nut needs a wall to grip</source>
+        <translation>le trou %1 ne rencontre aucune paroi de %2 à cet endroit, et un écrou à sertir a besoin d&apos;une paroi pour s&apos;agripper</translation>
+    </message>
+    <message>
+        <source>the hole cannot be read: %1</source>
+        <translation>le trou est illisible&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>the hole fitted to the thread: %1</source>
         <translation>le trou ajusté au filetage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the hole frame %1 is gone</source>
+        <translation>le repère de trou %1 a disparu</translation>
     </message>
     <message>
         <source>the hole has no position</source>
@@ -76038,6 +76898,14 @@ ament_package()
     <message>
         <source>the hole has to be changed by hand (%1)</source>
         <translation>le perçage doit être modifié à la main (%1)</translation>
+    </message>
+    <message>
+        <source>the hole is not square to the mount face: its axis must cross the face at a right angle</source>
+        <translation>le trou n&apos;est pas perpendiculaire à la face de montage&#xa0;: son axe doit couper la face à angle droit</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
+        <translation>le trou ne rencontre là aucune paroi de %1&#xa0;: choisissez À travers le profilé ou une distance</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -76068,8 +76936,16 @@ ament_package()
         <translation>la dépouille du perçage le fait traverser la paroi du bossage</translation>
     </message>
     <message>
+        <source>the hole&apos;s edge has no axis</source>
+        <translation>l&apos;arête du trou n&apos;a pas d&apos;axe</translation>
+    </message>
+    <message>
         <source>the hole&apos;s edge offsets must not be negative, got %1</source>
         <translation>les décalages du perçage par rapport aux arêtes ne doivent pas être négatifs, valeur reçue&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s face has no axis</source>
+        <translation>la face du trou n&apos;a pas d&apos;axe</translation>
     </message>
     <message>
         <source>the hole&apos;s offset must not be negative, got %1</source>
@@ -76106,6 +76982,10 @@ ament_package()
     <message>
         <source>the holes are round</source>
         <translation>les trous sont ronds</translation>
+    </message>
+    <message>
+        <source>the holes cannot be listed: %1</source>
+        <translation>les trous ne peuvent pas être listés&#xa0;: %1</translation>
     </message>
     <message>
         <source>the holes of %1: %2</source>
@@ -77484,8 +78364,48 @@ ament_package()
         <translation>l&apos;étude de mouvement a besoin d&apos;un nom</translation>
     </message>
     <message>
+        <source>the mount face cannot be read: %1</source>
+        <translation>la face de montage est illisible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the mount face has no normal</source>
+        <translation>la face de montage n&apos;a pas de normale</translation>
+    </message>
+    <message>
+        <source>the mount face is a flat face of the component: pick the face it lies on</source>
+        <translation>la face de montage est une face plane du composant&#xa0;: désignez la face sur laquelle il repose</translation>
+    </message>
+    <message>
+        <source>the mount face is flat; the face picked is a %1 face</source>
+        <translation>la face de montage est plane&#xa0;; la face désignée est une face %1</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no component</source>
+        <translation>le corps de la face de montage n&apos;a pas de composant</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no result</source>
+        <translation>le corps de la face de montage n&apos;a pas de résultat</translation>
+    </message>
+    <message>
         <source>the mount frame</source>
         <translation>le repère de montage</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s fields: %1</source>
+        <translation>les champs du montage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s hole: %1</source>
+        <translation>le trou du montage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s linked point: %1</source>
+        <translation>le point lié du montage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the mounted component has no occurrence to copy</source>
+        <translation>le composant monté n&apos;a pas d&apos;occurrence à copier</translation>
     </message>
     <message>
         <source>the move</source>
@@ -77672,6 +78592,10 @@ ament_package()
         <translation>l&apos;écrou doit être plus large que la vis</translation>
     </message>
     <message>
+        <source>the nut of the hole %1 is left out: %2</source>
+        <translation>l&apos;écrou du trou %1 est omis&#xa0;: %2</translation>
+    </message>
+    <message>
         <source>the nut pocket must be shallower than the hole</source>
         <translation>le logement d&apos;écrou doit être moins profond que le trou</translation>
     </message>
@@ -77712,6 +78636,10 @@ ament_package()
         <translation>l&apos;objet «&#xa0;%1&#xa0;»</translation>
     </message>
     <message>
+        <source>the object a group of its offsets or target selects was not decoded</source>
+        <translation>l&apos;objet que sélectionne un groupe de ses décalages ou de la cible n&apos;a pas été décodé</translation>
+    </message>
+    <message>
         <source>the object at %1 does not start with its handle</source>
         <translation>l&apos;objet à %1 ne commence pas par son handle</translation>
     </message>
@@ -77734,6 +78662,18 @@ ament_package()
     <message>
         <source>the object is not parallel to the faces to move, so it gives them no place to stop</source>
         <translation>l&apos;objet n&apos;est pas parallèle aux faces à déplacer, il ne leur donne donc aucun endroit où s&apos;arrêter</translation>
+    </message>
+    <message>
+        <source>the object it runs to has no group</source>
+        <translation>l&apos;objet jusqu&apos;auquel il va n&apos;a pas de groupe</translation>
+    </message>
+    <message>
+        <source>the object it runs to is not selected</source>
+        <translation>l&apos;objet jusqu&apos;auquel il va n&apos;est pas sélectionné</translation>
+    </message>
+    <message>
+        <source>the object its wall runs to is not in the replay</source>
+        <translation>l&apos;objet jusqu&apos;auquel va sa paroi n&apos;est pas dans le rejeu</translation>
     </message>
     <message>
         <source>the object map&apos;s run at %1 ends past its section</source>
@@ -77810,6 +78750,10 @@ ament_package()
     <message>
         <source>the offset distance must not be zero</source>
         <translation>la distance de décalage ne doit pas être nulle</translation>
+    </message>
+    <message>
+        <source>the offset faces found by the file&apos;s history</source>
+        <translation>les faces décalées trouvées par l&apos;historique du fichier</translation>
     </message>
     <message>
         <source>the offset falls into %1 outlines at this distance</source>
@@ -78576,6 +79520,14 @@ ament_package()
         <translation>la désignation n&apos;est ni un cercle ni une face ronde</translation>
     </message>
     <message>
+        <source>the pick is not on %1: pick its own faces and holes</source>
+        <translation>la désignation n&apos;est pas sur %1&#xa0;: désignez ses propres faces et trous</translation>
+    </message>
+    <message>
+        <source>the pick is on no body of the design</source>
+        <translation>la désignation n&apos;est sur aucun corps de la conception</translation>
+    </message>
+    <message>
         <source>the picked edge is not in its chain</source>
         <translation>l&apos;arête choisie n&apos;est pas dans sa chaîne</translation>
     </message>
@@ -79104,6 +80056,10 @@ ament_package()
         <translation>le point désigné sur la coupe de la face de %1 ne se trouve sur aucun de ses morceaux</translation>
     </message>
     <message>
+        <source>the point picked on the cut of the rounded face lies on no piece of it</source>
+        <translation>le point choisi sur la coupe de la face arrondie ne se trouve sur aucun de ses morceaux</translation>
+    </message>
+    <message>
         <source>the point was left out</source>
         <translation>le point a été omis</translation>
     </message>
@@ -79324,8 +80280,24 @@ ament_package()
         <translation>les plateaux d&apos;impression indiquent ce qui est imprimé&#xa0;: pas de bodies, occurrence, occurrences, whole ni bed_face avec eux</translation>
     </message>
     <message>
+        <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
+        <translation>les réglages d&apos;impression ont été importés avant la lecture de leurs modèles, donc le G-code de début et de fin de l&apos;imprimante et d&apos;autres valeurs des modèles peuvent être ceux du préréglage de base&#xa0;: importez de nouveau l&apos;imprimante et ses matériaux avec Importer depuis le trancheur…, la première ligne d&apos;Envoyer au trancheur</translation>
+    </message>
+    <message>
+        <source>the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
+        <translation>l&apos;imprimante a %1 extrudeuses et la conception un seul diamètre de buse, écrit pour chacune d&apos;elles</translation>
+    </message>
+    <message>
         <source>the printer has no filament change G-code: the filament changes at print heights are written with M600 as its change_filament_gcode (the slicer also writes the tool change T&lt;n&gt;, which a printer of one extruder may report as unknown)</source>
         <translation>l&apos;imprimante n&apos;a pas de G-code de changement de filament&#xa0;: les changements de filament à des hauteurs d&apos;impression sont écrits avec M600 comme son change_filament_gcode (le trancheur écrit aussi le changement d&apos;outil T&lt;n&gt;, qu&apos;une imprimante à une seule extrudeuse peut signaler comme inconnu)</translation>
+    </message>
+    <message>
+        <source>the printer&apos;s lists per extruder have different lengths: the slicer may misread its extruders; import the printer from the slicer again</source>
+        <translation>les listes par extrudeuse de l&apos;imprimante ont des longueurs différentes&#xa0;: le trancheur peut mal lire ses extrudeuses&#xa0;; importez de nouveau l&apos;imprimante depuis le trancheur</translation>
+    </message>
+    <message>
+        <source>the printer&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>les listes par variante de buse de l&apos;imprimante ont des longueurs différentes&#xa0;: le trancheur peut mal lire ses buses</translation>
     </message>
     <message>
         <source>the printer&apos;s variant (%1), else the first</source>
@@ -79418,6 +80390,10 @@ ament_package()
     <message>
         <source>the profile&apos;s curves</source>
         <translation>les courbes du profil</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s hole&apos;s diameter is a length above 0</source>
+        <translation>le diamètre du trou du profilé est une longueur supérieure à 0</translation>
     </message>
     <message>
         <source>the profile&apos;s turn about the path follows the path, not the file&apos;s fixed direction</source>
@@ -80128,6 +81104,10 @@ ament_package()
         <translation>les copies du matériau retiré n&apos;atteignent rien</translation>
     </message>
     <message>
+        <source>the repeat&apos;s distance: %1</source>
+        <translation>distance de la répétition : %1</translation>
+    </message>
+    <message>
         <source>the repeated component would contain itself</source>
         <translation>le composant répété se contiendrait lui-même</translation>
     </message>
@@ -80322,6 +81302,10 @@ ament_package()
     <message>
         <source>the rip&apos;s point lies off its edge, or so near an end of it that the rip would not fit: pick a point on the edge, away from its ends, or change the offset</source>
         <translation>le point de la déchirure est hors de son arête, ou si près d&apos;une de ses extrémités que la déchirure ne tiendrait pas&#xa0;: choisissez un point sur l&apos;arête, loin de ses extrémités, ou modifiez le décalage</translation>
+    </message>
+    <message>
+        <source>the rivet nut of the hole %1 is left out: %2</source>
+        <translation>l&apos;écrou à sertir du trou %1 est omis&#xa0;: %2</translation>
     </message>
     <message>
         <source>the root component cannot be filled with a copy</source>
@@ -80728,6 +81712,10 @@ ament_package()
         <translation>le plan de la coupe ne coupe pas la face de %1</translation>
     </message>
     <message>
+        <source>the section&apos;s plane no longer cuts the rounded face in a circle</source>
+        <translation>le plan de la section ne coupe plus la face arrondie selon un cercle</translation>
+    </message>
+    <message>
         <source>the section&apos;s plane: %1</source>
         <translation>le plan de la coupe&#xa0;: %1</translation>
     </message>
@@ -80842,6 +81830,14 @@ ament_package()
     <message>
         <source>the set screws&apos; tap drills are too large for the hub</source>
         <translation>les avant-trous de taraudage des vis de pression sont trop grands pour le moyeu</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount has no offset</source>
+        <translation>le premier montage de l&apos;ensemble n&apos;a pas de décalage</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount is gone</source>
+        <translation>le premier montage de l&apos;ensemble a disparu</translation>
     </message>
     <message>
         <source>the set&apos;s span must be greater than zero, got %1 mm</source>
@@ -81778,8 +82774,16 @@ ament_package()
         <translation>l&apos;angle de dépouille doit être inférieur à 90 degrés dans un sens comme dans l&apos;autre, valeur reçue&#xa0;: %1 rad</translation>
     </message>
     <message>
+        <source>the taper angle must lie between -90 and 90 degrees, got %1 deg</source>
+        <translation>l&apos;angle de dépouille doit être compris entre -90 et 90 degrés, valeur obtenue : %1 deg</translation>
+    </message>
+    <message>
         <source>the taper closes part of the profile on its way, and the geometry kernel could not build that; make the angle smaller</source>
         <translation>la dépouille ferme une partie du profil en chemin, et le noyau géométrique n&apos;a pas pu le construire&#xa0;; réduisez l&apos;angle</translation>
+    </message>
+    <message>
+        <source>the taper closes part of the profiles before their top: use a smaller depth or a taper angle closer to zero</source>
+        <translation>la dépouille referme une partie des profils avant leur sommet : utiliser une profondeur plus faible ou un angle de dépouille plus proche de zéro</translation>
     </message>
     <message>
         <source>the taper closes the hole</source>
@@ -81808,6 +82812,10 @@ ament_package()
     <message>
         <source>the taper&apos;s growth could not be given</source>
         <translation>la croissance de la dépouille n&apos;a pas pu être donnée</translation>
+    </message>
+    <message>
+        <source>the tapered profiles&apos; moved edges do not meet at a corner</source>
+        <translation>les arêtes déplacées des profils en dépouille ne se rejoignent pas en un angle</translation>
     </message>
     <message>
         <source>the tapped %1 sets the bore to its minor diameter, where the file drills the hole&apos;s diameter</source>
@@ -81982,8 +82990,24 @@ ament_package()
         <translation>le texte des images SVG du cartouche contient des caractères qu&apos;aucune police de cet ordinateur ne possède&#xa0;: le fichier %1 ne peut pas les dessiner</translation>
     </message>
     <message>
+        <source>the text picked in %1 has no letters</source>
+        <translation>le texte désigné dans %1 n&apos;a pas de lettres</translation>
+    </message>
+    <message>
+        <source>the text&apos;s %1 is %2</source>
+        <translation>le %1 du texte est %2</translation>
+    </message>
+    <message>
+        <source>the text&apos;s height is %1 mm</source>
+        <translation>la hauteur du texte est de %1 mm</translation>
+    </message>
+    <message>
         <source>the text&apos;s offset is two numbers</source>
         <translation>le décalage du texte est composé de deux nombres</translation>
+    </message>
+    <message>
+        <source>the text&apos;s spacing is %1 percent</source>
+        <translation>l&apos;espacement du texte est de %1 pour cent</translation>
     </message>
     <message>
         <source>the texture image %1 cannot be read (%2)</source>
@@ -82546,6 +83570,14 @@ ament_package()
         <translation>la vue a besoin d&apos;une vue parente</translation>
     </message>
     <message>
+        <source>the view no longer draws a centerline along its round face&apos;s axis</source>
+        <translation>la vue ne dessine plus de ligne d&apos;axe le long de l&apos;axe de sa face ronde</translation>
+    </message>
+    <message>
+        <source>the view no longer draws its automatic centerlines</source>
+        <translation>la vue ne dessine plus ses lignes d&apos;axe automatiques</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>la vue ne montre plus %1&#xa0;: son style de ligne est conservé</translation>
     </message>
@@ -82604,6 +83636,14 @@ ament_package()
     <message>
         <source>the wall is found at its point in the feature&apos;s component (the file&apos;s occurrence paths to it are not translated)</source>
         <translation>la paroi est trouvée à son point dans le composant de la fonction (les chemins d&apos;occurrence du fichier qui y mènent ne sont pas convertis)</translation>
+    </message>
+    <message>
+        <source>the wall is too thick for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>la paroi est trop épaisse pour un écrou à sertir %1&#xa0;: elle fait %2 mm d&apos;épaisseur, et l&apos;écrou à sertir saisit des parois de %3 à %4 mm d&apos;épaisseur&#xa0;; choisissez une autre taille ou un trou percé ou taraudé</translation>
+    </message>
+    <message>
+        <source>the wall is too thin for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>la paroi est trop mince pour un écrou à sertir %1&#xa0;: elle fait %2 mm d&apos;épaisseur, et l&apos;écrou à sertir saisit des parois de %3 à %4 mm d&apos;épaisseur&#xa0;; choisissez une autre taille ou un trou percé ou taraudé</translation>
     </message>
     <message>
         <source>the wall lies under none of them</source>
@@ -84658,6 +85698,10 @@ ament_package()
         <translation>largeur de denture de la roue</translation>
     </message>
     <message>
+        <source>where a detail&apos;s circle cuts an edge is picked by the edge alone</source>
+        <translation>l&apos;endroit où le cercle d&apos;un détail coupe une arête se désigne par l&apos;arête seule</translation>
+    </message>
+    <message>
         <source>where an edge extension&apos;s lines cross is a point: an angle, a radius or a diameter does not measure to it</source>
         <translation>là où se croisent les lignes d&apos;un prolongement d&apos;arête se trouve un point : un angle, un rayon ou un diamètre ne le mesure pas</translation>
     </message>
@@ -84812,6 +85856,10 @@ ament_package()
         <translation>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</translation>
     </message>
     <message>
+        <source>“%1” cannot be read: %2</source>
+        <translation>“%1” ne peut pas être lu&#xa0;: %2</translation>
+    </message>
+    <message>
         <source>“%1” cannot be used as a remote: %2</source>
         <translation>«&#xa0;%1&#xa0;» ne peut pas servir de dépôt distant&#xa0;: %2</translation>
     </message>
@@ -84830,6 +85878,10 @@ ament_package()
     <message>
         <source>“%1” has an empty group name</source>
         <translation>«&#xa0;%1&#xa0;» a un nom de groupe vide</translation>
+    </message>
+    <message>
+        <source>“%1” has no angle unit</source>
+        <translation>“%1” n’a pas d’unité d’angle</translation>
     </message>
     <message>
         <source>“%1” has no place in the tree of groups.</source>
@@ -84948,6 +86000,10 @@ ament_package()
         <translation>«&#xa0;%1&#xa0;» n&apos;est pas un affichage des longueurs&#xa0;: l&apos;un de %2</translation>
     </message>
     <message>
+        <source>“%1” is not a finite angle</source>
+        <translation>“%1” n’est pas un angle fini</translation>
+    </message>
+    <message>
         <source>“%1” is not a length unit</source>
         <translation>«&#xa0;%1&#xa0;» n&apos;est pas une unité de longueur</translation>
     </message>
@@ -85018,6 +86074,10 @@ ament_package()
     <message>
         <source>“%1” is not an Ed25519 key</source>
         <translation>«&#xa0;%1&#xa0;» n&apos;est pas une clé Ed25519</translation>
+    </message>
+    <message>
+        <source>“%1” is not an angle</source>
+        <translation>“%1” n’est pas un angle</translation>
     </message>
     <message>
         <source>“%1” is not an answer (released, keep or declined)</source>

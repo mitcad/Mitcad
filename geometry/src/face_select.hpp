@@ -110,7 +110,12 @@ private:
 // from the wall's edges with the top and X took the torus's edges on,
 // round the whole wall. Where the other faces meet along a crease that
 // stays one along its length (0.73 to 0.81 rad in another design), the
-// chain stops there as before.
+// chain stops there as before; so it does where the faces of one of the
+// two edges meet at the vertex at less than a quarter of the angle the
+// other's faces meet at, either way round (the rule stays symmetric), a
+// crease nearly flat beside the edge (mitcad#4353: a block's underside at
+// 2 degrees to a bottom beside an edge at about 90 degrees, which the
+// file's chain leaves sharp).
 constexpr double kTangentChainAngle = 1.0e-2;
 int follow_tangent_chains(const Shape& body, std::vector<int>& owner, const std::vector<char>& follows);
 
@@ -191,13 +196,27 @@ gp_Pln tool_plane(const Tool& tool, const char* what);
 // all faces of a Body tool, or the curves of a Curves tool swept both ways
 // through the box. `keys` holds the role key of each face for the names of
 // what it cuts (the tool face's name, a sketch segment, or empty).
+// `parts` holds `shape` as the operations give it to OCCT, each part as a
+// tool of its own (mitcad#4456): a Body tool's shells, faces and solids
+// apart (the parts of a compound), so that parts which cross each other
+// (open sketch curves swept chain by chain) are cut where they meet; OCCT
+// does not intersect the parts of one tool shape with one another. Other
+// tools are one part, `shape`.
 struct Cutter {
   TopoDS_Shape shape;
+  std::vector<TopoDS_Shape> parts;
   std::vector<TopoDS_Shape> faces;
   std::vector<std::string> keys;
   std::optional<gp_Dir> normal; // planar tools
 };
 
 Cutter make_cutter(const Tool& tool, const Bnd_Box& around, bool extend);
+
+// A shape's parts as separate tools of a Boolean operation: the members of
+// a compound (of nested compounds too), or the shape itself.
+std::vector<TopoDS_Shape> separate_parts(const TopoDS_Shape& shape);
+
+// The shapes as the tool list of a Boolean operation.
+NCollection_List<TopoDS_Shape> tool_list(const std::vector<TopoDS_Shape>& shapes);
 
 } // namespace mitcad::geometry::detail

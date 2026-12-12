@@ -27,3 +27,9 @@ mod taper_edges_tests;
 // Taper Edges of Thin Extrude of body geometry or sketch curves, and with
 // a profile offset (mitcad#4001).
 mod taper_edges_thin_tests;
+// A 3D sketch's loop in a plane of its own extruded along that plane's
+// normal (mitcad#4223).
+mod spatial_loop_plane_4223_tests;
+// A crash inside the kernel's profile offset is the feature's error
+// (mitcad#4364).
+mod profile_offset_crash_4364_tests;

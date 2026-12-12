@@ -16,9 +16,10 @@
 #      kept in the design) and Undo shows them again;
 #   4. h changed: every operation out of date, drawn muted;
 #   5. Simulate (the player dock) to the next operation and its end, the
-#      tool drawn, the stock as cut drawn
-#      and at the end shaded by the material left over the block (its
-#      summary logged), cleared when Simulate closes;
+#      tool drawn, the stock as cut drawn compared with the block (S6, the
+#      comparison logged at the end), and with Stock Color Thickness at
+#      the end shaded by the material left over the block (its summary
+#      logged), cleared when Simulate closes;
 #   5b. Simulate of Pocket 1 alone from its Browser row: from the stock the
 #      earlier operations leave, then from the raw stock;
 #   6. Post Process… to grbl in millimeters (the wrappers read the file's
@@ -170,8 +171,19 @@ wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Contour 1, move 1 of [0-9]+$'
 key End
 wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 wait-log '^CAM toolpath overlay: .*; tool at '
+# Compared with the block (S6, Stock Color Comparison, the default).
+wait-log '^CAM stock compare: Setup 1: leftover 0, tolerance 0.05, left ([0-9.]+|none), gouge ([0-9.]+|none), over ([0-9.]+|none), not judged [0-9.]+ mm2, accuracy [0-9.]+$'
+wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, compared with the part$'
+# Stock Color Thickness: at the end the material left, as before S6.
+set-setting camPlayer/stockColour 1
+key Home
+wait-log '^CAM player at 0.0 s of [0-9.]+: '
+wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$'
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 wait-log '^CAM remaining material: Setup 1: max [0-9.]+, mean [0-9.]+, gouge [0-9.]+, beside [0-9.]+, [0-9]+ place\(s\)$'
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
+set-setting camPlayer/stockColour 0
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

@@ -122,12 +122,19 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         }),
         // A weld's parts in other components (mitcad#2644) and a Blend
         // Curve's edges (mitcad#3118) too.
-        D::Derive(_) | D::IsoparametricCurve(_) | D::Weld(_) | D::BlendCurve(_) => {
-            Links::At(Places {
-                bodies: LINKS,
-                ..Places::default()
-            })
-        }
+        // A primitive on another component's face (mitcad#4306).
+        D::Derive(_)
+        | D::IsoparametricCurve(_)
+        | D::Weld(_)
+        | D::BlendCurve(_)
+        | D::Box(_)
+        | D::Cylinder(_)
+        | D::Sphere(_)
+        | D::Torus(_)
+        | D::Cone(_) => Links::At(Places {
+            bodies: LINKS,
+            ..Places::default()
+        }),
         D::ConstructionPlane(_) | D::ConstructionAxis(_) | D::ConstructionPoint(_) => {
             Links::At(Places {
                 bodies: LINKS,
@@ -232,10 +239,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Mirror(_)
         | D::Align(_)
         | D::Scale(_)
-        | D::Box(_)
-        | D::Cylinder(_)
-        | D::Sphere(_)
-        | D::Torus(_)
         | D::Pipe(_)
         | D::Coil(_)
         | D::Rib(_)
@@ -298,7 +301,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::MeshRemove(_)
         | D::MeshSegment(_)
         | D::MeshFitSurface(_)
-        | D::Cone(_)
         | D::EndCap(_)
         | D::SheetLoftedFlange(_)
         | D::MeshSmooth(_)

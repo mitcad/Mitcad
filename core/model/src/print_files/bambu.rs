@@ -15,8 +15,8 @@ use serde_json::{Map, Value, json};
 
 use super::source::{self, JsonSource, kept_value};
 use super::{
-    ExportOutput, Filled, Imported, Layers, Shared, defs_in, dialect_texts, fill_overrides,
-    filled_warnings, read_flat, slot_values, xml_escape,
+    ExportOutput, Filled, Imported, KeyedWarning, Layers, Shared, defs_in, dialect_texts,
+    fill_overrides, filled_warnings, read_flat, slot_values, xml_escape,
 };
 use crate::document::PrintFrom;
 use crate::print_keys::{self, Dialect, Kind, PrintSet};
@@ -870,6 +870,8 @@ pub(super) fn export(
     let dialect = shared.dialect;
     let mut out = ExportOutput::default();
     let mut warnings = Vec::new();
+    // The warnings about the slicer's keys, their keys as data (mitcad#4397).
+    let mut keyed: Vec<KeyedWarning> = Vec::new();
     let mut config = Map::new();
     let first = shared.first();
     // The printer's own block, when the design keeps one for this slicer.
@@ -1086,7 +1088,7 @@ pub(super) fn export(
         shared,
         &mut per_slot_keys,
         &mut dropped,
-        &mut warnings,
+        &mut keyed,
     );
     // Every other list across filaments (kept from the project the
     // settings came from, of its number of filaments) at one entry per
@@ -1096,7 +1098,7 @@ pub(super) fn export(
     // The slicers count the filaments by their diameters (mitcad#1596).
     filament_count_written(&mut config, slots);
     // The printer's extruders and nozzle variants (mitcad#2008).
-    extruder_structure(&mut config, &mut warnings);
+    extruder_structure(&mut config, &mut keyed);
     // The design's purge volumes (mitcad#705).
     write_purge(&mut config, &shared.purge, shared.extruders);
     // The build's objects, each with its parts.
@@ -1120,7 +1122,7 @@ pub(super) fn export(
     // layer G-code is the file's (mitcad#2211).
     reset_e_each_layer(&mut config, own_printer_preset);
     // Only settings, each of the type the loader reads (mitcad#2008).
-    project_types(&mut config, &mut dropped, &mut warnings);
+    project_types(&mut config, &mut dropped, &mut warnings, &mut keyed);
     let mut project =
         serde_json::to_string_pretty(&Value::Object(config)).expect("settings serialize");
     project.push('\n');
@@ -1189,28 +1191,14 @@ pub(super) fn export(
     out.part_metadata = vec![Vec::new(); shared.parts.len()];
     // The slots that took values they do not set (mitcad#1052).
     warnings.extend(filled_warnings(shared, &filled));
+    warnings.extend(keyed.iter().map(|k| k.text.clone()));
     warnings.sort();
     warnings.dedup();
     out.warnings = warnings;
+    keyed.sort_by(|a, b| a.text.cmp(&b.text));
+    keyed.dedup_by(|a, b| a.text == b.text);
+    out.keyed_warnings = keyed;
     out
-}
-
-/// At most this many keys are named in one warning; the rest are counted.
-const NAMED_KEYS: usize = 8;
-
-/// Keys for a warning: the first [`NAMED_KEYS`], then how many more.
-fn key_list<'a>(keys: impl IntoIterator<Item = &'a String>) -> String {
-    let keys: Vec<&String> = keys.into_iter().collect();
-    let mut text = keys
-        .iter()
-        .take(NAMED_KEYS)
-        .map(|k| k.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    if keys.len() > NAMED_KEYS {
-        let _ = write!(text, " and {} more", keys.len() - NAMED_KEYS);
-    }
-    text
 }
 
 /// A filament preset's nozzle variants of its lists (Bambu Studio's
@@ -1239,13 +1227,14 @@ fn printer_variant(config: &Map<String, Value>) -> Option<String> {
 /// left to the slicer for all (a project's list has an entry for every
 /// filament), and a slot's list of several values (the preset's values per
 /// nozzle variant) gives the entry of the printer's variant, else its
-/// first; both are warnings, never a silent loss.
+/// first; both are warnings with their keys (`keyed`, mitcad#4397), never
+/// a silent loss.
 fn material_keys(
     config: &mut Map<String, Value>,
     shared: &Shared<'_>,
     per_slot_keys: &mut BTreeSet<String>,
     dropped: &mut BTreeSet<String>,
-    warnings: &mut Vec<String>,
+    keyed: &mut Vec<KeyedWarning>,
 ) {
     let dialect = shared.dialect;
     let slots = shared.slot_settings.len().max(1);
@@ -1333,28 +1322,32 @@ fn material_keys(
         config.insert(key, Value::Array(list));
     }
     if !partial.is_empty() {
-        warnings.push(format!(
-            "{}: kept by the materials of only some filament slots; the project has one list \
-             for every filament, so the slicer's own presets give them for all",
-            key_list(&partial)
+        keyed.push(KeyedWarning::new(
+            partial,
+            "kept by the materials of only some filament slots; the project has one list for \
+             every filament, so the slicer's own presets give them for all"
+                .to_owned(),
         ));
     }
     if !reduced.is_empty() {
-        warnings.push(format!(
-            "{}: a material keeps a value for each nozzle variant, and the project one per \
-             filament: written as the value of {}",
-            key_list(&reduced),
-            match &variant {
-                Some(v) => format!("the printer's variant ({v}), else the first"),
-                None => "the first variant".to_owned(),
-            }
+        keyed.push(KeyedWarning::new(
+            reduced,
+            format!(
+                "a material keeps a value for each nozzle variant, and the project one per \
+                 filament: written as the value of {}",
+                match &variant {
+                    Some(v) => format!("the printer's variant ({v}), else the first"),
+                    None => "the first variant".to_owned(),
+                }
+            ),
         ));
     }
     if !unreadable.is_empty() {
-        warnings.push(format!(
-            "{}: a material keeps a value the project cannot carry (an empty list or one of \
-             lists): left out",
-            key_list(&unreadable)
+        keyed.push(KeyedWarning::new(
+            unreadable,
+            "a material keeps a value the project cannot carry (an empty list or one of lists): \
+             left out"
+                .to_owned(),
         ));
     }
 }
@@ -1387,9 +1380,9 @@ const VARIANT_SIZED: &[&str] = &[
 /// agree on more extruders gets it for each, which a warning says; a
 /// printer without its nozzles' volume types gets its defaults. Lists per
 /// extruder or per variant of different lengths, a variant or a filament
-/// of an extruder the printer does not have: a warning that names them,
-/// never a silent fix.
-fn extruder_structure(config: &mut Map<String, Value>, warnings: &mut Vec<String>) {
+/// of an extruder the printer does not have: a warning with the keys it is
+/// about (`keyed`, mitcad#4397), never a silent fix.
+fn extruder_structure(config: &mut Map<String, Value>, keyed: &mut Vec<KeyedWarning>) {
     let len = |config: &Map<String, Value>, key: &str| match config.get(key) {
         Some(Value::Array(items)) => Some(items.len()),
         _ => None,
@@ -1412,9 +1405,12 @@ fn extruder_structure(config: &mut Map<String, Value>, warnings: &mut Vec<String
         && let Some(Value::Array(items)) = config.get("nozzle_diameter")
     {
         let nozzle = items[0].clone();
-        warnings.push(format!(
-            "nozzle_diameter: the printer has {extruders} extruders and the design one nozzle \
-             diameter, written for each of them"
+        keyed.push(KeyedWarning::new(
+            vec!["nozzle_diameter".to_owned()],
+            format!(
+                "the printer has {extruders} extruders and the design one nozzle diameter, \
+                 written for each of them"
+            ),
         ));
         config.insert(
             "nozzle_diameter".to_owned(),
@@ -1427,14 +1423,10 @@ fn extruder_structure(config: &mut Map<String, Value>, warnings: &mut Vec<String
         .collect();
     let extruders = sizes.iter().map(|(_, n)| *n).max();
     if sizes.iter().any(|(_, n)| Some(*n) != extruders) {
-        warnings.push(format!(
-            "the printer's lists per extruder have different lengths ({}): the slicer may \
-             misread its extruders; import the printer from the slicer again",
-            sizes
-                .iter()
-                .map(|(k, n)| format!("{k} {n}"))
-                .collect::<Vec<_>>()
-                .join(", ")
+        keyed.push(lengths_differ(
+            &sizes,
+            "the printer's lists per extruder have different lengths: the slicer may misread \
+             its extruders; import the printer from the slicer again",
         ));
     }
     let numbers = |config: &Map<String, Value>, key: &str| -> Option<Vec<Option<usize>>> {
@@ -1457,31 +1449,42 @@ fn extruder_structure(config: &mut Map<String, Value>, warnings: &mut Vec<String
             .filter_map(|k| Some((*k, len(config, k)?)))
             .collect();
         if variants.iter().any(|(_, n)| *n != ids.len()) {
-            warnings.push(format!(
-                "the printer's lists per nozzle variant have different lengths ({}): the slicer \
-                 may misread its nozzles",
-                variants
-                    .iter()
-                    .map(|(k, n)| format!("{k} {n}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+            keyed.push(lengths_differ(
+                &variants,
+                "the printer's lists per nozzle variant have different lengths: the slicer may \
+                 misread its nozzles",
             ));
         }
         if beyond(&ids) {
-            warnings.push(
-                "printer_extruder_id: a nozzle variant is of an extruder the printer does not \
-                 have"
-                    .to_owned(),
-            );
+            keyed.push(KeyedWarning::new(
+                vec!["printer_extruder_id".to_owned()],
+                "a nozzle variant is of an extruder the printer does not have".to_owned(),
+            ));
         }
     }
     if let Some(map) = numbers(config, "filament_map")
         && beyond(&map)
     {
-        warnings.push(
-            "filament_map: a filament is assigned to an extruder the printer does not have"
-                .to_owned(),
-        );
+        keyed.push(KeyedWarning::new(
+            vec!["filament_map".to_owned()],
+            "a filament is assigned to an extruder the printer does not have".to_owned(),
+        ));
+    }
+}
+
+/// The warning of a printer's lists whose lengths differ (mitcad#4397):
+/// `message` with the lists as its keys; for agents each list's length
+/// before it (`nozzle_diameter 1, extruder_type 2: …`).
+fn lengths_differ(sizes: &[(&str, usize)], message: &str) -> KeyedWarning {
+    let lengths = sizes
+        .iter()
+        .map(|(k, n)| format!("{k} {n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    KeyedWarning {
+        text: format!("{lengths}: {message}"),
+        message: message.to_owned(),
+        keys: sizes.iter().map(|(k, _)| (*k).to_owned()).collect(),
     }
 }
 
@@ -1499,12 +1502,16 @@ const PROJECT_LISTS: &[&str] = &[
 /// and none of a preset's bookkeeping ([`source::PRESET_METADATA`]: the
 /// loader reads each as one text, and an array there stops its load of
 /// the whole project), which a design imported before may keep; a
-/// preset's key with a project form of its own written in that form. What
-/// is left out is a warning.
+/// preset's key with a project form of its own written in that form. A
+/// value left out is a warning with its keys (`keyed`); the bookkeeping
+/// left out is how the export works, no fault, and no warning
+/// (mitcad#4397), except that a preset's `include` among it says that its
+/// templates were not read when it was imported (`warnings`).
 fn project_types(
     config: &mut Map<String, Value>,
     dropped: &mut BTreeSet<String>,
     warnings: &mut Vec<String>,
+    keyed: &mut Vec<KeyedWarning>,
 ) {
     let keys: Vec<String> = config.keys().cloned().collect();
     let mut invalid: Vec<String> = Vec::new();
@@ -1551,26 +1558,24 @@ fn project_types(
         }
     }
     if !invalid.is_empty() {
-        warnings.push(format!(
-            "{}: not a text or a list of texts, which the slicer reads: left out",
-            key_list(&invalid)
+        keyed.push(KeyedWarning::new(
+            invalid,
+            "not a text or a list of texts, which the slicer reads: left out".to_owned(),
         ));
     }
-    if !dropped.is_empty() {
-        let mut text = format!(
-            "{}: the slicer preset's own bookkeeping, not a setting of a project: left out",
-            key_list(dropped.iter())
-        );
-        if dropped.contains("include") {
-            text.push_str(
-                "; the design was imported before the preset's templates (include) were read, \
-                 so its machine G-code and other template values may be its base preset's: \
-                 import the preset from the slicer again",
-            );
-        }
-        warnings.push(text);
+    if dropped.contains("include") {
+        warnings.push(STALE_PRESET.to_owned());
     }
 }
+
+/// The export's warning when the design's print settings keep a preset's
+/// `include` (mitcad#2008, mitcad#4397): they were imported before the
+/// import read the templates a preset includes (it leaves `include` out
+/// since), so the project may carry the base preset's template values.
+pub const STALE_PRESET: &str = "the print settings were imported before their templates were \
+     read, so the printer's start and end G-code and other template values may be the base \
+     preset's: import the printer and its materials again with Import from Slicer…, the first \
+     row of Send to Slicer";
 
 /// A print plate in `model_settings.config` (mitcad#1050), as the family
 /// writes one: its number (`plater_id`, from 1), name and lock, the plate

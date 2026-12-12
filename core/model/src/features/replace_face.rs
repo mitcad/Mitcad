@@ -19,6 +19,7 @@ use super::mapping::map_params;
 use super::pattern::none;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -37,6 +38,12 @@ pub struct ReplaceFaceDef<P = ParamId> {
     pub offset: Option<P>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub tangent_chain: bool,
+    /// With the tangent chain (mitcad#4429): the faces the chain adds move
+    /// with the faces replaced, by the same translation, instead of being
+    /// replaced by the target (the faces replaced flat and parallel to a
+    /// planar target). Off by default, as the app's Replace Face has it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub carry_tangent: bool,
 }
 
 fn yes() -> bool {
@@ -58,6 +65,7 @@ impl<P> ReplaceFaceDef<P> {
             target: clone,
             offset: with(map_offset),
             tangent_chain: copy,
+            carry_tangent: copy,
         }
     }
 }
@@ -96,13 +104,46 @@ impl<K: Kernel> Evaluate<K> for ReplaceFaceDef {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
         let target = resolve_tool(ctx, &self.target, self.offset, None, &[&shape])?;
-        let replaced = ctx
-            .kernel
-            .replace_faces(ctx.uid, &shape, &faces, &target.input(), self.tangent_chain)
-            .map_err(kernel_error)?;
+        let replaced = if self.tangent_chain && self.carry_tangent {
+            ctx.kernel
+                .replace_faces_carrying_tangent(ctx.uid, &shape, &faces, &target.input())
+        } else {
+            ctx.kernel
+                .replace_faces(ctx.uid, &shape, &faces, &target.input(), self.tangent_chain)
+        }
+        .map_err(kernel_error)?;
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, replaced)],
             ..FeatureOutput::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReplaceFaceDef;
+
+    /// `carry_tangent` (mitcad#4429) is off unless given, and left out of
+    /// the stored definition when off: definitions stored before it read
+    /// and write as they did.
+    #[test]
+    fn carry_tangent_is_off_unless_given() {
+        let plain: ReplaceFaceDef<String> = serde_json::from_value(serde_json::json!(
+            {"body": "F2.b0", "faces": ["F2:end(r{c1})"], "target": "xy"}
+        ))
+        .unwrap();
+        assert!(plain.tangent_chain);
+        assert!(!plain.carry_tangent);
+        let stored = serde_json::to_value(&plain).unwrap();
+        assert!(stored.get("carry_tangent").is_none(), "{stored}");
+        let carried: ReplaceFaceDef<String> = serde_json::from_value(serde_json::json!(
+            {"body": "F2.b0", "faces": ["F2:end(r{c1})"], "target": "xy", "carry_tangent": true}
+        ))
+        .unwrap();
+        assert!(carried.carry_tangent);
+        assert_eq!(
+            serde_json::to_value(&carried).unwrap()["carry_tangent"],
+            true
+        );
     }
 }

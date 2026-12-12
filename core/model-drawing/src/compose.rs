@@ -113,7 +113,9 @@ const LABEL_TEXT: f64 = 2.0;
 pub(crate) const ARROW_LENGTH: f64 = 3.0;
 // ISO 129-1: a closed filled arrowhead of 30 degrees.
 const ARROW_HALF_WIDTH: f64 = 0.8;
-pub(crate) const EXTENSION_GAP: f64 = 1.0;
+/// How far an extension line stands off what it starts from unless its
+/// drawing's Extension Line Gap says otherwise (mitcad#4359).
+pub const EXTENSION_GAP: f64 = mitcad_model::drawing::def::EXTENSION_GAP;
 pub(crate) const EXTENSION_BEYOND: f64 = 2.0;
 // How far a dimension's text keeps clear of its line or arc.
 pub(crate) const TEXT_GAP: f64 = 1.0;
@@ -273,6 +275,9 @@ pub struct PlacedView {
     /// How far its label is moved from under the middle of its box, sheet
     /// mm (mitcad#1909: dragged).
     pub label_offset: P2,
+    /// Its label's letters' height, sheet mm (mitcad#4360: the drawing's
+    /// View Label Height; [`LABEL_HEIGHT`] by default).
+    pub label_height: f64,
     /// Its cut faces hatched.
     pub hatch: bool,
     /// Each cut face's hatch pattern (mitcad#3135), by its index in
@@ -449,7 +454,9 @@ impl PlacedView {
 
     /// Its label as the sheet draws it (mitcad#1909): its text under the
     /// middle of its box, moved by its `label_offset`; None without a label
-    /// or when it shows nothing.
+    /// or when it shows nothing. Its letters are `label_height` high, and
+    /// their tops stand [`LABEL_CLEAR`] under the box at any height
+    /// (mitcad#4360).
     pub fn label_group(&self) -> Option<Group> {
         let text = self.label.as_ref()?;
         if self.bounds.is_empty() {
@@ -461,9 +468,9 @@ impl PlacedView {
         label.text(
             [
                 (lo[0] + hi[0]) / 2.0 + self.label_offset[0],
-                lo[1] - LABEL_BELOW + self.label_offset[1],
+                lo[1] - LABEL_CLEAR - self.label_height + self.label_offset[1],
             ],
-            LABEL_HEIGHT,
+            self.label_height,
             0.0,
             Anchor::Middle,
             text.clone(),
@@ -472,10 +479,14 @@ impl PlacedView {
     }
 }
 
-/// How far below a view's box its label's baseline lies, and its letters'
-/// height, sheet mm.
-const LABEL_BELOW: f64 = 9.0;
-const LABEL_HEIGHT: f64 = 5.0;
+/// The letters' height of a view's label and of its section and detail
+/// letters by default, sheet mm (mitcad#4360: the drawing's View Label
+/// Height).
+pub const LABEL_HEIGHT: f64 = mitcad_model::drawing::def::LABEL_HEIGHT;
+/// How far below a view's box the top of its label's letters stands,
+/// sheet mm: their baseline 9 mm under the box at the default height, and
+/// further under it as the letters grow (mitcad#4360).
+const LABEL_CLEAR: f64 = 4.0;
 
 /// A section's cutting plane drawn across a view.
 #[derive(Debug, Clone, PartialEq)]
@@ -494,6 +505,10 @@ pub struct SectionMark {
     /// How far each letter stands behind its arrow, sheet mm (mitcad#3466:
     /// the drawing's; [`LETTER_GAP`] by default).
     pub letter_gap: f64,
+    /// Its letters' height, sheet mm (mitcad#4360: the drawing's View
+    /// Label Height, so that they match the section's label;
+    /// [`SECTION_LETTER`] by default).
+    pub letter_height: f64,
     /// Where its line was drawn on the view, along it as `span` measures
     /// (mitcad#3954: the ends a drag moves); None for a section without a
     /// parent.
@@ -515,8 +530,9 @@ pub struct SectionMark {
 /// How far a section's letter stands behind its arrow by default, sheet
 /// mm (mitcad#3466).
 pub const LETTER_GAP: f64 = mitcad_model::drawing::def::LETTER_GAP;
-/// A section letter's height on its parent's cutting line, sheet mm.
-pub const SECTION_LETTER: f64 = 5.0;
+/// A section letter's height on its parent's cutting line by default,
+/// sheet mm (mitcad#4360: the drawing's View Label Height).
+pub const SECTION_LETTER: f64 = LABEL_HEIGHT;
 
 /// A detail's circle drawn on its parent.
 #[derive(Debug, Clone, PartialEq)]
@@ -526,6 +542,9 @@ pub struct DetailMark {
     pub center: P2,
     pub radius: f64,
     pub letter: String,
+    /// Its letter's height, sheet mm (mitcad#4360: the drawing's View
+    /// Label Height; [`LABEL_HEIGHT`] by default).
+    pub letter_height: f64,
 }
 
 /// A sheet's size, orientation and projection method.
@@ -786,7 +805,8 @@ pub(crate) fn elbow_line(
 /// A linear dimension between `a` and `b` (sheet points) measured along
 /// `direction`, its dimension line `offset` away on the side of
 /// `perp(direction)` (negative: the other side); its value written to
-/// `standard` (mitcad#2047).
+/// `standard` (mitcad#2047), its extension lines `gap` off the points
+/// (mitcad#4359: the drawing's Extension Line Gap).
 fn linear_dimension(
     a: P2,
     b: P2,
@@ -794,6 +814,7 @@ fn linear_dimension(
     offset: f64,
     text: &str,
     standard: Standard,
+    gap: f64,
 ) -> Group {
     let mut g = Group::new("dimension");
     let d = unit2(direction);
@@ -806,10 +827,10 @@ fn linear_dimension(
     let side = if offset >= 0.0 { 1.0 } else { -1.0 };
     for (from, foot) in [(a, fa), (b, fb)] {
         let reach = dot2(sub2(foot, from), n) * side;
-        if reach > EXTENSION_GAP {
+        if reach > gap {
             g.line(
                 Pen::Thin,
-                add2(from, mul2(n, side * EXTENSION_GAP)),
+                add2(from, mul2(n, side * gap)),
                 add2(foot, mul2(n, side * EXTENSION_BEYOND)),
             );
         }
@@ -1502,6 +1523,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
             bounds: *bounds,
             label: view.name.is_none().then(|| "SECTION A-A".to_owned()),
             label_offset: [0.0, 0.0],
+            label_height: LABEL_HEIGHT,
             hatch: true,
             shading: Vec::new(),
             holes: None,
@@ -1526,6 +1548,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
                 letter: "A".to_owned(),
                 letter_offsets: [[0.0; 2]; 2],
                 letter_gap: LETTER_GAP,
+                letter_height: SECTION_LETTER,
                 line: None,
                 corners: Vec::new(),
                 end_normal: None,
@@ -1731,6 +1754,7 @@ pub fn render(
                 -DIMENSION_OFFSET,
                 &units.length(view.bounds.width()),
                 units.standard,
+                EXTENSION_GAP,
             ));
             groups.push(linear_dimension(
                 lo,
@@ -1739,6 +1763,7 @@ pub fn render(
                 DIMENSION_OFFSET,
                 &units.length(view.bounds.height()),
                 units.standard,
+                EXTENSION_GAP,
             ));
             dimensions += 2;
         }
@@ -1872,6 +1897,7 @@ pub fn render(
                 &view.map,
                 &sketch_text(dim, units),
                 units.standard,
+                EXTENSION_GAP,
             ) {
                 groups.push(g);
                 dimensions += 1;
@@ -2069,7 +2095,13 @@ fn section_line(views: &[PlacedView], mark: &SectionMark) -> Option<Group> {
         let start = sub2(end, mul2(sight, 8.0));
         g.line(Pen::Thin, start, sub2(end, mul2(sight, 0.5)));
         arrow(&mut g, sub2(end, mul2(sight, 0.5)), sight);
-        g.text(at, SECTION_LETTER, 0.0, Anchor::Middle, mark.letter.clone());
+        g.text(
+            at,
+            mark.letter_height,
+            0.0,
+            Anchor::Middle,
+            mark.letter.clone(),
+        );
     }
     Some(g)
 }
@@ -2091,22 +2123,26 @@ pub fn section_letters(views: &[PlacedView], mark: &SectionMark) -> Option<[P2; 
     Some(section_letters_at(&line, mark))
 }
 
-/// The box of a section's letter on the sheet whose anchor is `at`
-/// (mitcad#3466): its lower left and upper right corners.
-pub fn section_letter_box(letter: &str, at: P2) -> [P2; 2] {
-    let half = text_width(letter, SECTION_LETTER) / 2.0;
-    [
-        [at[0] - half, at[1]],
-        [at[0] + half, at[1] + SECTION_LETTER],
-    ]
+/// The box of a section's letter `height` high on the sheet whose anchor
+/// is `at` (mitcad#3466, mitcad#4360): its lower left and upper right
+/// corners.
+pub fn section_letter_box(letter: &str, at: P2, height: f64) -> [P2; 2] {
+    let half = text_width(letter, height) / 2.0;
+    [[at[0] - half, at[1]], [at[0] + half, at[1] + height]]
 }
 
 fn section_letters_at(line: &MarkLine, mark: &SectionMark) -> [P2; 2] {
     let n = line.points.len();
+    // A letter taller or shorter than the default stands as much further
+    // from or nearer to its arrow as half its height grows, and its
+    // baseline as far under its place in proportion (mitcad#4360): the
+    // default height as always.
+    let grown = (mark.letter_height - SECTION_LETTER) / 2.0;
+    let drop = mark.letter_height * DIMENSION_TEXT / (2.0 * SECTION_LETTER);
     let place = |end: P2, sight: P2, offset: P2| {
         let start = sub2(end, mul2(sight, 8.0));
-        let label = sub2(start, mul2(sight, mark.letter_gap));
-        add2([label[0], label[1] - DIMENSION_TEXT / 2.0], offset)
+        let label = sub2(start, mul2(sight, mark.letter_gap + grown));
+        add2([label[0], label[1] - drop], offset)
     };
     [
         place(line.points[0], line.sight[0], mark.letter_offsets[0]),
@@ -2267,7 +2303,13 @@ fn detail_circle(view: &PlacedView, mark: &DetailMark) -> Group {
         end: TAU,
     });
     let at = add2(center, mul2([FRAC_1_SQRT_2, FRAC_1_SQRT_2], radius + 2.0));
-    g.text(at, 5.0, 0.0, Anchor::Start, mark.letter.clone());
+    g.text(
+        at,
+        mark.letter_height,
+        0.0,
+        Anchor::Start,
+        mark.letter.clone(),
+    );
     g
 }
 
@@ -2285,7 +2327,8 @@ pub(crate) fn sketch_text(dim: &SketchDimension, units: Units) -> String {
 }
 
 /// A dimension of a sketch in a view that looks along its normal, its
-/// value written `text` to `standard` (mitcad#2047).
+/// value written `text` to `standard` (mitcad#2047), its extension lines
+/// `gap` off its points (mitcad#4359: the drawing's Extension Line Gap).
 #[doc(hidden)]
 pub fn sketch_dimension(
     dim: &SketchDimension,
@@ -2293,6 +2336,7 @@ pub fn sketch_dimension(
     place: &ViewMap,
     text: &str,
     standard: Standard,
+    gap: f64,
 ) -> Option<Group> {
     let to_sheet = |p: Vec3| place.at(spec.project(p));
     match dim {
@@ -2322,7 +2366,7 @@ pub fn sketch_dimension(
             if offset.abs() < 6.0 {
                 offset = if offset < 0.0 { -6.0 } else { 6.0 };
             }
-            let mut g = linear_dimension(pa, pb, d, offset, text, standard);
+            let mut g = linear_dimension(pa, pb, d, offset, text, standard, gap);
             g.class = "sketch-dimension";
             Some(g)
         }

@@ -11,7 +11,10 @@
 //   failure is about); open faces of two bodies, or of another body than
 //   the side's edges, name First Open Edges Of; one body per side passes.
 // - Surface Loft: a chain of a body's edges as the first or last section
-//   offers Free and Perpendicular to Face, no point condition; a point's
+//   offers Free, Tangent to Face (mitcad#4438, GitHub mitcad/Mitcad#1517)
+//   and Perpendicular to Face, both of these with a Face, no point
+//   condition; Tangent to Face is Free again once the sections are sketch
+//   curves, and a face section's Tangent keeps its label and no Face; a point's
 //   Point Sharp and Point Tangent stay offered at a point, a profile's and a
 //   face's choices as before. A Point Tangent chosen while the panel offered
 //   it at an edge (0.83.0) is set back to Free once the sections are
@@ -189,7 +192,21 @@ void loftEndTests() {
     CHECK(!offers(edges, last, QStringLiteral("point_tangent")));
     CHECK(!offers(edges, last, QStringLiteral("point_sharp")));
     CHECK(!offers(edges, last, QStringLiteral("direction")));
-    CHECK(loftEndChoices(edges, last).size() == 2);
+    CHECK(!offers(edges, last, QStringLiteral("smooth")));
+    // Tangent to Face (mitcad#4438): Free, Tangent to Face and
+    // Perpendicular to Face, in that order.
+    const auto& choices = loftEndChoices(edges, last);
+    CHECK(choices.size() == 3);
+    if (choices.size() == 3) {
+      CHECK(choices[0].first == QStringLiteral("free") && choices[0].second == QStringLiteral("Free"));
+      CHECK(choices[1].first == QStringLiteral("tangent") && choices[1].second == QStringLiteral("Tangent to Face"));
+      CHECK(choices[2].first == QStringLiteral("perpendicular") &&
+            choices[2].second == QStringLiteral("Perpendicular to Face"));
+    }
+    // Both take a Face at a chain of edges; Free none.
+    CHECK(loftEndTakesFace(edges, last, QStringLiteral("tangent")));
+    CHECK(loftEndTakesFace(edges, last, QStringLiteral("perpendicular")));
+    CHECK(!loftEndTakesFace(edges, last, QStringLiteral("free")));
   }
   // Point Tangent at both ends, as the panel offered it there: Free again.
   edges.setChoice(start, QStringLiteral("point_tangent"));
@@ -201,6 +218,22 @@ void loftEndTests() {
   edges.setChoice(end, QStringLiteral("perpendicular"));
   settleLoftEnds(edges);
   CHECK(edges.choice(end) == QStringLiteral("perpendicular"));
+  // So does Tangent to Face (mitcad#4438); once the sections are sketch
+  // curves, which take no tangent, it is Free again.
+  CommandState tangent;
+  tangent.setItems(QStringLiteral("sections"), {edge(QStringLiteral("F2.b0"), QStringLiteral("E1")),
+                                                edge(QStringLiteral("F3.b0"), QStringLiteral("E2"))});
+  tangent.setChoice(start, QStringLiteral("tangent"));
+  tangent.setChoice(end, QStringLiteral("tangent"));
+  settleLoftEnds(tangent);
+  CHECK(tangent.choice(start) == QStringLiteral("tangent"));
+  CHECK(tangent.choice(end) == QStringLiteral("tangent"));
+  tangent.setItems(QStringLiteral("sections"),
+                   {{SelectKind::SketchCurve, QStringLiteral("F4"), QStringLiteral("c1"), QStringLiteral("line")},
+                    {SelectKind::SketchCurve, QStringLiteral("F5"), QStringLiteral("c1"), QStringLiteral("line")}});
+  settleLoftEnds(tangent);
+  CHECK(tangent.choice(start) == QStringLiteral("free"));
+  CHECK(tangent.choice(end) == QStringLiteral("free"));
 
   // A point first, edges last: the point keeps its own conditions.
   CommandState point;
@@ -231,6 +264,14 @@ void loftEndTests() {
   CHECK(offers(profiles, true, QStringLiteral("tangent")));
   CHECK(offers(profiles, true, QStringLiteral("smooth")));
   CHECK(loftEndChoices(profiles, true).size() == 4);
+  // A face section's Tangent keeps its label and takes no Face (mitcad#4438).
+  for (const auto& choice : loftEndChoices(profiles, true)) {
+    if (choice.first == QStringLiteral("tangent")) {
+      CHECK(choice.second == QStringLiteral("Tangent"));
+    }
+  }
+  CHECK(!loftEndTakesFace(profiles, true, QStringLiteral("tangent")));
+  CHECK(loftEndTakesFace(profiles, true, QStringLiteral("perpendicular")));
   const CommandState none;
   CHECK(loftEndChoices(none, false).size() == 3);
 }

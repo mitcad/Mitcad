@@ -78,6 +78,7 @@
 #include "../library/PartPicker.hpp"
 #include "../library/UsedParts.hpp"
 #include "BuildEndCapCommand.hpp"
+#include "BuildMountCommand.hpp"
 #include "BuildGearDriveCommand.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -9069,6 +9070,11 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // PROFILE: Casework, a cabinet, a box or a drawer of wooden panels joined
   // by Wood Joints (mitcad#2604).
   registry.add(cmd::caseworkCommand(context));
+  // CONNECT: Mount Component, any component on a profile, its holes cut
+  // into the profile (mitcad#4345).
+  registry.add(buildMountCommand(host, context));
+  // Mount Setup of a replacement, opened by Replace Component (mitcad#4374).
+  registry.add(buildMountSetupCommand(host, context));
 }
 
 } // namespace mitcad

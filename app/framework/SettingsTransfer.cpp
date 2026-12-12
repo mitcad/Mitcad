@@ -99,6 +99,7 @@ const SettingsRule kRules[] = {
     {"extrude/startOperation", "preferences", PathKind::None},
     {"panels/defaultDistance", "preferences", PathKind::None}, // mitcad#3245
     {"menus/sort", "preferences", PathKind::None},             // mitcad#3260
+    {"panels/ctrlHidesPreview", "preferences", PathKind::None}, // mitcad#4357
     // Display.
     {"view/perspective", "preferences", PathKind::None},
     {"view/orthographicFaces", "preferences", PathKind::None}, // mitcad#2473
@@ -147,6 +148,7 @@ const SettingsRule kRules[] = {
     {"view/cubePlace", "preferences", PathKind::None},                  // mitcad#3347
     {"view/darkShadedBrightness", "preferences", PathKind::None},       // mitcad#3285
     {"view/sketchPenPointer", "preferences", PathKind::None},           // mitcad#3911
+    {"view/sketchPrecisionCross", "preferences", PathKind::None},       // mitcad#4442
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -205,6 +207,7 @@ const SettingsRule kRules[] = {
     {"sketch/showSketchPoints", "preferences", PathKind::None},         // mitcad#3625
     {"sketch/showAutoselectAfterSketching", "preferences", PathKind::None}, // mitcad#3797
     {"sketch/linkProjectedGeometry", "preferences", PathKind::None},        // mitcad#3836
+    {"sketch/addConstraintsWhileDrawing", "preferences", PathKind::None},   // mitcad#4341
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},

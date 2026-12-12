@@ -294,7 +294,7 @@ pub(crate) fn outside_in(
                     op.heights.clearance
                 };
                 b.retract_to(door, hop);
-                b.rapid([door[0], door[1], op.heights.retract]);
+                b.rapid([door[0], door[1], op.heights.approach()]);
                 b.line([door[0], door[1], z], plunge);
                 for q in way {
                     b.line([q[0], q[1], z], feed);
@@ -307,7 +307,7 @@ pub(crate) fn outside_in(
                     op.heights.clearance
                 };
                 b.retract_to(start, hop);
-                b.rapid([start[0], start[1], op.heights.retract]);
+                b.rapid([start[0], start[1], op.heights.approach()]);
                 // A cut-off loop starts outside the stock: straight down
                 // there in the air.
                 enter(&mut b, &Entry::Plunge, &path, top, z, plunge, &space);
@@ -617,6 +617,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: Cutting {

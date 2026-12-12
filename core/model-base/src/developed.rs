@@ -28,7 +28,7 @@ use crate::profile::SketchFrame;
 
 // General cones and cylinders (mitcad#4290).
 mod ruled;
-pub use ruled::{Lines, Ruled};
+pub use ruled::{Lifted, Lines, Ruled};
 
 const TAU: f64 = std::f64::consts::TAU;
 

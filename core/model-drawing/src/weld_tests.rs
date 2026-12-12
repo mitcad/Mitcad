@@ -695,6 +695,8 @@ fn a_weld_annotation_is_laid_out_on_its_pick() {
         text: H,
         standard: Standard::Iso,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     };
     let mut annotation = ViewAnnotation::new(7, AnnotationType::Weld, Vec::new());
     annotation.weld = Some(WeldSymbol::arrow(sized(WeldKind::Fillet, 5.0)));
@@ -787,6 +789,8 @@ fn sizes_and_lengths_take_the_drawings_decimal_separator() {
         text: H,
         standard: Standard::Iso,
         separator: Comma,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     };
     let mut annotation = ViewAnnotation::new(8, AnnotationType::Weld, Vec::new());
     annotation.weld = Some(weld);

@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Measure's several edges or sketch curves in Selection 1 and their Total
+# length (mitcad#4419, GitHub mitcad/Mitcad#1528) on
+# tools/ui-scripts/measure-edge-total.json: the box F1 (40 x 20 x 10), the
+# half cylinder F2 (its top's arc of radius 10 and a straight edge of 20),
+# the spline outline extruded by F5, and the sketch F6, a rectangle of the
+# lines c5 (30), c6 (20), c7 (30) and c8 (20). Run by
+# tools/ui-measure-edge-total-test.sh, which also checks the arc's and the
+# spline's sum from the logged values. From the top:
+#   1. Ctrl + click on three top edges of the box: Selection 1: 3 edges,
+#      Total length 40 + 20 + 40 = 100 mm in the panel, the view's label
+#      and the history; Selection 2 stays empty; the row lights all three;
+#   2. a fourth Ctrl + click on a picked edge takes it out: 80 mm;
+#   3. a plain click starts a new single pick, the next plain click is
+#      Selection 2, with the two-pick Total length as before;
+#   4. the spline edge alone, then the arc, the spline and the straight
+#      edge of the half cylinder by Ctrl + click (2 and 3 edges);
+#   5. with Sketch Curves and Points, three sketch lines by Ctrl + click:
+#      Selection 1: 3 curves, Total length 80 mm, c6 taken out: 60 mm.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Three top edges of the box.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at' ctrl
+wait-log '^Measure Selection 1: 1 edge'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at' ctrl
+wait-log '^Measure Selection 1: Ctrl[+]click adds or takes out edge'
+wait-log '^Measure Selection 1: 2 edges'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at' ctrl
+wait-log '^Measure Selection 1: 3 edges'
+wait-log '^Panel Measure result Selection 1: 3 edges: Total length = 100 mm$'
+wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick: Total length = 100 mm[)]'
+wait-log '^Measure history row [0-9]+: 3 edges of [^:]+: Total length 100 mm$'
+expect-no-log '^Measure Selection 2: 1'
+expect-no-log '^Panel Measure result values: '
+mark
+hover-logged '^Panel Measure result 1 Total length at '
+wait-log '^Panel Measure result 1 Total length hovered: 3 places'
+wait-log '^Notice hover highlighted: .*[(]3 drawn[)]$'
+
+# 2. A Ctrl + click on a picked edge takes it out.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at' ctrl
+wait-log '^Measure Selection 1: 2 edges'
+wait-log '^Panel Measure result Selection 1: 2 edges: Total length = 80 mm$'
+
+# 3. A plain click: one pick again, then Selection 2 as before.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side3[|]F1:top[}] at'
+wait-log '^Measure Selection 1: 1 edge'
+wait-log '^Panel Measure result Selection 1: straight edge: Length = 20 mm'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Measure Selection 2: 1 edge'
+wait-log '^Panel Measure result values: .*Total length = 60 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 4. The spline edge alone, then the arc, the spline and the straight edge.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F5[.]b0/E[{]F5:end[(]r[{]c6[}][)][|]F5:side[(]c6[)][}][^ ]* at'
+wait-log '^Measure Selection 1: 1 edge'
+wait-log '^Panel Measure result Selection 1: edge: Length = [0-9.]+ mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}] at' ctrl
+wait-log '^Measure Selection 1: 1 edge'
+wait-log '^Panel Measure result Selection 1: circular edge: .*Arc length = 31[.]416 mm'
+mark
+click-pick 'edge F5[.]b0/E[{]F5:end[(]r[{]c6[}][)][|]F5:side[(]c6[)][}][^ ]* at' ctrl
+wait-log '^Measure Selection 1: 2 edges'
+wait-log '^Panel Measure result Selection 1: 2 edges: Total length = [0-9.]+ mm$'
+mark
+click-pick 'edge F2[.]b0/E[{]F2:top[|]F3:side3[}] at' ctrl
+wait-log '^Measure Selection 1: 3 edges'
+wait-log '^Panel Measure result Selection 1: 3 edges: Total length = [0-9.]+ mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 5. Sketch curves: c5, c6 and c7, then c6 taken out.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+qt-choice input_filter 'Sketch Curves and Points'
+wait-idle
+click-logged '^Sketch entity F6/c5 at ' left ctrl
+wait-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F6/c6 at ' left ctrl
+wait-log '^Measure Selection 1: 2 sketch curves'
+mark
+click-logged '^Sketch entity F6/c7 at ' left ctrl
+wait-log '^Measure Selection 1: 3 sketch curves'
+wait-log '^Panel Measure result Selection 1: 3 curves: Total length = 80 mm$'
+mark
+click-logged '^Sketch entity F6/c6 at ' left ctrl
+wait-log '^Measure Selection 1: 2 sketch curves'
+wait-log '^Panel Measure result Selection 1: 2 curves: Total length = 60 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'

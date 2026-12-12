@@ -7,7 +7,9 @@
 // with a button, and nothing after a routine notice (mitcad#3203); the
 // history is newest first, a repeated message one entry, at most
 // kMaxEntries. A refused model command's error is put right by the same
-// command's success on the same target (mitcad#3715).
+// command's success on the same target (mitcad#3715). A message's details
+// (mitcad#4397: a send's warnings behind its count) stay with its entry, a
+// warning's lifetime and stub unchanged.
 #include "UnitTests.hpp"
 #include "framework/MessageLog.hpp"
 
@@ -16,6 +18,7 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QPair>
@@ -553,8 +556,44 @@ void commandSubjectTests() {
   CHECK(log.shown() == MessageLog::Shown::None);
 }
 
+void detailsTests() {
+  MessageLog log;
+  MessageDetails details;
+  details.window = QStringLiteral("Send Details");
+  details.log = QStringLiteral("Send details");
+  details.title = QStringLiteral("Sent 1 plate to Bambu Studio.");
+  details.sections.append({QStringLiteral("Warnings"),
+                           {QStringLiteral("Nozzle diameter: the printer has 2 extruders"),
+                            QStringLiteral("3 settings: kept by the materials of only some filament slots")}});
+  CHECK(!details.isEmpty() && MessageDetails().isEmpty());
+  CHECK(details.text() == QStringLiteral("Sent 1 plate to Bambu Studio.\n\nWarnings\n"
+                                         "Nozzle diameter: the printer has 2 extruders\n"
+                                         "3 settings: kept by the materials of only some filament slots"));
+  const QString line = QStringLiteral("Sent 1 plate to Bambu Studio. 2 warnings.");
+  CHECK(log.add(line, NoticeLevel::Warning, QString(), at(0), QString(), QString(), QString(), QJsonArray(),
+                details));
+  CHECK(log.latest()->details.text() == details.text());
+  CHECK(log.full()->details.title == details.title);
+  // A warning still: it fades after 10 s into its stub, which keeps them.
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub()->details.sections.size() == 1);
+  // Sent again: one entry, counted, the newest send's details.
+  MessageDetails again = details;
+  again.sections[0].second.removeLast();
+  CHECK(log.add(line, NoticeLevel::Warning, QString(), at(1), QString(), QString(), QString(), QJsonArray(), again));
+  CHECK(log.size() == 1 && log.latest()->count == 2);
+  CHECK(log.latest()->details.sections[0].second.size() == 1);
+  // A message without details has none. The warning sent again is shown in
+  // full, so this lower-level one goes to the history only.
+  CHECK(!log.add(QStringLiteral("Saved."), NoticeLevel::Information, QString(), at(2)));
+  CHECK(log.latest()->details.isEmpty());
+  CHECK(log.full()->details.title == details.title);
+}
+
 int messageLogTests() {
   failures = 0;
+  detailsTests();
   resolveTests();
   commandSubjectTests();
   lifetimeTests();

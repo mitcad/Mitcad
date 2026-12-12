@@ -38,9 +38,18 @@
 //    error (done with a null shape without the patch):
 //    - a plate 10 x 10 x 1, its top moved 2 mm down (past its bottom), every
 //      other face at 0 (Skin, the intersection join);
-//    - OCCT's own offset case shape_type_i/B8: a torus of radii 10 and 10
+//    - OCCT's own offset case shape_type_i/B8 (a torus of radii 10 and 10
 //      over v from 0 to 45 degrees offset 1 mm outward, complete
-//      intersection.
+//      intersection) was the second such case. Since port patch 4307 (later
+//      in the chain, mitcad#4307) the offset of a face on such a torus (its
+//      minor radius not below its major one) is the torus of the offset
+//      minor radius rather than a general offset surface, and this offset
+//      keeps its shell and builds: it is to be done, a valid solid of the
+//      exact volume (mitcad#4387), the region between z = -1 and
+//      1 + 10 sin(45 degrees) inside the torus of minor radius 11, by
+//      Pappus 11 463.134 (11 463.10 in the OCCT lab's DRAW check). Never
+//      done with a null shape; the plate stays the case of the unwinding
+//      keeping no shell.
 
 #include <cmath>
 #include <cstdio>
@@ -198,11 +207,42 @@ void test_plate_top_moved_past_its_bottom_not_done() {
   check_not_done(maker, "the plate");
 }
 
-void test_torus_band_offset_keeping_no_shell_not_done() {
+// The torus band's offset on a general offset surface kept no shell (not
+// done). On the exact torus of the offset minor radius (patch 4307, later in
+// the chain, mitcad#4307) it keeps its shell: done, a valid solid of the
+// exact volume. Done with a null shape, as without this patch, is wrong.
+void test_torus_band_offset_done_since_4307() {
   const TopoDS_Shape torus = BRepPrimAPI_MakeTorus(10.0, 10.0, 0.0, 0.25 * test::kPi).Shape();
   BRepOffset_MakeOffset maker;
   maker.Initialize(torus, 1.0, 1e-7, BRepOffset_Skin, true, false, GeomAbs_Intersection, false, false);
-  check_not_done(maker, "the torus band");
+  try {
+    OCC_CATCH_SIGNALS
+    maker.MakeOffsetShape();
+  } catch (const Standard_Failure& failure) {
+    std::fprintf(stderr, "the torus band: the offset raised '%s'\n", failure.what());
+    CHECK(false);
+    return;
+  }
+  CHECK(maker.IsDone());
+  if (!maker.IsDone()) {
+    std::fprintf(stderr, "the torus band: the offset not done: error %d\n", static_cast<int>(maker.Error()));
+    return;
+  }
+  const TopoDS_Shape& result = maker.Shape();
+  if (result.IsNull()) {
+    std::fprintf(stderr, "the torus band: the offset done, its shape null\n");
+    CHECK(false);
+    return;
+  }
+  // Pappus: pi times the integral of (10 + sqrt(121 - z^2))^2 over z from -1
+  // to 1 + 10 sin(45 degrees).
+  const double expected = 11463.134;
+  const double volume = std::abs(port::volume_of(result));
+  if (std::abs(volume - expected) > 1e-4 * expected) {
+    std::fprintf(stderr, "the torus band: the offset done, volume %.3f, expected %.3f\n", volume, expected);
+  }
+  CHECK(port::valid(result));
+  CHECK(std::abs(volume - expected) <= 1e-4 * expected);
 }
 
 } // namespace
@@ -212,4 +252,4 @@ MITCAD_PORT_TEST("2457", test_spindle_torus_inner_band_stops_at_the_apex);
 MITCAD_PORT_TEST("2457", test_offset_spindle_torus_stops_at_its_own_apex);
 MITCAD_PORT_TEST("2457", test_ring_torus_enlarged_as_before);
 MITCAD_PORT_TEST("2457", test_plate_top_moved_past_its_bottom_not_done);
-MITCAD_PORT_TEST("2457", test_torus_band_offset_keeping_no_shell_not_done);
+MITCAD_PORT_TEST("2457", test_torus_band_offset_done_since_4307);

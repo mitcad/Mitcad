@@ -1073,3 +1073,78 @@ fn a_two_sided_revolve_turns_its_first_angle_the_files_way() {
         "{text}"
     );
 }
+
+/// A surface extrusion (`isSolid` false) of an open chain of sketch lines
+/// whose profile names those lines (mitcad#4429): the curves are the file's,
+/// exactly, and with the stream's operation, start and extent its inputs are
+/// read. A profile that names no curve takes the sketch's curves as a guess:
+/// inferred.
+#[test]
+fn a_surface_extrusion_along_the_curves_its_profile_names_is_read() {
+    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
+    let line = |id: &str, a: &str, b: &str| json!({"id": id, "type": "SketchLine", "startSketchPoint": a, "endSketchPoint": b});
+    let chain = json!({
+        "index": 0, "name": "Sketch1", "objectType": "Sketch",
+        "detail": {
+            "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
+            "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
+                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
+            "points": [p("p0", 3.0, 0.5), p("p1", 1.5, 1.5), p("p2", 0.5, 1.5)],
+            "curves": [line("c0", "p0", "p1"), line("c1", "p1", "p2")]
+        }
+    });
+    let curve = |id: &str| {
+        json!({"_type": "PathEntity", "entity": {"kind": "sketch_entity",
+               "objectType": "SketchLine", "sketch_timeline_index": 0, "id": id}})
+    };
+    let run = |profile: Value| {
+        let mut surface = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+        surface["detail"]["profile"] = profile;
+        surface["detail"]["isSolid"] = json!(false);
+        surface["_f3d"]["extrude"] = json!({"operation_code": 4, "extent_a": 1, "extent_b": 2,
+            "direction": 1.0, "direction_vector": [0.0, 0.0, 1.0], "flag": 0, "solid": false,
+            "start": 0, "sides": [1, 0], "thin": false, "thin_location": 0});
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(vec![chain.clone(), surface]),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        // The extrusion's feature by the report (the import numbers its
+        // features its own way); none when the item made no feature.
+        let def = report.items[1].features.first().map_or(Value::Null, |uid| {
+            let found: Value = serde_json::from_str(
+                &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                    .unwrap(),
+            )
+            .unwrap();
+            found["def"].clone()
+        });
+        (report, def)
+    };
+    let (report, def) = run(json!([curve("c0"), curve("c1")]));
+    let item = &report.items[1];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(def["surface"], true, "{def}");
+    assert_eq!(
+        def["curves"]["curves"].as_array().map(Vec::len),
+        Some(2),
+        "{def}"
+    );
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Read),
+        "{}",
+        report.text()
+    );
+    // The sketch's curves without the profile naming them: a guess.
+    let (report, _) = run(json!([{"kind": "profile", "sketch": "Sketch1",
+                                  "sketch_timeline_index": 0}]));
+    assert_ne!(
+        report.items[1].input_provenance,
+        Some(InputProvenance::Read),
+        "{}",
+        report.text()
+    );
+}

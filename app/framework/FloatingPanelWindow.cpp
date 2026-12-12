@@ -4,18 +4,117 @@
 #include <QAction>
 #include <QDockWidget>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QMenu>
 #include <QMenuBar>
 #include <QRect>
 #include <QSet>
 #include <QTimer>
 #include <QWidget>
+#include <QWindow>
 #include <QtLogging>
 
 #include <utility>
 
+#ifdef Q_OS_LINUX
+#include <xcb/xcb.h>
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#endif
+
 namespace mitcad {
 namespace {
+
+// The main window's top-level window (a document frame or the main window
+// itself), which owns the floating panel's window.
+QWidget* ownerOf(const QDockWidget* dock) {
+  QWidget* parent = dock->parentWidget();
+  QWidget* owner = parent != nullptr ? parent->window() : nullptr;
+  return owner != dock ? owner : nullptr;
+}
+
+#ifdef Q_OS_LINUX
+// X11 (mitcad#4326): Qt writes WM_TRANSIENT_FOR only for dialogs, tool
+// windows and the like, and deletes it when it maps any other window, so a
+// normal window owned by the main window is listed in the task bar as a
+// window of its own. The panel's window says itself that it belongs to the
+// main window and is left out of the task bar.
+xcb_connection_t* x11Connection() {
+  auto* x11 = qGuiApp != nullptr ? qGuiApp->nativeInterface<QNativeInterface::QX11Application>() : nullptr;
+  return x11 != nullptr ? x11->connection() : nullptr;
+}
+
+xcb_atom_t x11Atom(xcb_connection_t* connection, const char* name) {
+  xcb_intern_atom_reply_t* reply = xcb_intern_atom_reply(
+      connection, xcb_intern_atom(connection, 0, static_cast<std::uint16_t>(std::strlen(name)), name), nullptr);
+  if (reply == nullptr) {
+    return XCB_ATOM_NONE;
+  }
+  const xcb_atom_t atom = reply->atom;
+  std::free(reply);
+  return atom;
+}
+
+// Before the window is mapped (EWMH: the client sets _NET_WM_STATE itself
+// then): Qt adds its own states to those it finds when it maps the window.
+void skipTaskbarBeforeMap(xcb_connection_t* connection, xcb_window_t window) {
+  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
+  const xcb_atom_t skip = x11Atom(connection, "_NET_WM_STATE_SKIP_TASKBAR");
+  if (state == XCB_ATOM_NONE || skip == XCB_ATOM_NONE) {
+    return;
+  }
+  QList<xcb_atom_t> atoms;
+  xcb_get_property_reply_t* reply = xcb_get_property_reply(
+      connection, xcb_get_property(connection, 0, window, state, XCB_ATOM_ATOM, 0, 1024), nullptr);
+  if (reply != nullptr) {
+    if (reply->format == 32 && reply->type == XCB_ATOM_ATOM) {
+      const auto* values = static_cast<const xcb_atom_t*>(xcb_get_property_value(reply));
+      const int count = xcb_get_property_value_length(reply) / static_cast<int>(sizeof(xcb_atom_t));
+      for (int i = 0; i < count; ++i) {
+        atoms.append(values[i]);
+      }
+    }
+    std::free(reply);
+  }
+  if (atoms.contains(skip)) {
+    return;
+  }
+  atoms.append(skip);
+  xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, state, XCB_ATOM_ATOM, 32,
+                      static_cast<std::uint32_t>(atoms.size()), atoms.constData());
+  xcb_flush(connection);
+}
+
+// After the window is mapped (Qt has deleted WM_TRANSIENT_FOR when it
+// mapped it): the owner, and the task bar's state asked of the window
+// manager once more, in case it dropped it.
+void ownAfterMap(xcb_connection_t* connection, xcb_window_t window, xcb_window_t owner) {
+  xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 32, 1,
+                      &owner);
+  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
+  const xcb_atom_t skip = x11Atom(connection, "_NET_WM_STATE_SKIP_TASKBAR");
+  xcb_query_tree_reply_t* tree = xcb_query_tree_reply(connection, xcb_query_tree(connection, window), nullptr);
+  if (tree != nullptr && state != XCB_ATOM_NONE && skip != XCB_ATOM_NONE) {
+    xcb_client_message_event_t message;
+    std::memset(&message, 0, sizeof(message));
+    message.response_type = XCB_CLIENT_MESSAGE;
+    message.format = 32;
+    message.window = window;
+    message.type = state;
+    message.data.data32[0] = 1; // _NET_WM_STATE_ADD
+    message.data.data32[1] = skip;
+    message.data.data32[2] = 0;
+    message.data.data32[3] = 1; // from an application
+    xcb_send_event(connection, 0, tree->root,
+                   XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
+                   reinterpret_cast<const char*>(&message));
+  }
+  std::free(tree);
+  xcb_flush(connection);
+}
+#endif
 
 // A widget's actions with window shortcuts, and those of the menus they
 // open (a menu bar's menus, their submenus), each once.
@@ -79,6 +178,32 @@ bool FloatingPanelWindow::isSystemWindow(const QDockWidget* dock) {
          !dock->windowFlags().testFlag(Qt::FramelessWindowHint);
 }
 
+bool FloatingPanelWindow::installedOn(const QDockWidget* dock) {
+  return dock != nullptr &&
+         dock->findChild<QObject*>(QStringLiteral("floatingPanelWindow"), Qt::FindDirectChildrenOnly) != nullptr;
+}
+
+void FloatingPanelWindow::prepare(QDockWidget* dock) {
+  if (!installedOn(dock) || !dock->isFloating() || !dock->isHidden()) {
+    return;
+  }
+  const Qt::WindowFlags wanted = windowFlags(dock->features().testFlag(QDockWidget::DockWidgetClosable));
+  if (dock->windowFlags() == wanted) {
+    return;
+  }
+  // The main window without a native window yet (a start): Qt's tool window
+  // until it has one to own the panel's (apply, mitcad#4326).
+  const QWidget* owner = ownerOf(dock);
+  if (owner != nullptr && owner->windowHandle() == nullptr) {
+    return;
+  }
+  // Hidden: setWindowFlags shows nothing; the place stays.
+  const QRect geometry = dock->geometry();
+  dock->setWindowFlags(wanted);
+  dock->setGeometry(geometry);
+  qInfo().noquote() << QStringLiteral("Floating panel %1: a window of the system's own").arg(dock->objectName());
+}
+
 QList<QAction*> FloatingPanelWindow::windowShortcuts(const QWidget* root) {
   QList<QAction*> found;
   if (root == nullptr) {
@@ -100,10 +225,34 @@ QList<QAction*> FloatingPanelWindow::windowShortcuts(const QWidget* root) {
   return found;
 }
 
+bool FloatingPanelWindow::isOwnedByMainWindow(const QDockWidget* dock) {
+  if (dock == nullptr || dock->windowHandle() == nullptr) {
+    return false;
+  }
+  const QWidget* owner = ownerOf(dock);
+  return owner != nullptr && owner->windowHandle() != nullptr &&
+         dock->windowHandle()->transientParent() == owner->windowHandle();
+}
+
 bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
+  if (m_waitedOwner != nullptr && watched == m_waitedOwner.data() && watched != m_dock) {
+    // The main window has its native window now: the panel can be owned.
+    if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange) {
+      watched->removeEventFilter(this);
+      m_waitedOwner = nullptr;
+      schedule();
+    }
+    return QObject::eventFilter(watched, event);
+  }
   if (watched == m_dock) {
     switch (event->type()) {
     case QEvent::Show:
+      // Sent before the window is shown on the screen: owned before the
+      // system sees it (Windows takes the owner, Wayland the parent and X11
+      // the task bar's state when the window is shown).
+      if (isSystemWindow(m_dock)) {
+        own(true);
+      }
       // Floated with its Float button, by the window's menu or a restored
       // arrangement, or dropped after a drag out of its dock (Qt shows it
       // again without the drag's window flags).
@@ -144,6 +293,14 @@ void FloatingPanelWindow::apply() {
   if (flags.testFlag(Qt::X11BypassWindowManagerHint)) {
     return;
   }
+  // A panel restored floating before the main window has a native window
+  // (mitcad#4326): Qt's tool window, which has no task bar entry, until the
+  // main window has one to own the panel's.
+  QWidget* owner = ownerOf(dock);
+  if (owner != nullptr && owner->windowHandle() == nullptr) {
+    waitForOwner(owner);
+    return;
+  }
   const Qt::WindowFlags wanted = windowFlags(dock->features().testFlag(QDockWidget::DockWidgetClosable));
   if (flags != wanted) {
     // The panel's own area stays where it is; the system's title bar and
@@ -161,9 +318,51 @@ void FloatingPanelWindow::apply() {
     }
     qInfo().noquote() << QStringLiteral("Floating panel %1: a window of the system's own").arg(dock->objectName());
   }
+  if (isSystemWindow(dock) && dock->isVisible()) {
+    own(false);
+  }
   if (dock->isActiveWindow()) {
     lendShortcuts();
   }
+}
+
+void FloatingPanelWindow::own(bool beforeShow) {
+  QWidget* owner = ownerOf(m_dock);
+  QWindow* window = m_dock->windowHandle();
+  QWindow* ownerWindow = owner != nullptr ? owner->windowHandle() : nullptr;
+  if (window == nullptr || ownerWindow == nullptr) {
+    return;
+  }
+  if (window->transientParent() != ownerWindow) {
+    window->setTransientParent(ownerWindow);
+    qInfo().noquote() << QStringLiteral("Floating panel %1: owned by the main window").arg(m_dock->objectName());
+  }
+#ifdef Q_OS_LINUX
+  xcb_connection_t* connection = x11Connection();
+  const auto panel = static_cast<xcb_window_t>(m_dock->internalWinId());
+  const auto mainWindow = static_cast<xcb_window_t>(owner->internalWinId());
+  if (connection == nullptr || panel == 0 || mainWindow == 0) {
+    return;
+  }
+  if (beforeShow) {
+    skipTaskbarBeforeMap(connection, panel);
+  } else {
+    ownAfterMap(connection, panel, mainWindow);
+  }
+#else
+  Q_UNUSED(beforeShow);
+#endif
+}
+
+void FloatingPanelWindow::waitForOwner(QWidget* owner) {
+  if (m_waitedOwner == owner) {
+    return;
+  }
+  if (m_waitedOwner != nullptr) {
+    m_waitedOwner->removeEventFilter(this);
+  }
+  m_waitedOwner = owner;
+  owner->installEventFilter(this);
 }
 
 void FloatingPanelWindow::lendShortcuts() {

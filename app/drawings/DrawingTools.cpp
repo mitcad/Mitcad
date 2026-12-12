@@ -70,16 +70,16 @@ QJsonObject baseView(const QString& drawing, int sheet, const ToolPicks& picks,
     return {};
   }
   const DrawingToolDef& tool = *drawingTool(QStringLiteral("drawing.base_view"));
-  // Along the 3D view's Current View: its camera, which the workspace
-  // gives; none, nothing to place.
+  // Along the 3D view's Current View or a named view (mitcad#4361): its
+  // camera, which the workspace gives; none, nothing to place.
   const QString direction = optionValue(tool, options, QStringLiteral("direction"));
-  const bool current = direction == QStringLiteral("current");
+  const bool current = direction == QStringLiteral("current") || !namedViewOf(direction).isEmpty();
   if (current && picks.camera.isEmpty()) {
     return {};
   }
   QJsonObject command = view(drawing, sheet, QStringLiteral("base"));
   // Current View as the camera (mitcad#3661): the model turns it into the
-  // view's frame.
+  // view's frame. A named view's the same way, copied when placed.
   if (current) {
     command.insert(QStringLiteral("camera"), picks.camera);
   } else {
@@ -1381,6 +1381,73 @@ QList<QPair<QString, QString>> frameChoices() {
   return {{QStringLiteral("component"), Text::tr("Component")}, {QStringLiteral("assembly"), Text::tr("Assembly")}};
 }
 
+QString namedViewChoice(const QString& name) { return QStringLiteral("named:") + name; }
+
+QString namedViewOf(const QString& choice) {
+  return choice.startsWith(QStringLiteral("named:")) ? choice.mid(QStringLiteral("named:").size()) : QString();
+}
+
+QList<QPair<QString, QString>> namedViewChoices(const QJsonArray& namedViews) {
+  QList<QPair<QString, QString>> out;
+  for (const QJsonValue& value : namedViews) {
+    const QString name = value.toObject().value(QStringLiteral("name")).toString();
+    if (!name.isEmpty()) {
+      out.append({namedViewChoice(name), name});
+    }
+  }
+  return out;
+}
+
+QJsonObject namedViewCamera(const QJsonObject& namedView) {
+  const auto vector = [&namedView](const char* key, double out[3]) {
+    const QJsonArray array = namedView.value(QLatin1String(key)).toArray();
+    for (int i = 0; i < 3; ++i) {
+      out[i] = array.at(i).toDouble();
+    }
+    return array.size() == 3;
+  };
+  double eye[3];
+  double target[3];
+  double up[3];
+  if (!vector("eye", eye) || !vector("target", target) || !vector("up", up)) {
+    return {};
+  }
+  // Toward the eye, as Current View's (the camera looks the other way).
+  double toward[3] = {eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]};
+  const double length = std::sqrt(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
+  if (!(length > 1e-9)) {
+    return {};
+  }
+  for (double& c : toward) {
+    c /= length;
+  }
+  // Up square to it, as the 3D view's is.
+  const double along = up[0] * toward[0] + up[1] * toward[1] + up[2] * toward[2];
+  for (int i = 0; i < 3; ++i) {
+    up[i] -= along * toward[i];
+  }
+  const double upLength = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+  if (!(upLength > 1e-9)) {
+    return {};
+  }
+  for (double& c : up) {
+    c /= upLength;
+  }
+  // + 0.0: no negative zero in the command.
+  return {{QStringLiteral("toward_eye"), QJsonArray{toward[0] + 0.0, toward[1] + 0.0, toward[2] + 0.0}},
+          {QStringLiteral("up"), QJsonArray{up[0] + 0.0, up[1] + 0.0, up[2] + 0.0}}};
+}
+
+QJsonObject namedViewCamera(const QJsonArray& namedViews, const QString& name) {
+  for (const QJsonValue& value : namedViews) {
+    const QJsonObject view = value.toObject();
+    if (!name.isEmpty() && view.value(QStringLiteral("name")).toString() == name) {
+      return namedViewCamera(view);
+    }
+  }
+  return {};
+}
+
 QJsonObject subjectOf(const QString& choice) {
   // The selection's bodies (mitcad#2399): the subject itself.
   if (choice.startsWith(QStringLiteral("selection:"))) {
@@ -1986,6 +2053,34 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
       return {};
     }
     command.insert(field, amount);
+    return command;
+  }
+  // Its View Label Height (mitcad#4360): empty for the default, 5 mm.
+  if (field == QStringLiteral("label_height")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double height = text.toDouble(&number);
+    if (!number || !std::isfinite(height) || height < 1.8 || height > 20.0) {
+      return {};
+    }
+    command.insert(field, height);
+    return command;
+  }
+  // Extension Line Gap (mitcad#4359): empty for the default, 1 mm.
+  if (field == QStringLiteral("extension_gap")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double gap = text.toDouble(&number);
+    if (!number || !std::isfinite(gap) || gap < 0.0 || gap > 10.0) {
+      return {};
+    }
+    command.insert(field, gap);
     return command;
   }
   // Its grid's step (mitcad#4137): empty for the default, 5 mm.
@@ -2607,6 +2702,27 @@ QVector<RepeatedText> repeatedTexts(const QStringList& texts) {
     out.append({text, 1});
   }
   return out;
+}
+
+// A drawing dimension's Prefix row (mitcad#4356).
+QList<QPair<QString, QString>> annotationPrefixChoices() {
+  return {{QStringLiteral("auto"), Text::tr("Auto")},
+          {QStringLiteral("Ø"), QStringLiteral("Ø")},
+          {QString(), Text::tr("None")}};
+}
+
+QString annotationPrefixValue(const QString& text, const QList<QPair<QString, QString>>& choices) {
+  for (const auto& [value, label] : choices) {
+    if (text == label) {
+      return value;
+    }
+  }
+  return text.trimmed();
+}
+
+QString annotationPrefixShown(const QJsonObject& format) {
+  const QJsonValue prefix = format.value(QStringLiteral("prefix"));
+  return prefix.isString() ? prefix.toString() : QStringLiteral("auto");
 }
 
 } // namespace mitcad::drawings

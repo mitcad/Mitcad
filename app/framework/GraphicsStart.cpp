@@ -572,4 +572,14 @@ QString startAgainWithGraphicsFallback(std::vector<std::string> arguments, const
   return QString::fromLocal8Bit(std::strerror(errno));
 }
 
+QString qtEglVendor() {
+  QOpenGLContext* share = QOpenGLContext::globalShareContext();
+  auto* egl = share != nullptr ? share->nativeInterface<QNativeInterface::QEGLContext>() : nullptr;
+  if (egl == nullptr || egl->display() == EGL_NO_DISPLAY) {
+    return QString();
+  }
+  const char* vendor = eglQueryString(egl->display(), EGL_VENDOR);
+  return vendor != nullptr ? QString::fromLatin1(vendor) : QString();
+}
+
 } // namespace mitcad

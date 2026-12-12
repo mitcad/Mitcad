@@ -31,3 +31,6 @@ mod point_offset_tests;
 // Point at Body Center of Mass: a construction point at one body's volume
 // centroid (mitcad#4148).
 mod body_center_4148_tests;
+// A primitive standing on a face of another component's body by its
+// links (mitcad#4306).
+mod primitive_links_4306_tests;

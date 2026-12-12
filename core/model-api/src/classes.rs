@@ -679,6 +679,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("add_casework", Model),
     // A copy of a CAM operation right after it (mitcad#3019).
     ("cam_operation_duplicate", Model),
+    // A mill setup's operations sorted by tool (PT3).
+    ("cam_setup_sort_by_tool", Model),
     // A component's chosen color (`components.rs`, mitcad#3134).
     ("set_component_color", Model),
     // Section hatching per body on a drawing sheet (mitcad#3135,
@@ -764,6 +766,14 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("embed_library_texture", Model),
     // Copied bodies pasted (mitcad#4094).
     ("paste_bodies", Model),
+    // Mount Component (mitcad#4345): the mount and its edit read the
+    // screws' library.
+    ("build_mount_setup", Model),
+    ("build_mount", Remote),
+    ("build_mount_edit", Remote),
+    ("build_mount_refresh", Model),
+    // A body's own grain direction (mitcad#4366).
+    ("set_body_grain", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1014,6 +1024,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_toolpaths", Model),
     ("cam_post", Model),
     ("cam_points_path", Model),
+    ("cam_holes", Model),
     ("cam_machines", Model),
     ("cam_dialects", Model),
     ("cam_library", FileIo),
@@ -1229,6 +1240,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("body_timeline", Model),
     // Bodies copied for a paste into any design (mitcad#4094).
     ("copy_bodies", Model),
+    // Mount Component (mitcad#4345).
+    ("build_mount_preview", Model),
+    ("build_mount_holes", Model),
+    ("build_mounts", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -2198,5 +2213,15 @@ mod tests {
         // The name-based checks stay those of the class.
         assert!(!external_command_allowed("insert_component"));
         assert!(external_commands().contains(&"insert_component"));
+    }
+
+    /// The commands the memory guard does not stop (mitcad#4281) are
+    /// commands of the model's, so that a misspelt name in the list
+    /// cannot leave one of them guarded.
+    #[test]
+    fn unguarded_commands_are_commands() {
+        for name in mitcad_model::monitor::memory_guard::UNGUARDED_COMMANDS {
+            assert!(command_class(name).is_some(), "{name}");
+        }
     }
 }

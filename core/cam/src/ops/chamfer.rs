@@ -392,6 +392,7 @@ pub fn chamfer(op: &ChamferOp, tool: &Tool, part: &[PartLevel]) -> Result<Toolpa
         moves.extend(slope::lift(&path, place.flat_tip, |q| local(q).tip).moves);
     }
     Ok(Toolpath {
+        dwells: Vec::new(),
         moves,
         cycles: Vec::new(),
     })

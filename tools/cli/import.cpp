@@ -107,19 +107,24 @@ bool parse_arguments(const std::vector<std::string>& args, const std::vector<std
   return true;
 }
 
-rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOptions& store, std::ostream* log) {
+rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOptions& store, std::ostream* log,
+                                          bool follow_links) {
   // A version 3 file's B-rep data comes from its project's store (P12a).
   rust::Box<mitcad::Document> document = mitcad::load_design(path);
   if (!store.dir.empty()) {
     document->set_result_store(store.dir, mitcad::geometry::kernel_build_id(),
                                std::filesystem::path(path).filename().string());
   }
-  // Linked components follow their files, relative to the design's.
-  std::string base = std::filesystem::path(path).parent_path().string();
-  if (base.empty()) {
-    base = ".";
+  // Linked components follow their files, relative to the design's; with
+  // --keep-links (mitcad#4331) they stay as saved, so that the links, the
+  // Update Link preview and a held update_link see what is pending.
+  if (follow_links) {
+    std::string base = std::filesystem::path(path).parent_path().string();
+    if (base.empty()) {
+      base = ".";
+    }
+    document->command(R"({"cmd": "update_links", "base": )" + json_string(base) + "}");
   }
-  document->command(R"({"cmd": "update_links", "base": )" + json_string(base) + "}");
   const auto start = std::chrono::steady_clock::now();
   const std::string recomputed(document->command(R"({"cmd": "recompute"})"));
   const std::chrono::duration<double, std::milli> recompute_ms = std::chrono::steady_clock::now() - start;

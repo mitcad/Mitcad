@@ -847,6 +847,23 @@ bool loftPicksOpenEdges(const CommandState& state) {
   return std::any_of(items.begin(), items.end(), [](const SelectionItem& item) { return isOpeningEdge(item); });
 }
 
+// Reverse Edge Pairing (mitcad#4438, GitHub mitcad/Mitcad#1517): shown,
+// and written, for sections of sketch curves or edges without rails and
+// not Closed; rails keep their own matching.
+const QString kLoftReversePairing = QStringLiteral("reverse_pairing");
+
+bool loftPairsEdges(const CommandState& state) {
+  const Selection& items = state.items(QStringLiteral("sections"));
+  return state.rows(kLoftRails) == 0 && !state.checked(QStringLiteral("closed")) &&
+         std::any_of(items.begin(), items.end(), [](const SelectionItem& item) {
+           return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::Edge;
+         });
+}
+
+bool loftReversesPairing(const CommandState& state) {
+  return loftPairsEdges(state) && state.checked(kLoftReversePairing);
+}
+
 CommandDef surfaceLoftCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.loft", QObject::tr("Surface Loft"), "surface-loft",
                                   QObject::tr("A surface through sections in order: curves, profiles, faces or "
@@ -874,6 +891,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
           // Free again (mitcad#3822: a point's Point Tangent at an edge).
           .withOnChange([](CommandState& state, const CommandContext&) { settleLoftEnds(state); }),
       wholeOpeningInput().withVisible(loftPicksOpenEdges),
+      // Reverse Edge Pairing (mitcad#4438) below Sections, as Blend
+      // Surface's: open sections meet at their other ends, for a loft the
+      // matched ends would twist.
+      flipInput(kLoftReversePairing, QObject::tr("Reverse Edge Pairing"))
+          .withTooltip(QObject::tr("Join the sections' other ends, to untwist the loft"))
+          .withVisible(loftPairsEdges),
   };
   def.preselected = [](const Selection&, CommandState& state, const CommandContext&) { settleLoftEnds(state); };
   // Start and End Condition as the solid Loft's (mitcad#2345).
@@ -1010,6 +1033,10 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     if (state.choice(kLoftTangentEdges) == QStringLiteral("merge")) {
       definition.insert(kLoftTangentEdges, QStringLiteral("merge"));
     }
+    // Reverse Edge Pairing (mitcad#4438), where it is shown.
+    if (loftReversesPairing(state)) {
+      definition.insert(kLoftReversePairing, true);
+    }
     result.def = definition;
     return result;
   };
@@ -1063,6 +1090,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     state.setChoice(kLoftTangentEdges, feature.value(kLoftTangentEdges).toString() == QStringLiteral("merge")
                                            ? QStringLiteral("merge")
                                            : QStringLiteral("keep"));
+    // Reverse Edge Pairing (mitcad#4438); a loft saved before it has none.
+    state.setChecked(kLoftReversePairing, feature.value(kLoftReversePairing).toBool());
   };
   // Sections of one curve each (chained), or of curves of one sketch
   // joined end to end (not chained, mitcad#4049), or profiles, faces and
@@ -1129,10 +1158,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
   // The sections, a chain of edges one, curves joined end to end one with
   // Chain Selection off (mitcad#2395, mitcad#4049).
   def.describe = [](const CommandState& state, const CommandContext& context) {
-    return QStringLiteral("Added surface loft through %1 sections")
-        .arg(loftSectionGroups(state.items(QStringLiteral("sections")), context,
-                               state.checked(QStringLiteral("chain")))
-                 .size());
+    const QString added = QStringLiteral("Added surface loft through %1 sections")
+                              .arg(loftSectionGroups(state.items(QStringLiteral("sections")), context,
+                                                     state.checked(QStringLiteral("chain")))
+                                       .size());
+    // Reverse Edge Pairing named as Blend Surface names it (mitcad#4438).
+    return loftReversesPairing(state) ? added + QStringLiteral(" with reversed edge pairing") : added;
   };
   return def;
 }
@@ -2761,8 +2792,9 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           .withFreeEdges()
           .withVisible(network),
   };
-  // Any sketch, 3D sketches too (mitcad#2198), or a body.
-  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
+  // Any sketch, 3D sketches too (mitcad#2198), a body, or curve features
+  // alone, which its curve network takes (mitcad#4332).
+  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context) || hasFeatureCurves(context); };
   def.build = [](const CommandState& state, const CommandContext& context) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("boundary_surface")}};

@@ -115,6 +115,12 @@ private:
   void whenFree(MainWindow* target, std::function<void()> call);
   void beginOpening(const QString& path, MainWindow* target);
   void endOpening(const QString& path, const QPointer<MainWindow>& target);
+  // An open stopped by a model error (mitcad#4335, framework/OpenSteps.hpp):
+  // the windows made since `before` closed, `source` in front again.
+  void closeWindowsMadeSince(const QList<MainWindow*>& before, const QPointer<MainWindow>& source);
+  // An opened design's window presented; a model error meanwhile is said in
+  // its message band, the design kept (mitcad#4335).
+  void presentOpened(MainWindow* window);
   QSet<QString> m_openingPaths;
   QList<QPointer<MainWindow>> m_openingWindows;
   QList<std::pair<QPointer<MainWindow>, std::function<void()>>> m_afterOpening;

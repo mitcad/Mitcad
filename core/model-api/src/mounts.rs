@@ -93,6 +93,10 @@ pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     if spec.systems.is_some() {
         value["systems"] = json!(spec.system_names());
     }
+    // A hole's diameter (mitcad#4345).
+    if let Some(diameter) = spec.diameter_mm() {
+        value["diameter"] = json!(diameter);
+    }
     value
 }
 

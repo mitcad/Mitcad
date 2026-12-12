@@ -141,6 +141,9 @@ pub struct RouterEdgeDef<P = ParamId> {
     /// The bearing's diameter; no bearing without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bearing: Option<P>,
+    /// The cutting diameter at the tip, independent of the guide bearing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_diameter: Option<P>,
     /// A custom profile's points (r, h) from the bottom of the cutter up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<[f64; 2]>,
@@ -176,6 +179,7 @@ impl<P> RouterEdgeDef<P> {
             length: option,
             quirk: option,
             bearing: option,
+            tip_diameter: option,
             points: clone,
             profile_sketch: clone,
             depth: option,
@@ -283,7 +287,11 @@ impl FeatureInfo for RouterEdgeDef {
                 check_positive(value(id), what)?;
             }
         }
-        for (slot, what) in [(self.quirk, "quirk"), (self.bearing, "bearing diameter")] {
+        for (slot, what) in [
+            (self.quirk, "quirk"),
+            (self.bearing, "bearing diameter"),
+            (self.tip_diameter, "tip diameter"),
+        ] {
             if let Some(id) = slot {
                 check_not_negative(value(id), what)?;
             }
@@ -360,6 +368,9 @@ impl RouterEdgeDef {
             },
             quirk: quirk.unwrap_or(0.0),
             bearing: bearing.unwrap_or(0.0),
+            tip_diameter: Self::value(ctx, self.tip_diameter, |v| {
+                check_not_negative(v, "tip diameter")
+            })?,
             points: match &self.profile_sketch {
                 Some(profile) => sketch_profile(ctx, profile)?,
                 None => self.points.clone(),

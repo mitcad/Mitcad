@@ -696,7 +696,7 @@ fn speculate<K: Kernel>(
             .get(&entry.component)
             .cloned()
             .unwrap_or_default();
-        let env = walk.env(state, &own, &[]);
+        let env = walk.env(state, entry, &own, &[]);
         let found = cached
             .iter()
             .find(|output| output.reads.iter().all(|read| read.matches(&env)))

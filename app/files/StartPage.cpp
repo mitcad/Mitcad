@@ -947,9 +947,14 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   // The view's background around the rounded backdrop (paintEvent) follows
   // the view's when it turns light or dark.
   connect(viewer, &OcctViewer::backgroundToneChanged, this, qOverload<>(&QWidget::update));
-  // It paints every pixel of itself, opaque (paintEvent): nothing of the
-  // view under it needs to be drawn first.
-  setAttribute(Qt::WA_OpaquePaintEvent);
+  // It paints every pixel of itself (paintEvent), but it does not tell Qt
+  // so (no Qt::WA_OpaquePaintEvent, mitcad#4349): in the Floating layout it
+  // covers the whole window, and a window whose opaque widgets cover all of
+  // it and which holds the view's texture is cleared as a whole when it is
+  // repainted as a whole (native Wayland's title bar buttons ask for that on
+  // hover) while its opaque widgets are not painted again: the page went
+  // blank over the view. Not opaque, it is painted again with the window
+  // (PaintWatch::opaqueCover).
   m_compact = QSettings().value(kCompactKey, false).toBool();
   m_row = start::loadRow();
   m_view = start::loadView();

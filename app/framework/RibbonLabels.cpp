@@ -109,6 +109,9 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"surface.curve_on_face", QT_TRANSLATE_NOOP("RibbonLabel", "On Face")},
     {"solid.blend_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Blend")},
     {"solid.intersection_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Intersect")},
+    // Build › Connect's Mount Component (mitcad#4345, mitcad#4453): its
+    // name is elided under the icon in German.
+    {"build.mount", QT_TRANSLATE_NOOP("RibbonLabel", "Mount")},
 };
 
 } // namespace

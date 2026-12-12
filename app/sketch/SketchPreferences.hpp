@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QObject>
 
+#include "DrawingConstraints.hpp" // Add constraints while drawing (mitcad#4341)
 #include "UsedSketchHiding.hpp"
 
 namespace mitcad::sketch {
@@ -218,5 +219,11 @@ void saveShowAutoselectAfterSketching(bool on);
 // Projection Link starts from it and changes it for that time only.
 bool linkProjectionsByDefault();
 void saveLinkProjectionsByDefault(bool on);
+
+// The Sketch Palette's Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503)
+// for this session: as the palette last set it, in any window; on at each
+// start (no preference saves it).
+bool sessionShowAxes();
+void setSessionShowAxes(bool on);
 
 } // namespace mitcad::sketch

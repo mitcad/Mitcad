@@ -595,16 +595,16 @@ fn emit_run(
     };
     // Ramp Clearance Height: the helix or the ramp starts this
     // far above the top, no higher than the retract height.
-    let ramp_top = (top + c.ramp_clearance).min(c.heights.retract).max(top);
+    let ramp_top = (top + c.ramp_clearance).min(c.heights.approach()).max(top);
     match run.link {
         Link::Helix(h) => {
             b.retract_to(s, hop);
-            b.rapid([s[0], s[1], c.heights.retract]);
+            b.rapid([s[0], s[1], c.heights.approach()]);
             h.cut(b, s, ramp_top, z, plunge);
         }
         Link::Enter => {
             b.retract_to(s, hop);
-            b.rapid([s[0], s[1], c.heights.retract]);
+            b.rapid([s[0], s[1], c.heights.approach()]);
             enter(b, &c.entry, &run.path, ramp_top, z, plunge, c.space);
         }
         Link::Feed if lift > 0.0 => {
@@ -624,12 +624,14 @@ fn emit_run(
             // Down beside the start, on ground cut, and in at the feed.
             Some(at) => {
                 b.retract_to(at, c.heights.retract);
+                b.rapid([at[0], at[1], c.heights.approach()]);
                 b.line([at[0], at[1], z], plunge);
                 run.via.cut(b, z, z, c.cutting.feed);
                 b.line([s[0], s[1], z], c.cutting.feed);
             }
             None => {
                 b.retract_to(s, c.heights.retract);
+                b.rapid([s[0], s[1], c.heights.approach()]);
                 b.line([s[0], s[1], z], plunge);
             }
         },
@@ -2717,7 +2719,7 @@ pub fn adaptive_face(op: &FaceOp, tool: &Tool, a: &Adaptive) -> Result<Toolpath,
         let mut b = PathBuilder::new();
         for &z in &levels {
             b.retract_to(outside, op.heights.clearance);
-            b.rapid([outside[0], outside[1], op.heights.retract]);
+            b.rapid([outside[0], outside[1], op.heights.approach()]);
             b.line([outside[0], outside[1], z], op.cutting.plunge_feed);
             let mut cur = s0;
             for (k, l) in loops.iter().enumerate() {
@@ -2794,6 +2796,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: cutting(),
@@ -3092,6 +3095,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 3.0,
+                feed: None,
             },
             stepover: None,
             cutting: cutting(),

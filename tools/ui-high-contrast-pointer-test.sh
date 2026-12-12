@@ -6,7 +6,9 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/high-contrast-pointer.mitcad-ui tools/ui-scripts/sketch-halo-face.json
 # Preferences › Display › High-contrast pointer (mitcad#3368): on, the 3D
-# view's arrow the high-contrast arrow, the sketch editor's idle pen
+# view's arrow the high-contrast arrow, also in a sketch and its Line tool
+# with Sketch pen pointer and Sketch precision cross at their defaults
+# (off, mitcad#4442); with both turned on the sketch editor's idle pen
 # (mitcad#3609) its high-contrast form and the Line tool's precision cross
 # its high-contrast form, the same hot spots, a click selecting the face
 # under the pointer; off, the plain pen, the plain cross and, the sketch
@@ -52,6 +54,10 @@ device=$((24 * UI_SCALE))
 ui_expect_log 'Preferences: high-contrast pointer on' 'the preference saved on'
 ui_expect_log "3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio $UI_SCALE, ${device}x$device device pixels" \
   "the high-contrast arrow drawn at ratio $UI_SCALE, its tip the hot spot"
+# Sketch pen pointer and Sketch precision cross off by default
+# (mitcad#4442): the high-contrast arrow in the Line tool too.
+ui_expect_log 'Sketch cursor: arrow, icon line, high contrast' 'the high-contrast arrow in the Line tool by default'
+ui_expect_log 'Preferences: sketch precision cross on' 'the precision cross turned on'
 ui_expect_log "Sketch cursor: bitmap 32x32, hot spot 10,10, ratio $UI_SCALE, icon line, high contrast" \
   'the high-contrast cross in the Line tool, the same hot spot'
 # The idle sketch pen (mitcad#3609): its tip the hot spot at 2,21 of a

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Another version of the keyhole-shaped part of 64bd9e0e (21 items,
+# mitcad#4317, the twentieth link of the fillet-chamfer chain): a round
+# head with a hole and a stem 2 wide with a sloped top and four teeth on
+# each side. The teeth's tips are rounded past both faces beside their
+# edges (#7 to #9, mitcad#4124; before, #7 and #8 fell back and the stored
+# bodies replaced the replay), the rounding of the fourth pair's edges with
+# the stem's top (#10) is carried on along the stem's top past the teeth's
+# sides (mitcad#4266), and the rim's junction with the stem's walls (#18)
+# ends on the bottom face (port patch 4265). Every item parametric with no
+# retry on the file's state, every modelling input read; each rounding
+# gives its history state within 3.4e-5, and the final body is the file's
+# within 5e-7 in volume (80 faces against the file's 97: the file keeps
+# face splits the replay does not).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20
+volume tolerance: 1e-5

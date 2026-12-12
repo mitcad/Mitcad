@@ -23,8 +23,8 @@ std::vector<CommandHost::ShownSketch> MainWindow::shownSketches() const {
     ShownSketch entry{feature.uid, gp_Trsf()};
     const QString occurrence = placingOccurrence(feature.uid);
     if (!occurrence.isEmpty()) {
-      if (!m_snapshot.isOccurrenceShown(occurrence)) {
-        continue; // the component's occurrence is hidden
+      if (!sketchDrawnAt(occurrence)) {
+        continue; // the component's occurrence is hidden, or isolated out (mitcad#4455)
       }
       entry.placement = placementOf(occurrence).Transformation();
     }

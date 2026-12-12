@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#1533 (mitcad#4407): a format-55 .sc design (opened with --open after import-solidcraft, never committed; tools/cli/solidcraft-through-all-two-sides-reported-test.cmake) of ten features, Sketch1, Revolve1 (Body1), Thread1, Sketch2, Extrude1 (a symmetric cut through all), Sketch3, Extrude2 (a cut through all along the normal with a second distance of 10 mm the other way), Mirror1 (Extrude2 mirrored), Sketch4, Revolve2."},
+  {"comment": "The marker after Extrude1: Body1's volume kept."},
+  {"cmd": "set_marker", "position": 5},
+  {"expect": {"feature": "Extrude1", "status": "ok"}},
+  {"expect": {"feature": "Sketch3", "status": "rolled_back"}},
+  {"expect": {"body": "Body1", "keep": "extrude1"}},
+  {"comment": "After Extrude2: its two sides remove 19.249 mm3, as the file's own program measures it (through all one way and 10 mm the other; one side alone removed 3.088), within 0.01 mm3."},
+  {"cmd": "set_marker", "position": 7},
+  {"expect": {"feature": "Extrude2", "status": "ok"}},
+  {"expect": {"feature": "Mirror1", "status": "rolled_back"}},
+  {"expect": {"body": "Body1", "volume_kept": "extrude1", "added": -19.249, "tolerance": 1e-6}},
+  {"expect": {"body": "Body1", "keep": "extrude2"}},
+  {"comment": "After Mirror1: its mirrored copy removes as much again (19.250 mm3 in the file's own program)."},
+  {"cmd": "set_marker", "position": 8},
+  {"expect": {"feature": "Mirror1", "status": "ok"}},
+  {"expect": {"body": "Body1", "volume_kept": "extrude2", "added": -19.250, "tolerance": 1e-6}},
+  {"comment": "The marker at the end again: every feature computes."},
+  {"cmd": "set_marker", "position": 10},
+  {"expect": {"feature": "Revolve2", "status": "ok"}}
+]

@@ -28,6 +28,7 @@
 #include <exception>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <QAction>
@@ -153,16 +154,13 @@ struct BedInUse {
 // (Print3d.hpp; Save As Mesh logs it too, mitcad#734).
 QString bedLog(const QJsonObject& bed) { return printBedLog(bed); }
 
-// An export's warnings, one per line: in plain words where the result
-// gives them (`warning_messages`, mitcad#1727: `warnings` keeps the
-// agents' texts, which may name a command).
-QStringList exportWarnings(const QJsonObject& result) {
-  QStringList warnings;
-  const QJsonArray shown = result.value(QStringLiteral("warning_messages")).toArray();
-  for (const QJsonValue& warning : shown.isEmpty() ? result.value(QStringLiteral("warnings")).toArray() : shown) {
-    warnings << mitcad::modelMessage(warning.toString());
-  }
-  return warnings;
+// An export's warnings as the send's details show them (mitcad#4397,
+// sendWarningLines): in plain words where the result gives them
+// (`warning_messages`, mitcad#1727: `warnings` keeps the agents' texts,
+// which may name a command or a slicer's keys), translated, the keys of a
+// warning about keys by their plain names and counted, never raw.
+QStringList exportWarnings(const QJsonObject& result, const PrintKeyTable& keys) {
+  return sendWarningLines(result, &keys, [](const QString& text) { return mitcad::modelMessage(text); });
 }
 
 // The Process row while the bodies sent print with different processes
@@ -2521,15 +2519,54 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   settings.save();
   // The status line follows the actual command finish: releasing the
   // panel's checkpoint is asynchronous, so a timer may precede "Done.".
-  // The export's warnings go with the last line, in the warning colour,
-  // one per line (mitcad#655).
-  auto warned = std::make_shared<QString>();
-  const auto report = [this, warned](const QString& message, bool error) {
-    const auto show = [this, message, error, warned] {
+  // The export's warnings (mitcad#655) are counted on the last line, a
+  // warning, and listed in its details (mitcad#4397, docs/ui-conventions.md
+  // "Every export and import reports its warnings"), which its row in the
+  // message history opens.
+  auto warned = std::make_shared<QStringList>();
+  // An export's warnings by the key table's names (mitcad#655), the table
+  // read once, when there are warnings; without it, keys are counted and
+  // the slicers' titles still shown.
+  std::optional<PrintKeyTable> keyTable;
+  const auto warningsOf = [this, &keyTable](const QJsonObject& result) {
+    if (result.value(QStringLiteral("warnings")).toArray().isEmpty() &&
+        result.value(QStringLiteral("warning_messages")).toArray().isEmpty()) {
+      return QStringList();
+    }
+    if (!keyTable.has_value()) {
+      try {
+        keyTable.emplace(queryObject({{QStringLiteral("query"), QStringLiteral("print_keys")}}));
+      } catch (const std::exception&) {
+        keyTable.emplace();
+      }
+    }
+    return exportWarnings(result, *keyTable);
+  };
+  const auto warn = [warned](const QStringList& lines) {
+    for (const QString& line : lines) {
+      if (!warned->contains(line)) {
+        *warned << line;
+      }
+    }
+  };
+  const auto report = [this, warned](const QString& sent, bool error) {
+    const QString message = error ? sent : sendLineWithWarnings(sent, static_cast<int>(warned->size()));
+    // Behind the line (mitcad#4397): what was sent, then the warnings.
+    MessageDetails details;
+    if (!error && !warned->isEmpty()) {
+      details.window = tr("Send Details");
+      details.log = QStringLiteral("Send details");
+      details.title = sent;
+      details.sections.append({tr("Warnings"), *warned});
+      for (const QString& line : std::as_const(*warned)) {
+        qInfo().noquote() << QStringLiteral("3D Print details: %1").arg(line);
+      }
+    }
+    const auto show = [this, message, error, details] {
       if (error) {
         showError(message);
-      } else if (!warned->isEmpty()) {
-        showWarning(message + QLatin1Char('\n') + *warned);
+      } else if (!details.isEmpty()) {
+        showDetailedStatus(message, NoticeLevel::Warning, details);
       } else {
         showHint(message);
       }
@@ -2693,9 +2730,10 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       written << plate.value(QStringLiteral("name")).toString();
       ++platesSent;
     }
-    const QStringList warnings = exportWarnings(result);
+    const QStringList warnings = warningsOf(result);
     if (!warnings.isEmpty()) {
-      *warned = warnings.join(QLatin1Char('\n'));
+      qInfo().noquote() << QStringLiteral("3D Print warnings: %1").arg(warnings.join(QStringLiteral("; ")));
+      warn(warnings);
     }
     qInfo().noquote() << QStringLiteral("3D Print: plates %1 for %2: %3")
                              .arg(mode, dialect.isEmpty() ? QStringLiteral("no slicer") : dialect,
@@ -2741,7 +2779,7 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       for (const QJsonValue& slot : result.value(QStringLiteral("filaments")).toArray()) {
         filaments << QString::number(slot.toInt());
       }
-      const QStringList warnings = exportWarnings(result);
+      const QStringList warnings = warningsOf(result);
       qInfo().noquote() << QStringLiteral("3D Print delivery sent: %1")
                                .arg(result.value(QStringLiteral("delivery")).toString());
       qInfo().noquote() << QStringLiteral("3D Print: print settings for %1, filaments %2%3")
@@ -2759,24 +2797,14 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       }
       if (!warnings.isEmpty()) {
         // By plain names and the slicers' titles, as the import's report
-        // (mitcad#655).
-        PrintKeyTable keys;
-        try {
-          keys = PrintKeyTable(queryObject({{QStringLiteral("query"), QStringLiteral("print_keys")}}));
-        } catch (const std::exception&) {
-          // Without the names: the slicers' titles still.
-        }
-        QStringList shown;
-        for (const QString& warning : std::as_const(warnings)) {
-          shown << keys.plainText(warning);
-        }
-        qInfo().noquote() << QStringLiteral("3D Print warnings: %1").arg(shown.join(QStringLiteral("; ")));
-        // With the last line, in the warning colour (mitcad#655).
-        *warned = shown.join(QLatin1Char('\n'));
+        // (mitcad#655), counted on the last line (mitcad#4397).
+        qInfo().noquote() << QStringLiteral("3D Print warnings: %1").arg(warnings.join(QStringLiteral("; ")));
+        warn(warnings);
       }
-    } else if (const QStringList warnings = exportWarnings(result); !warnings.isEmpty()) {
+    } else if (const QStringList warnings = warningsOf(result); !warnings.isEmpty()) {
       // The print bed faces that cannot be used (mitcad#731).
-      *warned = warnings.join(QLatin1Char('\n'));
+      qInfo().noquote() << QStringLiteral("3D Print warnings: %1").arg(warnings.join(QStringLiteral("; ")));
+      warn(warnings);
     }
     qInfo().noquote() << QStringLiteral("3D Print bed: %1").arg(bedLog(result.value(QStringLiteral("bed")).toObject()));
     onFaces = result.value(QStringLiteral("bed")).toObject().value(QStringLiteral("on_faces")).toInt();
@@ -2812,8 +2840,10 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
       qInfo().noquote() << QStringLiteral("3D Print bed %1: %2")
                                .arg(fileNames[i], bedLog(result.value(QStringLiteral("bed")).toObject()));
       onFaces += result.value(QStringLiteral("bed")).toObject().value(QStringLiteral("on_faces")).toInt();
-      if (const QStringList warnings = exportWarnings(result); !warnings.isEmpty()) {
-        *warned += (warned->isEmpty() ? QString() : QStringLiteral("\n")) + warnings.join(QLatin1Char('\n'));
+      if (const QStringList warnings = warningsOf(result); !warnings.isEmpty()) {
+        qInfo().noquote() << QStringLiteral("3D Print warnings %1: %2")
+                                 .arg(fileNames[i], warnings.join(QStringLiteral("; ")));
+        warn(warnings);
       }
       files << path;
       written << fileNames[i];

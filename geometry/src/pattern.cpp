@@ -7,6 +7,7 @@
 #include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <Message_Alert.hxx>
@@ -241,13 +242,24 @@ double volume_of(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
+// What Pattern Type Faces copies and what copies the rest, the end of the
+// refusals of faces that bound no pocket or boss the body closes
+// (mitcad#4409: the reporter got only the kernel's terms, with neither).
+constexpr const char* kFacesAdvice =
+    "Pattern Type Faces copies the faces of a pocket or a boss; to copy another part of a "
+    "body's shape, use Pattern Type Features, or Pattern Type Bodies with Operation Join where the "
+    "command has it";
+
 // The tool of faces whose openings no one surface of the body closes
 // (mitcad#3002: the three walls of a notch in the side of a ring, open over
 // its top, its bottom and its round side): the body with the faces removed,
 // its neighbouring faces extended over the gap as Delete Face extends them,
 // less the body (the empty space of a pocket), or the body less that (the
 // material of a boss). The faces keep their names. Throws when the
-// neighbours do not close the gap.
+// neighbours do not close the gap: faces of the body's outside (nothing
+// beside them closes it), or neighbours whose extensions do not cross (the
+// kernel's removal needs neighbours that intersect; tangent ones do not,
+// mitcad#4409), with what Pattern Type Faces copies and what to use else.
 FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
   BRepAlgoAPI_Defeaturing removal;
   removal.SetShape(body.occt());
@@ -259,8 +271,9 @@ FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
   detail::build(removal);
   if (!removal.IsDone() || removal.HasErrors() ||
       removal.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature))) {
-    throw std::invalid_argument("the openings of the faces must lie in planes or on one surface of "
-                                "the body, or the body's faces beside them must close them");
+    throw std::invalid_argument(std::string("the selected faces cannot be closed into a solid: the "
+                                            "body's faces around them do not meet over them. ") +
+                                kFacesAdvice);
   }
   const TopoDS_Shape filled = removal.Shape();
   const double before = volume_of(body.occt());
@@ -269,7 +282,8 @@ FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
   // A pocket filled adds material; a boss taken away removes it.
   result.material = after < before;
   if (std::abs(after - before) <= kTolerance * std::max(1.0, before)) {
-    throw std::invalid_argument("the faces bound no pocket and no boss of the body");
+    throw std::invalid_argument(std::string("the faces bound no pocket and no boss of the body. ") +
+                                kFacesAdvice);
   }
   BRepAlgoAPI_Cut cut;
   NCollection_List<TopoDS_Shape> arguments;

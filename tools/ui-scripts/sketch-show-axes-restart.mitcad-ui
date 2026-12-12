@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show axes after a restart (mitcad#4352): the first
+# start (sketch-show-axes.mitcad-ui) left it unchecked; this start opens
+# Sketch1 of sketch-show-axes.json with it checked and its x and y lines
+# drawn, as nothing saves the choice.
+# Run by tools/ui-sketch-show-axes-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show axes on$'
+command view.fit
+wait-idle
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ in the view; x axis -?[0-9]+,-?[0-9]+ to -?[0-9]+,-?[0-9]+; y axis -?[0-9]+,-?[0-9]+ to '
+expect-widget-property paletteAxes checked true
+expect-no-log '^Sketch hidden axes drawn: '
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-restart.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

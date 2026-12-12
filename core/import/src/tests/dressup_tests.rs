@@ -585,6 +585,136 @@ fn replace_faces_come_in_with_the_faces_the_history_lost() {
     );
 }
 
+/// A replace face whose faces and tangent chain the stream decoder read
+/// (mitcad#4376): the face it names, the chain as stored, its inputs read.
+/// A face the replay does not have leaves the faces to the history, as for
+/// a dump that names none.
+#[test]
+fn replace_faces_the_file_names_come_in_read() {
+    let (items, geometry, top) = replace_face_history();
+    let run = |point: [f64; 3], mut geometry: TestGeometry| {
+        let mut items = items.clone();
+        items[2]["detail"]["isTangentChain"] = json!(false);
+        items[2]["detail"]["sourceFaces"] = json!([{"kind": "face", "objectType": "BRepFace",
+            "geometry": {"type": "Plane"}, "point_on_face": point.map(|x| x / 10.0),
+            "_f3d": {"recipe": "face"}}]);
+        let mut doc = Document::new(TestKernel {
+            face_listing: true,
+            ..TestKernel::default()
+        });
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut geometry,
+            &Options::default(),
+        );
+        let def = report.items[2].features.first().map(|uid| {
+            serde_json::from_str::<Value>(
+                &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                    .unwrap(),
+            )
+            .unwrap()["def"]
+                .clone()
+        });
+        (report, def)
+    };
+    let point = face_point(&top.parse::<mitcad_model::FaceName>().unwrap());
+    let again = TestGeometry {
+        states: geometry.states.clone(),
+        items: geometry.items.clone(),
+        ..TestGeometry::default()
+    };
+    let (report, def) = run(point, geometry);
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.verified, Some(true), "{}", report.text());
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Read),
+        "{}",
+        report.text()
+    );
+    let def = def.unwrap();
+    assert_eq!(def["faces"], json!([top]), "{def}");
+    assert_eq!(def["target"], "xy", "{def}");
+    assert_eq!(def["tangent_chain"], false, "{def}");
+    // A face the replay does not have: the faces the history lost.
+    let (report, def) = run([999.0, 999.0, 999.0], again);
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Inferred),
+        "{}",
+        report.text()
+    );
+    assert_eq!(def.unwrap()["faces"], json!([top]));
+}
+
+/// A replace face whose tangent chain the stream decoder read on
+/// (mitcad#4429): the file's chain carries the faces tangent to those
+/// replaced along with them, so the read replace face carries them
+/// (`carry_tangent`), its inputs read, verified against the history made
+/// with it.
+#[test]
+fn replace_faces_with_the_files_tangent_chain_carry_it() {
+    let (items, geometry, top) = replace_face_history();
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    add(
+        &mut reference,
+        json!({"type": "replace_face", "body": "F2.b0", "faces": [top], "target": "xy",
+               "tangent_chain": true, "carry_tangent": true}),
+    );
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), geometry.states[1].clone(), shapes(&reference)],
+        items: geometry.items.clone(),
+        ..TestGeometry::default()
+    };
+    let point = face_point(&top.parse::<mitcad_model::FaceName>().unwrap());
+    let mut items = items;
+    items[2]["detail"]["isTangentChain"] = json!(true);
+    items[2]["detail"]["sourceFaces"] = json!([{"kind": "face", "objectType": "BRepFace",
+        "geometry": {"type": "Plane"}, "point_on_face": point.map(|x| x / 10.0),
+        "_f3d": {"recipe": "face"}}]);
+    let mut doc = Document::new(TestKernel {
+        face_listing: true,
+        ..TestKernel::default()
+    });
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options::default(),
+    );
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.verified, Some(true), "{}", report.text());
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Read),
+        "{}",
+        report.text()
+    );
+    let def = serde_json::from_str::<Value>(
+        &doc.query(&format!(
+            r#"{{"query": "feature", "uid": "{}"}}"#,
+            item.features[0]
+        ))
+        .unwrap(),
+    )
+    .unwrap()["def"]
+        .clone();
+    assert_eq!(def["faces"], json!([top]), "{def}");
+    assert!(def["tangent_chain"].as_bool().unwrap_or(true), "{def}");
+    assert_eq!(def["carry_tangent"], true, "{def}");
+}
+
 #[test]
 fn a_fillet_with_edge_references_the_file_lost_says_so() {
     // The file names an edge that is not in the model where the fillet was

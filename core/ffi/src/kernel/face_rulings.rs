@@ -35,7 +35,9 @@ pub mod ffi {
 
         /// The regions raised on the face by `offset` along its normals:
         /// region i is named `keys[i]` and has `loops[i]` loops, loop j
-        /// `sizes[j]` of the curves in order (`geometry::face_emboss`).
+        /// `sizes[j]` of the curves in order (`geometry::face_emboss`);
+        /// `tops` empty, or a tapered region's top curves (mitcad#4312), one
+        /// for each of `curves`.
         #[allow(clippy::too_many_arguments)]
         fn face_emboss(
             feature: &str,
@@ -45,6 +47,7 @@ pub mod ffi {
             loops: &[u32],
             sizes: &[u32],
             curves: &[SweepCurve],
+            tops: &[SweepCurve],
             offset: f64,
         ) -> Result<SharedPtr<Shape>>;
 
@@ -116,16 +119,34 @@ pub fn face_emboss(
     let mut loops = Vec::new();
     let mut sizes = Vec::new();
     let mut curves = Vec::new();
+    let mut tops = Vec::new();
+    // A tapered region's tops (mitcad#4312): every region has them, or none.
+    let tapered = spec.regions.iter().any(|region| !region.tops.is_empty());
     for region in spec.regions {
         keys.push(region.key.clone());
         loops.push(region.loops.len() as u32);
-        for curves_of_loop in &region.loops {
+        if tapered && region.tops.len() != region.loops.len() {
+            return Err(KernelError::Failed(
+                "a tapered region on the face has a top for each of its loops".to_owned(),
+            ));
+        }
+        for (index, curves_of_loop) in region.loops.iter().enumerate() {
             sizes.push(curves_of_loop.len() as u32);
             curves.extend(
                 curves_of_loop
                     .iter()
                     .map(|c| sweep_curve(&c.name, &c.curve)),
             );
+            if tapered {
+                let top = &region.tops[index];
+                if top.len() != curves_of_loop.len() {
+                    return Err(KernelError::Failed(
+                        "a tapered loop on the face has a top curve for each of its curves"
+                            .to_owned(),
+                    ));
+                }
+                tops.extend(top.iter().map(|c| sweep_curve(&c.name, &c.curve)));
+            }
         }
     }
     ffi::face_emboss(
@@ -136,6 +157,7 @@ pub fn face_emboss(
         &loops,
         &sizes,
         &curves,
+        &tops,
         spec.offset,
     )
     .map_err(failed)

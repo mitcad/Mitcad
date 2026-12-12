@@ -6,7 +6,9 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Cone.hxx>
 
@@ -201,6 +203,50 @@ void test_extended_tool_reaches_the_bodies_box() {
   CHECK(throws_with([&] { extended_tool(at20, high, low, true); }, "box is empty"));
 }
 
+// A surface body of two crossing walls through the block (mitcad#4456, as
+// two crossing open sketch lines swept chain by chain): F8:a in the plane
+// y = 20 and F8:b in the plane x = 30, each a 200 mm square about the
+// block's middle.
+ShapePtr crossing_walls() {
+  const gp_Pnt middle(30, 20, 10);
+  const TopoDS_Face a =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Ax3(middle, gp_Dir(0, 1, 0), gp_Dir(1, 0, 0))), -100, 100, -100, 100).Face();
+  const TopoDS_Face b =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Ax3(middle, gp_Dir(1, 0, 0), gp_Dir(0, 1, 0))), -100, 100, -100, 100).Face();
+  BRep_Builder builder;
+  TopoDS_Compound both;
+  builder.MakeCompound(both);
+  builder.Add(both, a);
+  builder.Add(both, b);
+  return std::make_shared<Shape>(both, std::vector<Shape::NamedFace>{{a, {"F8:a"}}, {b, {"F8:b"}}});
+}
+
+// GitHub mitcad/Mitcad#1554, mitcad#4456: a tool body whose parts cross
+// each other cuts along all of them, not only along one.
+void test_split_by_crossing_walls() {
+  const ShapePtr walls = crossing_walls();
+  const std::vector<ShapePtr> quarters = split_body("F9", *block(), Tool::of_body(walls));
+  CHECK(quarters.size() == 4);
+  double total = 0;
+  for (const ShapePtr& piece : quarters) {
+    total += volume(*piece);
+    CHECK_NEAR(volume(*piece), 30.0 * 20.0 * 20.0);
+    CHECK(piece->face_count() == 6);
+    // A piece of each wall's cut.
+    CHECK(piece->find_faces("F9:split(F8:a)").size() == 1);
+    CHECK(piece->find_faces("F9:split(F8:b)").size() == 1);
+  }
+  CHECK_NEAR(total, kBlock);
+  // The tool is left as it is.
+  CHECK(walls->face_count() == 2);
+
+  // Split Face: the top cut in four by the two walls.
+  const ShapePtr top = split_faces("F9", *block(), {end_cap("F2", 1)}, Tool::of_body(walls));
+  CHECK_NEAR(volume(*top), kBlock);
+  CHECK(top->face_count() == 9);
+  CHECK(top->find_faces(end_cap("F2", 1)).size() == 4);
+}
+
 } // namespace
 
 void split_tests() {
@@ -209,6 +255,7 @@ void split_tests() {
   guarded("test_split_extended_curved_faces_have_finite_bounds",
           test_split_extended_curved_faces_have_finite_bounds);
   guarded("test_extended_tool_reaches_the_bodies_box", test_extended_tool_reaches_the_bodies_box);
+  guarded("test_split_by_crossing_walls", test_split_by_crossing_walls);
 }
 
 } // namespace test

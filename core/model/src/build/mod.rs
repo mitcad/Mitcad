@@ -218,6 +218,13 @@ pub struct BuildRecord {
     /// A panel's banded edges and the band's thickness; None: no banding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_banding: Option<EdgeBanding>,
+    // Mount Component (mitcad#4345).
+    /// A mounted component's: how it is mounted (`build_mount`'s fields
+    /// without the component: the profile, the side, the offsets, the
+    /// holes' kind and the hardware), to mount it again (a Replace, a
+    /// repeat).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<serde_json::Value>,
 }
 
 /// A panel's edge banding (mitcad#2604, step 5; `build_edit`'s
@@ -327,6 +334,9 @@ pub enum BuildRole {
     /// A plate closing a profile's end, made of its section (mitcad#2243):
     /// no library part.
     EndCap,
+    /// Any component put on a profile by its mount face and holes, the
+    /// holes cut into the profile (mitcad#4345): no library part.
+    Mounted,
 }
 
 impl BuildRole {
@@ -339,6 +349,7 @@ impl BuildRole {
             Self::Linear => "linear",
             Self::Cap => "cap",
             Self::EndCap => "end_cap",
+            Self::Mounted => "mounted",
         }
     }
 }

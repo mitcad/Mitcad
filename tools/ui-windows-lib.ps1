@@ -1086,6 +1086,9 @@ function Ui-LoggedAt([string]$Text) {
 # Dimension", "Measure history row 2"), which it logs with its own; not
 # its buttons, which stay in view under the page.
 function Ui-PanelReveal([string]$Text) {
+  # A Sketch Palette box or field ("Palette palette3dSketch"): its own
+  # scroll area (Ui-PaletteReveal).
+  if ($Text -match '^Palette palette\w+$') { Ui-PaletteReveal $Text; return }
   # A row's note action and value mark too ("Panel <command> action
   # purge.0", "Panel <command> mark <id>", mitcad#1440): they move with
   # their row when a row above it is laid out again.
@@ -1130,6 +1133,51 @@ function Ui-PanelReveal([string]$Text) {
     Ui-Sync
   }
   Ui-Fail "the panel did not scroll '$Text' into its view"
+}
+
+# Ui-PaletteReveal "Palette <name>": a Sketch Palette box or field
+# ("Palette palette3dSketch") wheeled into the palette's view when its
+# logged place lies outside it, as palette_click in
+# tools/ui-sketch-hide-bodies-test.sh and the script runner's
+# reveal-widget do. The palette's rows scroll in a view ("Palette view at
+# x,y size WxH", mitcad#470, mitcad#2872) that a 1024x768 desktop's
+# Docked Command panel makes shorter than them; since Point alignment's
+# row under Snap to (mitcad#4282) the 3D Sketch box lies below that view
+# there, and a click on its logged place hit the Finish Sketch row
+# instead. Each scroll logs the places again ("Palette scrolled to ...").
+function Ui-PaletteReveal([string]$Text) {
+  Ui-Sync
+  for ($i = 0; $i -lt 20; $i++) {
+    $view = "$(Ui-LastLineWith 'Palette view at ' -Start)"
+    if ($view -notmatch '^Palette view at (-?\d+),(-?\d+) size (\d+)x(\d+)$') { return }
+    $left = [int]$Matches[1]
+    $top = [int]$Matches[2]
+    $bottom = $top + [int]$Matches[4]
+    $place = "$(Ui-PlaceLine $Text)"
+    if ($place -notmatch ' at (-?\d+),(-?\d+)$') { return }
+    $y = [int]$Matches[2]
+    $margin = 8
+    if ($y -ge $top + $margin -and $y -le $bottom - $margin) { return }
+    $step = if ($y -gt $bottom - $margin) { -1 } else { 1 }
+    # Near the view's left edge, over the boxes' labels: not over Dimension
+    # text's drop-down or Look At on the right, which would take the wheel.
+    $x = $left + 12
+    $middle = $top + [int](($bottom - $top) / 2)
+    # From the last line, as Ui-PanelReveal.
+    $count = @(Ui-LogLines).Count - 1
+    [UiInput]::Move($script:UiWindow, $x, $middle, 0)
+    Start-Sleep -Milliseconds 80
+    [UiInput]::Wheel($script:UiWindow, $x, $middle, $step)
+    for ($j = 0; $j -lt 60; $j++) {
+      $new = @(Ui-LogLines)
+      $found = $false
+      for ($n = [Math]::Max(0, $count); $n -lt $new.Count; $n++) { if ($new[$n].StartsWith('Palette scrolled to ')) { $found = $true; break } }
+      if ($found) { break }
+      Start-Sleep -Milliseconds 50
+    }
+    Ui-Sync
+  }
+  Ui-Fail "the Sketch Palette did not scroll '$Text' into its view"
 }
 
 function Ui-ClickLogged([string]$Text, [int]$Button = 1) {

@@ -109,6 +109,8 @@ void labelTests() {
   }
   CHECK(mitcad::defaultShortLabel(QStringLiteral("construct.offset_plane")) == QStringLiteral("Offset"));
   CHECK(mitcad::defaultShortLabel(QStringLiteral("solid.extrude")).isEmpty());
+  // Mount Component's name is elided under its icon in German (mitcad#4453).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("build.mount")) == QStringLiteral("Mount"));
 }
 
 } // namespace

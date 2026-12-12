@@ -8,6 +8,13 @@
 // - Sketch pen pointer off (mitcad#3911): the arrow of either contrast in
 //   a sketch being edited, the cross, the hand and the move cursor
 //   unchanged, the pen again when it is turned on;
+// - the defaults (mitcad#4442): Sketch pen pointer and Sketch precision
+//   cross off, the arrow of either contrast idle and in a tool, each
+//   preference bringing back its pointer;
+// - the tool's badges beside the arrow (mitcad#4442): above right of the
+//   hot spot, clear of the arrow and the inferred glyph, the cross's own
+//   badges pixel for pixel at ratio 1 and 2, painted where the layout
+//   says;
 // - the pen at ratio 1 and 2: 24 x 24 logical pixels drawn at the ratio,
 //   its tip the hot spot at 2,21 with a dark lead, the wood light, the
 //   body in the sketch pencil's violet, a white halo (opaque with the
@@ -21,6 +28,7 @@
 #include <QColor>
 #include <QCursor>
 #include <QImage>
+#include <QPainter>
 #include <QPixmap>
 #include <QPointF>
 #include <QRect>
@@ -76,8 +84,11 @@ void choiceTests() {
       // Outside a sketch: the arrow as before.
       const QCursor arrow = viewCursor(state, dpr);
       CHECK(highContrast ? arrow.shape() == Qt::BitmapCursor : arrow.shape() == Qt::ArrowCursor);
-      // A sketch edited, no tool: the pen, its tip the hot spot.
+      // A sketch edited, no tool, Sketch pen pointer on: the pen, its tip
+      // the hot spot.
       state.sketchEditing = true;
+      state.sketchPen = true;
+      state.sketchCross = true;
       const QCursor pen = viewCursor(state, dpr);
       CHECK(pen.shape() == Qt::BitmapCursor);
       CHECK(pen.hotSpot() == sketchPenLayout(dpr, pointerScale()).hotSpot);
@@ -114,6 +125,129 @@ void choiceTests() {
   }
 }
 
+// The defaults (mitcad#4442): Sketch pen pointer and Sketch precision
+// cross off. A sketch being edited and a running sketch tool show the
+// view's idle arrow of the chosen contrast, never the pen, the cross or
+// Qt's CrossCursor; turning each on brings back the pen and the cross.
+void defaultTests() {
+  const ViewCursorState defaults;
+  CHECK(!defaults.sketchPen);
+  CHECK(!defaults.sketchCross);
+  for (const qreal dpr : {1.0, 2.0}) {
+    std::fprintf(stderr, "sketch pointer defaults at ratio %g\n", dpr);
+    for (const bool highContrast : {false, true}) {
+      ViewCursorState state;
+      state.highContrast = highContrast;
+      const QCursor arrow = viewCursor(state, dpr);
+      const auto isArrow = [&arrow, highContrast](const QCursor& shown) {
+        return highContrast ? shown.pixmap().cacheKey() == arrow.pixmap().cacheKey()
+                            : shown.shape() == Qt::ArrowCursor;
+      };
+      state.sketchEditing = true;
+      CHECK(isArrow(viewCursor(state, dpr)));
+      state.sketchInput = true;
+      state.toolIcon = QStringLiteral("line");
+      CHECK(isArrow(viewCursor(state, dpr)));
+      CHECK(viewCursor(state, dpr).shape() != Qt::CrossCursor);
+      // Snapping and the construction badge leave the arrow as it is: the
+      // overlay draws them.
+      state.snapping = true;
+      state.construction = true;
+      CHECK(isArrow(viewCursor(state, dpr)));
+      // The cross on: the precision cross with its badge again.
+      state.sketchCross = true;
+      CHECK(viewCursor(state, dpr).pixmap().cacheKey() ==
+            precisionCursor(QStringLiteral("line"), dpr, true, highContrast, true).pixmap().cacheKey());
+      // The pen on: the pen when the tool ends.
+      state.sketchInput = false;
+      state.snapping = false;
+      state.construction = false;
+      state.toolIcon.clear();
+      CHECK(isArrow(viewCursor(state, dpr)));
+      state.sketchPen = true;
+      CHECK(viewCursor(state, dpr).pixmap().cacheKey() == sketchPenCursor(dpr, highContrast).pixmap().cacheKey());
+    }
+  }
+}
+
+// The tool's badges beside the arrow (mitcad#4442; pointerBadgeLayout,
+// pointerBadgesPixmap, paintPointerBadges): 12 px plates above right of the
+// hot spot, clear of the arrow (below right of its tip, up to twice the
+// standard size), of the inferred glyph (above left) and of the value
+// fields and marks (below right); drawn as the precision cross draws them,
+// at ratio 1 and 2; nothing without a known icon or the construction
+// badge.
+void badgeTests() {
+  for (const qreal scale : {1.0, 1.5, 2.0}) {
+    for (const bool construction : {false, true}) {
+      const PointerBadgeLayout layout = pointerBadgeLayout(scale, construction);
+      CHECK(layout.badge.width() == qRound(12.0 * scale) && layout.badge.height() == layout.badge.width());
+      // Above the tip, right of it: none of the arrow's picture (which
+      // starts at the tip and goes down and right) and nothing left of it.
+      CHECK(layout.badge.bottom() < 0);
+      CHECK(layout.badge.left() > 0);
+      CHECK(layout.construction.isEmpty() == !construction);
+      if (construction) {
+        CHECK(layout.construction.top() == layout.badge.top());
+        CHECK(layout.construction.left() > layout.badge.right());
+        CHECK(!layout.construction.intersects(layout.badge));
+      }
+    }
+  }
+  // Clear of the arrow's picture at its largest (24 x 24 logical pixels at
+  // the standard size, twice that at most, from 2 px above and left of the
+  // tip) and of the inferred glyph above left of the pointer (-34,-30,
+  // 15 x 15, SketchOverlay::paintPreview).
+  const PointerBadgeLayout largest = pointerBadgeLayout(2.0, true);
+  CHECK(!largest.badge.intersects(QRect(-4, 0, 48, 48)));
+  CHECK(!largest.construction.intersects(QRect(-4, 0, 48, 48)));
+  CHECK(!pointerBadgeLayout(1.0).badge.intersects(QRect(-34, -30, 15, 15)));
+
+  for (const int ratio : {1, 2}) {
+    const qreal dpr = ratio;
+    std::fprintf(stderr, "sketch pointer badges at ratio %d\n", ratio);
+    const QPixmap plain = pointerBadgesPixmap(QStringLiteral("line"), dpr);
+    CHECK(!plain.isNull());
+    CHECK(plain.devicePixelRatio() == dpr);
+    CHECK(plain.width() == 12 * ratio && plain.height() == 12 * ratio);
+    // The cross's own badge, pixel for pixel: its picture's badge rect.
+    const PrecisionCursorLayout cross = precisionCursorLayout(dpr);
+    const QImage crossImage = argb(precisionCursorPixmap(QStringLiteral("line"), dpr, false)).copy(cross.badge);
+    CHECK(argb(plain) == crossImage);
+    // With the construction badge: both plates in one row, as the cross's.
+    const QPixmap both = pointerBadgesPixmap(QStringLiteral("line"), dpr, 1.0, true);
+    const PrecisionCursorLayout crossBoth = precisionCursorLayout(dpr, 1.0, true);
+    CHECK(both.height() == plain.height());
+    CHECK(both.width() == crossBoth.construction.right() + 1 - crossBoth.badge.left());
+    const QImage bothCross = argb(precisionCursorPixmap(QStringLiteral("line"), dpr, false, 1.0, false, true))
+                                 .copy(QRect(crossBoth.badge.topLeft(), crossBoth.construction.bottomRight()));
+    CHECK(argb(both) == bothCross);
+    // Nothing to show: no pixmap; the construction badge alone is shown.
+    CHECK(pointerBadgesPixmap(QString(), dpr).isNull());
+    CHECK(pointerBadgesPixmap(QStringLiteral("no-such-icon"), dpr).isNull());
+    CHECK(!pointerBadgesPixmap(QString(), dpr, 1.0, true).isNull());
+
+    // Painted where the layout says, from the pointer's place, at the
+    // painter's ratio.
+    // Room for the badge at twice the standard pointer size.
+    QImage canvas(96 * ratio, 96 * ratio, QImage::Format_ARGB32_Premultiplied);
+    canvas.setDevicePixelRatio(dpr);
+    canvas.fill(Qt::transparent);
+    {
+      QPainter painter(&canvas);
+      paintPointerBadges(painter, QPointF(20.0, 40.0), QStringLiteral("line"), false);
+    }
+    const PointerBadgeLayout layout = pointerBadgeLayout(pointerScale());
+    const QRect expected = layout.badge.translated(20, 40);
+    const QImage painted = canvas.convertToFormat(QImage::Format_ARGB32);
+    const QRect device(expected.topLeft() * ratio, expected.size() * ratio);
+    CHECK(opaquePixels(painted, device) > 0);
+    CHECK(opaquePixels(painted, painted.rect()) == opaquePixels(painted, device));
+    // The hot spot's place itself and the arrow's below it stay clear.
+    CHECK(opaquePixels(painted, QRect(20 * ratio, 40 * ratio, 24 * ratio, 24 * ratio)) == 0);
+  }
+}
+
 // Preferences › Display › Sketch pen pointer off (mitcad#3911): a sketch
 // being edited shows the idle arrow of the chosen contrast where the pen
 // would be; the precision cross, its snap square and construction badge,
@@ -129,6 +263,7 @@ void noPenTests() {
       state.highContrast = highContrast;
       state.sketchEditing = true;
       state.sketchPen = false;
+      state.sketchCross = true;
       // Idle in the sketch: the arrow of the contrast, as outside it.
       const QCursor idle = viewCursor(state, dpr);
       CHECK(idle.shape() == arrow.shape());
@@ -236,6 +371,8 @@ int sketchPenCursorTests() {
   failures = 0;
   choiceTests();
   noPenTests();
+  defaultTests();
+  badgeTests();
   pictureTests();
   return failures;
 }

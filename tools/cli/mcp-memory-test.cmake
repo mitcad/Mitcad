@@ -5,9 +5,11 @@
 # in an array, is refused with an error that says the operation ran out
 # of memory and names the limit, the document stays as it was (no undo
 # step, not modified), and the server answers the calls after it and ends
-# normally. The geometry is not the point: the guard measures before and
-# while a command computes, and the lowered limit is exceeded from the
-# start.
+# normally. Saving under the same limit writes the file and marks the
+# document saved: the file's bookkeeping (mark_saved) is not refused
+# (mitcad#4281, the application's Save ended by the refusal). The geometry
+# is not the point: the guard measures before and while a command
+# computes, and the lowered limit is exceeded from the start.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<test folder> -P mcp-memory-test.cmake
 
@@ -17,6 +19,8 @@ foreach(var CLI WORK)
   endif()
 endforeach()
 file(MAKE_DIRECTORY "${WORK}")
+# The save below writes it anew.
+file(REMOVE "${WORK}/saved.mitcad")
 
 set(input "")
 # request(<id> <tool> <arguments>): one tools/call line.
@@ -40,6 +44,9 @@ request(4 model_command "{\"document\": \"D1\", \"command\": [${box}, ${other}]}
 # The server answers the next calls: the document as it was.
 request(5 model_query [=[{"document": "D1", "query": {"query": "document"}}]=])
 request(6 document_list "{}")
+# Saved although every model command is refused (mitcad#4281).
+request(7 document_save [=[{"document": "D1", "path": "saved.mitcad", "overwrite": true}]=])
+request(8 model_query [=[{"document": "D1", "query": {"query": "document"}}]=])
 file(WRITE "${WORK}/requests.jsonl" "${input}")
 
 execute_process(COMMAND "${CLI}" mcp --workspace "${WORK}" --memory-limit 1
@@ -103,10 +110,19 @@ while(NOT output STREQUAL "")
   elseif(id EQUAL 6)
     check("${response}" "document_list" OFF result isError)
     check("${response}" "document_list" D1 result structuredContent documents 0 document)
+  elseif(id EQUAL 7)
+    check("${response}" "the save" OFF result isError)
+    check("${response}" "the save" OFF result structuredContent state modified)
+    if(NOT EXISTS "${WORK}/saved.mitcad")
+      message(FATAL_ERROR "the save wrote no ${WORK}/saved.mitcad:\n${response}")
+    endif()
+  elseif(id EQUAL 8)
+    check("${response}" "the document after the save" OFF result isError)
+    check("${response}" "the document after the save" OFF result structuredContent result modified)
   endif()
   math(EXPR checked "${checked} + 1")
 endwhile()
-# The initialize response and five tool results.
-if(NOT checked EQUAL 6)
-  message(FATAL_ERROR "${checked} MCP responses, 6 expected:\n${errors}")
+# The initialize response and seven tool results.
+if(NOT checked EQUAL 8)
+  message(FATAL_ERROR "${checked} MCP responses, 8 expected:\n${errors}")
 endif()

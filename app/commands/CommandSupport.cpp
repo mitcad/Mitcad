@@ -23,6 +23,7 @@
 
 #include "mitcad/geometry/datum.hpp"
 
+#include "../browser/DocumentSnapshot.hpp"
 #include "../framework/CutTargetsPanel.hpp"
 #include "../framework/HandleStep.hpp"
 #include "../framework/Language.hpp"
@@ -1172,6 +1173,15 @@ bool hasSketches(const CommandContext& context, bool spatial) {
   return std::any_of(features.begin(), features.end(), [spatial](const QJsonValue& feature) {
     const QString type = feature.toObject().value(QStringLiteral("type")).toString();
     return type == QStringLiteral("sketch") || (spatial && type == QStringLiteral("spatial_sketch"));
+  });
+}
+
+bool hasFeatureCurves(const CommandContext& context) {
+  const QJsonArray features = context.queryObject({{QStringLiteral("query"), QStringLiteral("timeline")}})
+                                  .value(QStringLiteral("features"))
+                                  .toArray();
+  return std::any_of(features.begin(), features.end(), [](const QJsonValue& feature) {
+    return DocumentSnapshot::Feature::makesCurve(feature.toObject().value(QStringLiteral("type")).toString());
   });
 }
 

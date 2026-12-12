@@ -12,9 +12,12 @@
 //! left (mitcad#2032). The bridge's own imports (`import_f3d`,
 //! `import_ipt`, ... in `lib.rs`) keep their own guard and are not stopped
 //! by this one; nor are undo and redo (`lib.rs`), which put back what a
-//! refused command array changed. A command refused before it started is
-//! not run at all and says that the memory was in use before it; a sketch
-//! edit's error advises freeing memory (mitcad#2437).
+//! refused command array changed, nor the file's bookkeeping and the
+//! commands that take work back or free memory (`mark_saved`,
+//! `clear_cache`, ...: `memory_guard::UNGUARDED_COMMANDS`, mitcad#4281).
+//! A command refused before it started is not run at all and says that
+//! the memory was in use before it; a sketch edit's error advises freeing
+//! memory (mitcad#2437).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -87,7 +90,8 @@ fn measurer(limit: u64) -> impl FnMut() -> MemoryReading + Send + 'static {
 }
 
 impl Document {
-    /// A model command (not one of the bridge's imports, undo or redo),
+    /// A model command (not one of the bridge's imports, nor one of
+    /// `memory_guard::UNGUARDED_COMMANDS`),
     /// under the memory guard when the process turned it on: with the job's
     /// monitor attached (the application's), else with one of the
     /// command's own. A command the guard stopped fails with the guard's

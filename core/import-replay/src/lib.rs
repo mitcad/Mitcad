@@ -328,6 +328,14 @@ impl Options {
         SIZING_OFFSET_SECONDS * self.first_route_scale()
     }
 
+    /// The [`Options::own_start_scale`] of a factor a caller gives
+    /// (`mitcad-cli import-f3d --own-start-time-scale`, the import's
+    /// `own_start_time_scale`, mitcad#847): the factor when it is a number
+    /// above 0, else 1.
+    pub fn own_start_scale_of(factor: Option<f64>) -> f64 {
+        factor.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0)
+    }
+
     /// [`Options::own_start_scale`] when above 0, else 1.
     fn first_route_scale(&self) -> f64 {
         let scale = self.own_start_scale;
@@ -1237,6 +1245,14 @@ mod face_dimensions;
 mod unstated_names;
 // Dressup edges between side faces by the faces' names, without history (mitcad#3998).
 mod side_faces;
+// The faces an offset of faces moved, proven by the history (mitcad#4376).
+mod offset_history;
+// The bridges' logic of the .f3d import with unit tests, below them where
+// the tests run (mitcad#4444): the documents imported for references,
+// shared by threads (mitcad#2449), and the file's stored bodies and mesh
+// bodies as the timeline import reads them.
+pub mod f3d_stored;
+pub mod reference_cache;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1398,6 +1414,14 @@ pub fn inferred_copies(c: &Candidate) -> bool {
                 Some("circular_pattern" | "rectangular_pattern" | "path_pattern" | "mirror")
             )
         })
+}
+
+/// [`seeks_closer`] for the candidate `k` of `candidates`: also a pattern
+/// or mirror without its objects' fillets and chamfers on the copies where
+/// the one that repeats them comes after it ([`ops::dressed_after`],
+/// mitcad#4274).
+fn seeks_closer_at(candidates: &[Candidate], k: usize) -> bool {
+    seeks_closer(&candidates[k]) || ops::dressed_after(&candidates[k], &candidates[k + 1..])
 }
 
 /// How long a thread on faces sized by offsets may take (`ops.rs`,
@@ -5393,11 +5417,19 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 let mut attempt = 0;
                 // An extrusion that gives the state only approximately (a
                 // set of regions next to the right one can come within the
-                // tolerance, and the difference grows in later items): a
-                // few more definitions are tried for a closer one first.
+                // tolerance, and the difference grows in later items), a
+                // rounding, or a pattern without its fillets on the copies
+                // where the one with them comes later ([`seeks_closer_at`]):
+                // a few more definitions are tried for a closer one first.
                 // (The candidate, its distance and the seconds it evaluated in.)
                 let mut loose: Option<(usize, f64, f64)> = None;
                 let mut closer_tries = 0;
+                // The approximate one is a pattern or mirror without its
+                // objects' fillets and chamfers on the copies: only the
+                // definitions that repeat them are tried for a closer one
+                // (mitcad#4274; the guesses between them do not use up
+                // the tries).
+                let mut dressed_only = false;
                 // Misses traced (`MITCAD_IMPORT_TRACE_MISS`).
                 let mut misses = 0;
                 // Why the first of the decoded definitions failed, if it did:
@@ -5520,6 +5552,17 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         continue;
                     }
                     if loose.is_some() && !release {
+                        if dressed_only && !ops::repeats_dressups(c) {
+                            trace!(
+                                "{name}: {} not tried: the closer definition looked for \
+                                 repeats the fillets and chamfers on the copies",
+                                summary(c)
+                            );
+                            if let Some(a) = &mut ahead {
+                                a.forget(k);
+                            }
+                            continue;
+                        }
                         if closer_tries >= LOOSE_RETRIES {
                             if held.is_some() {
                                 // (The one held is taken next.)
@@ -5795,7 +5838,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             // tolerance: no other set of regions comes
                             // closer than that, mitcad#658.)
                             if let Some((d, _)) = matched
-                                && seeks_closer(c)
+                                && seeks_closer_at(&candidates, k)
                                 && introduced(d, carried)
                                 && loose.is_none_or(|(_, l, _)| closer(c, d, l))
                                 && closer_tries < LOOSE_RETRIES
@@ -5815,6 +5858,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                     summary(c)
                                 );
                                 loose = Some((k, d, ran));
+                                dressed_only = !seeks_closer(c);
                                 self.undo_to(inner);
                                 continue;
                             }
@@ -7428,7 +7472,14 @@ pub fn def_component<K: Kernel>(
             links.keys().cloned().collect()
         }
         _ => match def.get("links") {
-            Some(Value::Object(links)) if def["type"] == "construction_plane" => {
+            // Nor the bodies of other components' faces a primitive stands
+            // on (mitcad#4306).
+            Some(Value::Object(links))
+                if matches!(
+                    def["type"].as_str(),
+                    Some("construction_plane" | "box" | "cylinder" | "cone" | "sphere" | "torus")
+                ) =>
+            {
                 links.keys().cloned().collect()
             }
             _ => BTreeSet::new(),
@@ -7551,5 +7602,36 @@ mod loose_retake_tests {
         assert!((loose_retake_seconds(0.67) - 6.34).abs() < 1e-9);
         assert!((loose_retake_seconds(0.0) - 5.0).abs() < 1e-9);
         assert!((loose_retake_seconds(-1.0) - 5.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod own_start_scale_tests {
+    use super::Options;
+
+    /// The own-start time scale a caller gives (`mitcad-cli import-f3d
+    /// --own-start-time-scale`) reaches the import's options (mitcad#847):
+    /// it scales the time an item is tried from its own start (half of the
+    /// item's 60 s) and a thread's sizing offset's (mitcad#874), and leaves
+    /// the item's time as it is; left out or not above 0, 30 s. (In the
+    /// bridges' crate, where it was first, it never ran: mitcad#4444.)
+    #[test]
+    fn the_own_start_time_scale_reaches_the_import_s_options() {
+        let import = |factor: Option<f64>| Options {
+            own_start_scale: Options::own_start_scale_of(factor),
+            ..Options::default()
+        };
+        let scaled = import(Some(3.0));
+        assert_eq!(scaled.own_start_scale, 3.0);
+        assert_eq!(scaled.own_start_seconds(), 90.0);
+        // (A thread's sizing offset too, mitcad#874.)
+        assert_eq!(scaled.sizing_offset_seconds(), 6.0);
+        assert_eq!(scaled.item_seconds, 60.0);
+        let halved = import(Some(0.5));
+        assert_eq!(halved.own_start_seconds(), 15.0);
+        for factor in [None, Some(0.0), Some(-2.0), Some(f64::NAN)] {
+            assert_eq!(import(factor).own_start_scale, 1.0, "{factor:?}");
+            assert_eq!(import(factor).own_start_seconds(), 30.0, "{factor:?}");
+        }
     }
 }

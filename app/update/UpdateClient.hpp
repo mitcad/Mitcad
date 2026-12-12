@@ -27,6 +27,7 @@ class QUrl;
 namespace mitcad {
 
 struct UpdateWalk;
+struct UpdateNotesWalk;
 
 class UpdateClient : public QObject {
   Q_OBJECT
@@ -53,11 +54,23 @@ public:
   void cancel();
   bool busy() const { return m_reply != nullptr; }
 
+  // The notes of the releases since the installed version (mitcad#4362,
+  // docs/updates.md): GitHub's list of releases (releasesUrl, kNotesPerPage
+  // a page), the next page from each reply's Link header while core/update
+  // asks for it, on the last check's channel; the releases above the
+  // installed version up to and including `offered`. Then releaseNotesRead()
+  // with core/update's JSON (update_notes_new's notes()) or
+  // releaseNotesFailed(). Apart from a check or a download, which go on.
+  void readReleaseNotes(const QString& offered);
+  bool readingReleaseNotes() const { return m_notesReply != nullptr; }
+
 signals:
   void checked(const UpdateOffer& offer);
   void progress(qint64 received, qint64 total);
   void downloaded(const QString& path);
   void failed(const QString& message);
+  void releaseNotesRead(const QString& json);
+  void releaseNotesFailed(const QString& message);
 
 private:
   enum class Step { Releases, Manifest, Download };
@@ -77,6 +90,10 @@ private:
   void nextCandidate();
   void finishWalk();
   void fail(const QString& message);
+  // The release notes' pages (readReleaseNotes).
+  void fetchNotes(const QUrl& url);
+  void onNotesFinished(QNetworkReply* reply);
+  void notesFailed(const QString& message);
 
   UpdateSource m_source;
   QList<QSslCertificate> m_testCertificates;
@@ -89,6 +106,9 @@ private:
   // The download.
   QFile m_file;
   qint64 m_expected = 0;
+  // The release notes being read (readReleaseNotes).
+  QPointer<QNetworkReply> m_notesReply;
+  std::unique_ptr<UpdateNotesWalk> m_notes;
 };
 
 } // namespace mitcad

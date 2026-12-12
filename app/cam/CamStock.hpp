@@ -19,6 +19,10 @@
 
 #include "CamToolpaths.hpp"
 
+namespace mitcad {
+enum class ColorRole; // framework/Theme.hpp
+}
+
 namespace mitcad::cam {
 
 // The query's `grid`: nx by ny nodes from the origin (work X and Y), a step
@@ -44,6 +48,28 @@ struct StockGrid {
 // nodes exactly.
 bool applyRuns(const QJsonArray& runs, std::vector<float>& heights);
 
+// The classes of the stock compared with the part (simulation S6; the
+// `cam_playback` answer's `compare`), one per node: 0 no material, 1 left
+// (more than the leftover stock expected), 2 within its tolerance, 3 over
+// (more removed than the leftover, not into the part), 4 cut into the
+// part, 5 not judged (under an undercut of the part).
+enum class StockClass : unsigned char { Cut = 0, Left = 1, Within = 2, Over = 3, Gouge = 4, NotJudged = 5 };
+constexpr int kStockClasses = 6;
+
+// How the stock looks (S6-4): its Stock Material's colour and finish,
+// aluminium when none is set.
+enum class StockLook { Aluminium, Steel, Stainless, Plastic, Wood, Brass, Copper };
+// The look of a `cam_playback` answer's `material` (a Stock Material's
+// name, "aluminium_6061", or null).
+StockLook stockLookOf(const QJsonValue& material);
+// Its colour's role (CamStockAluminium ...).
+ColorRole stockLookRole(StockLook look);
+// "aluminium", "steel", "stainless", "plastic", "wood": for the log.
+QString stockLookName(StockLook look);
+// Applies class runs (pairs of a class and a count, a negative count
+// leaving that many as they are); false as applyRuns.
+bool applyClassRuns(const QJsonArray& runs, std::vector<unsigned char>& classes);
+
 // The stock's surface for the 3D view: its top over each cell of the grid
 // that holds material (two triangles, split along the diagonal nearer in
 // height), and its sides down to its bottom along the grid's edges;
@@ -57,9 +83,11 @@ struct StockMesh {
   // Per vertex: 0 the plain stock or nothing left over the part, from 0 to
   // 1 the material left from just over the tolerance to the thickest, -1
   // cut into the part.
+  // Compared with the part (S6, `compared`): the vertex's StockClass.
   std::vector<float> shades;
   std::vector<int> triangles; // three vertices each, from 0
   bool remaining = false;     // shaded by the material left
+  bool compared = false;      // coloured by the classes compared (S6)
 
   int vertices() const { return static_cast<int>(points.size() / 3); }
   int triangleCount() const { return static_cast<int>(triangles.size() / 3); }
@@ -73,9 +101,19 @@ struct StockMesh {
 // one per node) the shades say the material left over it: a node more
 // than `tolerance` above the part is shaded by its thickness up to
 // `thickest`, one more than `tolerance` below the lowest part round it is
-// cut into the part.
+// cut into the part. With `classes` (one per node, S6) instead each vertex
+// has its node's class; a wall's vertices the class of the highest node
+// round them, so a wall reads as the column it is the side of.
 StockMesh stockMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
-                    const std::vector<float>* part = nullptr, double tolerance = 0.01, double thickest = 0.0);
+                    const std::vector<float>* part = nullptr, double tolerance = 0.01, double thickest = 0.0,
+                    const std::vector<unsigned char>* classes = nullptr);
+
+// Where a ray (work coordinates: from `origin` along `direction`) first
+// meets the stock's surface as `heights` give it: its top between the
+// nodes (bilinear) or its sides; none when it misses (S6-3, Stock to
+// Model under the mouse). Within a hundredth of the grid's step.
+std::optional<Point3> stockHit(const StockGrid& grid, const std::vector<float>& heights, const Point3& origin,
+                               const Point3& direction);
 
 // The grid cut in square tiles of cells for drawing (simulation S4c): a
 // change of some nodes draws only the tiles it touches again, so a fine
@@ -104,13 +142,15 @@ std::vector<int> changedTiles(const QJsonArray& runs, const StockTiling& tiling)
 std::vector<StockMesh> stockTileMeshes(const StockGrid& grid, const std::vector<float>& heights,
                                        const WorkFrame& frame, const StockTiling& tiling,
                                        const std::vector<int>& tiles, const std::vector<float>* part = nullptr,
-                                       double tolerance = 0.01, double thickest = 0.0);
+                                       double tolerance = 0.01, double thickest = 0.0,
+                                       const std::vector<unsigned char>* classes = nullptr);
 
 // One tile's part of stockMesh: its cells and the sides along the grid's
 // edges it reaches; the same surface stockMesh draws there.
 StockMesh stockTileMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
                         const StockTiling& tiling, int tile, const std::vector<float>* part = nullptr,
-                        double tolerance = 0.01, double thickest = 0.0);
+                        double tolerance = 0.01, double thickest = 0.0,
+                        const std::vector<unsigned char>* classes = nullptr);
 
 // A lathe setup's turned stock (mitcad#1869): the `stock` of its
 // `cam_simulate` (`{z, inner, outer}`: per node along the work Z the ring
@@ -181,6 +221,10 @@ int frameAt(const std::vector<int>& places, int index);
 // "CAM stock: Setup 1, 55 x 41 nodes, 60 snapshots": the log line when
 // Simulate reads the stock.
 QString stockLog(const QString& setup, const StockGrid& grid, int snapshots);
+
+// "CAM stock compare: Setup 1: leftover 0, tolerance 0.05, left 1.23,
+// gouge 0.3, over none, not judged 0 mm2, accuracy 0.065": for the log.
+QString compareLog(const QString& setup, const QJsonObject& compare);
 
 // "CAM remaining material: Setup 1: max 0.5, mean 0.12, gouge 0, beside 0,
 // 3 place(s)": the material left (`remaining` of the query) for the log.

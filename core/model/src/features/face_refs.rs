@@ -260,7 +260,10 @@ fn open_curves<K: Kernel>(
 
 /// The curves swept along `direction` both ways from the sketch plane into
 /// a surface body ([`Kernel::extrude_sheet`], faces
-/// `<feature>:side(<curve>)`), far enough to pass through `around`.
+/// `<feature>:side(<curve>)`), far enough to pass through `around`. Each
+/// chain is a part of its own (a shell or a face), which the kernel's split
+/// takes as a tool of its own: chains that cross each cut (GitHub
+/// mitcad/Mitcad#1554, mitcad#4456).
 fn curves_sheet<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     sketch: crate::ids::FeatureUid,

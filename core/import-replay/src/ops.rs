@@ -1836,7 +1836,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// A plane reference (`GeomRef`): origin plane, planar face, or a fixed
     /// plane from a construction plane's geometry.
-    pub(crate) fn plane_ref(&self, r: &Reference) -> Option<Value> {
+    pub fn plane_ref(&self, r: &Reference) -> Option<Value> {
         match r {
             Reference::ConstructionPlane(c) => match c.origin.clone().flatten().as_deref() {
                 Some(o @ ("XY" | "XZ" | "YZ")) => Some(json!(o.to_lowercase())),
@@ -1928,7 +1928,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // Where the history checks the item, a pattern or mirror that
         // repeats its fillets and chamfers comes after the guesses too: on
         // large bodies its roundings take tens of seconds, and the guesses
-        // often give the state first (mitcad#105).
+        // often give the state first (mitcad#105). One without them that
+        // gives the state only approximately is not taken before it has
+        // been tried ([`dressed_after`], mitcad#4274).
         if self.oracle.enabled {
             candidates.sort_by_key(|c| c.note.as_deref() == Some(DRESSED));
         }
@@ -2668,12 +2670,28 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 let distance = self
                     .value_of(get("distance"))
                     .ok_or("the distance was not decoded")?;
+                // The item's distinct face inputs (mitcad#4376).
+                let mut ids = Vec::new();
+                for r in &inputs {
+                    if let Reference::Face(fp) = r {
+                        let id = fp.f3d.as_ref().and_then(|f| f.object_id);
+                        if id.is_none() || !ids.contains(&id) {
+                            ids.push(id);
+                        }
+                    }
+                }
                 let mut by_body: Vec<(BodyUid, Vec<String>)> = Vec::new();
                 let mut found = 0;
                 for r in &inputs {
                     let Reference::Face(fp) = r else { continue };
                     found += 1;
-                    let (b, f) = self.face_input(fp).ok_or("a face was not found")?;
+                    let Some((b, f)) = self.face_input(fp) else {
+                        // A face the replay does not have: the faces the
+                        // history shows moved by the distance (mitcad#4376).
+                        let by_history = parameter_mm(get("distance"))
+                            .and_then(|d| self.offset_faces_by_history(ids.len(), d, &distance));
+                        return by_history.ok_or_else(|| "a face was not found".to_owned());
+                    };
                     match by_body.iter_mut().find(|(x, _)| *x == b) {
                         Some((_, faces)) => faces.push(f.to_string()),
                         None => by_body.push((b, vec![f.to_string()])),
@@ -3042,7 +3060,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Ok(vec![c])
             }
             // A copy of bodies in their own component is a move that
-            // copies and does not move. A cut and paste moves the bodies
+            // copies and does not move; of another component's, a derive
+            // where they are in the design. A cut and paste moves the bodies
             // into another component or keeps cached geometry where its
             // source went missing.
             "CopyPasteBodies" => self.paste_bodies(item, &other),
@@ -3284,7 +3303,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     }
 
     /// A copy or cut and paste of bodies. A copy that stays in its
-    /// component is a `move` that copies and does not move. A cut and paste
+    /// component is a `move` that copies and does not move; a copy of
+    /// another component's bodies is a `derive` of them
+    /// ([`Importer::copy_from_components`]). A cut and paste
     /// into another component is the Move to Component command with an
     /// existing destination (`cmd` instead of a feature `type`: the
     /// bodies and the features that made them go into the component the
@@ -3318,7 +3339,51 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .map(|r| self.body_of(r))
             .collect::<Option<_>>()
             .ok_or("a copied body was not found")?;
-        Ok(vec![copy_in_place(&bodies)])
+        if bodies
+            .iter()
+            .all(|b| self.doc.body_component(*b) == Some(self.component))
+        {
+            return Ok(vec![copy_in_place(&bodies)]);
+        }
+        Ok(vec![self.copy_from_components(&bodies)?])
+    }
+
+    /// A copy and paste of bodies of other components into the component
+    /// the item is in (mitcad#4471): the copies are the destination's new
+    /// bodies where the bodies are in the design, so a `derive` of them,
+    /// each body of another component linked from its component's one
+    /// placement to the destination's (the copy stays where its body is
+    /// seen, not at the body's coordinates in its own component). A body
+    /// of the destination itself is copied in place, without a link.
+    fn copy_from_components(&self, bodies: &[BodyUid]) -> Result<Candidate, String> {
+        let assembly = self.doc.assembly();
+        let only_path = |c| match assembly.paths_to(c).as_slice() {
+            [path] => Ok(mitcad_model::features::OccurrencePath(path.clone()).to_string()),
+            _ => Err(
+                "a copy and paste between components needs each component placed once".to_owned(),
+            ),
+        };
+        let into = only_path(self.component)?;
+        let mut links = Map::new();
+        for body in bodies {
+            let component = self
+                .doc
+                .body_component(*body)
+                .ok_or("a copied body is in no component")?;
+            if component == self.component {
+                continue;
+            }
+            links.insert(
+                body.to_string(),
+                json!({"source": only_path(component)?, "target": into}),
+            );
+        }
+        let mut c = Candidate::new(json!({"type": "derive",
+            "bodies": bodies.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "links": links}))
+        .with_note("bodies of another component copied where they are in the design");
+        c.input_provenance = InputProvenance::Read;
+        Ok(c)
     }
 
     /// The stored bodies (`blob#record`) of the bodies a cut and paste
@@ -3788,10 +3853,30 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .ok_or("its hole type was not decoded")?;
         let mut def = self.hole_def(d, &body, &face, &points, kind)?;
         let on_face = !inferred_face && on_plane.is_none();
+        let face_placed = on_plane.is_none();
         let plane_placed = on_plane.is_some();
         if let Some(plane) = on_plane {
             def["placement"] = json!({"type": "plane", "plane": plane, "points": points});
         }
+        // A hole on a face of another component's body (mitcad#4300): the
+        // item's operation changes the bodies of its own component, the
+        // other components' are changed by its parts there (items of their
+        // own, mitcad#169). Named only by its face, the hole went into the
+        // face's component and cut that body too (a block of another
+        // component 50.3 mm³, where the file's item takes 0.41 mm³ off its
+        // own component's plate with its drill point); a feature of the
+        // item's component cannot name that body. First: the holes on a
+        // construction plane of the item's component on that face, linked
+        // through the placement of the face's component (as a construction
+        // plane on another component's face, mitcad#196), on the item's
+        // own component's bodies.
+        // (Also for a face found through the hole's point: the hole lies on
+        // it whether or not the file names it.)
+        let linked = if face_placed && def.get("participants").is_none() {
+            self.hole_on_linked_plane(&def, &body, &face, &points)
+        } else {
+            None
+        };
         let mut defs = Vec::new();
         // One hole at its distances from two edges of its face (the file's
         // dimensions, mitcad#719): first, as the point the file keeps with
@@ -3855,13 +3940,25 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 })
                 .collect();
         }
+        // The holes on the linked plane first, through all first where the
+        // file's depth is a lead (as above).
+        let mut planned: Vec<(Value, bool, Option<&Value>)> = Vec::new();
+        if let Some((plane, hole)) = &linked {
+            if through_all_lead(d) && hole["extent"]["type"] == "distance" {
+                let mut all = hole.clone();
+                all["extent"] = json!({"type": "through_all"});
+                planned.push((all, true, Some(plane)));
+            }
+            planned.push((hole.clone(), false, Some(plane)));
+        }
+        planned.extend(defs.into_iter().map(|(def, guess)| (def, guess, None)));
         let mut out = Vec::new();
-        for (def, guess) in defs {
+        for (def, guess, plane) in planned {
             out.extend(
                 self.hole_variants(d, vec![def], true)?
                     .into_iter()
                     .map(|(defs, note)| Candidate {
-                        core: CandidateCore::of(defs),
+                        core: CandidateCore::of(plane.into_iter().cloned().chain(defs).collect()),
                         note,
                         guess,
                         predicted: None,
@@ -4174,6 +4271,108 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .filter(|g| g.geometry_type.as_deref() == Some("Plane"))?;
         Some(json!({"type": "plane",
                     "plane": {"origin": mm3(g.origin?), "normal": geom::unit(g.normal?)?}}))
+    }
+
+    /// A hole of the item's component placed on `face` of `body`, another
+    /// component's (mitcad#4300): a construction plane on that face, linked
+    /// through the placement of the face's component, and the hole `def` at
+    /// `points` on that plane (`"$0"`), against its normal (into the face's
+    /// body, as on the face), on the bodies of the item's own component.
+    /// `None` where the body is the item's component's, the item's
+    /// component has no bodies or the face cannot be linked.
+    fn hole_on_linked_plane(
+        &self,
+        def: &Value,
+        body: &str,
+        face: &str,
+        points: &[[f64; 3]],
+    ) -> Option<(Value, Value)> {
+        let own = self.own_bodies_beside(body)?;
+        let uid: BodyUid = body.parse().ok()?;
+        let name: FaceName = face.parse().ok()?;
+        let faces = mitcad_import_base::planes::body_planar_faces(self.doc, uid);
+        let on = faces.iter().find(|(f, _)| *f == name).map(|(_, p)| *p)?;
+        let mut plane = json!({"type": "construction_plane",
+            "definition": {"type": "offset", "plane": {"body": body, "face": face},
+                           "distance": 0.0}});
+        // The face where each placement of its component puts it in the
+        // item's component (the placements at the marker, by which the
+        // model moves linked geometry).
+        let target = self.sketch_target()?;
+        let into = mitcad_model::assembly::inverse(&self.doc.path_transform(&target));
+        let join = |path: &[mitcad_model::OccurrenceUid]| {
+            path.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        let placed: Vec<(String, Plane, mitcad_model::Transform)> = self
+            .doc
+            .instances()
+            .into_iter()
+            .filter(|i| i.body == uid)
+            .map(|i| {
+                let t = into.after(&i.transform);
+                let plane = Plane {
+                    origin: t.apply_point(on.origin),
+                    normal: t.apply_vector(on.normal),
+                };
+                (join(&i.path), plane, t)
+            })
+            .collect();
+        // Each point on the face itself where the placement puts it (not
+        // only in its plane: the copies of a block side by side share it).
+        let through = |t: &mitcad_model::Transform| {
+            let back = mitcad_model::assembly::inverse(t);
+            points
+                .iter()
+                .all(|q| self.through_face(uid, &name, back.apply_point(*q)))
+        };
+        // The link of the placement that puts the face through the file's
+        // points; else (the component was moved after the item, and the
+        // file's hole stayed where it was made, which a link would not do)
+        // a plane fixed through them, square to the face as it lies there.
+        let linked = self
+            .plane_link_options(self.component, &plane)
+            .into_iter()
+            .find(|links| {
+                links.values().any(|l| {
+                    let source = l["source"].as_str().unwrap_or_default();
+                    placed
+                        .iter()
+                        .any(|(path, _, t)| path == source && through(t))
+                })
+            });
+        match linked {
+            Some(links) => plane["links"] = Value::Object(links),
+            None => {
+                let (_, p, _) = placed.first()?;
+                let f = mitcad_model::features::SketchPlane::face_frame(*points.first()?, p.normal);
+                plane = json!({"type": "construction_plane", "definition": {"type": "fixed",
+                    "origin": f.origin, "x_axis": f.x_axis, "y_axis": f.y_axis}});
+            }
+        }
+        let mut hole = def.clone();
+        hole["placement"] = json!({"type": "plane", "plane": "$0", "points": points});
+        hole["participants"] = json!(own);
+        Some((plane, hole))
+    }
+
+    /// The bodies of the item's own component when `body` (a hole's
+    /// placement body) is another component's (mitcad#4300); `None` where
+    /// it is the item's own or the item's component has no bodies.
+    fn own_bodies_beside(&self, body: &str) -> Option<Vec<String>> {
+        let placed = self.doc.body_component(body.parse::<BodyUid>().ok()?)?;
+        if placed == self.component {
+            return None;
+        }
+        let own: Vec<String> = self
+            .current_bodies()
+            .into_iter()
+            .filter(|(b, _)| self.doc.body_component(*b) == Some(self.component))
+            .map(|(b, _)| b.to_string())
+            .collect();
+        (!own.is_empty()).then_some(own)
     }
 
     /// A hole definition of the item's sizes at points of a face.
@@ -5419,12 +5618,33 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
-    /// A replace face (P5). A dump does not name the faces replaced
-    /// (`sourceFaces` is read when a dump has it):
-    /// the history gives them, the faces of the body a next state changed
+    /// The faces a replace face names to replace, all of one body.
+    fn replaced_faces(&self, sources: &[Reference]) -> Result<(BodyUid, Vec<String>), String> {
+        let mut body = None;
+        let mut faces = Vec::new();
+        for r in sources {
+            let Reference::Face(fp) = r else { continue };
+            let (b, f) = self.face_input(fp).ok_or("a face was not found")?;
+            if body.is_some_and(|x| x != b) {
+                return Err("faces of several bodies".to_owned());
+            }
+            body = Some(b);
+            if !faces.contains(&f.to_string()) {
+                faces.push(f.to_string());
+            }
+        }
+        let body = body.ok_or("its faces were not decoded")?;
+        Ok((body, faces))
+    }
+
+    /// A replace face (P5). The stream decoder names the faces replaced
+    /// and the tangent chain (`sourceFaces`, `isTangentChain`, mitcad#4376);
+    /// a dump does not name them, and where the replay has no face of
+    /// those named, the history gives them: the faces of the body a next state changed
     /// that it no longer has. They are listed in full without the tangent
     /// chain, since MitCad's chain also takes faces tangent to them that
-    /// stay (a slot's sides at its round end).
+    /// stay (a slot's sides at its round end). The file's tangent chain on
+    /// is `carry_tangent` (mitcad#4429): its faces move with those replaced.
     fn replace_face(&mut self, d: &Map<String, Value>) -> Result<Vec<Candidate>, String> {
         let get = |k: &str| d.get(k);
         let targets = references(get("targetFaces"));
@@ -5432,28 +5652,42 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             return Err("its target was not decoded".to_owned());
         }
         let target = self.replace_target(&targets)?;
-        let chain = get("isTangentChain")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let decoded_chain = get("isTangentChain").and_then(Value::as_bool);
+        let chain = decoded_chain.unwrap_or(true);
         let mut sources = references(get("sourceFaces"));
         sources.extend(references(get("inputFaces")));
+        let mut read = None;
         if !sources.is_empty() {
-            let mut body = None;
-            let mut faces = Vec::new();
-            for r in &sources {
-                let Reference::Face(fp) = r else { continue };
-                let (b, f) = self.face_input(fp).ok_or("a face was not found")?;
-                if body.is_some_and(|x| x != b) {
-                    return Err("faces of several bodies".to_owned());
+            match self.replaced_faces(&sources) {
+                Ok((body, faces)) => {
+                    let mut def = json!({"type": "replace_face", "body": body.to_string(),
+                                         "faces": faces, "target": target, "tangent_chain": chain});
+                    // The file's tangent chain carries the faces tangent to
+                    // those replaced along with them (a block's rounds
+                    // raised with its top, the sides beside them extended),
+                    // where MitCad's own chain replaces them by the target
+                    // (mitcad#4429).
+                    if decoded_chain == Some(true) {
+                        def["carry_tangent"] = json!(true);
+                    }
+                    let mut c = Candidate::new(def);
+                    // The faces, the replacement and the tangent chain the
+                    // file stores (mitcad#4376): read.
+                    if decoded_chain.is_some() {
+                        c.input_provenance = crate::InputProvenance::Read;
+                    }
+                    if !self.oracle.enabled {
+                        return Ok(vec![c]);
+                    }
+                    // Tried first; the history's faces after it, where the
+                    // file's faces fail.
+                    read = Some(c);
                 }
-                body = Some(b);
-                faces.push(f.to_string());
+                // A face the replay does not have: the history finds the
+                // faces replaced, as for a dump that does not name them.
+                Err(e) if !self.oracle.enabled => return Err(e),
+                Err(_) => {}
             }
-            let body = body.ok_or("its faces were not decoded")?;
-            return Ok(vec![Candidate::new(
-                json!({"type": "replace_face", "body": body.to_string(), "faces": faces,
-                       "target": target, "tangent_chain": chain}),
-            )]);
         }
         if !self.oracle.enabled {
             return Err("its source faces were not decoded (no history to find them)".to_owned());
@@ -5472,7 +5706,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 )
             })
             .collect();
-        let mut candidates: Vec<Candidate> = Vec::new();
+        let mut candidates: Vec<Candidate> = read.into_iter().collect();
         let mut last_error = None;
         for q in self.lookahead(3) {
             let kernel = self.doc.kernel();
@@ -5877,6 +6111,35 @@ fn brings_bodies(object_type: Option<&str>) -> bool {
 /// and in order.
 /// The note of a pattern or mirror that repeats its fillets and chamfers.
 pub(crate) const DRESSED: &str = "its fillets and chamfers repeated on the copies";
+
+/// Whether a pattern's or mirror's candidate repeats the fillets and
+/// chamfers among its objects on the copies ([`DRESSED`]).
+pub(crate) fn repeats_dressups(c: &Candidate) -> bool {
+    c.note.as_deref() == Some(DRESSED)
+}
+
+/// Whether a pattern or mirror that does not repeat its objects' fillets and
+/// chamfers has a candidate after it (`later`) of the same kind that does
+/// (mitcad#4274). Where the history checks the item, the one that repeats
+/// them is tried last ([`Importer::translate_op`]); a result without them
+/// that matched its state only approximately then looks for it before it
+/// is taken: a few small roundings missing on the copies change a large
+/// body by less than the history's tolerance (twelve 2 mm roundings of
+/// 3 mm edges, 7e-5 of the volume), and are missed in every later state.
+pub(crate) fn dressed_after(c: &Candidate, later: &[Candidate]) -> bool {
+    let kind = |c: &Candidate| c.defs.last().map(|d| d["type"].clone());
+    let copies = kind(c).is_some_and(|t| {
+        matches!(
+            t.as_str(),
+            Some("circular_pattern" | "rectangular_pattern" | "path_pattern" | "mirror")
+        )
+    });
+    copies
+        && !repeats_dressups(c)
+        && later
+            .iter()
+            .any(|l| repeats_dressups(l) && kind(l) == kind(c))
+}
 
 /// The note of a pattern that repeats the features of a pattern among its
 /// objects once at each copy (mitcad#2529, [`Importer::seed_variants`]).
@@ -7649,5 +7912,44 @@ mod decoded_pattern_rank_tests {
             "objects": {"features": ["F16"], "type": "features"}}))];
         predicted_as_guessed(&mut reordered, &guesses);
         assert_eq!(reordered[0].predicted, Some(255.92));
+    }
+}
+
+#[cfg(test)]
+mod dressed_after_tests {
+    //! A pattern taken without its objects' fillets on the copies looks for
+    //! the one that repeats them when it matched only approximately
+    //! (mitcad#4274).
+    use super::*;
+
+    fn circular(features: &[&str], dressed: bool) -> Candidate {
+        let def = json!({"type": "circular_pattern",
+                         "objects": {"type": "features", "features": features},
+                         "axis": "z", "quantity": 4, "angle": "360 deg"});
+        dressed_note(def, dressed, InputProvenance::Read)
+    }
+
+    #[test]
+    fn an_undressed_pattern_seeks_the_dressed_one_after_it() {
+        // The reported design's pattern: its decoded objects without the
+        // rounding first, with it last.
+        let plain = circular(&["F40"], false);
+        let dressed = circular(&["F40", "F41"], true);
+        let later = [dressed.clone()];
+        assert!(dressed_after(&plain, &later));
+        // The dressed one itself, and one with nothing after it, do not.
+        assert!(!dressed_after(&dressed, &[]));
+        assert!(!dressed_after(&plain, &[]));
+        // Another kind's dressed candidate is not its own.
+        let mirror = dressed_note(
+            json!({"type": "mirror", "objects": {"type": "features", "features": ["F40", "F41"]},
+                   "plane": "xy"}),
+            true,
+            InputProvenance::Read,
+        );
+        assert!(!dressed_after(&plain, &[mirror]));
+        // Nor a rounding: it seeks closer definitions on its own terms.
+        let fillet = Candidate::new(json!({"type": "fillet", "edges": [], "radius": "2 mm"}));
+        assert!(!dressed_after(&fillet, &later));
     }
 }

@@ -744,3 +744,110 @@ fn a_rapid_that_cuts_only_when_its_operation_runs_alone_is_found() {
     );
     assert_eq!(kinds(&raw), ["rapid"], "{}", raw["problems"]);
 }
+
+/// The `compare` of a playback answer at a place (S6).
+fn compared(
+    doc: &Document<MockKernel>,
+    session: Option<u64>,
+    done: usize,
+    compare: Value,
+) -> Value {
+    let mut q = json!({"query": "cam_playback", "setup": 1, "max_nodes": 20000,
+                       "at": {"done": done}, "compare": compare});
+    if let Some(s) = session {
+        q["session"] = json!(s);
+    }
+    query(doc, q)
+}
+
+#[test]
+fn the_stock_is_compared_with_the_part_anywhere_as_changes() {
+    // The box's top is 1 under the stock's; Facing 2 goes 1.5 into it.
+    let doc = part();
+    let first = compared(&doc, None, 0, json!({}));
+    let session = first["session"].as_u64().unwrap();
+    assert_eq!(first["leftover"], json!({"value": 0.0, "agreed": true}));
+    let c = &first["compare"];
+    assert_eq!(c["part"], json!(true));
+    assert_eq!(c["leftover"], json!(0.0));
+    assert_eq!(c["tolerance"], json!(0.05));
+    // Before the cut: 1 left over the top, nothing gouged.
+    let report = &c["report"];
+    assert!(report["worst_gouge"].is_null());
+    let left = report["worst_left"]["value"].as_f64().unwrap();
+    assert!(left >= 1.0 - 1e-9, "{report}");
+    let mut shown = expand(&runs(&c["classes"]));
+    // Forwards and back: the changes applied give what a new answer gives
+    // whole.
+    let total = first["moves"].as_u64().unwrap() as usize;
+    for done in [total / 3, total, 2, total] {
+        let step = compared(&doc, Some(session), done, json!({}));
+        apply(&mut shown, &runs(&step["compare"]["runs"]));
+        let whole = compared(&doc, None, done, json!({}));
+        assert_eq!(
+            shown,
+            expand(&runs(&whole["compare"]["classes"])),
+            "at {done}"
+        );
+        shown = expand(&runs(&whole["compare"]["classes"]));
+    }
+    // At the end: the top gouged 1.5 deep (Gouge = 4).
+    let end = compared(&doc, Some(session), total, json!({}));
+    let gouge = &end["compare"]["report"]["worst_gouge"];
+    assert!(
+        (gouge["value"].as_f64().unwrap() - 1.5).abs() < 1e-6,
+        "{gouge}"
+    );
+    assert!(shown.contains(&4));
+    // Another leftover: classes whole again; 1.0 expected at the start is
+    // within over the top.
+    let start = compared(&doc, Some(session), 0, json!({"leftover": 1.0}));
+    assert!(start["compare"]["classes"].is_array());
+    let area = &start["compare"]["report"]["area"];
+    assert!(
+        area["within"].as_f64().unwrap() >= 40.0 * 30.0 - 1e-6,
+        "{area}"
+    );
+    // Stock to Model at a point 0.4 over the box's top, between nodes.
+    let top = first["grid"]["top"].as_f64().unwrap() - 1.0;
+    let origin = first["grid"]["origin"].as_array().unwrap();
+    let (x, y) = (
+        origin[0].as_f64().unwrap() + 2.0 + 17.3,
+        origin[1].as_f64().unwrap() + 2.0 + 11.7,
+    );
+    let probe = compared(&doc, Some(session), 0, json!({"point": [x, y, top + 0.4]}));
+    let s2m = &probe["compare"]["stock_to_model"];
+    assert!(
+        (s2m["distance"].as_f64().unwrap() - 0.4).abs() < 1e-6,
+        "{s2m}"
+    );
+    assert_eq!(s2m["judged"], json!(true));
+}
+
+#[test]
+fn the_leftover_is_the_operations_stock_to_leave_when_they_agree() {
+    // Facing's Stock to Leave is all round.
+    let mut doc = part();
+    let leftover =
+        |doc: &Document<MockKernel>| compared(doc, None, 0, json!({}))["leftover"].clone();
+    let ops: Vec<u64> = compared(&doc, None, 0, json!({}))["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_u64().unwrap())
+        .collect();
+    for &op in &ops {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": op,
+                   "changes": {"stock_to_leave": 0.3}}),
+        );
+    }
+    assert_eq!(leftover(&doc), json!({"value": 0.3, "agreed": true}));
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": ops[1],
+               "changes": {"stock_to_leave": 0.1}}),
+    );
+    assert_eq!(leftover(&doc), json!({"value": 0.0, "agreed": false}));
+}

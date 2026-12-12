@@ -1558,7 +1558,9 @@ fn body_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                                    "material_expr": attributes.material_expr,
                                    "visible_when": attributes.visible_when,
                                    "face_appearance_exprs": attributes.face_appearance_exprs,
-                                   "transparent": attributes.transparent});
+                                   "transparent": attributes.transparent,
+                                   // A grain direction (mitcad#4366).
+                                   "grain": attributes.grain.map(|grain| grain.0)});
                 (uid, name, value)
             })
             .collect()

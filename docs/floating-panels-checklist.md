@@ -33,7 +33,9 @@ MitCad version. A visible run needs the owner's yes on that machine.
   - `Dock state saved: …` at quit: each floating panel's frame and its
     screen (`browserDock floating 1920,47 640x977 on <screen>`);
   - `Dock state restored: …` at the next start: the same, or
-    `browserDock docked: screen gone`.
+    `browserDock docked: screen gone` (its screen not connected), or
+    `browserDock docked: off its screen at x,y wxh` (its screen connected,
+    the kept frame not within its free area).
 
 ## Tiling on the second monitor
 
@@ -130,7 +132,8 @@ with their design`, `Floating panels covered by the active design's: …`.
       its title row shows the design's color dot beside its name; the
       dot's color is the one on the design's tab. Two designs open as tabs
       have two colors; Tab Color in a tab's menu changes the dot on the
-      tab and on its floating panels at once.
+      tab and on its floating panels at once. Save As under a new name
+      renames the panels' titles at once, as the tab (mitcad#4330).
 - [ ] With two designs as tabs, each with its floating panels on the
       second monitor: switching tabs shows the chosen design's panels at
       their places and hides the other's; the system's tiling of the
@@ -161,6 +164,19 @@ with their design`, `Floating panels covered by the active design's: …`.
       disconnect it, start: only the panels on that monitor are docked
       (`<panel> docked: screen gone`); a panel captured on the first
       monitor stays floating.
+- [ ] The default layout with a floating panel near a top bar on the
+      second monitor (mitcad#4334, GitHub mitcad/Mitcad#1495; Linux:
+      GNOME on Wayland, MitCad on XWayland): the design window full screen
+      on one monitor; the Browser, the Command panel and the Timeline
+      floated onto the other monitor, the one with the top bar, the
+      Browser's title bar just below the top bar. Capture…, Set as
+      Default, close the design, File › New Design; then Apply on the
+      Preferences page, and Window › New Window. Each time every panel
+      shows once at its captured place (or where the system put it below
+      the top bar) and stays there: the log has one `Floating panel
+      <panel>: a window of the system's own` per panel and no run of
+      `Window layout:` lines with the Browser at other places in turn, and
+      the desktop stays responsive.
 
 ## Writing the results
 

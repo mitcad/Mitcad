@@ -267,6 +267,10 @@ fn spec_value(spec: &MountSpec, options: &[String]) -> Value {
     if spec.systems.is_some() {
         value["systems"] = json!(spec.system_names());
     }
+    // A hole's diameter (mitcad#4345).
+    if let Some(diameter) = spec.diameter_mm() {
+        value["diameter"] = json!(diameter);
+    }
     if !options.is_empty() {
         value["system_options"] = json!(options);
     }
@@ -420,6 +424,22 @@ fn entry_of(
             }
         }
     }
+    // A hole's diameter (mitcad#4345).
+    if let Some(diameter) = entry.get("diameter").filter(|v| !v.is_null()) {
+        match quantity(diameter, Kind::Length) {
+            Ok(d) if d > 0.0 && d.is_finite() => spec.diameter = Some(MountValue::Number(d)),
+            Ok(d) => {
+                out.error(format!(
+                    "{label}: mount frame {name}: diameter is {d} mm; it must be above 0"
+                ));
+                ok = false;
+            }
+            Err(e) => {
+                out.error(format!("{label}: mount frame {name}: diameter {e}"));
+                ok = false;
+            }
+        }
+    }
     // A grid's system and a foot's systems, names (mitcad#3997).
     if let Some(system) = entry.get("system").filter(|v| !v.is_null()) {
         match system.as_str() {
@@ -521,6 +541,16 @@ fn same(a: &MountSpec, b: &MountSpec) -> bool {
         && height
         && system
         && same_systems(&a.system_names(), &b.system_names())
+        && same_diameter(a, b)
+}
+
+/// Whether two mounts give the same hole diameter (mitcad#4345), or none.
+fn same_diameter(a: &MountSpec, b: &MountSpec) -> bool {
+    match (a.diameter_mm(), b.diameter_mm()) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-6,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 fn describe(spec: &MountSpec) -> String {
@@ -542,6 +572,10 @@ fn describe(spec: &MountSpec) -> String {
     }
     if !spec.system_names().is_empty() {
         text.push_str(&format!(", systems {}", spec.system_names().join(", ")));
+    }
+    // A hole's diameter (mitcad#4345).
+    if let Some(diameter) = spec.diameter_mm() {
+        text.push_str(&format!(", diameter {diameter} mm"));
     }
     text
 }

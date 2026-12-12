@@ -19,7 +19,11 @@
 // circle, only with the switch on; a sketch point there wins; parallel
 // lines meet nowhere. A line tool's end snapped onto a sketch line with a
 // level or plumb direction near (mitcad#2771): moved to where the
-// direction crosses the line's segment.
+// direction crosses the line's segment. Level and plumb with acquired
+// points (mitcad#4282): onto a point's horizontal and vertical guides, to
+// where two points' guides cross and where a guide crosses a curve, only
+// with the switch on and points acquired; the sketch's own points,
+// midpoints and curves win ties.
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
 
@@ -1074,6 +1078,134 @@ void projectedPointSnapTests() {
   CHECK(s.projected && !s.sharesPoint());
 }
 
+// Level and plumb with acquired points (mitcad#4282): free points p1 at
+// (10, 10) and p2 at (40, 30); a vertical line c3 from (60, 0) to (60, 50)
+// that p1's level guide crosses at (60, 10); a level line c8 from (0, 40)
+// to (20, 40) whose middle p1's plumb guide passes; a point p9 at (10, 70)
+// on p1's plumb guide; a level line c10 from (70, 30) to (90, 30) along
+// p2's level guide; a point p13 at (90, 90).
+void alignmentSnapTests() {
+  SketchModel model;
+  addPoint(model, "p1", V2{10.0, 10.0});
+  addPoint(model, "p2", V2{40.0, 30.0});
+  addPoint(model, "p4", V2{60.0, 0.0});
+  addPoint(model, "p5", V2{60.0, 50.0});
+  addCurve(model, "c3", "line", Curve2::line(V2{60.0, 0.0}, V2{60.0, 50.0}), "p4", "p5", "");
+  addPoint(model, "p6", V2{0.0, 40.0});
+  addPoint(model, "p7", V2{20.0, 40.0});
+  addCurve(model, "c8", "line", Curve2::line(V2{0.0, 40.0}, V2{20.0, 40.0}), "p6", "p7", "");
+  addPoint(model, "p9", V2{10.0, 70.0});
+  addPoint(model, "p11", V2{70.0, 30.0});
+  addPoint(model, "p12", V2{90.0, 30.0});
+  addCurve(model, "c10", "line", Curve2::line(V2{70.0, 30.0}, V2{90.0, 30.0}), "p11", "p12", "");
+  addPoint(model, "p13", V2{90.0, 90.0});
+  SnapSettings settings;
+  settings.model = &model;
+  settings.toScreen = screenOf;
+  settings.grid = false;
+  settings.alignment = true;
+
+  // Nothing acquired: no guide 3 pixels off p1's plumb line.
+  CHECK(snapAt(settings, V2{10.3, 25.0}).kind == Snap::Kind::None);
+  // p1 acquired: onto its plumb guide, and onto its level one.
+  settings.alignPoints = QStringList{QStringLiteral("p1")};
+  Snap s = snapAt(settings, V2{10.3, 25.0});
+  CHECK(s.kind == Snap::Kind::Aligned && s.plumb == QStringLiteral("p1") && s.level.isEmpty());
+  CHECK(s.aligned() && s.onGeometry() && !s.alongCurve() && !s.onExtension());
+  CHECK(sameAt(s.at, V2{10.0, 25.0}));
+  CHECK(s.describe() == QStringLiteral("plumb with p1"));
+  CHECK(snapPlaces(model, s) == QStringList{QStringLiteral("alignment")});
+  auto guides = alignmentGuides(model, s);
+  CHECK(guides.size() == 1);
+  if (guides.size() == 1) {
+    CHECK(sameAt(guides[0].first, V2{10.0, 10.0}) && sameAt(guides[0].second, V2{10.0, 25.0}));
+  }
+  CHECK(extensionGuides(model, s).empty());
+  s = snapAt(settings, V2{25.0, 9.6});
+  CHECK(s.kind == Snap::Kind::Aligned && s.level == QStringLiteral("p1") && s.plumb.isEmpty());
+  CHECK(sameAt(s.at, V2{25.0, 10.0}));
+  CHECK(s.describe() == QStringLiteral("level with p1"));
+  // The curves' tolerance (6 pixels): 5.5 pixels on, 6.5 off.
+  CHECK(snapAt(settings, V2{10.55, 25.0}).plumb == QStringLiteral("p1"));
+  CHECK(snapAt(settings, V2{10.65, 25.0}).kind == Snap::Kind::None);
+  // Along the guide the point keeps to the grid while it is on.
+  settings.grid = true;
+  settings.gridStep = 5.0;
+  s = snapAt(settings, V2{10.3, 23.1});
+  CHECK(s.kind == Snap::Kind::Aligned && sameAt(s.at, V2{10.0, 25.0}));
+  settings.grid = false;
+
+  // The switch off: an acquired point gives no guide.
+  settings.alignment = false;
+  CHECK(snapAt(settings, V2{10.3, 25.0}).kind == Snap::Kind::None);
+  CHECK(snapAt(settings, V2{25.0, 9.6}).kind == Snap::Kind::None);
+  settings.alignment = true;
+  // A point the tool leaves out (its own) gives none either.
+  settings.skipPoints.insert(QStringLiteral("p1"));
+  CHECK(snapAt(settings, V2{10.3, 25.0}).kind == Snap::Kind::None);
+  settings.skipPoints.clear();
+
+  // Two acquired points: where p1's level guide crosses p2's plumb one,
+  // and p2's level guide p1's plumb one; both guides drawn.
+  settings.alignPoints = QStringList{QStringLiteral("p1"), QStringLiteral("p2")};
+  s = snapAt(settings, V2{40.3, 10.3});
+  CHECK(s.kind == Snap::Kind::Aligned && s.level == QStringLiteral("p1") && s.plumb == QStringLiteral("p2"));
+  CHECK(sameAt(s.at, V2{40.0, 10.0}));
+  CHECK(s.describe() == QStringLiteral("level with p1 and plumb with p2"));
+  guides = alignmentGuides(model, s);
+  CHECK(guides.size() == 2);
+  if (guides.size() == 2) {
+    CHECK(sameAt(guides[0].first, V2{10.0, 10.0}) && sameAt(guides[1].first, V2{40.0, 30.0}));
+    CHECK(sameAt(guides[0].second, V2{40.0, 10.0}) && sameAt(guides[1].second, V2{40.0, 10.0}));
+  }
+  s = snapAt(settings, V2{10.3, 30.2});
+  CHECK(s.kind == Snap::Kind::Aligned && s.level == QStringLiteral("p2") && s.plumb == QStringLiteral("p1"));
+  CHECK(sameAt(s.at, V2{10.0, 30.0}));
+  // Only p1 acquired: no crossing there, only p1's plumb guide.
+  settings.alignPoints = QStringList{QStringLiteral("p1")};
+  s = snapAt(settings, V2{40.3, 10.3});
+  CHECK(s.kind == Snap::Kind::Aligned && s.level == QStringLiteral("p1") && s.plumb.isEmpty());
+
+  // A guide across a curve near the cursor: on c3, level with p1, exactly.
+  s = snapAt(settings, V2{60.3, 10.3});
+  CHECK(s.kind == Snap::Kind::OnCurve && s.curve == QStringLiteral("c3") && s.level == QStringLiteral("p1"));
+  CHECK(s.at.y == 10.0 && sameAt(s.at, V2{60.0, 10.0}));
+  CHECK(s.describe() == QStringLiteral("on c3, level with p1"));
+  CHECK(snapPlaces(model, s) == (QStringList{QStringLiteral("curve"), QStringLiteral("alignment")}));
+  CHECK(alignmentGuides(model, s).size() == 1);
+  // No line tool's direction moves it off the guide (mitcad#2771).
+  CHECK(!alignedLineSnap(model, s, V2{50.0, 10.0}, V2{55.0, 10.0}, 1.0).has_value());
+
+  // The sketch's own snaps win: c8's middle on p1's plumb guide, the point
+  // p9 on it, the line c10 along p2's level guide.
+  s = snapAt(settings, V2{10.2, 40.2});
+  CHECK(s.kind == Snap::Kind::Midpoint && s.curve == QStringLiteral("c8") && !s.aligned());
+  s = snapAt(settings, V2{10.3, 70.2});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p9") && !s.aligned());
+  settings.alignPoints = QStringList{QStringLiteral("p2")};
+  s = snapAt(settings, V2{75.0, 30.3});
+  CHECK(s.kind == Snap::Kind::OnCurve && s.curve == QStringLiteral("c10") && !s.aligned());
+  // At the acquired point itself, the point.
+  s = snapAt(settings, V2{40.2, 30.2});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p2"));
+
+  // At most two points: a third is left out.
+  settings.alignPoints = QStringList{QStringLiteral("p1"), QStringLiteral("p2"), QStringLiteral("p13")};
+  CHECK(snapAt(settings, V2{90.3, 60.0}).kind == Snap::Kind::None);
+  settings.alignPoints = QStringList{QStringLiteral("p13")};
+  CHECK(snapAt(settings, V2{90.3, 60.0}).plumb == QStringLiteral("p13"));
+
+  // The origin by its pick, where the sketch has no point.
+  settings.alignPoints = QStringList{originPick()};
+  s = snapAt(settings, V2{0.3, 25.0});
+  CHECK(s.kind == Snap::Kind::Aligned && s.plumb == originPick() && sameAt(s.at, V2{0.0, 25.0}));
+  guides = alignmentGuides(model, s);
+  CHECK(guides.size() == 1 && sameAt(guides[0].first, V2{0.0, 0.0}));
+  // An id that is no point of the sketch gives nothing.
+  settings.alignPoints = QStringList{QStringLiteral("p99")};
+  CHECK(snapAt(settings, V2{0.3, 25.0}).kind == Snap::Kind::None);
+}
+
 int sketchSnapTests() {
   failures = 0;
   bodyTargetTests();
@@ -1085,6 +1217,7 @@ int sketchSnapTests() {
   snapPlaceTests();
   alignedLineSnapTests();
   projectedPointSnapTests();
+  alignmentSnapTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchSnapTests);

@@ -99,3 +99,6 @@ mod offset_coincident_3832_tests;
 // extrude each by itself and keep their references when reopened
 // (mitcad#3744).
 mod ellipse_contact_profiles_3744_tests;
+// Pieces of a ring picked on a face sketch stay in the ring when the face
+// gets shorter, never in the face's leftover (mitcad#4410).
+mod shorter_face_profiles_4410_tests;

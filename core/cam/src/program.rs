@@ -43,6 +43,12 @@ pub struct ProgramOp {
     #[serde(default)]
     pub coolant: Coolant,
     pub toolpath: Toolpath,
+    /// A pattern's copy written in a work offset of its own (PT1,
+    /// [`crate::pattern::ProgramCopy`]); none: in the program's, as its
+    /// moves are. Written only when there is one, so that the program of a
+    /// setup without patterns keeps its fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<crate::pattern::ProgramCopy>,
 }
 
 fn g54() -> u8 {
@@ -60,6 +66,13 @@ pub struct Program {
     /// and the end go here.
     pub safe_z: f64,
     pub operations: Vec<ProgramOp>,
+    /// Blocks of manual G-code (PT4, as a lathe program's,
+    /// [`crate::turning::ManualBlock`]): each written as it is before the
+    /// operation `at` (after the last at the operations' count), in their
+    /// order at one place. Written only when there are some, so that a
+    /// program without them keeps its fingerprint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual: Vec<crate::turning::ManualBlock>,
 }
 
 impl Program {
@@ -69,6 +82,7 @@ impl Program {
             work_offset: 1,
             safe_z,
             operations: Vec::new(),
+            manual: Vec::new(),
         }
     }
 
@@ -92,6 +106,15 @@ impl Program {
         }
         for op in &self.operations {
             op.tool.validate().map_err(CamError::new)?;
+            if let Some(copy) = &op.copy
+                && !((1..=6).contains(&copy.work_offset)
+                    && copy.shift.iter().all(|v| v.is_finite()))
+            {
+                return Err(CamError::new(format!(
+                    "{} must be written in one of G54 to G59.",
+                    op.name
+                )));
+            }
             if !(op.spindle_rpm.is_finite() && op.spindle_rpm >= 0.0) {
                 return Err(CamError::new(format!(
                     "The spindle speed of {} must be zero or more.",
@@ -130,6 +153,20 @@ impl Program {
                 return Err(CamError::new(format!(
                     "Tool {} is a different tool in {} than before; give it its own number.",
                     t.number, name
+                )));
+            }
+        }
+        for block in &self.manual {
+            if block.at > self.operations.len() {
+                return Err(CamError::new(format!(
+                    "The manual G-code {} is after the program's end.",
+                    block.name
+                )));
+            }
+            if block.lines.iter().all(|l| l.trim().is_empty()) {
+                return Err(CamError::new(format!(
+                    "The manual G-code {} has no code.",
+                    block.name
                 )));
             }
         }

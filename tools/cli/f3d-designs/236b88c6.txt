@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# A lamp shade, a round wall with a low boss outside and a shallow
+# pocket inside, patterned round it (9 items, mitcad#4251, the
+# nineteenth link of the fillet-chamfer chain). The fillet (#7) rounds
+# the boss's top and bottom and the pocket's ceiling and floor, narrow
+# faces that end in a point at both ends, with a radius wider than
+# them: each ball rests on the narrow face's far edge, and the wall cuts
+# the rounding at the narrow face's ends (the fillet's last try, after
+# the narrow faces continued fail: 18 s of the import's 22). Before, the
+# fillet fell back and the stored bodies replaced the replay. The
+# extrusion's profile (#4) is found by the change: its face references
+# are empty in the file's record (inferred). The pattern (#8) selects the
+# two extrusions and the fillet: its copies without the fillet come
+# within 3.1e-5 of the history's state, so the file's own selection is
+# tried after them and taken, within 8.9e-7 (read, mitcad#4434). The
+# final body is then 0.005 mm3 (5.7e-7) under the stored one: the
+# rounding 0.0005 mm3 under the file's at each of its three places, and
+# the file's own copies 0.0035 mm3 over its original (its three
+# roundings measure 0.0110, 0.0128 and 0.0117 mm3 for the same faces,
+# its copies of the extrusions 0.001 over theirs), which no exact copy
+# matches.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8
+inferred: #4
+time limit: 220
+volume tolerance: 1e-6

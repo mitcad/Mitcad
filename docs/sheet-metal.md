@@ -3727,7 +3727,10 @@ end inside material from the material beside it and removes no material
   reliefs use); the inputs are not modified.
 - **Where it is cut.** Every bend relief: a Flange's offset ends and the
   material beside a whole edge's end (`beside_ends`), a concave corner's
-  ends (`relieve_ends`, the span set in by the clearance), a Fold line's
+  ends (`relieve_ends`, the span set in by the relief's width as for the
+  other reliefs, the slit at the flange's end and the material between
+  it and the corner left flat, as the `.f3d` file's tear has it,
+  mitcad#4446; a Tear of no width sets the span in by the clearance), a Fold line's
   inside ends (the slit runs on through the moving side to its free
   boundary, as a Rectangular relief does), Face's Bend Edges beside a
   bend that ends inside the edge (and its cut back beside the bend by the
@@ -3776,6 +3779,24 @@ end inside material from the material beside it and removes no material
   outline of lines and of a loop with a curve), `drawing_flat_tests.rs`
   (a view's notch edges left out, other shapes' edges and wider notches
   kept), `flange_sizes_tests.rs`.
+
+### Trim Walls to Bend corners (mitcad#4385)
+
+A flange on several edges may leave a corner unmitred
+(`SheetCornerShape::TrimWallsToBend`, commands.md "Trim Walls to Bend
+corners"): in `corner_rules` both the wall and the bend of each edge get
+the other edge's `tangent_keep` (the plane through the other bend's
+tangent line, square to the panel), so each ends where it reaches that
+plane; nothing is mitred, the corner is not opened for the rules' corner
+relief (`mitred` leaves it out of `opened`) and the corner gap is not
+used. It needs a corner that Trim to Bend could open (`opens`) and one
+step (a later step refuses it, as a Diagonal corner). The `.f3d` import
+gives it to a flange on several edges without the miter option whose
+rule trims the corner to the bend; its round corner relief is Trim to
+Bend with the Corner Relief feature's round disc centred at `C`, its tear
+corner Diagonal (core/import/docs/f3d-sheet-metal.md). Tests:
+`cli.sheet_flange_trim_walls` and the reference designs
+`cli.f3d_sheet_corner_round`, `_tear`, `_nomiter`.
 
 ## Kernel seam
 
@@ -4067,7 +4088,11 @@ corners, bends, folds and cuts reaching a bend; each falls back with its
 reason. Since mitcad#242: faces joined in a panel's plane, `.f3d` hems,
 side-tangent flanges and widths, straight `.ipt` cuts (through bends as
 overlays), and sheets kept through ordinary features by the sheet-domain
-adapter (see its [notes](#implementation-notes-mitcad242)).
+adapter (see its [notes](#implementation-notes-mitcad242)). Since
+mitcad#4378: `.f3d` flanges at the Adjacent position (the flange's `edge`
+position), per-edge
+widths, wall-end offsets, flanges up to an object, and a hem's form
+checked against its parameters.
 
 `.ipt` edges by their names (mitcad#242): the edges flanges, corner rounds
 and chamfers and bends select are read from the file's topological names

@@ -134,4 +134,9 @@ bool viewEglTestFailure();
 QString startAgainWithGraphicsFallback(std::vector<std::string> arguments, const GraphicsFallback& fallback,
                                        const QString& note, int restarts, const QStringList& tried);
 
+// The EGL vendor of Qt's display ("NVIDIA", "Mesa Project"), read from
+// Qt's shared context; empty where Qt does not draw through EGL (GLX) or
+// has no shared context. For keepsDocumentWindows (mitcad#4344).
+QString qtEglVendor();
+
 } // namespace mitcad

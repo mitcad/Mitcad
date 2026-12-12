@@ -301,6 +301,28 @@ bool EdgeContinuations::across_fading_crease(int e, int o, const TopoDS_Vertex& 
   if (fe.size() != 2 || fo.size() != 2) {
     return false;
   }
+  // The edges run on into each other as one rounding only where the faces
+  // of each meet at the vertex at no less than a quarter of the angle the
+  // other's faces meet at there (mitcad#4353). A crease nearly flat beside
+  // the edge (a block's underside meeting a bottom at 2 degrees, at the end
+  // of an earlier rounding that rolled on past its end, the edge's faces at
+  // about 90 degrees) would carry a rounding of the same size a few tenths
+  // of a millimetre wide; the file's chain stops at the turn there. Both
+  // ways: the chains are grown from any of their edges (the tangent chain
+  // query), so the rule must not let the flat crease take the edge on
+  // either. (mitcad#1435's edges, the bottom's with two roundings that
+  // meet along the crease, meet at the same angle.)
+  const auto angle_at_vertex = [&](int edge, const std::vector<int>& faces) {
+    const TopoDS_Edge& along = m_body.edge(edge);
+    // (Relative parameter 0 at its forward vertex.)
+    const double at = TopExp::FirstVertex(along).IsSame(vertex) ? 0.0 : 1.0;
+    return normal_angle(along, m_body.face(faces[0]), m_body.face(faces[1]), at);
+  };
+  const double angle_e = angle_at_vertex(e, fe);
+  const double angle_o = angle_at_vertex(o, fo);
+  if (std::min(angle_e, angle_o) < 0.25 * std::max(angle_e, angle_o)) {
+    return false;
+  }
   // The face both lie on (one only) and each one's other face.
   int shared = -1;
   for (const int f : fe) {

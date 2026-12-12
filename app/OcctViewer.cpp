@@ -59,6 +59,7 @@
 #include "view/TexturedBody.hpp"
 #include "view/ViewPaintLayer.hpp"
 #include "view/ViewViewport.hpp"
+#include "view/ViewportSamples.hpp"
 #include "view/MeasurementWire.hpp"
 #include "sketch/PointMarkers.hpp"
 #ifdef __APPLE__
@@ -447,6 +448,19 @@ bool diagNoViewGl() {
 }
 bool diagGlFinish() {
   static const bool on = present::diagSwitch("GL_FINISH");
+  return on;
+}
+// MITCAD_DIAG_NO_REDRAW: OCCT attaches and follows the view's size, but
+// never draws (handleViewRedraw); MITCAD_DIAG_NO_FBO_RESIZE: OCCT keeps the
+// size it attached at, so it never makes its framebuffers again for a new
+// size (paintView); MITCAD_DIAG_NO_CAM_LAYER: the CAM work zeros' layer is
+// not an immediate one (mitcad#2874).
+bool diagNoRedraw() {
+  static const bool on = present::diagSwitch("NO_REDRAW");
+  return on;
+}
+bool diagNoFboResize() {
+  static const bool on = present::diagSwitch("NO_FBO_RESIZE");
   return on;
 }
 // After a release, when the navigation ends at the latest if no frame is
@@ -2024,6 +2038,20 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   driver->ChangeOptions().buffersNoSwap = true;      // Qt swaps the buffers
   driver->ChangeOptions().buffersOpaqueAlpha = true; // keep Qt's framebuffer opaque
   driver->ChangeOptions().useSystemBuffer = false;   // always render into FBOs
+#ifdef _WIN32
+  // MITCAD_DIAG_SWAP_INTERVAL (mitcad#2874) for OCCT too: each attach sets
+  // its swap interval, 1 by default, on Qt's context then current
+  // (OpenGl_Window::Init calls wglSwapIntervalEXT), over the one Qt's
+  // format asked for (viewportSurfaceFormat).
+  if (const int interval = present::diagSwapInterval(); interval >= 0) {
+    driver->ChangeOptions().swapInterval = interval;
+    static bool told = false;
+    if (!told) {
+      told = true;
+      qInfo().noquote() << QStringLiteral("3D view: OCCT's swap interval %1 (MITCAD_DIAG_SWAP_INTERVAL)").arg(interval);
+    }
+  }
+#endif
 #ifdef Q_OS_MACOS
   // Qt's context is a core profile (viewportSurfaceFormat()); OCCT must not ask
   // for a compatibility one.
@@ -2218,7 +2246,19 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   // picking groups before it stay as they are.
   Graphic3d_ZLayerSettings camWorkZeros;
   camWorkZeros.SetName("CAM work zeros");
-  camWorkZeros.SetImmediate(true);
+  // Not immediate for a diagnosis (MITCAD_DIAG_NO_CAM_LAYER, mitcad#2874):
+  // the work zeros are then drawn with the scene in its full frames, before
+  // the immediate layers, and the view has only OCCT's own immediate layers
+  // as before cbcb8c385e. The layer stays, so that setCamWorkZeros works.
+  if (present::diagSwitch("NO_CAM_LAYER")) {
+    static bool told = false;
+    if (!told) {
+      told = true;
+      qInfo().noquote() << QStringLiteral("3D view: CAM work zeros layer not immediate (MITCAD_DIAG_NO_CAM_LAYER)");
+    }
+  } else {
+    camWorkZeros.SetImmediate(true);
+  }
   camWorkZeros.SetClearDepth(true);
   m_viewer->InsertLayerAfter(m_camWorkZeroLayer, camWorkZeros, Graphic3d_ZLayerId_Topmost);
 
@@ -2282,7 +2322,7 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   mitcad::setPickYield(
       m_context,
       [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
-        if ((!m_sketchesBehind && !m_curvesBehindProfiles) || owner.IsNull()) {
+        if ((!m_sketchesBehind && !m_curvesBehindProfiles && !m_textOutlinesBehindLetters) || owner.IsNull()) {
           return false;
         }
         const auto info =
@@ -2291,6 +2331,10 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
           return false;
         }
         const SelectionItem& item = info->second.item;
+        // A text's outline behind its letters and counters (mitcad#4339).
+        if (m_textOutlinesBehindLetters && isTextOutline(item)) {
+          return true;
+        }
         // A sketch's points behind the regions too, of any sketch (mitcad#4179:
         // a circle's center, and a path's points over a small profile).
         if (m_curvesBehindProfiles &&
@@ -2302,18 +2346,19 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
                (m_sketchKept.isEmpty() || item.owner != m_sketchKept);
       },
       [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
-        if ((!m_sketchesBehind && !m_curvesBehindProfiles) || owner.IsNull()) {
+        if ((!m_sketchesBehind && !m_curvesBehindProfiles && !m_textOutlinesBehindLetters) || owner.IsNull()) {
           return false;
         }
         // A body's face, edge or vertex, or the whole body; a sketch
-        // region (mitcad#3447).
+        // region (mitcad#3447); a text's letter or counter (mitcad#4339).
         const auto info =
             m_pickInfo.find(dynamic_cast<const AIS_InteractiveObject*>(owner->Selectable().get()));
         if (info == m_pickInfo.end()) {
           return false;
         }
         return (m_sketchesBehind && info->second.body != nullptr) ||
-               (m_curvesBehindProfiles && info->second.item.kind == SelectKind::Profile);
+               (m_curvesBehindProfiles && info->second.item.kind == SelectKind::Profile) ||
+               (m_textOutlinesBehindLetters && isTextRegion(info->second.item));
       });
   // The sketch regions on offer before the faces, bodies and planes in
   // front of them while an input takes profiles (mitcad#1222,
@@ -2609,21 +2654,10 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
 
   m_view = m_viewer->CreateView();
   m_view->SetImmediateUpdate(false);
-  m_view->ChangeRenderingParams().NbMsaaSamples = 4;
-  // Diagnostic overrides only: retain the normal four-sample policy until
-  // physical-display measurements justify changing it (mitcad#552).
-  const QString aa = qEnvironmentVariable("MITCAD_VIEWPORT_AA");
-  if (aa == QLatin1String("msaa2")) {
-    m_view->ChangeRenderingParams().NbMsaaSamples = 2;
-  } else if (aa == QLatin1String("off") || aa == QLatin1String("ray-aa")) {
-    m_view->ChangeRenderingParams().NbMsaaSamples = 0;
-    // OCCT 8's flag affects its ray tracer, not this raster viewport.
-    m_view->ChangeRenderingParams().IsAntialiasingEnabled = aa == QLatin1String("ray-aa");
-  } else if (!aa.isEmpty() && aa != QLatin1String("msaa4")) {
-    qWarning() << "Unknown MITCAD_VIEWPORT_AA; keeping MSAA 4:" << aa;
-  }
-  // The samples outside a live window resize (mitcad#2967, endLiveResize).
-  m_configuredSamples = m_view->RenderingParams().NbMsaaSamples;
+  // The samples before the driver is known (MITCAD_VIEWPORT_AA or four);
+  // the view's first attach chooses them again with its driver, before
+  // the first frame (applyViewportSamples, mitcad#2874).
+  applyViewportSamples(QString(), QString(), false);
   if (timingLogged()) {
     connect(this, &QOpenGLWidget::frameSwapped, this, [clock = QElapsedTimer()]() mutable {
       if (clock.isValid()) {
@@ -12659,6 +12693,35 @@ QString OcctViewer::qtFramebufferProblem() {
 }
 #endif
 
+void OcctViewer::applyViewportSamples(const QString& vendor, const QString& renderer, bool driverKnown) {
+#ifdef _WIN32
+  constexpr bool windows = true;
+#else
+  constexpr bool windows = false;
+#endif
+  const QString aa = qEnvironmentVariable("MITCAD_VIEWPORT_AA");
+  const ViewportSamples chosen = viewportSamples(aa, vendor, renderer, windows && driverKnown);
+  Graphic3d_RenderingParams& params = m_view->ChangeRenderingParams();
+  params.NbMsaaSamples = chosen.samples;
+  // OCCT 8's flag affects its ray tracer, not this raster viewport.
+  params.IsAntialiasingEnabled = chosen.rayAntialiasing;
+  // The samples outside a live window resize (mitcad#2967, endLiveResize).
+  m_configuredSamples = chosen.samples;
+  if (!driverKnown) {
+    return; // told with the driver, at the first attach
+  }
+  // Once a session: every view has the same driver.
+  static bool told = false;
+  if (told) {
+    return;
+  }
+  told = true;
+  if (!chosen.knownValue) {
+    qWarning().noquote() << QStringLiteral("Unknown MITCAD_VIEWPORT_AA; keeping the default: %1").arg(aa);
+  }
+  qInfo().noquote() << chosen.line;
+}
+
 QString OcctViewer::attachGl() {
   const qreal ratio = devicePixelRatioF();
   const int viewWidth = qRound(width() * ratio);
@@ -12784,6 +12847,12 @@ QString OcctViewer::attachGl() {
     };
 #endif
     const char* renderer = glString(GL_RENDERER);
+    // The view's samples for this driver (mitcad#2874: none on Windows with
+    // Intel's), before its first frame: OCCT makes its framebuffers only as
+    // it draws, so none was made with the samples of before.
+    const char* vendor = glString(GL_VENDOR);
+    applyViewportSamples(QString::fromLatin1(vendor != nullptr ? vendor : ""),
+                         QString::fromLatin1(renderer != nullptr ? renderer : ""), true);
     // The driver's version, for error reports (mitcad#61).
     const char* version = glString(GL_VERSION);
     m_glVersion = QString::fromLatin1(version != nullptr ? version : "");
@@ -13483,7 +13552,29 @@ void OcctViewer::paintView() {
                          .arg(devicePixelRatioF()).arg(newSize.x()).arg(newSize.y())
                          .arg(qEnvironmentVariableIntValue("MITCAD_VIEWPORT_SYNC") != 0 ? 1 : 0));
   }
-  if (newSize != oldSize) {
+  // A diagnosis (MITCAD_DIAG_NO_FBO_RESIZE, mitcad#2874): OCCT keeps the
+  // size it attached at, so it never makes its framebuffers again (it makes
+  // them at its window's size as it draws, OpenGl_View::prepareFrameBuffers)
+  // and draws its old size into Qt's framebuffer, stretched or cropped.
+  const bool keepOcctSize = diagNoFboResize() && oldSize.x() > 0 && oldSize.y() > 0;
+  if (newSize != oldSize && keepOcctSize) {
+    // Info the first time, each later new size of Qt's as debug.
+    static NCollection_Vec2<int> logged(0, 0);
+    if (newSize != logged) {
+      const QString line = QStringLiteral("3D view: OCCT kept at %1x%2 for Qt's %3x%4 (MITCAD_DIAG_NO_FBO_RESIZE)")
+                               .arg(oldSize.x())
+                               .arg(oldSize.y())
+                               .arg(newSize.x())
+                               .arg(newSize.y());
+      if (logged.x() == 0) {
+        qInfo().noquote() << line;
+      } else {
+        qDebug().noquote() << line;
+      }
+      logged = newSize;
+    }
+  }
+  if (newSize != oldSize && !keepOcctSize) {
     // A resize keeps the framing of what the view shows (mitcad#1000): its
     // centre (OCCT keeps the camera's) and the height it shows. OCCT keeps
     // its scale, the shorter side, so a view that became taller than wide
@@ -13901,6 +13992,22 @@ void OcctViewer::setSketchPenPointer(bool on) {
   updateCursor(m_sketchEditing && !m_sketchInput);
 }
 
+void OcctViewer::setSketchPrecisionCross(bool on) {
+  if (on == m_sketchPrecisionCross) {
+    return;
+  }
+  m_sketchPrecisionCross = on;
+  // Only a running sketch tool shows the change; its overlay draws the
+  // badges beside the arrow, or no more (mitcad#4442).
+  updateCursor(m_sketchInput);
+  if (m_sketchInput) {
+    // The sketch overlays are the view's children.
+    for (QWidget* child : findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+      child->update();
+    }
+  }
+}
+
 void OcctViewer::updateCursor(bool log) {
   ViewCursorState state;
   state.sketchInput = m_sketchInput;
@@ -13914,6 +14021,7 @@ void OcctViewer::updateCursor(bool log) {
   state.highContrast = m_highContrastPointer;
   state.sketchEditing = m_sketchEditing;
   state.sketchPen = m_sketchPenPointer;
+  state.sketchCross = m_sketchPrecisionCross;
   setCursor(viewCursor(state, devicePixelRatioF()));
   if (!log) {
     return;
@@ -13930,6 +14038,15 @@ void OcctViewer::updateCursor(bool log) {
     } else {
       qDebug().noquote() << QStringLiteral("Sketch cursor: arrow");
     }
+    return;
+  }
+  if (!m_sketchPrecisionCross) {
+    // A sketch tool with Sketch precision cross off (mitcad#4442): the
+    // view's idle arrow; the sketch overlay draws the badges beside it.
+    qDebug().noquote() << QStringLiteral("Sketch cursor: arrow, icon %1%2%3")
+                              .arg(m_sketchToolIcon.isEmpty() ? QStringLiteral("none") : m_sketchToolIcon,
+                                   m_highContrastPointer ? QStringLiteral(", high contrast") : QString(),
+                                   m_sketchConstruction ? QStringLiteral(", construction") : QString());
     return;
   }
   const QCursor shown = cursor();
@@ -16106,6 +16223,27 @@ void OcctViewer::resumeHover() {
 
 void OcctViewer::handleViewRedraw(const occ::handle<AIS_InteractiveContext>& context,
                                   const occ::handle<V3d_View>& view) {
+  if (diagNoRedraw()) {
+    // A diagnosis (MITCAD_DIAG_NO_REDRAW, mitcad#2874): OCCT is attached and
+    // follows the view's size (paintView), but draws nothing; Qt's
+    // framebuffer is cleared to grey as with MITCAD_DIAG_NO_VIEW_GL. OCCT
+    // makes its own framebuffers only as it draws, so none are made.
+    static bool told = false;
+    if (!told) {
+      told = true;
+      qInfo().noquote() << QStringLiteral("3D view: attached, not drawn (MITCAD_DIAG_NO_REDRAW)");
+    }
+    if (QOpenGLContext* qt = this->context(); qt != nullptr && QOpenGLContext::currentContext() == qt) {
+      QOpenGLFunctions* gl = qt->functions();
+      gl->glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+      gl->glDisable(GL_SCISSOR_TEST);
+      gl->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+      gl->glDepthMask(GL_TRUE);
+      gl->glClearColor(0.5F, 0.5F, 0.5F, 1.0F);
+      gl->glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
+    return;
+  }
   // A rendered image of another camera or size, or one that a camera
   // animation is about to move, would show the bodies where they no longer
   // are: this frame draws them shaded (mitcad#214).

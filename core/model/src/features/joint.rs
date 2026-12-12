@@ -1141,6 +1141,12 @@ pub struct MountSpec<P = ValueInput> {
     /// grid of its pitch, as before.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub systems: Option<Vec<MountText<P>>>,
+    // Mount holes on any component (mitcad#4345).
+    /// A hole's (or a shaft's) diameter, mm: Build's Mount Component sizes
+    /// the holes it cuts into a profile and the screws it puts in them by
+    /// it. A number or a value of the design's parameters, as the pitch.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub diameter: Option<MountValue<P>>,
 }
 
 /// Whether `name` can name a mount frame: 1 to 64 of letters, digits, `_`,
@@ -1183,6 +1189,7 @@ impl MountSpec {
                 .systems
                 .as_ref()
                 .map(|list| list.iter().filter_map(text).collect()),
+            diameter: self.diameter.as_ref().map(one),
         }
     }
 }
@@ -1200,7 +1207,14 @@ impl<P> MountSpec<P> {
             height: None,
             system: None,
             systems: None,
+            diameter: None,
         }
+    }
+
+    /// A hole's or a shaft's diameter, mm, when it is a number (always,
+    /// once evaluated; mitcad#4345).
+    pub fn diameter_mm(&self) -> Option<f64> {
+        self.diameter.as_ref().and_then(MountValue::number)
     }
 
     /// A grid's system's name, when it gives one as a name (always, once
@@ -1257,6 +1271,7 @@ impl<P> MountSpec<P> {
             .flatten()
             .flatten()
             .chain(&self.height)
+            .chain(&self.diameter)
             .any(|v| matches!(v, MountValue::Param(_)))
             || self
                 .system
@@ -1303,6 +1318,12 @@ impl<P> MountSpec<P> {
                     Some(out)
                 }
             },
+            // A hole's diameter (mitcad#4345).
+            diameter: self
+                .diameter
+                .as_ref()
+                .map(|d| d.map_param("mount.diameter", f))
+                .transpose()?,
         })
     }
 
@@ -1341,6 +1362,11 @@ impl<P> MountSpec<P> {
             },
             system,
             systems,
+            diameter: match &self.diameter {
+                None => None,
+                Some(MountValue::Number(n)) => Some(MountValue::Number(*n)),
+                Some(MountValue::Param(p)) => Some(MountValue::Number(value(p)?)),
+            },
         })
     }
 
@@ -1421,6 +1447,20 @@ impl<P> MountSpec<P> {
             }
             for system in systems {
                 check_system(system)?;
+            }
+        }
+        // A hole's or a shaft's diameter (mitcad#4345).
+        if let Some(diameter) = &self.diameter {
+            if !matches!(self.kind, MountKind::Hole | MountKind::Shaft) {
+                return Err(format!(
+                    "a {kind} frame has no diameter (a hole's or a shaft's)"
+                ));
+            }
+            if diameter
+                .number()
+                .is_some_and(|d| !(d.is_finite() && d > 0.0))
+            {
+                return Err("the diameter is a length above 0".to_owned());
             }
         }
         match (self.kind, &self.footprint) {

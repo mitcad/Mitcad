@@ -7,11 +7,33 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPair>
 #include <QString>
+#include <QStringList>
+#include <QVector>
 
 #include "NoticeLevel.hpp"
 
 namespace mitcad {
+
+// What a message's details say (mitcad#4397, docs/ui-conventions.md "The
+// message band": a send's warnings), as an import's report
+// (PrintImportSummary): `window` the title of the view that shows them
+// (Send Details), `log` the name its log lines start with (`Send details`),
+// `title` the report's first line and `sections` its lines under their
+// headings (none for the first), only those with lines. Empty for a
+// message without details.
+struct MessageDetails {
+  QString window;
+  QString log;
+  QString title;
+  QVector<QPair<QString, QStringList>> sections;
+
+  bool isEmpty() const { return title.isEmpty() && sections.isEmpty(); }
+  // The whole report as text: the title, then each section after an empty
+  // line, under its heading.
+  QString text() const;
+};
 
 // One message of the session's history (mitcad#1042): when it came, its
 // level, its text and the feature it is about (its uid; empty when it is
@@ -33,6 +55,8 @@ namespace mitcad {
 // <text>` and the history row's tooltip both show (mitcad#4011), so that
 // the message as the user read it, in the interface language, is found
 // among the log's lines around it; 0 for an entry not recorded by add.
+// `details`: what its row in the history opens (mitcad#4397: a send's
+// warnings behind the count of its line); empty for none.
 struct MessageEntry {
   QDateTime time;
   NoticeLevel level = NoticeLevel::Hint;
@@ -45,6 +69,7 @@ struct MessageEntry {
   bool resolved = false;
   QJsonArray places;
   int number = 0;
+  MessageDetails details;
 };
 
 // What the message band shows and the session's message history
@@ -105,10 +130,12 @@ public:
   // `source`: what raised it (MessageEntry::source), or empty.
   // `subject`: what an error is about (MessageEntry::subject), or empty.
   // `places`: what it is about (MessageEntry::places), or none; a message
-  // repeated at once keeps the newest one's.
+  // repeated at once keeps the newest one's. `details`: what its history
+  // row opens (MessageEntry::details), or none; the newest one's too.
   bool add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
            const QString& action = QString(), const QString& source = QString(),
-           const QString& subject = QString(), const QJsonArray& places = QJsonArray());
+           const QString& subject = QString(), const QJsonArray& places = QJsonArray(),
+           const MessageDetails& details = MessageDetails());
 
   // The message shown in full timed out: the stub, or nothing after a
   // routine notice (leavesStub). Not for an error.

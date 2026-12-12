@@ -103,6 +103,11 @@ const TAKEN_OFF: f64 = 1e-6;
 const PLACED: f64 = 1e-10;
 /// Attempts of a solve that ends half a turn off.
 const ATTEMPTS: usize = 4;
+/// The first damping of the run that takes redundant rows from where they
+/// were placed to where they agree within the conflict tolerance, a
+/// fraction of the normal matrix's largest diagonal entry (mitcad#4389):
+/// each step then moves the bodies about as far as the rows are off.
+const AGREEING_DAMPING: f64 = 1.0;
 
 fn mat_vec<T: Scalar>(m: &M3<T>, v: [T; 3]) -> [T; 3] {
     std::array::from_fn(|r| m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2])
@@ -786,6 +791,15 @@ struct JointRec {
     /// joint places its free side ([`RigidSystem::set_start`],
     /// mitcad#1745); empty or None: the value nearest to where it is.
     start: Vec<Option<f64>>,
+}
+
+/// One of the agreeing restarts' places ([`RigidSystem::finish`],
+/// mitcad#4389): how far it moved the bodies at most, its residual, and
+/// the bodies and joints there.
+struct Agreeing {
+    moved: f64,
+    residual: f64,
+    state: (Vec<BodyRec>, Vec<JointRec>),
 }
 
 /// Rigid bodies and the joints between them.
@@ -2021,6 +2035,18 @@ impl RigidSystem {
         goal: Option<(BodyId, Vec3, Toward)>,
         opts: &RigidOptions,
     ) -> Run {
+        self.run_damped(mode, goal, opts, None)
+    }
+
+    /// [`RigidSystem::run`] whose Levenberg-Marquardt run, without a goal,
+    /// starts with `damping` ([`solve::lm_damped`]).
+    fn run_damped(
+        &mut self,
+        mode: Mode,
+        goal: Option<(BodyId, Vec3, Toward)>,
+        opts: &RigidOptions,
+        damping: Option<f64>,
+    ) -> Run {
         let points: Vec<Vec3> = goal
             .iter()
             .flat_map(|(_, g, t)| [*g, t.nearest(*g)])
@@ -2073,12 +2099,78 @@ impl RigidSystem {
         let run = if let Some(line) = line {
             solve::drag_toward(&ctx, &comp, &mut params, &mut work, line)
         } else if goals.is_empty() {
-            solve::lm(&ctx, &comp, &mut params, &mut work)
+            match damping {
+                Some(damping) => solve::lm_damped(&ctx, &comp, &mut params, &mut work, damping),
+                None => solve::lm(&ctx, &comp, &mut params, &mut work),
+            }
         } else {
             solve::drag(&ctx, &comp, &mut params, &mut work, &goals)
         };
         self.fold(&layout, &centres, &params);
         run
+    }
+
+    /// The largest residual of the rows where the bodies are, with the
+    /// joints' values as they are (mm, turns scaled by the system's size),
+    /// as a run measures it; nothing moves.
+    fn residual(&self, mode: Mode) -> f64 {
+        let scale = self.size(&[]);
+        let layout = self.layout();
+        let centres = self.centres();
+        let eqs = self.equations(&layout, &centres, mode);
+        let comp = eqs.component(layout.n, self.weights(&layout, scale));
+        let params = self.params(&layout);
+        let mut work = Work::new(&comp);
+        eqs.evaluate(&comp, &params, scale, &mut work.f, None);
+        work.f.iter().fold(0.0, |m: f64, v| m.max(v.abs()))
+    }
+
+    /// Whether a constraint or joint is turned the wrong way where the
+    /// bodies are ([`RigidSystem::turn_over`] would turn it); nothing
+    /// moves.
+    fn turned_over(&mut self) -> bool {
+        let bodies = self.bodies.clone();
+        let turned = self.turn_over();
+        self.bodies = bodies;
+        turned
+    }
+
+    /// How far the bodies are from `was` at most (mm; a turn as the
+    /// largest change of its rotation's entries times `scale`).
+    fn moved_from(&self, was: &[BodyRec], scale: f64) -> f64 {
+        self.bodies
+            .iter()
+            .zip(was)
+            .map(|(now, was)| {
+                let (length, turn) = now.pose.distance(&was.pose);
+                length.max(turn * scale)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// Takes where the bodies are as `best` of the agreeing restarts
+    /// ([`RigidSystem::finish`]) when their rows hold within `limit`
+    /// (`residual`), nothing is turned over and they are nearer `was`
+    /// than `best`'s bodies (mitcad#4389).
+    fn agreeing_candidate(
+        &mut self,
+        residual: f64,
+        limit: f64,
+        was: &[BodyRec],
+        scale: f64,
+        best: &mut Option<Agreeing>,
+    ) {
+        if residual > limit || self.turned_over() {
+            return;
+        }
+        let moved = self.moved_from(was, scale);
+        if best.as_ref().is_none_or(|b| moved < b.moved) {
+            *best = Some(Agreeing {
+                moved,
+                residual,
+                state: (self.bodies.clone(), self.joints.clone()),
+            });
+        }
     }
 
     /// The rank analysis of the rows where the bodies are: the unknowns,
@@ -2644,17 +2736,78 @@ impl RigidSystem {
             // rows disagree by 5e-7 rad, nearly parallel faces among them,
             // turned 2.9e-4 rad and slid 10 mm apart over a solve's 100
             // iterations though every row held where they were).
+            //
+            // Where the bodies were before the solve is better still when
+            // the rows agree that well there (mitcad#4389: a frame loop of
+            // 42 rows, every one holding where the bodies were, rows that
+            // disagree by 5e-4 mm and 5e-7 rad: placing snapped each row in
+            // turn, which left some farther off than they disagree, and
+            // the run from there slid the frame 19 µm along what the rows
+            // leave nearly free). Not with a start value, which asks the
+            // bodies to move.
             if goal.is_none() && attempt == 1 {
                 let end = (self.bodies.clone(), self.joints.clone());
-                (self.bodies, self.joints) = placed;
+                let starts = self
+                    .joints
+                    .iter()
+                    .any(|j| j.start.iter().any(Option::is_some));
+                if !starts {
+                    (self.bodies, self.joints) = saved.clone();
+                    self.place(false);
+                    let here = self.residual(mode);
+                    // The size where the bodies were: the run before may
+                    // have spread them, and its size loosens the tolerance.
+                    // Not when a constraint or joint is turned the wrong
+                    // way there: a parallel or twist row holds as well
+                    // half a turn over, which a run turns back
+                    // ([`RigidSystem::turn_over`]).
+                    if here <= CONFLICT_TOL * self.size(&[]) && !self.turned_over() {
+                        return RigidResult {
+                            status: SolveStatus::Converged,
+                            iterations,
+                            residual: here,
+                            conflicts: Vec::new(),
+                            at_limits: self.at_limits(scale, opts),
+                        };
+                    }
+                }
+                (self.bodies, self.joints) = placed.clone();
                 let agreeing = RigidOptions {
                     tolerance: CONFLICT_TOL * 1e3,
                     ..*opts
                 };
-                let r = self.run(mode, None, &agreeing);
-                if r.residual <= CONFLICT_TOL * scale {
-                    iterations += r.iterations;
-                    residual = r.residual;
+                // Damped so that each step moves the bodies about as far
+                // as the rows are off, not along what they leave nearly
+                // free to fit rows that disagree (mitcad#4389: a nearly
+                // Gauss-Newton step slid them 19 µm to fit rows that
+                // disagree by 5e-4 mm); the run stops at the first place
+                // where the rows agree within the conflict tolerance. Its
+                // result is taken as before, measured at the size of the
+                // run that ended here (the run itself stops within the
+                // tolerance at its own start's size).
+                //
+                // The damped run may stop short of that tolerance where
+                // the undamped one reaches it, and the run before, taken
+                // then, may have wandered far along what the rows leave
+                // free (a mirrored frame assembly's rigid relationships
+                // turned a square profile half a turn about its edge with
+                // the damped run alone). Of the damped run's place and the
+                // undamped one's (as before mitcad#4389), the one that
+                // holds within the tolerance, is not turned over and moves
+                // the bodies least from where they were is taken; the run
+                // before's place only when neither does.
+                let damped = self.run_damped(mode, None, &agreeing, Some(AGREEING_DAMPING));
+                iterations += damped.iterations;
+                let limit = CONFLICT_TOL * scale;
+                let mut best = None;
+                self.agreeing_candidate(damped.residual, limit, &saved.0, scale, &mut best);
+                (self.bodies, self.joints) = placed;
+                let undamped = self.run(mode, None, &agreeing);
+                iterations += undamped.iterations;
+                self.agreeing_candidate(undamped.residual, limit, &saved.0, scale, &mut best);
+                if let Some(best) = best {
+                    residual = best.residual;
+                    (self.bodies, self.joints) = best.state;
                 } else {
                     (self.bodies, self.joints) = end;
                 }

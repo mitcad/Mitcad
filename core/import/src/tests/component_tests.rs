@@ -1054,6 +1054,14 @@ fn a_linked_plane_goes_into_the_items_component() {
     let mut unlinked = plane.clone();
     unlinked.as_object_mut().unwrap().remove("links");
     assert_eq!(def_component(&doc, &unlinked, b), a);
+    // A cylinder standing on that face by its link stays in the item's
+    // component too (mitcad#4306: it went into the face's component, which
+    // then held a body the item's history state does not).
+    let cylinder = json!({"type": "cylinder", "plane": {"body": body, "face": face},
+                          "center": [0, 0], "diameter": 4, "height": 3,
+                          "operation": "new_body",
+                          "links": {body.clone(): {"source": "O1", "target": "O2"}}});
+    assert_eq!(def_component(&doc, &cylinder, b), b);
 }
 
 /// A sketch of the root that the history does not keep as the root's
@@ -1096,4 +1104,66 @@ fn a_root_sketch_put_into_a_placed_component_moves_into_its_coordinates() {
     assert_eq!(run(3), (-50.0, true));
     // Plate's own sketch stays where the file has it.
     assert_eq!(run(10), (0.0, true));
+}
+
+/// A copy and paste of a body of another component into the root
+/// (mitcad#4471): the copy is the root's new body where the body is in the
+/// design, a `derive` linked from the body's component's placement (5 cm
+/// along X), not a copy at the body's coordinates in its own component.
+/// The body stays where it was.
+#[test]
+fn a_copy_pasted_from_another_component_is_a_derive_where_the_body_is_seen() {
+    let mut items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    for item in &mut items {
+        item["component"] = json!("Box");
+    }
+    let body = json!({"kind": "body", "objectType": "BRepBody",
+                      "_f3d": {"producer": 1, "body_index": 0}});
+    items.push(
+        json!({"index": 2, "name": "CopyPasteBodies1", "objectType": "CopyPasteBodies",
+               "component": "Assembly", "detail": {"sourceBody": [body]},
+               "_f3d": {"base_name": "CopyPasteBodies"}}),
+    );
+    let mut value = serde_json::to_value(timeline_dump(items)).unwrap();
+    value["document"] = json!({"root_component": "Assembly"});
+    value["components"] = json!([
+        {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+        {"name": "Box", "_f3d": {"object_id": 10}}]);
+    value["occurrences"] = json!([
+        {"component": "Box",
+         "transform": [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0],
+                       [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+         "_f3d": {"component_object": 10}, "children": []}]);
+    let dump = Dump::from_json(&value.to_string()).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let boxed = doc.assembly().components[0].uid;
+    let occurrence = doc.assembly().occurrences[0].uid;
+    let uid: FeatureUid = report.items[2].features[0].parse().unwrap();
+    let entry = doc.feature(uid).unwrap();
+    assert_eq!(entry.component, ComponentUid::ROOT);
+    let FeatureDef::Derive(def) = entry.def.clone() else {
+        panic!("a derive: {:?}", entry.def);
+    };
+    assert_eq!(def.bodies.len(), 1);
+    // The body copied stays the box's; the link sees it through the box's
+    // occurrence from the root.
+    assert_eq!(doc.body_component(def.bodies[0]), Some(boxed));
+    let link = &def.links[&def.bodies[0]];
+    assert_eq!(link.source.0, vec![occurrence]);
+    assert!(link.target.0.is_empty(), "{link:?}");
+    assert!(doc.features().all(|f| doc.status(f.uid).unwrap().is_ok()));
+    let copy = mitcad_model::BodyUid::new(uid, 0);
+    assert_eq!(doc.body_component(copy), Some(ComponentUid::ROOT));
+    let history = doc.body_shape(copy).unwrap().history.clone();
+    assert!(history.ends_with(",50,0,0,inst1)"), "{history}");
 }

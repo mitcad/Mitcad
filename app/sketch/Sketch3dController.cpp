@@ -31,8 +31,10 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../view/SelectionLook.hpp"
+#include "../framework/Cursors.hpp"
 #include "PointMarkers.hpp"
 #include "SketchController.hpp"
+#include "SnapMarkers.hpp"
 
 namespace mitcad::sketch {
 namespace {
@@ -530,6 +532,12 @@ protected:
     // A drawing tool's preview (mitcad#1525).
     if (m_c.toolActive()) {
       paintTool(painter, ink, halo);
+      // Sketch precision cross off (mitcad#4442): the tool's badges beside
+      // the view's arrow, as the cross carried them.
+      const OcctViewer& viewer = m_c.viewer();
+      if (viewer.sketchBadgesAtArrow() && m_c.pointerInView()) {
+        paintPointerBadges(painter, m_c.pointer(), viewer.sketchToolIcon(), viewer.sketchConstructionBadge());
+      }
       return;
     }
     // A drag's preview and a source pick (mitcad#1526).
@@ -645,11 +653,10 @@ private:
       return;
     }
     // A snap, as the 2D sketch marks one.
+    // The 2D sketch's thin point square (mitcad#4442).
     const QColor snapColour = viewColor(ColorRole::Handle, halo.lightnessF() < 0.5);
     const QPointF at = onScreen(snap->at);
-    painter.setPen(QPen(snapColour, 2.0));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(QRectF(at - QPointF(5.0, 5.0), QSizeF(10.0, 10.0)));
+    paintSnapMarker(painter, SnapMarker::Point, at, snapColour);
     paintBadge(painter, ink, halo, at, snapBadge(*snap), QColor());
   }
 
@@ -720,10 +727,11 @@ private:
     const QPointF at = onScreen(*preview.hover);
     const QColor mark =
         preview.conflict ? viewColor(ColorRole::ErrorBorder, dark) : viewColor(ColorRole::Handle, dark);
-    painter.setPen(QPen(mark, 2.0));
     if (preview.snapped) {
-      painter.drawRect(QRectF(at - QPointF(5.0, 5.0), QSizeF(10.0, 10.0)));
+      // The 2D sketch's thin point square (mitcad#4442).
+      paintSnapMarker(painter, SnapMarker::Point, at, mark);
     } else {
+      painter.setPen(QPen(mark, 2.0));
       painter.drawEllipse(at, 4.0, 4.0);
     }
     QString text = preview.badge;
@@ -1092,7 +1100,9 @@ bool Sketch3dController::eventFilter(QObject* watched, QEvent* event) {
       // (mitcad#1525: a tool snaps nothing there).
       m_pointerInView = !m_viewer.isCovered(m_pointer);
       m_hasPointer = true;
-      if (isActive() && !m_hoverText.isEmpty()) {
+      // The hover's text, or a tool's badges beside the arrow (mitcad#4442),
+      // follow the pointer.
+      if (isActive() && (!m_hoverText.isEmpty() || (toolActive() && m_viewer.sketchBadgesAtArrow()))) {
         m_overlay->update();
       }
       break;

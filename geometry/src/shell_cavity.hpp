@@ -10,8 +10,10 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <GeomAbs_JoinType.hxx>
+#include <TopoDS_Edge.hxx>
 #include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/shape.hpp"
@@ -34,6 +36,13 @@ namespace mitcad::geometry::detail {
 //     no face round it can be extended so (a fin whose ends continue the
 //     body's sides) and the offset fails, cut off at its root by the
 //     surface the faces it stands on lie on (mitcad#1240);
+//   - with sharp joins, a part standing on a face along a concave edge where
+//     the surfaces, moved the wall into the material, do not meet
+//     (unmet_sharp_edges: a ball joined onto a face, no higher than the wall
+//     above it), grown from the smaller face across that edge as a thin part
+//     is and taken away the same way, with the same check that it changes
+//     the body by no more than the wall times its area (mitcad#4369): the
+//     part stays solid, the wall under it thicker than given;
 //   - the part under a face no further from a removed face than the wall
 //     (its offset lies past the removed face, outside the body);
 //   - when the offset fails on them, convex roundings tighter than the wall
@@ -69,6 +78,23 @@ namespace mitcad::geometry::detail {
 // filled; the faces of the grown cylinders are named as the inside of the
 // wall of the cut's faces.
 //
+// Where that fails too, a body kept only where it meets balls (the spheres
+// some of its kept faces lie on, the material inside, no vertex of the body
+// outside, none of their faces removed) loses its faces on them, the faces
+// round them extended over them, and the cavity is that of the body so
+// built kept inside each ball shrunk by the wall (mitcad#4426): the inside
+// of the wall of a common part of two solids is the common part of the
+// insides of their walls, without the geometry kernel's offset having to
+// keep the body's topology where the faces moved in meet along edges the
+// body has not (a block whose vertical edges a ball takes away entirely).
+// Only where the body so built kept inside the balls is the body; the faces
+// of the shrunk balls are named as the inside of the wall of the body's
+// faces on them.
+//
+// A step whose hollowed body is not valid counts as that step failing: the
+// next one is tried (mitcad#4445). Where none builds a valid one, the first
+// invalid result is returned (the shell refuses it as an invalid shape).
+//
 // Returns null when the geometry kernel cannot build the cavity; throws
 // std::runtime_error when the wall fits under no face (the cavity hollows
 // nothing and the body has no point further than twice the wall from every
@@ -76,6 +102,24 @@ namespace mitcad::geometry::detail {
 // mitcad#2968).
 ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
                          double thickness, GeomAbs_JoinType join, const Shape& from);
+
+// An edge of the body between the kept faces `a` and `b` (indices into the
+// body) whose surfaces, moved the wall into the material, do not meet near
+// it (mitcad#4369).
+struct UnmetSharpEdge {
+  TopoDS_Edge edge;
+  int a = -1;
+  int b = -1;
+};
+
+// The edges between two kept faces of `body` (the faces `removed` open), not
+// both planar and each on a plane, cylinder, cone, sphere or torus, whose
+// surfaces, moved `thickness` into the material, stay further apart than a
+// twentieth of the wall from the middle of the edge: a sharp inside of the
+// wall has no edge to meet in there (a ball joined onto a face, no higher
+// than the wall above it). Defined in faceops.cpp beside the shell's check
+// that says so in words (unmet_sharp_corner, mitcad#2968).
+std::vector<UnmetSharpEdge> unmet_sharp_edges(const Shape& body, const std::set<int>& removed, double thickness);
 
 // Notes on the result of a shell of the body (inside, by `thickness`, the
 // faces `removed` open) for the body's named faces that have no inside of

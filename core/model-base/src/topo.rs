@@ -201,7 +201,16 @@ impl SegmentKey {
     }
 }
 
-/// A profile region: the segments of its outer boundary.
+/// A profile region: the segments of its outer boundary. Or, as a profile
+/// reference, a whole sketch text (mitcad#4339), written `r{t<n>}`: every
+/// region of the text's ink as the text lays out at each evaluation (the
+/// sketch finds them, `SketchOutput::found`); it has no segments.
+///
+/// A whole text's key holds one mark in place of segments
+/// ([`RegionKey::whole_text_mark`], a glyph no text lays out), so that the
+/// key stays as small as a region's: the names and the feature definitions
+/// that hold region keys do not grow (a separate field made several of
+/// them large enum variants).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionKey {
     segments: BTreeSet<SegmentKey>,
@@ -214,8 +223,53 @@ impl RegionKey {
         (!segments.is_empty()).then_some(Self { segments })
     }
 
+    /// The whole text `text` of the sketch (mitcad#4339): `r{t<n>}`.
+    pub fn whole_text(text: EntityUid) -> Self {
+        Self {
+            segments: BTreeSet::from([Self::whole_text_mark(text)]),
+        }
+    }
+
+    /// The one segment a whole text's key holds: the text's glyph and
+    /// contour `u32::MAX`, which no text lays out (a glyph number is the
+    /// glyph's place in the text).
+    fn whole_text_mark(text: EntityUid) -> SegmentKey {
+        SegmentKey {
+            curve: CurveId::Glyph {
+                text,
+                glyph: u32::MAX,
+                contour: u32::MAX,
+            },
+            ends: None,
+            occurrence: None,
+        }
+    }
+
+    /// The text a whole-text key names; None for a region's own key.
+    pub fn text(&self) -> Option<EntityUid> {
+        let mut segments = self.segments.iter();
+        match (segments.next(), segments.next()) {
+            (
+                Some(SegmentKey {
+                    curve:
+                        CurveId::Glyph {
+                            text,
+                            glyph: u32::MAX,
+                            contour: u32::MAX,
+                        },
+                    ends: None,
+                    occurrence: None,
+                }),
+                None,
+            ) => Some(*text),
+            _ => None,
+        }
+    }
+
+    /// The segments of its outer boundary; none for a whole text.
     pub fn segments(&self) -> impl Iterator<Item = &SegmentKey> {
-        self.segments.iter()
+        let whole_text = self.text().is_some();
+        self.segments.iter().filter(move |_| !whole_text)
     }
 }
 
@@ -460,6 +514,9 @@ impl fmt::Display for SegmentKey {
 
 impl fmt::Display for RegionKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(text) = self.text() {
+            return write!(f, "r{{t{}}}", text.0);
+        }
         f.write_str("r{")?;
         for (i, segment) in self.segments.iter().enumerate() {
             if i > 0 {
@@ -720,12 +777,26 @@ impl<'a> Parser<'a> {
 
     fn region(&mut self) -> Result<RegionKey, TopoError> {
         self.expect("r{", "'r{'")?;
+        // A whole text (mitcad#4339): `r{t<n>}`, a text and no contour.
+        if self.peek() == Some(b't') {
+            let start = self.pos;
+            let text = EntityUid(self.number("t", "a text 't<number>'")?);
+            if self.eat("}") {
+                return Ok(RegionKey::whole_text(text));
+            }
+            self.pos = start;
+        }
         let mut segments = vec![self.segment()?];
         while self.eat(",") {
             segments.push(self.segment()?);
         }
         self.expect("}", "',' or '}'")?;
-        Ok(RegionKey::new(segments).expect("at least one segment"))
+        let region = RegionKey::new(segments).expect("at least one segment");
+        // A whole text's mark written out is no glyph of a text.
+        if region.text().is_some() {
+            return self.error("a glyph a text lays out");
+        }
+        Ok(region)
     }
 
     fn face(&mut self) -> Result<FaceName, TopoError> {
@@ -942,6 +1013,29 @@ mod tests {
         assert_eq!(glyphs.to_string(), "r{c3[c1,c2],t7.g2.c0,t7.g10.c0}");
         assert!("t7.c0".parse::<SegmentKey>().is_err());
         assert!("t7.g01.c0".parse::<SegmentKey>().is_err());
+        // A whole text (mitcad#4339): no segments, the text alone.
+        let whole: RegionKey = "r{t7}".parse().unwrap();
+        assert_eq!(whole, RegionKey::whole_text(EntityUid(7)));
+        assert_eq!(whole.text(), Some(EntityUid(7)));
+        assert_eq!(whole.segments().count(), 0);
+        assert_eq!(whole.to_string(), "r{t7}");
+        assert_eq!(glyphs.text(), None);
+        assert_ne!(whole, "r{t7.g0.c0}".parse::<RegionKey>().unwrap());
+        for bad in [
+            "r{t7,c1}",
+            "r{t07}",
+            "r{t}",
+            "r{t7",
+            "r{t7.g4294967295.c4294967295}",
+        ] {
+            assert!(bad.parse::<RegionKey>().is_err(), "accepted {bad:?}");
+        }
+        // As small as a region's key: the definitions holding keys keep
+        // their size.
+        assert_eq!(
+            std::mem::size_of::<RegionKey>(),
+            std::mem::size_of::<BTreeSet<SegmentKey>>()
+        );
         let face: FaceName = "F4:side(t7.g2.c0)#1".parse().unwrap();
         assert_eq!(face.to_string(), "F4:side(t7.g2.c0)#1");
         // Another sketch's curves in a profile of several sketches'

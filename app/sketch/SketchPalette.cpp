@@ -453,27 +453,56 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   m_extensions = check(tr("Line extensions"), QStringLiteral("paletteExtensions"),
                        tr("Rest the pointer on a line to snap onto its extension and to where two such "
                           "extensions meet"));
+  // Points acquired by resting the pointer on them (mitcad#4282, GitHub
+  // mitcad/Mitcad#1438), off by default and kept per user.
+  m_alignment = check(tr("Point alignment"), QStringLiteral("paletteAlignment"),
+                      tr("Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint"));
   // The snaps on one row after "Snap to" (mitcad#2035): the settings take
   // no taller a section for Line extensions, so that the Create buttons
   // below stay in sight in a 1024x768 window (as Look At's row,
   // mitcad#1705). Each box keeps its whole name for screen readers.
+  // Point alignment (mitcad#4282) under Grid: three boxes on one row would
+  // make the palette wider than its usual 270 px.
   m_grid->setAccessibleName(tr("Snap to grid"));
   m_extensions->setAccessibleName(tr("Snap to line extensions"));
+  m_alignment->setAccessibleName(tr("Snap to point alignment"));
   {
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
+    auto* rows = new QGridLayout;
+    rows->setContentsMargins(0, 0, 0, 0);
+    if (chromeStyle() == ChromeStyle::Floating) {
+      rows->setVerticalSpacing(optionLayout->spacing());
+    }
     auto* label = new QLabel(tr("Snap to"));
     label->setObjectName(QStringLiteral("paletteSnapLabel"));
     m_snapLabel = label;
     optionLayout->removeWidget(m_grid);
     optionLayout->removeWidget(m_extensions);
-    row->addWidget(label);
-    row->addWidget(m_grid);
-    row->addWidget(m_extensions);
+    optionLayout->removeWidget(m_alignment);
+    rows->addWidget(label, 0, 0);
+    rows->addWidget(m_grid, 0, 1);
+    rows->addWidget(m_extensions, 0, 2);
+    rows->addWidget(m_alignment, 1, 1, 1, 2);
+    rows->setColumnStretch(3, 1);
+    optionLayout->addLayout(rows);
+  }
+  m_dimensions = check(tr("Show dimensions"), QStringLiteral("paletteDimensions"), QString());
+  // Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503) on Show dimensions'
+  // row: the settings take no taller a section for it, so that the Create
+  // buttons below stay in sight in a 1024x768 window (mitcad#1705,
+  // mitcad#2035). Off, the sketch's x and y lines are left out; the origin
+  // stays drawn. It holds for the rest of the session in every window.
+  m_axes = check(tr("Show axes"), QStringLiteral("paletteAxes"),
+                 tr("Draw the sketch's X and Y axes; hidden axes still snap and show under the pointer"));
+  {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    optionLayout->removeWidget(m_dimensions);
+    optionLayout->removeWidget(m_axes);
+    row->addWidget(m_dimensions);
+    row->addWidget(m_axes);
     row->addStretch(1);
     optionLayout->addLayout(row);
   }
-  m_dimensions = check(tr("Show dimensions"), QStringLiteral("paletteDimensions"), QString());
   // What dimensions show (mitcad#231).
   {
     auto* row = new QHBoxLayout;
@@ -618,9 +647,11 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   connect(m_signed, &QCheckBox::toggled, &m_c, &SketchController::setSignedDistances);
   connect(m_grid, &QCheckBox::toggled, &m_c, &SketchController::setGridSnap);
   connect(m_extensions, &QCheckBox::toggled, &m_c, &SketchController::setExtensionSnap);
+  connect(m_alignment, &QCheckBox::toggled, &m_c, &SketchController::setPointAlignment);
   connect(m_dimensions, &QCheckBox::toggled, &m_c, &SketchController::setShowDimensions);
   connect(m_constraints, &QCheckBox::toggled, &m_c, &SketchController::setShowConstraints);
   connect(m_points, &QCheckBox::toggled, &m_c, &SketchController::setShowPoints);
+  connect(m_axes, &QCheckBox::toggled, &m_c, &SketchController::setShowAxes);
   connect(m_profiles, &QCheckBox::toggled, &m_c, &SketchController::setShowProfiles);
   connect(m_comb, &QCheckBox::toggled, &m_c, &SketchController::setShowCurvatureComb);
   connect(m_hideAbove, &QCheckBox::toggled, &m_c, &SketchController::setHideAbove);
@@ -1498,10 +1529,12 @@ void SketchPalette::refresh() {
   set(m_signed, m_c.signedDistances());
   set(m_grid, m_c.gridSnap());
   set(m_extensions, m_c.extensionSnap());
+  set(m_alignment, m_c.pointAlignment());
   set(m_dimensions, m_c.showDimensions());
   set(m_constraints, m_c.showConstraints());
   refreshSymbolFilter(); // on or off (mitcad#3239)
   set(m_points, m_c.showPoints());
+  set(m_axes, m_c.showAxes());
   set(m_profiles, m_c.showProfiles());
   set(m_comb, m_c.showCurvatureComb());
   // Its Density and Scale while it is on, as kept now (mitcad#3636).
@@ -1663,8 +1696,8 @@ bool SketchPalette::eventFilter(QObject* watched, QEvent* event) {
 
 void SketchPalette::logLayout() const {
   for (const QCheckBox* box :
-       {m_construction, m_signed, m_grid, m_extensions, m_dimensions, m_constraints, m_points, m_profiles, m_comb,
-        m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants, m_shareVariants}) {
+       {m_construction, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes, m_constraints, m_points,
+        m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants, m_shareVariants}) {
     // The box's indicator: a click there toggles it whatever the width of
     // the label, which a click on the widget's middle may miss.
     QStyleOptionButton option;
@@ -1803,9 +1836,9 @@ void SketchPalette::logRows() const {
     }
   }
   for (const QWidget* row : std::initializer_list<const QWidget*>{
-           m_construction, m_signed, m_grid, m_extensions, m_dimensions, m_constraints, m_points, m_profiles,
-           m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText, m_lookAt,
-           m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
+           m_construction, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes, m_constraints, m_points,
+           m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText,
+           m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
            m_symbolFilterClear, m_title, m_plane}) {
     check(row, view);
   }

@@ -924,3 +924,14 @@ endif()
 target_sources(mitcad_geometry PRIVATE
   src/face_rulings.cpp
   include/mitcad/geometry/face_rulings.hpp)
+
+# Roundings that take away a strip ending in a point at both ends, the ball
+# resting on the strip's far edge (mitcad#4251).
+target_sources(mitcad_geometry PRIVATE
+  src/rolled_rim.cpp
+  src/rolled_rim.hpp)
+
+# Replace face carrying its tangent chain: the faces tangent to those
+# replaced moved with them onto a planar target (mitcad#4429).
+target_sources(mitcad_geometry PRIVATE
+  src/replace_carried.cpp)

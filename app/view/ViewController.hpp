@@ -123,7 +123,43 @@ struct ViewSettings {
   // What load() gives with nothing saved: the platform's defaults
   // (Preferences › Restore Defaults, mitcad#1887).
   static ViewSettings defaults();
-  void save() const;
+  // The groups of keys save() writes (mitcad#4454, GitHub
+  // mitcad/Mitcad#1547). Each open design window keeps a copy of its own:
+  // a change saves only its own keys, so that the rest of an older copy
+  // (another window's, another MitCad's) is not written over what was
+  // saved since. The keys and their format are the same as before.
+  enum Key : unsigned {
+    KeyStyle = 1u << 0,
+    KeyProjection = 1u << 1, // perspective and orthographicFaces
+    KeyComponentColors = 1u << 2,
+    KeyBackground = 1u << 3, // the background and its Custom colours
+    KeyGrid = 1u << 4,       // the grid shown
+    KeyGridSpacing = 1u << 5,
+    KeySnapToGrid = 1u << 6,
+    // The whole navigation: the scheme, preset, bindings, speeds, zoom and
+    // orbit options, the 3D mouse's and the mouse gestures' settings.
+    KeyNavigation = 1u << 7,
+    KeySpaceMouse = 1u << 8, // only the 3D mouse's settings
+    KeyGhostInactive = 1u << 9,
+    KeyActivePickPriority = 1u << 10,
+    KeyCubeProjection = 1u << 11,
+    KeyCubeSize = 1u << 12,
+    KeyCubeLabelHeight = 1u << 13,
+    KeyNavigationBar = 1u << 14,
+    KeyAnaglyph = 1u << 15,
+    KeyStereo = 1u << 16,       // stereo depth and convergence
+    KeyFocalLengths = 1u << 17, // the perspective's and Anaglyph 3D's
+    KeySketchesThroughBodies = 1u << 18,
+    KeySelectionThroughBodies = 1u << 19,
+  };
+  using Keys = unsigned;
+  static constexpr Keys kAllKeys = (1u << 20) - 1u;
+  // Writes the keys of `keys` (every key by default) to the user's
+  // settings, or to `store`.
+  void save(Keys keys = kAllKeys) const;
+  void save(QSettings& store, Keys keys) const;
+  // Takes the fields of `keys` from `from` (another window's change).
+  void take(const ViewSettings& from, Keys keys);
   // The background's colours (a gradient from top to bottom, or `top`).
   void colors(QColor& top, QColor& bottom, bool& gradient) const;
   // Follow System's gradient for a dark or a light theme (mitcad#2145): the
@@ -350,6 +386,14 @@ private:
   struct SettingsBeforeImport;
   // The imported groups applied as a change in Preferences applies.
   void applyImportedSettings(const SettingsBeforeImport& before, const QStringList& groups);
+  // A preference saved in this window (mitcad#4454): every other open
+  // window's controller takes the fields of `keys` from this one's settings
+  // and applies them to its view (follow), so that a navigation chosen in
+  // Preferences works in every window and no window keeps an older copy.
+  // The View menu's own choices (the visual style, the grid) stay the
+  // window's and are not shared.
+  void share(ViewSettings::Keys keys);
+  void follow(const ViewSettings& from, ViewSettings::Keys keys);
 
   OcctViewer& m_viewer;
   CommandRegistry& m_registry;

@@ -148,6 +148,13 @@ struct BrowserNode {
     // name; its eye its `visible` (drawn faint in the view). Edit and a
     // double-click open Points Profile on it.
     CamPointsProfile,
+    // A mill setup's toolpath pattern (PT1-PT2): a folder among the
+    // setup's operations, where its first operation stands, holding its
+    // operations (they stand together in the setup's list). uid
+    // "<setup>:<n>" (its place from 0 in the setup's `patterns`), camSetup
+    // its setup's id, name its name. Edit and a double-click open Pattern
+    // on it.
+    CamPattern,
     // Construction sets (mitcad#2514): a component's sets, before its
     // Bodies folder (uid and name the set's name; `active` the set new
     // items join), each with the rows of its items under it: the item's
@@ -1093,6 +1100,7 @@ private:
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
   QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
+  QString m_loggedCamPatterns; // "Browser CAM patterns: …" (PT2), once there are some
   QString m_loggedCamErrors;
   QString m_loggedCamCrib;   // "Browser CAM error rows: …" (mitcad#2891)
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)

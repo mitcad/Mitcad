@@ -7,7 +7,8 @@
 # mitcad/Mitcad#1252) in the build VM, as tools/ui-construction-cursor-test.sh
 # on Linux: the shared steps tools/ui-scripts/construction-cursor.mitcad-ui
 # on tools/ui-scripts/construction-cursor.json, in the Floating and the
-# Docked layout: the precision cursor's construction badge at tool entry
+# Docked layout: the construction badge (beside the arrow, Sketch
+# precision cross being off by default since mitcad#4442) at tool entry
 # and toggled mid-tool, none for Point or after the tool, the 3D sketch's
 # Line, arc and spline through the 3D Sketch Palette's box.
 #
@@ -39,8 +40,10 @@ function Run-Layout([string]$Layout) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "construction cursor driver failed ($Layout, exit code $exitCode)"
   }
-  $badges = @(Ui-LogLines | Where-Object { $_ -match '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$' })
-  if ($badges.Count -eq 0) { Ui-Fail "no construction badge on Line's cursor ($Layout)" }
+  # Sketch precision cross off by default (mitcad#4442): the arrow, the
+  # badges beside it.
+  $badges = @(Ui-LogLines | Where-Object { $_ -eq 'Sketch cursor: arrow, icon line, construction' })
+  if ($badges.Count -eq 0) { Ui-Fail "no construction badge beside Line's arrow ($Layout)" }
   Ui-ExpectLog 'TestDriver: done' "the badge follows Construction (X) ($Layout)"
   Ui-StopApp
 }

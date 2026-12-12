@@ -245,6 +245,7 @@ JSON
   # Panels start from their defaults, not remembered values (mitcad#1028),
   # as in ui-test-lib.sh.
   export MITCAD_REMEMBER_PANEL_VALUES=0
+  export MITCAD_PANEL_DEFAULTS=0
   # An empty design at the start, not the Start tab (mitcad#1258), as in
   # ui-test-lib.sh.
   export MITCAD_START_PAGE=0

@@ -81,6 +81,7 @@ struct CrashReport {
   QString signal;    // "SIGSEGV", "EXCEPTION_ACCESS_VIOLATION", ...
   QString address;
   QString message;   // a panic's or an uncaught exception's
+  QString display;   // the run's display platform (crash::setDisplay); empty: not written
   QStringList stack; // as written: a frame per line
   QStringList actions;
 };
@@ -268,5 +269,12 @@ QString cloudKind(const QString& kind);
 // window's ratio, not its screen's: with fractional scaling a screen can
 // report the next whole number while the window draws at the fraction.
 QString windowDiagnosticsLine(const QString& layout, int width, int height, double devicePixelRatio);
+// The diagnostics' Display platform line (mitcad#4344): which platform Qt
+// ran on and why (native Wayland, X11 through XWayland and its OpenGL
+// integration). A crash report's (`crash`) is the line the crashed run
+// wrote in its report (`recorded`, CrashReport::display); without one,
+// this run's (`current`, displayPlatformLine()) said to be this run's.
+// Empty where neither is known (Windows, macOS).
+QString displayPlatformDiagnosticsLine(const QString& current, bool crash, const QString& recorded);
 
 } // namespace mitcad::report

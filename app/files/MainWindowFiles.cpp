@@ -759,19 +759,12 @@ void MainWindow::openPath(const QString& path) {
   }
   // Replacing this design asks about its changes first (as in openDocument).
   const bool replacing = m_windowManager == nullptr || GeneralSettings::load().openInCurrentWindow;
-  if (replacing && !maybeSave()) {
+  if (replacing && !maybeSaveBeforeOpen()) {
     return;
   }
-  QString error;
-  m_askImportChoices = true;
-  const bool opened = m_windowManager != nullptr ? m_windowManager->openFile(this, path, error, replacing) != nullptr
-                                                 : openFile(path, error);
-  m_askImportChoices = false;
-  if (!opened && !error.isEmpty()) { // empty: cancelled
-    const QString message = tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error);
-    qWarning().noquote() << message;
-    sheetWarning(this, tr("MitCad"), message);
-  }
+  // As a file chosen in Open…: a failure said (an empty error: cancelled),
+  // a model error on the way too (mitcad#4335).
+  openChosenFile(path, replacing, false);
 }
 
 void MainWindow::openExternalFile(const QString& path) {
@@ -1899,13 +1892,16 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
   QString copyFolder;
   // The file's occurrences, bodies and configuration rows (the `link_parts`
   // query), read once: for the row a design is linked in (mitcad#2695) and
-  // for Choose parts….
-  const auto linkParts = [this, &absolute, &base] {
+  // for Choose parts…. Read on the model's worker (mitcad#4336: it
+  // evaluates the design), the window running on, with the progress dialog
+  // and its Cancel once it takes long (ComputationCancelled).
+  const QString readingStage = tr("Reading %1").arg(QFileInfo(path).fileName());
+  const auto linkParts = [this, &absolute, &base, &readingStage] {
     QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), absolute}};
     if (!base.isEmpty()) {
       request.insert(QStringLiteral("base"), base);
     }
-    return queryObject(request);
+    return jobQuery(request, readingStage);
   };
   QJsonObject tree;
   // The configuration row it is linked in (`config`); empty: none.
@@ -1932,9 +1928,13 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
   if (!base.isEmpty()) {
     QJsonObject check;
     try {
-      check = queryObject({{QStringLiteral("query"), QStringLiteral("link_check")},
-                           {QStringLiteral("path"), absolute},
-                           {QStringLiteral("base"), base}});
+      check = jobQuery({{QStringLiteral("query"), QStringLiteral("link_check")},
+                        {QStringLiteral("path"), absolute},
+                        {QStringLiteral("base"), base}},
+                       readingStage);
+    } catch (const ComputationCancelled&) {
+      qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
+      return;
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Insert Component: the link not checked: %1").arg(errorText(e));
     }
@@ -1964,6 +1964,9 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
         try {
           tree = linkParts();
           readRows();
+        } catch (const ComputationCancelled&) {
+          qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
+          return;
         } catch (const std::exception& e) {
           qWarning().noquote() << QStringLiteral("Insert Component: the rows not read: %1").arg(errorText(e));
         }
@@ -1983,6 +1986,9 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     try {
       tree = linkParts();
       readRows();
+    } catch (const ComputationCancelled&) {
+      qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
+      return;
     } catch (const std::exception& e) {
       // Asked without rows; Choose parts… says why it cannot list the parts.
       qWarning().noquote() << QStringLiteral("Insert Component: the rows not read: %1").arg(errorText(e));
@@ -2019,6 +2025,9 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     if (tree.isEmpty()) {
       try {
         tree = linkParts();
+      } catch (const ComputationCancelled&) {
+        qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(QFileInfo(path).fileName());
+        return;
       } catch (const std::exception& e) {
         showError(tr("Could not read %1: %2").arg(QFileInfo(path).fileName(), errorText(e)));
         return;
@@ -2026,21 +2035,30 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     }
     // A design with rows: the parts linked in one of them, the rows that
     // change a ticked part offered (the `link_part_rows` query,
-    // mitcad#3958).
-    const LinkPartRowsQuery rowsFor = [this, &absolute, &base](const QJsonObject& parts) {
+    // mitcad#3958), read on the model's worker while the dialog stays
+    // usable (mitcad#4336; the model keeps the rows it read, so that the
+    // reads for the ticks are a comparison).
+    LinkPartRowsQuery rowsFor;
+    rowsFor.read = [this, absolute, base](const QJsonObject& parts, QObject* context, LinkPartRowsQuery::Done done) {
       QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_part_rows")},
                           {QStringLiteral("path"), absolute},
                           {QStringLiteral("parts"), parts}};
       if (!base.isEmpty()) {
         request.insert(QStringLiteral("base"), base);
       }
-      try {
-        return queryObject(request);
-      } catch (const std::exception& e) {
-        qWarning().noquote() << QStringLiteral("Choose Parts: the rows not read: %1").arg(errorText(e));
-        return QJsonObject();
-      }
+      // Read on the worker, taken here once the job is done.
+      auto answer = std::make_shared<QJsonObject>();
+      return m_documentSession->queryAsync(
+          QStringLiteral("rows for chosen parts"), request,
+          [answer](const QJsonValue& value) { *answer = value.toObject(); }, context,
+          [answer, done = std::move(done)](const DocumentSession::AsyncResult& outcome) {
+            if (!outcome.succeeded() && !outcome.cancelled) {
+              qWarning().noquote() << QStringLiteral("Choose Parts: the rows not read: %1").arg(outcome.error);
+            }
+            done(outcome.succeeded() ? *answer : QJsonObject(), outcome.cancelled);
+          });
     };
+    rowsFor.cancel = [this] { m_documentSession->cancelJob(); };
     // A copy brings the design's whole table of rows: no row to choose
     // (mitcad#4094).
     const std::optional<LinkPartsChoice> choice =
@@ -2659,11 +2677,15 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
           ? others.first().first
           : QString();
   // The bodies the design shows (mitcad#3191), as the model's `visible`
-  // export writes them: each body with a shown placement (the `instances`
-  // query lists only those).
+  // export writes them: each body with a shown placement, visible and,
+  // while Isolate is on, in the isolation (mitcad#4280: the `instances`
+  // query's `shown` lists only those, the export's own rule).
   QSet<QString> visible;
   try {
-    for (const QJsonValue& value : queryArray(QStringLiteral("instances"))) {
+    const QJsonArray shown =
+        query(QJsonObject{{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("shown"), true}})
+            .toArray();
+    for (const QJsonValue& value : shown) {
       visible.insert(value.toObject().value(QStringLiteral("body")).toString());
     }
   } catch (const std::exception& e) {
@@ -2695,6 +2717,7 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     options.angularDeflection = tolerance.angular_deflection;
     options.title = base;
     options.designFolder = documentFolder();
+    options.followIsolate = true; // what the view shows (mitcad#4280)
     web::PageResult page;
     {
       const WaitCursor wait(QStringLiteral("Export web page"));
@@ -2730,6 +2753,7 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     options.binary = choice->format == QStringLiteral("glb");
     options.title = base;
     options.designFolder = documentFolder();
+    options.followIsolate = true; // what the view shows (mitcad#4280)
     if (choice->selectedOnly) {
       options.bodies = selected;
       // Only the occurrences picked (mitcad#4107).

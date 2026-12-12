@@ -49,7 +49,7 @@ void MainWindow::openDocument(const QString& given) {
   // as Open always did; otherwise the design stays open and nothing is
   // asked.
   const bool replacing = m_windowManager == nullptr || GeneralSettings::load().openInCurrentWindow;
-  if (replacing && !maybeSave()) {
+  if (replacing && !maybeSaveBeforeOpen()) {
     return;
   }
   OpenPlacesOptions options;

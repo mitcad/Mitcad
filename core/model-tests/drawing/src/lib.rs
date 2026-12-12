@@ -121,3 +121,7 @@ mod decimal_separator_4149_tests;
 // Export Face as DXF of cylindrical and conical faces laid flat
 // (mitcad#4131).
 mod face_dxf_curved_4131_tests;
+
+// Each sheet text's width as the layout measures it, which the application
+// paints it as (mitcad#4412).
+mod text_width_4412_tests;

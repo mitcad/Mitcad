@@ -65,6 +65,7 @@ pub(super) fn line(to: [f64; 3], feed: f64) -> Move {
 /// back (the sub-spindle's work Z 0), as a drilling cycle too.
 pub(super) fn back_hole(bottom: f64) -> Toolpath {
     Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([6.0, 0.0, 5.0]),
             rapid([6.0, 0.0, 1.0]),
@@ -72,6 +73,7 @@ pub(super) fn back_hole(bottom: f64) -> Toolpath {
             rapid([6.0, 0.0, 5.0]),
         ],
         cycles: vec![DrillCycle {
+            dwell: 0.0,
             first: 1,
             count: 3,
             kind: CycleKind::Drill,
@@ -108,6 +110,7 @@ pub(super) fn sub_program() -> TurningProgram {
         back_angle: None,
     };
     let flat = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([0.0, 0.0, 16.0]),
             rapid([0.0, 0.0, 12.0]),

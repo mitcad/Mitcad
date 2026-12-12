@@ -451,7 +451,11 @@ pointer's place over the badge) changes a few rows at each move, and
 before, each move converted the whole view-sized picture to straight alpha
 and uploaded all of it, which cost as much as a camera move in pixels of
 the view and let the preview trail fast pointer moves. The layer keeps its
-canvas and the one painted before it, compares them row by row, converts
+canvas and the one painted before it (`PictureCanvases`; the one before is
+kept also when a paint needs a new canvas, mitcad#4322: before, the paint
+after a whole picture made a new canvas and dropped it, so every paint, each
+step of a sketch curve's drag too, sent the whole picture again), compares
+them row by row, converts
 the changed rows into the picture in place and uploads them with
 `glTexSubImage2D` of those rows, just before OCCT draws the quad (in the
 probe element before it); a paint that changed nothing uploads nothing.
@@ -1184,8 +1188,9 @@ show the Lines split button and Midpoint Line without code of their own.
   Floating and Docked layouts; its screenshots support visual review.
   The tool's next click goes where the pointer is (mitcad#671): a field
   whose place would cover the pointer, with 12 px to spare, moves to the
-  nearest free place, preferring the side away from the pointer (the
-  dimension graphics follow the field). A field the user has not typed
+  nearest free place, preferring the side away from the pointer (its
+  dimension stays at its value, with a leader to the field once the field
+  has left it: "Sketch: value fields off the preview", mitcad#4283). A field the user has not typed
   into nor reached with Tab passes the left button and the pointer's moves
   over it (also on its fx button) to the view (`fieldMouse`), so a field
   placed for the pointer's last place cannot take a click meant for the
@@ -1437,9 +1442,9 @@ show the Lines split button and Midpoint Line without code of their own.
   c2` per extended line. The auto constraints (mitcad#1024) and the Line
   tool's inference keep their order and rules. The palette's **Snap to
   line extensions** (`paletteExtensions`, on by default; **Line
-  extensions** beside **Grid** on the settings' one "Snap to" row, so that
+  extensions** beside **Grid** on the settings' "Snap to" row, so that
   the settings grow no taller and the Create buttons stay in sight in a
-  1024x768 window; `SketchController::setExtensionSnap`, logged `Snap to line
+  1024x768 window; **Point alignment** under them since mitcad#4282; `SketchController::setExtensionSnap`, logged `Snap to line
   extensions off`) is palette state only, as Snap to grid: off, nothing is
   acquired (what was is released) and no extension or extension
   intersection is offered; the other snaps are unchanged. Unit test:
@@ -2078,7 +2083,13 @@ shared by Qt and AppKit (its word, icon, color role and lifetime).
   (time, level icon, text), in memory only, a panel over the window (not
   a popup). A row of a message about a feature (the failures summary's
   reveal) selects it (`BrowserController::selectFeature`, without the
-  error said again). The Docked status bar keeps its line and has a
+  error said again). A row of a message with details (mitcad#4397,
+  `MessageEntry::details`, `MainWindow::showDetailedStatus`: a send's
+  warnings behind their count) ends with *Details…*, kept whole while its
+  text is elided, and opens them in the import's Details view
+  (`ImportDetailsDialog::showDetails`, titled by the details: Send
+  Details), the history closing (`MessageHistory::detailsChosen`). The
+  Docked status bar keeps its line and has a
   history button (`messageHistoryButton`) for the same history; View ›
   Message History (`view.message_history`, mitcad#2864,
   `MainWindow::openMessageHistory`) opens it in either layout whatever the
@@ -2105,8 +2116,9 @@ shared by Qt and AppKit (its word, icon, color role and lifetime).
   timeline x,y wxh`, `Message band close at x,y, row middle <y>, icon dismiss <n> px in <w>x<h>`
   (the close button's middle against the row's, mitcad#2182), `Message stub at x,y`,
   `Message history button at x,y`, `Message history: <n> entries`,
-  `Message history row <i>: <level> <text> at x,y` (1 the newest),
-  `Message history: selected <uid>` and `Message history: closed`. The
+  `Message history row <i>: <level> <text> at x,y` (1 the newest; ` (details)`
+  before ` at` for a row with details), `Message history: selected <uid>`,
+  `Message history: details of entry <n>` and `Message history: closed`. The
   band's content is `messageBand` (properties `state` and `message`).
   The summary of Recompute All (mitcad#2864: `Recomputed <n> feature(s)
   in <t> ms`, the Docked line's text, a run of no feature too) is posted
@@ -14990,11 +15002,28 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   export's `printed`, mitcad#1052; a body whose placements print
   otherwise is a part per group of them, `Body1 (Box:2)`, mitcad#1061)
   and the warnings (more materials than the printer's slots, a filament
-  written with values it does not set), which the
-  status line shows in the warning color, one per line, with the last
-  line of the send, by plain names and the slicers' titles, as the
-  import's report (`PrintKeyTable::plainText`; logged `3D Print warnings:
-  <text>`). STL carries no settings (its choice says so).
+  written with values it does not set; logged `3D Print warnings:
+  <text>`). The send's last line counts them (mitcad#4397, `Sent 1 plate
+  to Bambu Studio. 1 body on its print bed face. 2 warnings.`, a warning
+  then, `sendLineWithWarnings`), the same for the bodies (`Sent 1 body
+  to …`) and the folder (`The files are in …`), and the warnings
+  themselves are its details (**Send Details**, `MessageDetails`: the
+  line, then *Warnings*, one per line), which its row in the message
+  history opens (`… Details…`; the band shows no button and keeps a
+  warning's lifetime, docs/ui-conventions.md "The message band"): each
+  in plain words (the export's `warning_messages`), one about the
+  slicer's keys after its keys by the key table's plain names, the rest
+  counted (`warning_keys`, `warningKeysText`: `Nozzle diameter and 3
+  other settings: …`, `3 settings: …`), keys and slicers in the words by
+  their plain names and titles (`PrintKeyTable::plainText`;
+  `sendWarningLines`); no raw key, no warning of the preset's bookkeeping
+  the export leaves out. Logged `3D Print details: <line>` per warning
+  with `3D Print last line: <line with the count>`, the history's `Message
+  history row <n>: warning <line> (details) at x,y` and `Message history:
+  details of entry <n>`, and the view's `Send details opened: <n> lines`,
+  `Send details: <line>`, `Send details closed`
+  (`tools/ui-print-send-warnings-test.sh`). STL carries no settings (its
+  choice says so).
   The panel logs `3D Print printer: <name>` (`Slicer default`; the root's
   effective printer, `designPrinterName`), `3D Print printer: <place>/<id>`
   (`process`; `slicer default`) when a row follows the design, `Imported
@@ -15138,7 +15167,8 @@ beside it, referred to by percent-encoded URIs.
   the meter).
 - **Writing** (`exportFile`, on the UI thread under a wait cursor):
   `web::writeGltf(model(), path, options)`: the page's bodies
-  (`pageBodies`: `instances`, meshed once each on a copy within the
+  (`pageBodies`: `instances`, with `shown` while Isolate is on
+  (`followIsolate`, mitcad#4280), meshed once each on a copy within the
   refinement's deviation, appearances and faces' appearances, texture
   images found as the view finds them), only the selected uids with
   *Selected bodies*, each at the occurrences it was picked in

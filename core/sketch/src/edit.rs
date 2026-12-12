@@ -235,6 +235,12 @@ impl<'a> SketchEdit<'a> {
         owner: FeatureUid,
         owner_name: &str,
     ) -> Self {
+        // Texts whose numbers follow parameters as the parameters put them
+        // now (mitcad#4328), which may have changed since the last edit.
+        let mut def = def;
+        if !def.text_numbers.is_empty() {
+            def.refresh_text_numbers(params);
+        }
         let next_entity = def.next_entity().0;
         let next_constraint = def.next_constraint().0;
         Self {

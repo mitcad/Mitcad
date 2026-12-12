@@ -35,6 +35,18 @@ pub struct DrillOp {
     #[serde(default = "yes")]
     pub canned_cycle: bool,
     pub cutting: Cutting,
+    /// Seconds at the bottom of each hole without pecks (H2a: spot
+    /// drilling, counterboring; G82). Zero: none.
+    #[serde(default)]
+    pub dwell: f64,
+    /// With `peck` (H2a): each peck after the first this much shorter,
+    /// down to `min_peck` (the panel's Pecking Depth Reduction and Minimum
+    /// Pecking Depth). The pecks then differ, which a canned cycle's one
+    /// peck depth can't say: the moves are written.
+    #[serde(default)]
+    pub peck_reduction: f64,
+    #[serde(default)]
+    pub min_peck: f64,
 }
 
 fn yes() -> bool {
@@ -43,6 +55,43 @@ fn yes() -> bool {
 
 /// How far a chip-breaking peck backs off (mm).
 pub const CHIP_BREAK: f64 = 0.5;
+
+/// The shortest peck there is (mm), whatever the minimum asked.
+pub const SHORTEST_PECK: f64 = 0.05;
+
+/// The depths each peck goes to with a reduction (H2a): the first
+/// `step_down` below the top, each next `reduction` shorter but no shorter
+/// than `min_peck` (nor [`SHORTEST_PECK`]), the last at the bottom.
+pub fn reduced_levels(
+    depths: &Depths,
+    reduction: f64,
+    min_peck: f64,
+) -> Result<Vec<f64>, CamError> {
+    if !(depths.step_down.is_finite() && depths.step_down > 0.0) {
+        return Err(CamError::new("The peck depth must be more than zero."));
+    }
+    if !(reduction.is_finite() && reduction >= 0.0 && min_peck.is_finite() && min_peck >= 0.0) {
+        return Err(CamError::new(
+            "The pecking depth reduction and the minimum pecking depth must be zero or more.",
+        ));
+    }
+    if depths.bottom >= depths.top {
+        return Err(CamError::new("The bottom must be below the top."));
+    }
+    let shortest = min_peck.max(SHORTEST_PECK);
+    let mut peck = depths.step_down.max(shortest);
+    let mut z = depths.top;
+    let mut levels = Vec::new();
+    loop {
+        z -= peck;
+        if z <= depths.bottom + 1e-9 {
+            levels.push(depths.bottom);
+            return Ok(levels);
+        }
+        levels.push(z);
+        peck = (peck - reduction).max(shortest);
+    }
+}
 
 /// The toolpath of a drilling operation (plunges at the plunge feed).
 pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
@@ -64,7 +113,18 @@ pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
             "The hole is deeper than the tool's flutes are long.",
         ));
     }
-    let levels = if op.peck {
+    if !(op.dwell.is_finite() && op.dwell >= 0.0) {
+        return Err(CamError::new("The dwell must be zero or more seconds."));
+    }
+    if op.peck && op.dwell > 0.0 {
+        return Err(CamError::new(
+            "A dwell at the bottom is for drilling in one go, not with pecks.",
+        ));
+    }
+    let reduced = op.peck && op.peck_reduction > 0.0;
+    let levels = if reduced {
+        reduced_levels(&op.depths, op.peck_reduction, op.min_peck)?
+    } else if op.peck {
         op.depths.levels()?
     } else {
         if op.depths.bottom >= op.depths.top {
@@ -75,6 +135,7 @@ pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
     let feed = op.cutting.plunge_feed;
     let chip_break = op.peck && op.chip_break;
     let mut b = PathBuilder::new();
+    let mut dwells: Vec<crate::toolpath::Dwell> = Vec::new();
     let mut order: Vec<[f64; 2]> = Vec::new();
     // Nearest hole next.
     let mut left: Vec<[f64; 2]> = op.points.clone();
@@ -107,6 +168,12 @@ pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
                 b.rapid([p[0], p[1], (done + 0.5).min(op.heights.retract)]);
             }
             b.line([p[0], p[1], z], feed);
+            if op.dwell > 0.0 {
+                dwells.push(crate::toolpath::Dwell {
+                    after: b.len() - 1,
+                    seconds: op.dwell,
+                });
+            }
             done = z;
             b.rapid([p[0], p[1], op.heights.retract]);
         }
@@ -118,10 +185,13 @@ pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
     let end = b.at().expect("the tool is placed");
     b.rapid([end[0], end[1], op.heights.clearance]);
     let mut path = b.finish();
-    if op.canned_cycle {
+    path.dwells = dwells;
+    // Pecks of differing depths have no canned cycle (H2a).
+    if op.canned_cycle && !reduced {
         // Everything after the first rapid (to above the first hole at the
         // clearance height) is the cycle.
         let kind = match (op.peck, chip_break) {
+            (false, _) if op.dwell > 0.0 => CycleKind::Dwell,
             (false, _) => CycleKind::Drill,
             (true, false) => CycleKind::Peck,
             (true, true) => CycleKind::ChipBreak,
@@ -141,6 +211,7 @@ pub fn drill(op: &DrillOp, tool: &Tool) -> Result<Toolpath, CamError> {
             bottom: op.depths.bottom,
             peck,
             feed,
+            dwell: op.dwell,
         });
     }
     Ok(path)
@@ -153,6 +224,9 @@ mod tests {
 
     fn op(peck: bool) -> DrillOp {
         DrillOp {
+            dwell: 0.0,
+            min_peck: 0.0,
+            peck_reduction: 0.0,
             points: vec![[30.0, 0.0], [10.0, 0.0]],
             depths: Depths {
                 top: 0.0,
@@ -162,6 +236,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             peck,
             chip_break: false,
@@ -261,6 +336,7 @@ mod tests {
         assert_eq!(
             p.cycles,
             vec![DrillCycle {
+                dwell: 0.0,
                 first: 1,
                 count: p.moves.len() - 1,
                 kind: CycleKind::ChipBreak,

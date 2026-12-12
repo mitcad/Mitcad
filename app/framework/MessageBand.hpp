@@ -52,10 +52,12 @@ public:
   // (MessageEntry::source, mitcad#1621), or empty; `subject`: what an error
   // is about (MessageEntry::subject, mitcad#2181), or empty; `places`: what a
   // message about no feature is about (MessageEntry::places, mitcad#3273), or
-  // none. An empty text clears a message shown in full that is no problem.
+  // none; `details`: what its row in the history opens (MessageEntry::details,
+  // mitcad#4397), or none. An empty text clears a message shown in full that
+  // is no problem.
   void post(const QString& text, NoticeLevel level, const QString& feature = QString(),
             const QString& source = QString(), const QString& subject = QString(),
-            const QJsonArray& places = QJsonArray());
+            const QJsonArray& places = QJsonArray(), const MessageDetails& details = MessageDetails());
   // A message with a button (mitcad#1416: "<file> changed" with Update, a
   // linked component with Open Linked Design): `action` its label, `run`
   // what it does. Shown in full, it stays until it is closed, its button is
@@ -206,15 +208,19 @@ private:
 // The session's message history (mitcad#1042): a panel over the window,
 // above what opened it (the band's stub, the Docked status bar's button),
 // listing the messages newest first, each with its time, level icon and
-// text. A message about a feature selects it when clicked. It closes on
-// Esc, on a click outside it and when a feature is chosen. A child widget
+// text. A message about a feature selects it when clicked; a message with
+// details (mitcad#4397: a send's warnings) ends with Details… and opens
+// them when clicked. It closes on Esc, on a click outside it and when a
+// feature or details are chosen. A child widget
 // of the window, not a popup: popups cannot grab the mouse in every test
 // session (tools/ui-windows-lib.ps1).
 //
 // Logged: `Message history: <n> entries` when it opens, then each row's
 // place `Message history row <i>: <level> <text> at x,y` (the newest is
-// row 1; the first 50 rows), `Message history: selected <uid>` for a row
-// of a feature, `Message history: closed`.
+// row 1; the first 50 rows; a row with details ends with ` (details)`
+// before ` at`), `Message history: selected <uid>` for a row of a feature,
+// `Message history: details of entry <n>` for a row with details,
+// `Message history: closed`.
 class MessageHistory : public QFrame {
   Q_OBJECT
 
@@ -228,6 +234,8 @@ public:
 
 signals:
   void featureChosen(const QString& uid);
+  // A row with details was clicked (mitcad#4397): the window shows them.
+  void detailsChosen(const mitcad::MessageDetails& details);
 
 protected:
   bool event(QEvent* event) override;

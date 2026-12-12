@@ -84,7 +84,7 @@ pub fn face(op: &FaceOp, tool: &Tool) -> Result<Toolpath, CamError> {
         let mut forward = true;
         let start = [left, rows_here[0]];
         b.retract_to(start, op.heights.clearance);
-        b.rapid([start[0], start[1], op.heights.retract]);
+        b.rapid([start[0], start[1], op.heights.approach()]);
         b.line([start[0], start[1], z], op.cutting.plunge_feed);
         for (i, &y) in rows_here.iter().enumerate() {
             let here = b.at().expect("the tool is placed");
@@ -119,6 +119,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 3.0,
+                feed: None,
             },
             stepover: None,
             cutting: Cutting {

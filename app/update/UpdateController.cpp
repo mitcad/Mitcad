@@ -10,7 +10,6 @@
 #include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QFile>
 #include <QMainWindow>
 #include <QMessageBox>
@@ -20,6 +19,7 @@
 #include <QUrl>
 #include <QtLogging>
 
+#include "ReleaseNotesWindow.hpp"
 #include "UpdateOffer.hpp"
 #include "UpdateRow.hpp"
 #include "UpdateSettings.hpp"
@@ -27,6 +27,7 @@
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
 #include "mitcad_bridge/update.h"
+#include "report/ReportCenter.hpp"
 
 namespace mitcad {
 namespace {
@@ -69,10 +70,7 @@ UpdateController& UpdateController::application() {
 
 UpdateController::UpdateController(QObject* parent)
     : QObject(parent), m_installation(Installation::detect()), m_row(new UpdateRow(this)) {
-  connect(m_row, &UpdateRow::releaseNotesClicked, this, [this] {
-    qInfo().noquote() << "Update: release notes at" << m_offer.notes;
-    QDesktopServices::openUrl(QUrl(m_offer.notes));
-  });
+  connect(m_row, &UpdateRow::releaseNotesClicked, this, &UpdateController::showReleaseNotes);
   connect(m_row, &UpdateRow::installClicked, this, &UpdateController::install);
   connect(m_row, &UpdateRow::skipClicked, this, [this] {
     UpdateSettings settings = UpdateSettings::load();
@@ -102,6 +100,13 @@ UpdateController::UpdateController(QObject* parent)
   connect(m_client, &UpdateClient::failed, this, &UpdateController::onFailed);
   connect(m_client, &UpdateClient::progress, this, &UpdateController::onProgress);
   connect(m_client, &UpdateClient::downloaded, this, &UpdateController::onDownloaded);
+  connect(m_client, &UpdateClient::releaseNotesRead, this, &UpdateController::onReleaseNotesRead);
+  connect(m_client, &UpdateClient::releaseNotesFailed, this, [this](const QString& message) {
+    qInfo().noquote() << QStringLiteral("Update: the release notes since %1 could not be read (%2); the release page "
+                                        "instead")
+                             .arg(m_client->source().currentVersion, message);
+    openReleasePage();
+  });
   m_fakeTimer = new QTimer(this);
   connect(m_fakeTimer, &QTimer::timeout, this, &UpdateController::fakeStep);
 }
@@ -317,6 +322,53 @@ void UpdateController::offer(const UpdateOffer& offer) {
     settings.save();
   }
   m_row->showOffer(notice.html, notice.install, notice.skip);
+}
+
+void UpdateController::showReleaseNotes() {
+  if (m_client->readingReleaseNotes()) {
+    qInfo() << "Update: the release notes are being read";
+    return;
+  }
+  m_notesPage = m_offer.notes;
+  m_notesParent = QApplication::activeWindow();
+  // The tests' fake offer makes no request; nor does a build whose checks
+  // the administrator turned off.
+  if (fake() || updatesDisabledByAdministrator() || m_offer.version.isEmpty()) {
+    openReleasePage();
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Update: reading the release notes since %1 up to %2")
+                           .arg(m_client->source().currentVersion, m_offer.version);
+  m_client->readReleaseNotes(m_offer.version);
+}
+
+void UpdateController::onReleaseNotesRead(const QString& json) {
+  const ReleaseNotesList list = releaseNotesFromJson(json);
+  if (list.releases.size() <= 1 && !list.more) {
+    // The next release alone (or none listed): its page, as before.
+    qInfo().noquote() << QStringLiteral("Update: %1 release(s) since %2 listed")
+                             .arg(list.releases.size())
+                             .arg(m_client->source().currentVersion);
+    openReleasePage();
+    return;
+  }
+  if (m_notesWindow) {
+    m_notesWindow->close();
+  }
+  const QString installed = m_client->source().currentVersion;
+  auto* window = new ReleaseNotesWindow(installed, list, [](const QUrl& url) { openExternalUrl(url); },
+                                        m_notesParent.data());
+  window->setAttribute(Qt::WA_DeleteOnClose);
+  m_notesWindow = window;
+  qInfo().noquote() << ReleaseNotesWindow::describe(installed, list);
+  showDialog(window);
+  window->raise();
+  window->activateWindow();
+}
+
+void UpdateController::openReleasePage() {
+  qInfo().noquote() << "Update: release notes at" << m_notesPage;
+  openExternalUrl(QUrl(m_notesPage));
 }
 
 void UpdateController::onFailed(const QString& message) {

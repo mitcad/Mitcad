@@ -18,7 +18,8 @@
 #   5. ui_select of a curve and a point, then ui_state's selection.
 #   6. ui_screenshot of the view and of the window: PNGs under the limit.
 #   7. ui_command Clean Up Stale Projections (its preview and warning), then
-#      Finish Sketch.
+#      Finish Sketch; model_import of an STL sent inline: one mesh body that
+#      model_query lists, the agent's undo step, undone (mitcad#4405).
 #   8. document_save writes the design's file.
 #   9. ui_log shows the commands' lines; since a sequence number.
 #  10. The bridge's stdin closed: it ends, "Agent disconnected", the agent
@@ -240,7 +241,7 @@ $init = Mcp-Request 'initialize' @{ protocolVersion = '2025-11-25'; capabilities
 Mcp-Check ($init.result.protocolVersion -eq '2025-11-25') 'initialized' ($init | ConvertTo-Json -Compress -Depth 10)
 Mcp-Send @{ jsonrpc = '2.0'; method = 'notifications/initialized' }
 $tools = @((Mcp-Request 'tools/list').result.tools | ForEach-Object { $_.name }) | Sort-Object
-$expected = @('cloud_publish_suggest', 'document_list', 'document_new', 'document_open', 'document_save', 'feedback_refine', 'model_command', 'model_export', 'model_insert_board', 'model_query', 'model_reference', 'model_render', 'ui_bounds', 'ui_camera',
+$expected = @('cloud_publish_suggest', 'document_list', 'document_new', 'document_open', 'document_save', 'feedback_refine', 'model_command', 'model_export', 'model_import', 'model_insert_board', 'model_query', 'model_reference', 'model_render', 'ui_bounds', 'ui_camera',
   'ui_close_message', 'ui_command', 'ui_guide', 'ui_log', 'ui_navigate', 'ui_pick', 'ui_screenshot', 'ui_select', 'ui_state') | Sort-Object
 Mcp-Check (($tools -join ',') -eq ($expected -join ',')) 'the live catalog has the debugging tools' ($tools -join ',')
 $document = @((Mcp-Tool 'document_list' @{}).documents)[0].document
@@ -322,6 +323,28 @@ Mcp-Check ($cleaned.undo.EndsWith(' (agent)')) "the clean-up is the agent's in t
 $finished = Mcp-Tool 'ui_command' @{ document = $document; id = 'sketch.finish' }
 Mcp-Check ($finished.mode -eq 'idle') 'ui_command finished the sketch' $finished.mode
 Ui-ExpectLog 'Sketch finished' 'the window finished the sketch'
+
+Write-Host '--- model_import: an STL sent inline, then undo (mitcad#4405)'
+# This run has no folder for designs, so the file comes as its bytes.
+$stl = "solid part`nfacet normal 0 0 -1`n outer loop`n  vertex 0 0 0`n  vertex 0 10 0`n  vertex 10 0 0`n endloop`nendfacet`n" +
+  "facet normal 0 -1 0`n outer loop`n  vertex 0 0 0`n  vertex 10 0 0`n  vertex 0 0 10`n endloop`nendfacet`n" +
+  "facet normal -1 0 0`n outer loop`n  vertex 0 0 0`n  vertex 0 0 10`n  vertex 0 10 0`n endloop`nendfacet`n" +
+  "facet normal 0.57735 0.57735 0.57735`n outer loop`n  vertex 10 0 0`n  vertex 0 10 0`n  vertex 0 0 10`n endloop`nendfacet`n" +
+  "endsolid part`n"
+$data = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($stl))
+$imported = Mcp-Tool 'model_import' @{ document = $document; data = $data; filename = 'inline-part.stl' }
+$made = @($imported.result.bodies)
+Mcp-Check ($made.Count -eq 1 -and $made[0].kind -eq 'mesh' -and $imported.filename -eq 'inline-part.stl') `
+  'model_import reads the STL as one mesh body' ($imported | ConvertTo-Json -Compress -Depth 10)
+$listed = @((Mcp-Tool 'model_query' @{ document = $document; query = @{ query = 'bodies' } }).result |
+  Where-Object { $_.uid -eq $made[0].uid -and $_.mesh })
+Mcp-Check ($listed.Count -eq 1) 'model_query lists the mesh body' ($listed | ConvertTo-Json -Compress -Depth 5)
+$undo = (Mcp-Tool 'ui_state' @{}).undo
+Mcp-Check ($undo.EndsWith(' (agent)') -and $undo.Contains('inline-part.stl')) "the import is the agent's undo step" $undo
+$null = Mcp-Tool 'model_command' @{ document = $document; command = @{ cmd = 'undo' } }
+$left = @((Mcp-Tool 'model_query' @{ document = $document; query = @{ query = 'bodies' } }).result |
+  Where-Object { $_.uid -eq $made[0].uid })
+Mcp-Check ($left.Count -eq 0) 'undo takes the import out'
 
 Write-Host '--- document_save'
 $written = (Get-Item $design).LastWriteTimeUtc

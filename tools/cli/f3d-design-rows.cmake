@@ -24,6 +24,10 @@
 #                               every body the file hides is hidden
 #   retried: <items>            items that may be parametric after a retry
 #                               on the file's exact state
+#   replay matches: yes         the replay's own final bodies match those
+#                               the file stores, face counts included (the
+#                               report's `replay_result` "matching", not
+#                               "differs"; mitcad#4313)
 #   reference folder: yes       the design is checked from its copy in a
 #                               reference folder (`<design> vN.refs` beside
 #                               the design it was made for), whose derives
@@ -46,7 +50,8 @@
 #
 #   f3d_designs              the rows read, by id: `<id>|<parametric>|
 #                            <inferred>|<time limit>|<volume tolerance>|
-#                            <retried>` (empty fields for keys not given)
+#                            <retried>|<replay matches>` (empty fields for
+#                            keys not given; `yes` for replay matches)
 #   f3d_in_reference_folder  the ids with `reference folder: yes`
 #   f3d_out_of_test          the ids with `out of the test`, not in
 #                            f3d_designs
@@ -86,7 +91,7 @@ function(f3d_design_row_read path shown)
   set(items_pattern "^[^ \t,|<]+(,[^ \t,|<]+)*$")
   set(seen "")
   set(number 0)
-  foreach(key IN ITEMS parametric inferred limit volumes retried reference out)
+  foreach(key IN ITEMS parametric inferred limit volumes retried reference out replay)
     set(value_${key} "")
   endforeach()
   foreach(line IN LISTS lines)
@@ -132,6 +137,12 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_reference TRUE)
+    elseif(key STREQUAL "replay matches")
+      if(NOT value STREQUAL "yes")
+        set(f3d_row_problem "${at}: \"replay matches\" is \"yes\" or left out" PARENT_SCOPE)
+        return()
+      endif()
+      set(value_replay "yes")
     elseif(key STREQUAL "out of the test")
       if(value STREQUAL "")
         set(f3d_row_problem "${at}: \"out of the test\" says why" PARENT_SCOPE)
@@ -153,7 +164,8 @@ function(f3d_design_row_read path shown)
     return()
   endif()
   set(f3d_row_id "${id}" PARENT_SCOPE)
-  set(f3d_row "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}"
+  set(f3d_row
+      "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}|${value_replay}"
       PARENT_SCOPE)
   if(value_reference)
     set(f3d_row_reference TRUE PARENT_SCOPE)

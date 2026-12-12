@@ -8,10 +8,12 @@
 // Basic ▸ Black, picked by hovering, assigns the material and that
 // appearance.
 #include <exception>
+#include <functional>
 #include <utility>
 
 #include <QAction>
 #include <QColor>
+#include <QHash>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -20,6 +22,7 @@
 #include <QMessageBox>
 #include <QPair>
 #include <QPushButton>
+#include <QTimer>
 #include <QVariant>
 #include <QVector>
 #include <QtLogging>
@@ -41,6 +44,8 @@ namespace mitcad {
 namespace {
 
 const char* kFilled = "materialMenuFilled";
+// A menu whose picks run after it has closed (queueMaterialPicks).
+const char* kQueued = "materialMenuQueued";
 
 // A design's built-in material (steel, PLA, ...): always there, the
 // design's only while its bodies or components use it.
@@ -76,7 +81,7 @@ QString menuLabel(QString text) {
 } // namespace
 
 QMenu* BrowserController::materialMenu(QWidget* owner, const QStringList& bodies, const QString& component,
-                                       bool bound) {
+                                       bool bound, const ComponentsMaterial& several) {
   auto* submenu = new QMenu(tr("Material"), owner);
   // While a target's material follows an expression (mitcad#861): the fx
   // mark as on Appearance….
@@ -92,17 +97,19 @@ QMenu* BrowserController::materialMenu(QWidget* owner, const QStringList& bodies
   // A component's More… (mitcad#3365): the Material tool with the bodies
   // it owns picked, read when it is chosen; one of no bodies of its own
   // sets its default as before.
-  connect(more, &QAction::triggered, submenu, [this, bodies, component] {
-    if (component.isEmpty()) {
-      openMaterial(bodies);
-      return;
-    }
-    const QStringList owned = materialTargetsOf({}, component).uids();
-    if (owned.isEmpty()) {
-      openMaterial({}, component);
-    } else {
-      openMaterial(owned);
-    }
+  connect(more, &QAction::triggered, submenu, [this, submenu, bodies, component] {
+    runMaterialPick(submenu, [this, bodies, component] {
+      if (component.isEmpty()) {
+        openMaterial(bodies);
+        return;
+      }
+      const QStringList owned = materialTargetsOf({}, component).uids();
+      if (owned.isEmpty()) {
+        openMaterial({}, component);
+      } else {
+        openMaterial(owned);
+      }
+    });
   });
   submenu->addAction(more);
   // The component's default material, which its unassigned and new bodies
@@ -110,17 +117,37 @@ QMenu* BrowserController::materialMenu(QWidget* owner, const QStringList& bodies
   // (mitcad#3365): the Material tool with the component picked.
   if (!component.isEmpty()) {
     QAction* defaults = new QAction(tr("Default Material…"), submenu);
-    connect(defaults, &QAction::triggered, submenu, [this, component] { openMaterial({}, component); });
+    connect(defaults, &QAction::triggered, submenu, [this, submenu, component] {
+      runMaterialPick(submenu, [this, component] { openMaterial({}, component); });
+    });
     submenu->addAction(defaults);
   }
-  connect(submenu, &QMenu::aboutToShow, submenu, [this, submenu, more, bodies, component] {
+  connect(submenu, &QMenu::aboutToShow, submenu, [this, submenu, more, bodies, component, several] {
     if (submenu->property(kFilled).toBool()) {
       return;
     }
     submenu->setProperty(kFilled, true);
-    fillMaterialMenu(submenu, more, bodies, component);
+    fillMaterialMenu(submenu, more, bodies, component, several);
   });
   return submenu;
+}
+
+void BrowserController::queueMaterialPicks(QMenu* menu) {
+  if (menu != nullptr) {
+    menu->setProperty(kQueued, true);
+  }
+}
+
+void BrowserController::runMaterialPick(const QMenu* menu, const std::function<void()>& pick) {
+  // A menu deleted as it hides (the selection card's, mitcad#4398): the
+  // pick's question runs an event loop of its own, which may delete the
+  // menu, its actions and this slot's captures under it. The pick runs
+  // from the main loop instead, with copies of what it needs.
+  if (menu != nullptr && menu->property(kQueued).toBool()) {
+    QTimer::singleShot(0, this, pick);
+    return;
+  }
+  pick();
 }
 
 MaterialTargets BrowserController::materialTargetsOf(const QStringList& bodies, const QString& component) {
@@ -178,7 +205,12 @@ void BrowserController::fillSourceMaterialMenu(QMenu* submenu, const MaterialTar
     entries << note;
   }
   submenu->addSeparator();
-  const QString link = targets.sourceLink;
+  addSourceActions(submenu, targets.sourceLink, entries);
+  qDebug().noquote() << QStringLiteral("Context menu Material: from the linked design: %1")
+                            .arg(entries.join(QStringLiteral(" | ")));
+}
+
+void BrowserController::addSourceActions(QMenu* submenu, const QString& link, QStringList& entries) {
   QString path;
   for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
     if (c.uid == link) {
@@ -193,27 +225,69 @@ void BrowserController::fillSourceMaterialMenu(QMenu* submenu, const MaterialTar
     entries << closed->text();
   } else {
     QAction* inPlace = new QAction(themeIcon(QStringLiteral("edit")), tr("Edit in Place"), submenu);
-    connect(inPlace, &QAction::triggered, submenu, [this, link] {
-      if (canChange()) {
-        qDebug().noquote() << QStringLiteral("Material sent to the source: Edit in Place of %1").arg(link);
-        m_host.editInPlace(link);
-      }
+    connect(inPlace, &QAction::triggered, submenu, [this, submenu, link] {
+      runMaterialPick(submenu, [this, link] {
+        if (canChange()) {
+          qDebug().noquote() << QStringLiteral("Material sent to the source: Edit in Place of %1").arg(link);
+          m_host.editInPlace(link);
+        }
+      });
     });
     submenu->addAction(inPlace);
     QAction* open = new QAction(themeIcon(QStringLiteral("open")), tr("Open Linked Design"), submenu);
-    connect(open, &QAction::triggered, submenu, [this, link] {
-      qDebug().noquote() << QStringLiteral("Material sent to the source: Open Linked Design of %1").arg(link);
-      m_host.openLinkedDesign(link);
+    connect(open, &QAction::triggered, submenu, [this, submenu, link] {
+      runMaterialPick(submenu, [this, link] {
+        qDebug().noquote() << QStringLiteral("Material sent to the source: Open Linked Design of %1").arg(link);
+        m_host.openLinkedDesign(link);
+      });
     });
     submenu->addAction(open);
     entries << inPlace->text() << open->text();
   }
-  qDebug().noquote() << QStringLiteral("Context menu Material: from the linked design: %1")
-                            .arg(entries.join(QStringLiteral(" | ")));
+}
+
+void BrowserController::addLinkedLeftOut(QMenu* submenu, const QStringList& linked, QStringList& entries) {
+  const auto count = static_cast<int>(linked.size());
+  const QString note = count == 1
+                           ? tr("1 linked component: its material is set in its linked design")
+                           : tr("%1 linked components: their materials are set in their linked designs").arg(count);
+  QAction* shown = new QAction(menuLabel(note), submenu);
+  shown->setEnabled(false);
+  submenu->addAction(shown);
+  entries << note;
+  // One linked component: where its material is changed, as its own
+  // Material ▸ offers it; several: each one's own Material ▸.
+  if (count == 1) {
+    addSourceActions(submenu, linked.first(), entries);
+  }
 }
 
 void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QStringList& givenBodies,
-                                         const QString& component) {
+                                         const QString& component, const ComponentsMaterial& several) {
+  // Several components chosen together (mitcad#4398): the linked ones left
+  // out are named after the entries, set in their linked designs.
+  if (!several.linked.isEmpty()) {
+    QStringList linkedEntries;
+    if (givenBodies.isEmpty()) {
+      // Only linked ones (or no bodies of the local ones): nothing to
+      // pick here.
+      for (QAction* action : submenu->actions()) {
+        action->setVisible(false);
+      }
+    } else {
+      submenu->addSeparator();
+    }
+    addLinkedLeftOut(submenu, several.linked, linkedEntries);
+    QStringList names;
+    for (const QString& uid : several.linked) {
+      names << m_snapshot.componentName(uid);
+    }
+    qDebug().noquote() << QStringLiteral("Context menu Material: linked left out: %1: %2")
+                              .arg(names.join(QStringLiteral(", ")), linkedEntries.join(QStringLiteral(" | ")));
+    if (givenBodies.isEmpty()) {
+      return;
+    }
+  }
   // What a pick changes (mitcad#3365): a component's own bodies, or the
   // bodies picked; a linked design's go to its source under the Assembly
   // policy.
@@ -320,7 +394,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
   // Each entry's action with its material's name: the log's checked entry
   // is read from the actions as shown (mitcad#1149).
   QVector<QPair<QAction*, QString>> entryActions;
-  const auto addEntry = [this, submenu, more, &bodies, &component, &entries, &entryActions, &checked,
+  const auto addEntry = [this, submenu, more, &bodies, &component, &several, &entries, &entryActions, &checked,
                          &checkedLook, &designMaterials, &appearances](const LibraryItem& item) {
     // Without a color of its own: a body's default look (the view's role).
     const QIcon icon =
@@ -349,7 +423,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
       QVector<Appearance> known = appearances;
       known += appearancesOf(item.row.value(QStringLiteral("carried_appearances")).toArray());
       connect(looks, &QMenu::aboutToShow, looks,
-              [this, looks, item, offered, checkedHere, bodies, component, known] {
+              [this, submenu, looks, item, offered, checkedHere, bodies, component, several, known] {
                 if (!looks->actions().isEmpty()) {
                   return;
                 }
@@ -367,8 +441,10 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
                     pick->setChecked(true);
                     checkedLookName = name;
                   }
-                  connect(pick, &QAction::triggered, looks, [this, item, bodies, component, id] {
-                    assignMaterialFromMenu(item, bodies, component, id);
+                  connect(pick, &QAction::triggered, looks, [this, submenu, item, bodies, component, id, several] {
+                    runMaterialPick(submenu, [this, item, bodies, component, id, several] {
+                      assignMaterialFromMenu(item, bodies, component, id, several);
+                    });
                   });
                   looks->addAction(pick);
                   names << name;
@@ -392,7 +468,11 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     }
     entryActions.append({action, shown});
     connect(action, &QAction::triggered, submenu,
-            [this, item, bodies, component] { assignMaterialFromMenu(item, bodies, component); });
+            [this, submenu, item, bodies, component, several] {
+              runMaterialPick(submenu, [this, item, bodies, component, several] {
+                assignMaterialFromMenu(item, bodies, component, QString(), several);
+              });
+            });
     submenu->insertAction(more, action);
   };
   for (const int index : rows.design) {
@@ -438,7 +518,8 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
 }
 
 void BrowserController::assignMaterialFromMenu(const LibraryItem& item, const QStringList& givenBodies,
-                                               const QString& component, const QString& appearance) {
+                                               const QString& component, const QString& appearance,
+                                               const ComponentsMaterial& several) {
   if ((givenBodies.isEmpty() && component.isEmpty()) || !canChange()) {
     return;
   }
@@ -465,38 +546,69 @@ void BrowserController::assignMaterialFromMenu(const LibraryItem& item, const QS
   // user sees what is there and what the pick replaces, and assigns all,
   // chooses the bodies in the Material tool, or cancels, before anything
   // is written.
-  const MaterialTargets targets = component.isEmpty() ? MaterialTargets() : materialTargetsOf({}, component);
+  // Several components chosen together (mitcad#4398): their bodies, the
+  // linked ones' left out by the menu, asked about once for all of them.
+  const bool severalPick = component.isEmpty() && !several.components.isEmpty();
+  const MaterialTargets targets = !component.isEmpty() ? materialTargetsOf({}, component)
+                                  : severalPick        ? materialTargetsOf(bodies, {})
+                                                       : MaterialTargets();
   if (targets.routesToSource()) {
     return; // the menu sends such a change to the source
   }
-  if (!component.isEmpty() && !targets.bodies.isEmpty()) {
-    bodies = targets.uids();
+  // The question before a pick that replaces mixed materials or a
+  // binding: Assign to All, Choose Bodies… (the Material tool with every
+  // body picked and the material chosen: the user takes bodies out and
+  // confirms, or cancels) or Cancel. False: nothing more to do here.
+  const auto askedToAssign = [this, &item, &targets](const QString& who, const QString& question,
+                                                     const QString& details) {
+    qDebug().noquote() << QStringLiteral("Material for %1 asks: %2")
+                              .arg(who, currentMaterialLines(targets).join(QStringLiteral(", ")));
+    QMessageBox box(QMessageBox::Question, tr("Material"), question, QMessageBox::Cancel, m_window);
+    box.setInformativeText(details);
+    QPushButton* all = box.addButton(tr("Assign to &All"), QMessageBox::AcceptRole);
+    QPushButton* choose = box.addButton(tr("&Choose Bodies…"), QMessageBox::ActionRole);
+    box.setDefaultButton(all);
+    prepareModal(&box);
+    execDialog(&box);
+    if (box.clickedButton() == choose) {
+      presetMaterialToolChoice(item.key());
+      qDebug().noquote() << QStringLiteral("Material for %1: choose bodies").arg(who);
+      openMaterial(targets.uids());
+      return false;
+    }
+    if (box.clickedButton() != all) {
+      qDebug().noquote() << QStringLiteral("Material for %1 cancelled").arg(who);
+      return false;
+    }
+    return true;
+  };
+  if (severalPick) {
+    if (targets.valid) {
+      bodies = targets.uids();
+    }
+    if (bodies.isEmpty()) {
+      return;
+    }
     if (targets.asksFirst()) {
-      const QString material = item.designId();
-      qDebug().noquote() << QStringLiteral("Material for component %1 asks: %2")
-                                .arg(m_snapshot.componentName(component),
-                                     currentMaterialLines(targets).join(QStringLiteral(", ")));
-      QMessageBox box(QMessageBox::Question, tr("Material"), askAssignText(targets), QMessageBox::Cancel, m_window);
-      box.setInformativeText(askAssignDetails(targets, material, item.shownName()));
-      QPushButton* all = box.addButton(tr("Assign to &All"), QMessageBox::AcceptRole);
-      QPushButton* choose = box.addButton(tr("&Choose Bodies…"), QMessageBox::ActionRole);
-      box.setDefaultButton(all);
-      prepareModal(&box);
-      execDialog(&box);
-      if (box.clickedButton() == choose) {
-        // The Material tool with every body picked and the material
-        // chosen: the user takes bodies out and confirms, or cancels.
-        presetMaterialToolChoice(item.key());
-        qDebug().noquote() << QStringLiteral("Material for component %1: choose bodies")
-                                  .arg(m_snapshot.componentName(component));
-        openMaterial(bodies);
+      QHash<QString, QString> names;
+      for (const MaterialTargetBody& body : targets.bodies) {
+        names.insert(body.component, m_snapshot.componentName(body.component));
+      }
+      const bool one = several.components.size() == 1;
+      const QString who = one ? QStringLiteral("component %1").arg(m_snapshot.componentName(several.components.first()))
+                              : QStringLiteral("%1 components").arg(several.components.size());
+      const QString details = targetBodiesLine(targets, names) + QLatin1Char('\n') +
+                              askAssignDetails(targets, item.designId(), item.shownName());
+      if (!askedToAssign(who, one ? askAssignText(targets) : askAssignTextForComponents(targets), details)) {
         return;
       }
-      if (box.clickedButton() != all) {
-        qDebug().noquote() << QStringLiteral("Material for component %1 cancelled")
-                                  .arg(m_snapshot.componentName(component));
-        return;
-      }
+    }
+  } else if (!component.isEmpty() && !targets.bodies.isEmpty()) {
+    bodies = targets.uids();
+    if (targets.asksFirst() &&
+        !askedToAssign(QStringLiteral("component %1").arg(m_snapshot.componentName(component)),
+                       askAssignText(targets), askAssignDetails(targets, item.designId(), item.shownName()))) {
+      return;
     }
   } else if (!component.isEmpty()) {
     // The component's default material, as Assign gives it (a library's

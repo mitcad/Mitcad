@@ -376,7 +376,27 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_ROLE(CamStock, hex(0xb0aaa2), hex(0x8c877f), View, CamStock),
       MITCAD_ROLE(CamLeftThin, hex(0x4fb3bf), hex(0x6fd0db), View, CamLeftThin),
       MITCAD_ROLE(CamLeftThick, hex(0x5e35b1), hex(0x9575cd), View, CamLeftThick),
-      MITCAD_ROLE(CamGouge, hex(0xd81b60), hex(0xff5c8d), View, CamGouge),
+      MITCAD_ROLE(CamGouge, hex(0xb3123a), hex(0xd62d55), View, CamGouge),
+      // The stock compared with the part (mitcad#4262): teal still to cut
+      // (at least 30° in hue from the success's green, as Symmetry
+      // Check's teal), deep crimson a gouge (red is always trouble; 12° off
+      // the error badge's red, as the domain colours keep), blue over-cut
+      // within what was allowed, a pale grey not judged; within tolerance
+      // the stock's own material colour.
+      MITCAD_ROLE(CamCompareLeft, hex(0x26a69a), hex(0x4db6ac), View, CamCompareLeft),
+      MITCAD_ROLE(CamCompareOver, hex(0x7fb3e0), hex(0x6a9fcc), View, CamCompareOver),
+      MITCAD_ROLE(CamCompareGouge, hex(0xb3123a), hex(0xd62d55), View, CamCompareGouge),
+      MITCAD_ROLE(CamCompareNotJudged, hex(0xececec), hex(0x5a5a5a), View, CamCompareNotJudged),
+      // The stock in its Stock Material's colour (S6-4), lit as metal or
+      // plastic or wood by the overlay; greys and soft tans, none of the
+      // status hues.
+      MITCAD_ROLE(CamStockAluminium, hex(0xc9ccd0), hex(0xb4b8bd), View, CamStockAluminium),
+      MITCAD_ROLE(CamStockSteel, hex(0x8e9297), hex(0x7d8186), View, CamStockSteel),
+      MITCAD_ROLE(CamStockStainless, hex(0xa9afb6), hex(0x979ea6), View, CamStockStainless),
+      MITCAD_ROLE(CamStockPlastic, hex(0xe8e6e1), hex(0xd6d3cc), View, CamStockPlastic),
+      MITCAD_ROLE(CamStockWood, hex(0xc8a47a), hex(0xb08d64), View, CamStockWood),
+      MITCAD_ROLE(CamStockBrass, hex(0xc2ad80), hex(0xad9a72), View, CamStockBrass),
+      MITCAD_ROLE(CamStockCopper, hex(0xc07a52), hex(0xa86846), View, CamStockCopper),
       // Draft Analysis' classes (mitcad#2166): blue towards the pull,
       // raspberry where a face needs more draft, violet against the pull;
       // none of the status hues, each far in hue from the others.

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-label-height.mitcad-ui (mitcad#4360): a 40 x 30 x 20 block (F2.b0) and Drawing1 (D1, A3) with its front view at 1:1 at [100, 120] (view 1) and a section A-A across it along an upright line through its middle, at [250, 120] (view 2, labelled SECTION A-A)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[100, 105], [100, 135]], "at": [250, 120]}
+]

@@ -22,6 +22,16 @@
 //!   `sign(x)` (the signum; Mitcad's `sign` is 0 or 1) are written with
 //!   `if`.
 //! - Parameter names are written through a rename (names Mitcad reserves).
+//! - The formula marker, one `=` at the start (`=width / 2`), is dropped
+//!   before anything is read (SolidCraft's `without_formula_marker`,
+//!   mitcad#4365); a `=` anywhere else is an error, as in SolidCraft.
+
+/// `s` without SolidCraft's formula marker: one `=` at its start, after
+/// leading white space (`crates/doc/src/expr.rs`, `without_formula_marker`).
+/// Only the first `=` is the marker: `==w` keeps one, which is an error.
+fn without_formula_marker(s: &str) -> &str {
+    s.trim_start().strip_prefix('=').unwrap_or(s)
+}
 
 /// A token.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,7 +43,7 @@ enum Tok {
 }
 
 fn lex(s: &str) -> Result<Vec<Tok>, String> {
-    let cs: Vec<char> = s.chars().collect();
+    let cs: Vec<char> = without_formula_marker(s).chars().collect();
     let mut i = 0;
     let mut out = Vec::new();
     let mut depth = 0usize;
@@ -545,5 +555,30 @@ mod tests {
         assert_eq!(literal("-3", 1.0), Some(-3.0));
         assert!((literal("90 deg", 1.0).unwrap() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         assert_eq!(literal("width", 1.0), None);
+    }
+
+    /// SolidCraft's formula marker (mitcad#4365): one `=` at the start is
+    /// dropped; the reading is the one without it.
+    #[test]
+    fn the_formula_marker_is_dropped() {
+        let same = |s: &str| translate(s, &|n| n.to_owned());
+        assert_eq!(same("=w / 2"), same("w / 2"));
+        assert_eq!(t("=w / 2"), "w / 2");
+        assert_eq!(t("  = width"), "width");
+        assert_eq!(
+            same("=tube_od - (.6 * 2) mm"),
+            same("tube_od - (.6 * 2) mm")
+        );
+        assert!(same("=tube_od - (.6 * 2) mm").is_ok());
+        assert_eq!(literal("=5 mm", 1.0), Some(5.0));
+        assert_eq!(literal(" =-3", 1.0), Some(-3.0));
+        assert_eq!(references("=2*width"), ["width"]);
+        // Only once and only at the start.
+        for bad in ["==w", "w = 3", "2 * =w", "=", "= "] {
+            assert!(same(bad).is_err(), "{bad}: {:?}", same(bad));
+        }
+        assert_eq!(same("==w").unwrap_err(), "unexpected `=`");
+        assert!(references("==w").is_empty());
+        assert_eq!(literal("==5", 1.0), None);
     }
 }

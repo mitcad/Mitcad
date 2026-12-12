@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include <TopoDS_Face.hxx>
 #include <gp_Dir.hxx>
 
 #include "mitcad/geometry/shape.hpp"
@@ -81,5 +82,15 @@ ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds);
 // faces beyond the roundings (the top a rounded rim runs into), which the
 // draft leaves where they are (mitcad#3115).
 std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull);
+
+// The directions along which a face stored as a B-spline surface is
+// extruded (mitcad#4457): along one of its parameters each row of poles
+// lies on one line within the face's tolerance, all the lines parallel and
+// running the same way, a rational surface's weights one row's times one
+// column's: the form in which a file stores an extruded side, which the
+// geometry kernel's draft tilts as the extrusion it is (port patch 4457,
+// the same rule). One direction (two for a planar patch, linear both
+// ways); none for any other face.
+std::vector<gp_Dir> bspline_extrusion_directions(const TopoDS_Face& face);
 
 } // namespace mitcad::geometry::detail

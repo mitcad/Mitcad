@@ -583,28 +583,45 @@ pub(super) fn iges_unit(
 /// An export's warnings as a person reads them (mitcad#1727,
 /// `docs/ui-conventions.md` "What a message says"): where a warning of
 /// `warnings` is written for agents (the missing printer profile, naming
-/// `import_print_profile`), `warning_messages` beside it gives every
-/// warning in plain words, which the application shows; `warnings` keeps
-/// the agents' texts.
-fn with_shown_warnings(result: &mut Value) {
+/// `import_print_profile`; a warning about a slicer's keys, naming them,
+/// mitcad#4397), `warning_messages` beside it gives every warning in plain
+/// words, which the application shows, and `warning_keys` beside that,
+/// when any warning is about keys, the keys of each (an empty list for one
+/// about none), which the application shows by their plain names and
+/// counts where they have none; `warnings` keeps the agents' texts.
+fn with_shown_warnings(result: &mut Value, keyed: &[mitcad_model::print_files::KeyedWarning]) {
     use mitcad_model::print_files::{NO_PRINTER_PROFILE, NO_PRINTER_PROFILE_MESSAGE};
     let Some(warnings) = result.get("warnings").and_then(Value::as_array) else {
         return;
     };
-    if !warnings
-        .iter()
-        .any(|w| w.as_str() == Some(NO_PRINTER_PROFILE))
+    let keyed_of = |w: &Value| {
+        w.as_str()
+            .and_then(|text| keyed.iter().find(|k| k.text == text))
+    };
+    let any_keyed = warnings.iter().any(|w| keyed_of(w).is_some());
+    if !any_keyed
+        && !warnings
+            .iter()
+            .any(|w| w.as_str() == Some(NO_PRINTER_PROFILE))
     {
         return;
     }
     let shown: Vec<Value> = warnings
         .iter()
-        .map(|w| match w.as_str() {
-            Some(NO_PRINTER_PROFILE) => json!(NO_PRINTER_PROFILE_MESSAGE),
+        .map(|w| match (w.as_str(), keyed_of(w)) {
+            (Some(NO_PRINTER_PROFILE), _) => json!(NO_PRINTER_PROFILE_MESSAGE),
+            (_, Some(k)) => json!(k.message),
             _ => w.clone(),
         })
         .collect();
+    let keys: Vec<Value> = warnings
+        .iter()
+        .map(|w| json!(keyed_of(w).map(|k| k.keys.as_slice()).unwrap_or_default()))
+        .collect();
     result["warning_messages"] = Value::Array(shown);
+    if any_keyed {
+        result["warning_keys"] = Value::Array(keys);
+    }
 }
 
 pub(super) fn imported_json(imported: &Imported) -> Value {
@@ -1128,7 +1145,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             result["files"] = json!(files);
             result["warnings"] = json!(exported.warnings);
         }
-        with_shown_warnings(&mut result);
+        with_shown_warnings(&mut result, &exported.keyed_warnings);
         Ok(result)
     }
 

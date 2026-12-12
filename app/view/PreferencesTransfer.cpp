@@ -451,6 +451,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Sketch pen pointer (mitcad#3911): every window's view.
     through<bool>(before, {QStringLiteral("view/sketchPenPointer")}, [] { return savedSketchPenPointer(); },
                   [](const bool& on) { saveSketchPenPointer(on); });
+    // Sketch precision cross (mitcad#4442): every window's view.
+    through<bool>(before, {QStringLiteral("view/sketchPrecisionCross")}, [] { return savedSketchPrecisionCross(); },
+                  [](const bool& on) { saveSketchPrecisionCross(on); });
     // Hidden edge style (mitcad#3313): every window's hidden edges.
     through<HiddenEdgeStyle>(before, {QStringLiteral("view/hiddenEdgeStyle")}, [] { return savedHiddenEdgeStyle(); },
                              [](const HiddenEdgeStyle& style) { saveHiddenEdgeStyle(style); });
@@ -585,6 +588,8 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The view's settings: the navigation, camera, lenses, cube,
     // background, grid, ghosts and picks.
     m_settings = ViewSettings::load();
+    // Every open window takes the imported view settings too (mitcad#4454).
+    share(ViewSettings::kAllKeys);
     apply();
     if (m_render != nullptr) {
       m_render->redisplay();

@@ -50,6 +50,11 @@ struct PageOptions {
   // The folder that relative texture paths are relative to (the design
   // file's); empty: such textures are left out. writePageOfFile sets it.
   QString designFolder;
+  // Only what the view shows while Isolate is on (mitcad#4280: File ›
+  // Export's web page and glTF types, as their Visible bodies of STL and
+  // 3MF); off: every visible body, whatever is isolated (a project's web
+  // viewer pages, mitcad-cli).
+  bool followIsolate = false;
 };
 
 struct PageResult {
@@ -64,7 +69,7 @@ struct PageResult {
 };
 
 // The visible bodies of the design in `context` as placed (the `instances`
-// query's), each body meshed once within the options' deflections (on a
+// query's; with options.followIsolate those its `shown` lists), each body meshed once within the options' deflections (on a
 // copy: the design's shapes are not changed), with their appearances and
 // their faces' (texture images found as the view finds them, relative ones
 // in options.designFolder). What is not as in the design (a body that

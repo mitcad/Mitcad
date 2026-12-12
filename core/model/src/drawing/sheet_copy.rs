@@ -173,7 +173,8 @@ fn remap_pick(pick: &mut ViewPick, ids: &HashMap<u32, u32>) {
         Drawn::PatternCircle { pattern } | Drawn::PatternLine { pattern } => pattern,
         Drawn::Centerline { centerline } => centerline,
         Drawn::EdgeExtension { extension } => extension,
-        Drawn::CenterMark { .. } => return,
+        Drawn::AxisCenterline { mark: Some(mark) } => mark,
+        Drawn::CenterMark { .. } | Drawn::AxisCenterline { mark: None } => return,
     };
     if let Some(new) = ids.get(owner) {
         *owner = *new;

@@ -188,6 +188,8 @@ protected:
     // sub-spindle, mitcad#2405; its zones and its turret, mitcad#2412), in
     // the edges' color.
     addLines(presentation, m_scene.machine, viewColor(ColorRole::Edge, m_dark), Aspect_TOL_SOLID, 1.0);
+    // A place Simulate points at (S6-3), over the rest.
+    addLines(presentation, m_scene.marks, viewColor(ColorRole::CamGouge, m_dark), Aspect_TOL_SOLID, 3.0);
   }
   void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
 

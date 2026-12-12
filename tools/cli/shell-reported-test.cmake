@@ -14,7 +14,9 @@ cmake_minimum_required(VERSION 3.24)
 # Cloud report #1496 (mitcad#4048), a profile swept along an arc tighter
 # than it is deep (its top there a spindle torus built as a surface of
 # revolution), cut flat, its timeline stopped before its later features:
-# the flat bottom open, Sharp, 4 and 1 mm inside and 4 mm outside. Each
+# the flat bottom open, Sharp, 4 and 1 mm inside and 4 mm outside, and the
+# whole design (a dome joined through the cut side, mirrored; mitcad#4307,
+# OCCT port patch 4307) 4 mm inside Sharp. Each
 # report's archive is found in its folder under MITCAD_MITCAD_REPORTED by
 # its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
@@ -37,7 +39,8 @@ set(cases
   "github-466:53c6486f:b6232239:shell_reported466_plain.json" # the same without its roundings
   "github-641:26657c01:92b2040d:shell_reported641.json" # the three-way pipe joined, 5 mm inside Rounded and Sharp
   "github-829:80e58de0:3993d4b3:shell_reported829.json" # two equal pipes joined, 2 mm inside Sharp and Rounded
-  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496.json") # a sweep past a tight arc's axis, its bottom open, Sharp
+  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496.json" # a sweep past a tight arc's axis, its bottom open, Sharp
+  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496_whole.json") # the whole design, its dome and mirror, 4 mm inside Sharp
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")

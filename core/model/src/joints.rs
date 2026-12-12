@@ -49,7 +49,14 @@
 //! places it, as a pattern of bodies places copies that are the
 //! component's own geometry. Constraint rows a later Move or captured
 //! position moved off (mitcad#3727) are left out of the solve
-//! (mitcad#4006): that feature keeps its effect. The
+//! (mitcad#4006): that feature keeps its effect. Where every joint and
+//! row a set's solve takes holds where the occurrences are, new
+//! constraint rows that hold there too are not solved at all, and new
+//! ones that do not are first solved with only the units on their own
+//! sides free, the others held where they are (mitcad#4315,
+//! `solve_own_sides`): the solver's iteration on a loop of rows that
+//! agree only within the check's tolerance slid occurrences along what
+//! the rows leave free. The
 //! occurrences that moved get placement changes of the joint feature
 //! (`PlacementChange::Set`, applied as other features' are); their own
 //! transforms stay the starting placements. Joints that contradict each
@@ -1149,7 +1156,11 @@ pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<Occur
             out.extend(m.body_occurrence.0.iter().chain(&m.mortise_occurrence.0));
             Vec::new()
         }
-        _ => Vec::new(),
+        // A primitive on another component's face (mitcad#4306).
+        def => def
+            .primitive_links()
+            .map(|links| links.values().collect())
+            .unwrap_or_default(),
     };
     for link in links {
         out.extend(&link.source.0);
@@ -3015,6 +3026,8 @@ pub(crate) fn solve_in<S>(
     if solving.is_empty() && new_links.is_empty() {
         return Ok((JointState::Satisfied, Vec::new()));
     }
+    // The units on the new ones' own sides (mitcad#4315).
+    let own = moving.clone();
 
     // The joints and constraints in effect that share moving units with
     // these, through each other and through motion links.
@@ -3093,6 +3106,35 @@ pub(crate) fn solve_in<S>(
         }
     }
     let taken_at: Vec<usize> = (0..mine.len()).filter(|i| taken[*i]).collect();
+    // New constraint rows that hold where the occurrences are, with every
+    // joint and row they share moving occurrences with holding there too
+    // and no motion link among them, need nothing moved: nothing is solved
+    // (mitcad#4315). Rows that hold only within the tolerance of a check
+    // and disagree with each other by that much never meet the solver's
+    // much finer one; in a loop of them with nothing grounded, its
+    // iteration slid occurrences along what the rows leave free (a set
+    // whose one row already held on a part inside a flexible copy moved
+    // a frame's profiles 19 µm off where a captured position had put
+    // them). A row holds with its value within the check's tolerance of
+    // its target too; a joint must rest at its driven values.
+    let holds_now = |j: &ActiveJoint| match j.row {
+        Some(_) => j.holds(&done.placements, &joints.flexed).0,
+        None => rests_where_it_is(j, &done.placements, &joints.flexed),
+    };
+    if !taken_links.contains(&true)
+        && mine[first_new..].iter().all(|j| j.row.is_some())
+        && taken_at.iter().all(|&i| holds_now(mine[i]))
+    {
+        return Ok((JointState::Satisfied, Vec::new()));
+    }
+    // Where every joint and row before them holds, new constraint rows
+    // first move only the units on their own sides (mitcad#4315, as
+    // mitcad#2199 has it: a new joint moves only what it needs to hold).
+    let own_first = !taken_links.contains(&true)
+        && mine[first_new..].iter().all(|j| j.row.is_some())
+        && taken_at
+            .iter()
+            .all(|&i| i >= first_new || holds_now(mine[i]));
     // The joints before these that hold where the occurrences are start
     // their free motions there, not at their `start` values (mitcad#2199).
     let started: Vec<Option<ActiveJoint>> = taken_at
@@ -3108,70 +3150,29 @@ pub(crate) fn solve_in<S>(
         .zip(&started)
         .map(|(&i, s)| s.as_ref().unwrap_or(mine[i]))
         .collect();
-    // The new joints and those the taken links couple move in the solve;
-    // units that hang on the rest by joints that hold only follow it
-    // (mitcad#2199).
-    let anchored: Vec<bool> = taken_at
-        .iter()
-        .zip(&cluster)
-        .map(|(&i, j)| {
-            i >= first_new || (j.row.is_none() && linked.contains(&(j.uid, j.under.clone())))
+    let taken_joints: Vec<&ActiveJoint> = taken_at.iter().map(|&i| mine[i]).collect();
+    let own_solved = own_first
+        .then(|| {
+            solve_own_sides(
+                state,
+                entry,
+                (component, joints, &done.placements),
+                (&cluster, &own),
+                (hold, &held),
+                &taken_joints,
+            )
         })
-        .collect();
-    let hanging = hanging_units(
-        assembly,
-        joints,
-        component,
-        (hold, &held),
-        &cluster,
-        &anchored,
-        &done.placements,
-    );
-    let followers: BTreeSet<usize> = hanging
-        .iter()
-        .flat_map(|h| h.joints.iter().copied())
-        .collect();
-    let cluster: Vec<&ActiveJoint> = cluster
-        .iter()
-        .enumerate()
-        .filter(|(k, _)| !followers.contains(k))
-        .map(|(_, j)| *j)
-        .collect();
-    let cluster_links: Vec<&crate::motion_links::ActiveLink> = links
-        .iter()
-        .zip(&taken_links)
-        .filter(|(_, t)| **t)
-        .map(|(l, _)| *l)
-        .collect();
-    let mut mechanism = Mechanism::holding(
-        assembly,
-        joints,
-        component,
-        &cluster,
-        &cluster_links,
-        &done.placements,
-        &joints.flexed,
-        (hold, held),
-    )?;
-    // A new link's joints must both move in the solve.
-    for l in new_links {
-        for (uid, by) in [(l.a.0, &l.a_in), (l.b.0, &l.b_in)] {
-            if mechanism.joint_of(uid, by).is_none() {
-                return Err(format!(
-                    "{} cannot move: both its sides move together",
-                    relation_name(state, uid, None)
-                ));
-            }
-        }
-    }
-    let result = mechanism.system.solve(&RigidOptions::default());
-    if !result.is_ok() {
-        return Err(solve_error(state, &mechanism, &result, component, joints));
-    }
-    let (mut changes, flexed) = mechanism.changes(&done.placements, &joints.flexed);
-    for h in &hanging {
-        changes.extend(mechanism.carried(h.on.as_ref(), &h.riders, &done.placements));
-    }
+        .flatten();
+    let (changes, flexed) = match own_solved {
+        Some(solved) => solved,
+        None => solve_cluster(
+            state,
+            (component, joints, &done.placements),
+            (&taken_at, first_new),
+            (&links, &taken_links, &linked, new_links),
+            (&cluster, hold, held),
+        )?,
+    };
     let mut moved: Vec<OccurrenceUid> = changes
         .iter()
         .map(|c| match c {
@@ -3192,6 +3193,166 @@ pub(crate) fn solve_in<S>(
         JointState::Placed(moved)
     };
     Ok((joint_state, changes))
+}
+
+/// The solve of new constraint rows where every joint and row they share
+/// moving units with holds (mitcad#4315): only the units on the new rows'
+/// own sides (`own`) move, with the rows of `cluster` that have a side on
+/// them; the units on their other sides are held where they are. The
+/// placement changes, when the solve converges and every one of `taken`
+/// (the joints and rows of the solve) holds where it leaves the
+/// occurrences; None otherwise (the whole cluster is then solved). Rows
+/// that hold only within a check's tolerance disagree with each other by
+/// that much: solved all together in a loop with nothing grounded, the
+/// solver's iteration slid occurrences along what the rows leave free,
+/// though only a part on a new row's side needed to move.
+fn solve_own_sides(
+    state: &DocState,
+    entry: &FeatureEntry,
+    (component, joints, placements): (
+        ComponentUid,
+        &JointsState,
+        &BTreeMap<OccurrenceUid, Transform>,
+    ),
+    (cluster, own): (&[&ActiveJoint], &[Unit]),
+    (hold, held): (&[OccurrenceUid], &[Unit]),
+    taken: &[&ActiveJoint],
+) -> Option<(Vec<PlacementChange>, Vec<FlexedChange>)> {
+    let assembly = &state.assembly;
+    let unit = |path: &[OccurrenceUid]| unit_of(assembly, joints, component, path);
+    let near: Vec<&ActiveJoint> = cluster
+        .iter()
+        .copied()
+        .filter(|j| {
+            [unit(&j.a), unit(&j.b)]
+                .iter()
+                .flatten()
+                .any(|u| own.contains(u))
+        })
+        .collect();
+    let mut kept: Vec<Unit> = held.to_vec();
+    for j in &near {
+        for u in [unit(&j.a), unit(&j.b)].into_iter().flatten() {
+            if !own.contains(&u) && !kept.contains(&u) {
+                kept.push(u);
+            }
+        }
+    }
+    let mut mechanism = Mechanism::holding(
+        assembly,
+        joints,
+        component,
+        &near,
+        &[],
+        placements,
+        &joints.flexed,
+        (hold, kept),
+    )
+    .ok()?;
+    if !mechanism.system.solve(&RigidOptions::default()).is_ok() {
+        return None;
+    }
+    let (changes, flexed) = mechanism.changes(placements, &joints.flexed);
+    let mut after = placements.clone();
+    place(state, entry, &changes, &mut after).ok()?;
+    let mut flexed_after = joints.flexed.clone();
+    flexed_after.extend(flexed.iter().cloned());
+    taken
+        .iter()
+        .all(|j| match j.row {
+            Some(_) => j.holds(&after, &flexed_after).0,
+            None => rests_where_it_is(j, &after, &flexed_after),
+        })
+        .then_some((changes, flexed))
+}
+
+/// The solve of new joints or rows with every joint and row they share
+/// moving units with (`cluster`, [`solve_in`]), units that hang on the
+/// rest by joints that hold following it (mitcad#2199): the placement
+/// changes, or the error in words.
+#[allow(clippy::type_complexity)]
+fn solve_cluster(
+    state: &DocState,
+    (component, joints, placements): (
+        ComponentUid,
+        &JointsState,
+        &BTreeMap<OccurrenceUid, Transform>,
+    ),
+    (taken_at, first_new): (&[usize], usize),
+    (links, taken_links, linked, new_links): (
+        &[&crate::motion_links::ActiveLink],
+        &[bool],
+        &BTreeSet<(FeatureUid, Vec<OccurrenceUid>)>,
+        &[crate::motion_links::ActiveLink],
+    ),
+    (cluster, hold, held): (&[&ActiveJoint], &[OccurrenceUid], Vec<Unit>),
+) -> Result<(Vec<PlacementChange>, Vec<FlexedChange>), String> {
+    let assembly = &state.assembly;
+    // The new joints and those the taken links couple move in the solve;
+    // units that hang on the rest by joints that hold only follow it
+    // (mitcad#2199).
+    let anchored: Vec<bool> = taken_at
+        .iter()
+        .zip(cluster)
+        .map(|(&i, j)| {
+            i >= first_new || (j.row.is_none() && linked.contains(&(j.uid, j.under.clone())))
+        })
+        .collect();
+    let hanging = hanging_units(
+        assembly,
+        joints,
+        component,
+        (hold, &held),
+        cluster,
+        &anchored,
+        placements,
+    );
+    let followers: BTreeSet<usize> = hanging
+        .iter()
+        .flat_map(|h| h.joints.iter().copied())
+        .collect();
+    let cluster: Vec<&ActiveJoint> = cluster
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| !followers.contains(k))
+        .map(|(_, j)| *j)
+        .collect();
+    let cluster_links: Vec<&crate::motion_links::ActiveLink> = links
+        .iter()
+        .zip(taken_links)
+        .filter(|(_, t)| **t)
+        .map(|(l, _)| *l)
+        .collect();
+    let mut mechanism = Mechanism::holding(
+        assembly,
+        joints,
+        component,
+        &cluster,
+        &cluster_links,
+        placements,
+        &joints.flexed,
+        (hold, held),
+    )?;
+    // A new link's joints must both move in the solve.
+    for l in new_links {
+        for (uid, by) in [(l.a.0, &l.a_in), (l.b.0, &l.b_in)] {
+            if mechanism.joint_of(uid, by).is_none() {
+                return Err(format!(
+                    "{} cannot move: both its sides move together",
+                    relation_name(state, uid, None)
+                ));
+            }
+        }
+    }
+    let result = mechanism.system.solve(&RigidOptions::default());
+    if !result.is_ok() {
+        return Err(solve_error(state, &mechanism, &result, component, joints));
+    }
+    let (mut changes, flexed) = mechanism.changes(placements, &joints.flexed);
+    for h in &hanging {
+        changes.extend(mechanism.carried(h.on.as_ref(), &h.riders, placements));
+    }
+    Ok((changes, flexed))
 }
 
 /// A body of the joint solver: occurrences that move as one (an

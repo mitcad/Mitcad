@@ -31,6 +31,7 @@ use mitcad_model::sketch::scale::{ScaleDimensions, ScaleMap};
 use mitcad_model::sketch::solve::{SketchStatus, SolverItem};
 use mitcad_model::sketch::spacing::{SpacingDimension, SpacingInput};
 use mitcad_model::sketch::stale::Keep;
+use mitcad_model::sketch::text_numbers::TextNumberKind;
 use mitcad_model::sketch::tools::{ArcMode, CircleMode, RectangleMode, SlotMode};
 use mitcad_model::sketch::{
     ConstraintKind, ConstraintUid, DimensionKind, EntityIndex, EntityKind, Ref, SketchText,
@@ -238,11 +239,15 @@ named_enum! {
             /// May be left out with a `value` (mitcad#664).
             #[serde(default)]
             text: String,
+            /// Each a number (mm) or a parameter's name or an expression
+            /// the text's anchor follows (mitcad#4328).
             #[serde(default)]
-            at: Option<[f64; 2]>,
-            height: f64,
+            at: Option<[ValueInput; 2]>,
+            /// A number (mm) or a parameter or expression (mitcad#4328).
+            height: ValueInput,
+            /// Radians, or a parameter or expression (mitcad#4328).
             #[serde(default)]
-            angle: f64,
+            angle: Option<ValueInput>,
             #[serde(default)]
             font: String,
             #[serde(default)]
@@ -253,8 +258,9 @@ named_enum! {
             align: TextAlign,
             #[serde(default)]
             valign: TextVAlign,
+            /// Percent, or a parameter or expression (mitcad#4328).
             #[serde(default)]
-            spacing: f64,
+            spacing: Option<ValueInput>,
             #[serde(default)]
             frame: Option<Value>,
             #[serde(default)]
@@ -291,12 +297,15 @@ named_enum! {
             id: String,
             #[serde(default)]
             text: Option<String>,
+            /// The anchor's x and y, the height, the angle and the spacing:
+            /// each a number or a parameter's name or an expression the
+            /// text follows (mitcad#4328); a number stops it following one.
             #[serde(default)]
-            at: Option<[f64; 2]>,
+            at: Option<[ValueInput; 2]>,
             #[serde(default)]
-            height: Option<f64>,
+            height: Option<ValueInput>,
             #[serde(default)]
-            angle: Option<f64>,
+            angle: Option<ValueInput>,
             #[serde(default)]
             font: Option<String>,
             #[serde(default)]
@@ -308,7 +317,7 @@ named_enum! {
             #[serde(default)]
             valign: Option<TextVAlign>,
             #[serde(default)]
-            spacing: Option<f64>,
+            spacing: Option<ValueInput>,
             #[serde(default)]
             path: Option<TextPath>,
             #[serde(default)]
@@ -806,12 +815,16 @@ named_enum! {
         "sketch.add_code" => AddCode {
             sketch: FeatureUid,
             text: String,
-            /// The lower left corner of the modules.
+            /// The lower left corner of the modules, [0, 0] by default:
+            /// each a number (mm) or a parameter's name or an expression
+            /// the code follows (mitcad#4390).
             #[serde(default)]
-            at: [f64; 2],
-            /// A module's size, mm.
-            #[serde(default = "one")]
-            module: f64,
+            at: Option<[ValueInput; 2]>,
+            /// A module's size, 1 mm by default: a number (mm) or a
+            /// parameter's name or an expression the code follows
+            /// (mitcad#4390).
+            #[serde(default)]
+            module: Option<ValueInput>,
             #[serde(default)]
             angle: f64,
             #[serde(default)]
@@ -824,10 +837,13 @@ named_enum! {
             id: String,
             #[serde(default)]
             text: Option<String>,
+            /// The corner's x and y and the module size: each a number or a
+            /// parameter's name or an expression the code follows
+            /// (mitcad#4328); a number stops it following one.
             #[serde(default)]
-            at: Option<[f64; 2]>,
+            at: Option<[ValueInput; 2]>,
             #[serde(default)]
-            module: Option<f64>,
+            module: Option<ValueInput>,
             #[serde(default)]
             angle: Option<f64>,
             #[serde(default)]
@@ -3121,7 +3137,34 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             .texts
             .iter()
             .map(|t| {
-                let mut value = serde_json::to_value(t).expect("serializes");
+                // Its numbers as their parameters put them now
+                // (mitcad#4328).
+                let mut value = if def.text_numbers.is_empty() {
+                    serde_json::to_value(t).expect("serializes")
+                } else {
+                    serde_json::to_value(def.text_with_numbers(t, params)).expect("serializes")
+                };
+                // Which of them follow parameters: each one's name and
+                // expression, and whether it is the sketch's own.
+                let numbers: serde_json::Map<String, Value> = def
+                    .text_numbers
+                    .iter()
+                    .filter(|n| n.text == t.id)
+                    .filter_map(|n| {
+                        let param = params.get(n.value)?;
+                        Some((
+                            n.of.field().to_owned(),
+                            json!({
+                                "parameter": param.name(),
+                                "expression": param.expression(),
+                                "own": params.owner(param.id()) == Some(uid),
+                            }),
+                        ))
+                    })
+                    .collect();
+                if !numbers.is_empty() {
+                    value["numbers"] = Value::Object(numbers);
+                }
                 // The stored outlines only as whether the text has them
                 // (mitcad#416); `outline` gives the shapes in use.
                 if let Some(map) = value.as_object_mut()
@@ -4586,15 +4629,29 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     value,
                     ..
                 } => {
+                    // Numbers as they are given; a parameter or an expression
+                    // sets its number below (mitcad#4328).
+                    let given = |v: &Option<ValueInput>, default: f64| match v {
+                        Some(ValueInput::Number(n)) => *n,
+                        _ => default,
+                    };
+                    let numbers = [
+                        (TextNumberKind::Height, Some(height.clone())),
+                        (TextNumberKind::X, at.as_ref().map(|a| a[0].clone())),
+                        (TextNumberKind::Y, at.as_ref().map(|a| a[1].clone())),
+                        (TextNumberKind::Angle, angle.clone()),
+                        (TextNumberKind::Spacing, spacing.clone()),
+                    ];
+                    let at_given = at.is_some();
                     let mut t = SketchText {
                         glyphs,
-                        angle,
+                        angle: given(&angle, 0.0),
                         font,
                         bold,
                         italic,
                         align,
                         valign,
-                        spacing,
+                        spacing: given(&spacing, 0.0),
                         path,
                         flip_x,
                         flip_y,
@@ -4604,8 +4661,15 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         pen_align,
                         ink_top,
                         no_kerning,
-                        ..SketchText::new(EntityUid(0), &text, at.unwrap_or_default(), height)
+                        ..SketchText::new(
+                            EntityUid(0),
+                            &text,
+                            [given(&numbers[1].1, 0.0), given(&numbers[2].1, 0.0)],
+                            given(&numbers[0].1, 1.0),
+                        )
                     };
+                    // A text in a frame or on a path is placed by it.
+                    let placed_by_itself = frame.is_none() && t.path.is_none();
                     // A text from a text parameter (mitcad#664) needs none of
                     // its own: the parameter's replaces it below.
                     let valued =
@@ -4616,19 +4680,34 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     if let Some(file) = font_file.as_deref().filter(|f| !f.is_empty()) {
                         mitcad_model::sketch::text::use_font_file(&mut t, file)?;
                     }
-                    match (frame, at, path) {
+                    match (frame, at_given, t.path.is_some()) {
                         (Some(frame), _, _) => {
-                            t.frame = edit.text_frame(&frame, angle)?;
+                            // The frame's turn as the angle is now.
+                            let turn = match &angle {
+                                Some(a) => edit.text_number_value(TextNumberKind::Angle, a)?,
+                                None => 0.0,
+                            };
+                            t.angle = turn;
+                            t.frame = edit.text_frame(&frame, turn)?;
                             if let Some((corner, _)) = edit.frame_corner(&t.frame) {
                                 t.at = corner;
                             }
                         }
-                        (None, None, None) => {
+                        (None, false, false) => {
                             return Err("a text needs \"at\", a \"frame\" or a \"path\"".to_owned());
                         }
                         _ => {}
                     }
                     let id = edit.text(t)?;
+                    // Its numbers that follow parameters (mitcad#4328); a
+                    // number is set so too, checked.
+                    for (of, v) in &numbers {
+                        if let Some(v) = v
+                            && (placed_by_itself || !of.placed())
+                        {
+                            edit.set_text_number(id, *of, v)?;
+                        }
+                    }
                     // Its text from a text parameter (mitcad#664).
                     edit.set_text_value(id, value.as_ref())?;
                     made_ref.push(format!("t{}", id.0));
@@ -4670,15 +4749,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     if let Some(v) = text {
                         t.text = v;
                     }
-                    if let Some(v) = at {
-                        t.at = v;
-                    }
-                    if let Some(v) = height {
-                        t.height = v;
-                    }
-                    if let Some(v) = angle {
-                        t.angle = v;
-                    }
+                    // The anchor, height, angle and spacing are set below,
+                    // as numbers or parameters (mitcad#4328).
                     let font_changed = font.as_ref().is_some_and(|f| *f != t.font);
                     if let Some(v) = font {
                         t.font = v;
@@ -4695,9 +4767,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     if let Some(v) = valign {
                         t.valign = v;
                     }
-                    if let Some(v) = spacing {
-                        t.spacing = v;
-                    }
+                    let put_on_path = path.is_some();
                     if let Some(v) = path {
                         t.path = Some(v);
                         t.frame.clear();
@@ -4748,6 +4818,24 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     // dropped (mitcad#416).
                     if t.glyphs.as_ref().is_some_and(|g| !g.fit(t)) {
                         t.glyphs = None;
+                    }
+                    // Its numbers: a number its own, a parameter or an
+                    // expression followed (mitcad#4328). A text put on a
+                    // path is placed by it.
+                    if put_on_path {
+                        edit.drop_placed_text_numbers(uid);
+                    }
+                    let numbers = [
+                        (TextNumberKind::Height, height),
+                        (TextNumberKind::X, at.as_ref().map(|a| a[0].clone())),
+                        (TextNumberKind::Y, at.as_ref().map(|a| a[1].clone())),
+                        (TextNumberKind::Angle, angle),
+                        (TextNumberKind::Spacing, spacing),
+                    ];
+                    for (of, v) in &numbers {
+                        if let Some(v) = v {
+                            edit.set_text_number(uid, *of, v)?;
+                        }
                     }
                     // Its text from a text parameter, or no longer
                     // (mitcad#664).
@@ -5374,13 +5462,35 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     ecc,
                     ..
                 } => {
+                    // Its module size and corner (mitcad#4390): a number is
+                    // the code's own, as before; a parameter or an
+                    // expression gives its value now, and the code follows
+                    // it (set below, as `sketch.edit_code` sets it).
+                    let numbers = [
+                        (TextNumberKind::Height, module),
+                        (TextNumberKind::X, at.as_ref().map(|a| a[0].clone())),
+                        (TextNumberKind::Y, at.as_ref().map(|a| a[1].clone())),
+                    ];
+                    let mut now = [1.0, 0.0, 0.0];
+                    for (i, (of, v)) in numbers.iter().enumerate() {
+                        match v {
+                            None => {}
+                            Some(ValueInput::Number(n)) => now[i] = *n,
+                            Some(v) => now[i] = edit.text_number_value(*of, v)?,
+                        }
+                    }
                     let t = SketchText {
                         angle,
                         code: Some(mitcad_model::sketch::SketchCode { kind, ecc }),
-                        ..SketchText::new(EntityUid(0), &text, at, module)
+                        ..SketchText::new(EntityUid(0), &text, [now[1], now[2]], now[0])
                     };
                     code_fits(&t)?;
                     let id = edit.text(t)?;
+                    for (of, v) in &numbers {
+                        if let Some(v @ ValueInput::Name(_)) = v {
+                            edit.set_text_number(id, *of, v)?;
+                        }
+                    }
                     made_ref.push(format!("t{}", id.0));
                 }
                 C::EditCode {
@@ -5404,18 +5514,30 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     if let Some(v) = text {
                         t.text = v;
                     }
-                    if let Some(v) = at {
-                        t.at = v;
-                    }
-                    if let Some(v) = module {
-                        t.height = v;
-                    }
                     if let Some(v) = angle {
                         t.angle = v;
                     }
                     if let (Some(v), Some(code)) = (ecc, t.code.as_mut()) {
                         code.ecc = v;
                     }
+                    // Its module size and corner: numbers, or parameters or
+                    // expressions it follows (mitcad#4328).
+                    let numbers = [
+                        (TextNumberKind::Height, module),
+                        (TextNumberKind::X, at.as_ref().map(|a| a[0].clone())),
+                        (TextNumberKind::Y, at.as_ref().map(|a| a[1].clone())),
+                    ];
+                    for (of, v) in &numbers {
+                        if let Some(v) = v {
+                            edit.set_text_number(uid, *of, v)?;
+                        }
+                    }
+                    let t = edit
+                        .def
+                        .texts
+                        .iter()
+                        .find(|t| t.id == uid)
+                        .ok_or_else(|| format!("code {id} does not exist"))?;
                     code_fits(t)?;
                     made_ref.push(id);
                 }

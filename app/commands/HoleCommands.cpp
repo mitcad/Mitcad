@@ -1574,6 +1574,8 @@ const QString kNoPreset = QStringLiteral("__none");
 
 [[maybe_unused]] constexpr const char* kPresetChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "None"),
                                                                 QT_TRANSLATE_NOOP("Choice", "Heat-Set Insert")};
+// Hole Tap Type Rivet Nut (mitcad#4346).
+[[maybe_unused]] constexpr const char* kRivetNutChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "Rivet Nut")};
 
 using PresetFields = std::shared_ptr<const QVector<HolePresetField>>;
 
@@ -1849,21 +1851,26 @@ CommandDef holeCommand(const CommandContext& context) {
               fillSized(state, model);
             }
           })
-          // (A heat-set insert's hole is a simple one, mitcad#3865.)
-          .withVisible([](const CommandState& s) { return !pressFit(s) && !insertHole(s); }),
+          // (A heat-set insert's hole is a simple one, mitcad#3865, a rivet
+          // nut's too, mitcad#4346.)
+          .withVisible([](const CommandState& s) { return !pressFit(s) && !insertHole(s) && !rivetNutHole(s); }),
       // Clearance (mitcad#903): the hole and its recesses for a screw size;
       // Press Fit (mitcad#1517): flats or crush ribs that grip a pin;
-      // Heat-Set Insert (mitcad#3865): the insert series' hole.
+      // Heat-Set Insert (mitcad#3865): the insert series' hole; Rivet Nut
+      // (mitcad#4346): a blind rivet nut's mounting hole.
       choiceInput(QStringLiteral("tap"), QObject::tr("Hole Tap Type"),
                   {{QStringLiteral("simple"), QStringLiteral("Simple")},
                    {QStringLiteral("tapped"), QStringLiteral("Tapped")},
                    {kClearance, QStringLiteral("Clearance")},
                    {kPressFit, QStringLiteral("Press Fit")},
-                   {kInsert, QStringLiteral("Heat-Set Insert")}},
+                   {kInsert, QStringLiteral("Heat-Set Insert")},
+                   {kRivetNut, QStringLiteral("Rivet Nut")}},
                   QStringLiteral("simple"))
-          .withTooltip(QObject::tr("Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin) or Heat-Set Insert"))
+          .withTooltip(QObject::tr("Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert "
+                                   "or Rivet Nut"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
             startInsert(state, model);
+            startRivetNut(state, model);
             startTap(state, model);
             offerPrintedFit(state);
           }).withVisible([](const CommandState& state) { return !nutPocket(state); }),
@@ -1898,13 +1905,15 @@ CommandDef holeCommand(const CommandContext& context) {
       choiceInput(kScrewSize, QObject::tr("Screw Size"), {}, holeSizeTable(context).defaultSize)
           .withTooltip(QObject::tr("The screw the hole is for; it sizes the hole and its recesses"))
           .withChoices([&context](const CommandState& state) {
-            return nutPocket(state)     ? pocketScrewSizes(state, context)
-                   : insertHole(state) ? insertSizeChoices(state, context)
-                                       : screwSizeChoices(state, context);
+            return nutPocket(state)       ? pocketScrewSizes(state, context)
+                   : insertHole(state)   ? insertSizeChoices(state, context)
+                   : rivetNutHole(state) ? rivetNutSizeChoices(context)
+                                         : screwSizeChoices(state, context);
           })
           .withOnChange(chooseHoleSize)
           .withVisible([](const CommandState& state) {
-            return nutPocket(state) || insertHole(state) || state.choice(QStringLiteral("tap")) == kClearance;
+            return nutPocket(state) || insertHole(state) || rivetNutHole(state) ||
+                   state.choice(QStringLiteral("tap")) == kClearance;
           }),
       // An insert's Fit (mitcad#3865): Normal its published hole, the
       // others tighter and looser (hole_sizes.json, heat_set_insert).
@@ -2125,9 +2134,10 @@ CommandDef holeCommand(const CommandContext& context) {
                    {QStringLiteral("points"), points}};
     }
     // A press-fit hole is a simple one (mitcad#1517), a heat-set insert's
-    // too (mitcad#3865).
-    const QString type =
-        pressFit(state) || insertHole(state) ? QStringLiteral("simple") : state.choice(QStringLiteral("type"));
+    // too (mitcad#3865), and a rivet nut's (mitcad#4346).
+    const QString type = pressFit(state) || insertHole(state) || rivetNutHole(state)
+                             ? QStringLiteral("simple")
+                             : state.choice(QStringLiteral("type"));
     QJsonObject kind{{QStringLiteral("type"), type}};
     if (type == QStringLiteral("counterbore")) {
       kind.insert(QStringLiteral("diameter"), state.expression(QStringLiteral("cb_diameter")));
@@ -2256,6 +2266,10 @@ CommandDef holeCommand(const CommandContext& context) {
         insert.insert(QStringLiteral("fit"), state.choice(kFit));
       }
       result.def.insert(kInsert, insert);
+    }
+    // A rivet nut's mounting hole names its size (mitcad#4346).
+    if (rivetNutHole(state)) {
+      result.def.insert(kRivetNut, QJsonObject{{QStringLiteral("size"), savedScrewSize(state)}});
     }
     // A print shape for holes printed lying, a flat roof's sag (mitcad#1515).
     if (printShapeOffered(state) && state.choice(kPrintShape) != kRound) {
@@ -2452,6 +2466,14 @@ CommandDef holeCommand(const CommandContext& context) {
       loadScrewSize(str(insert, "size"), state, context);
       state.setChoice(kFit, insert.value(QStringLiteral("fit")).toString(QStringLiteral("normal")));
     }
+    // A rivet nut's size (mitcad#4346); its stored diameter stays its own
+    // (markLoaded).
+    const QJsonObject rivetNut = feature.value(kRivetNut).toObject();
+    if (!rivetNut.isEmpty()) {
+      state.setChoice(QStringLiteral("tap"), kRivetNut);
+      state.setChoice(QStringLiteral("type"), QStringLiteral("simple"));
+      loadScrewSize(str(rivetNut, "size"), state, context);
+    }
     // A press-fit hole's shape and fit (mitcad#1517).
     const QJsonObject fit = feature.value(kPressFit).toObject();
     if (!fit.isEmpty()) {
@@ -2538,6 +2560,10 @@ CommandDef holeCommand(const CommandContext& context) {
       tap += QStringLiteral(" (insert %1 %2, depth %3)")
                  .arg(state.choice(kScrewSize), state.choice(kFit), number(state.value(QStringLiteral("depth"))));
     }
+    // (A rivet nut's size, mitcad#4346.)
+    if (rivetNutHole(state)) {
+      tap += QStringLiteral(" (rivet nut %1)").arg(state.choice(kScrewSize));
+    }
     // (A press fit's shape and interference, mitcad#1517.)
     if (pressFit(state)) {
       tap += QStringLiteral(" (press fit %1, interference %2)")
@@ -2572,6 +2598,10 @@ CommandDef holeCommand(const CommandContext& context) {
     // A heat-set insert's (mitcad#3865): `Heat-set insert hole, Ø4 mm`.
     if (insertHole(state)) {
       holeType = QObject::tr("Heat-set insert");
+    }
+    // A rivet nut's (mitcad#4346): `Rivet nut hole, Ø7 mm`.
+    if (rivetNutHole(state)) {
+      holeType = QObject::tr("Rivet nut");
     }
     const QString holeSize =
         state.choice(QStringLiteral("tap")) == QStringLiteral("tapped")

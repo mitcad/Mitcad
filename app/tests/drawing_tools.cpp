@@ -441,6 +441,65 @@ int drawingToolsTests() {
   }
   CHECK(directions.contains(QStringLiteral("iso_bottom_right")) && directions.contains(QStringLiteral("iso_bottom_left")));
   CHECK(directions.last() == QStringLiteral("current"));
+  // A named view (mitcad#4361): listed by name after Current View in the
+  // `named_views` order, its id no fixed direction's; its camera toward
+  // the eye (eye − target) with its up square to it, its target, height
+  // and perspective not used; the command sends it as Current View's.
+  {
+    const QJsonArray named{
+        QJsonObject{{QStringLiteral("name"), QStringLiteral("A")},
+                    {QStringLiteral("eye"), QJsonArray{110.0, -90.0, 130.0}},
+                    {QStringLiteral("target"), QJsonArray{10.0, 10.0, 30.0}},
+                    {QStringLiteral("up"), QJsonArray{0.0, 0.0, 1.0}},
+                    {QStringLiteral("perspective"), true},
+                    {QStringLiteral("height"), 80.0}},
+        QJsonObject{{QStringLiteral("name"), QStringLiteral("B")},
+                    {QStringLiteral("eye"), QJsonArray{0.0, 0.0, 200.0}},
+                    {QStringLiteral("target"), QJsonArray{0.0, 0.0, 0.0}},
+                    {QStringLiteral("up"), QJsonArray{0.0, 1.0, 0.0}},
+                    {QStringLiteral("height"), 250.0}},
+        // No direction: the eye at the target.
+        QJsonObject{{QStringLiteral("name"), QStringLiteral("C")},
+                    {QStringLiteral("eye"), QJsonArray{5.0, 5.0, 5.0}},
+                    {QStringLiteral("target"), QJsonArray{5.0, 5.0, 5.0}},
+                    {QStringLiteral("up"), QJsonArray{0.0, 0.0, 1.0}}}};
+    const QList<QPair<QString, QString>> namedChoices = namedViewChoices(named);
+    CHECK(namedChoices.size() == 3);
+    CHECK(namedChoices.at(0).first == QStringLiteral("named:A") && namedChoices.at(0).second == QStringLiteral("A"));
+    CHECK(namedChoices.at(1).first == QStringLiteral("named:B") && namedChoices.at(1).second == QStringLiteral("B"));
+    CHECK(namedViewOf(namedChoices.at(0).first) == QStringLiteral("A"));
+    CHECK(namedViewOf(QStringLiteral("current")).isEmpty() && namedViewOf(QStringLiteral("front")).isEmpty());
+    for (const QString& fixed : directions) {
+      CHECK(!fixed.contains(QLatin1Char(':')));
+    }
+    CHECK(namedViewChoices(QJsonArray()).isEmpty());
+    const auto closeTo = [](const QJsonArray& v, double x, double y, double z) {
+      return v.size() == 3 && std::abs(v.at(0).toDouble() - x) < 1e-12 && std::abs(v.at(1).toDouble() - y) < 1e-12 &&
+             std::abs(v.at(2).toDouble() - z) < 1e-12;
+    };
+    // A: toward the eye (1, -1, 1)/√3, up (0, 0, 1) made square to it:
+    // (-1, 1, 2)/√6.
+    const QJsonObject a = namedViewCamera(named, QStringLiteral("A"));
+    const double r3 = 1.0 / std::sqrt(3.0);
+    const double r6 = 1.0 / std::sqrt(6.0);
+    CHECK(closeTo(a.value(QStringLiteral("toward_eye")).toArray(), r3, -r3, r3));
+    CHECK(closeTo(a.value(QStringLiteral("up")).toArray(), -r6, r6, 2.0 * r6));
+    CHECK(a.size() == 2);
+    const QJsonObject b = namedViewCamera(named, QStringLiteral("B"));
+    CHECK(closeTo(b.value(QStringLiteral("toward_eye")).toArray(), 0.0, 0.0, 1.0));
+    CHECK(closeTo(b.value(QStringLiteral("up")).toArray(), 0.0, 1.0, 0.0));
+    CHECK(namedViewCamera(named, QStringLiteral("C")).isEmpty());
+    CHECK(namedViewCamera(named, QStringLiteral("Gone")).isEmpty());
+    const QHash<QString, QString> alongA{{QStringLiteral("direction"), QStringLiteral("named:A")}};
+    // Without the camera the workspace gives: nothing to place.
+    CHECK(base->command(QStringLiteral("D1"), 0, picks(0, {QPointF(10, 20)}), alongA).isEmpty());
+    ToolPicks namedPicks = picks(0, {QPointF(10, 20)});
+    namedPicks.camera = a;
+    command = base->command(QStringLiteral("D1"), 0, namedPicks, alongA);
+    CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("add_drawing_view"));
+    CHECK(command.value(QStringLiteral("camera")).toObject() == a);
+    CHECK(!command.contains(QStringLiteral("direction")));
+  }
 
   // A projected view: its parent and where it was dropped.
   command = projected->command(QStringLiteral("D1"), 0, picks(3, {QPointF(250, 120)}), none);
@@ -761,6 +820,33 @@ int drawingToolsTests() {
   CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("replace")).isNull());
   command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("prefix"), QStringLiteral("auto"));
   CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("prefix")).isNull());
+  // The panel's Prefix row (mitcad#4356): Auto, Ø and None, each as its
+  // label shows it, and a prefix typed; Ø "Ø", None "" and Auto null in the
+  // format sent.
+  {
+    const QList<QPair<QString, QString>> prefixes = annotationPrefixChoices();
+    CHECK(prefixes.size() == 3);
+    const auto sentPrefix = [&prefixes](const QString& text) {
+      return annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("prefix"), annotationPrefixValue(text, prefixes))
+          .value(QStringLiteral("format"))
+          .toObject();
+    };
+    const QJsonObject diameter = sentPrefix(prefixes.at(1).second);
+    CHECK(diameter == QJsonObject({{QStringLiteral("prefix"), QStringLiteral("Ø")}}));
+    const QJsonObject none = sentPrefix(prefixes.at(2).second);
+    CHECK(none.value(QStringLiteral("prefix")).isString());
+    CHECK(none.value(QStringLiteral("prefix")).toString().isEmpty());
+    const QJsonObject own = sentPrefix(prefixes.at(0).second);
+    CHECK(own.contains(QStringLiteral("prefix")));
+    CHECK(own.value(QStringLiteral("prefix")).isNull());
+    CHECK(sentPrefix(QStringLiteral(" SR ")) == QJsonObject({{QStringLiteral("prefix"), QStringLiteral("SR")}}));
+    CHECK(sentPrefix(QStringLiteral(" ")).value(QStringLiteral("prefix")).toString().isEmpty());
+    // What the row shows: Auto without a prefix of its own, else it.
+    CHECK(annotationPrefixShown(QJsonObject()) == QStringLiteral("auto"));
+    CHECK(annotationPrefixShown({{QStringLiteral("prefix"), QJsonValue(QJsonValue::Null)}}) == QStringLiteral("auto"));
+    CHECK(annotationPrefixShown({{QStringLiteral("prefix"), QStringLiteral("Ø")}}) == QStringLiteral("Ø"));
+    CHECK(annotationPrefixShown({{QStringLiteral("prefix"), QString()}}).isEmpty());
+  }
   CHECK(annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("letter"), QStringLiteral(" ")).isEmpty());
   command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("finish_text"), QStringLiteral(""),
                            QJsonObject{{QStringLiteral("process"), QStringLiteral("any")},
@@ -929,6 +1015,26 @@ int drawingToolsTests() {
   command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("decimal_separator"), QStringLiteral("point"));
   CHECK(command.value(QStringLiteral("decimal_separator")).toString() == QStringLiteral("point"));
   CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("decimal_separator"), QStringLiteral("space")).isEmpty());
+  // The drawing's View Label Height (mitcad#4360): 1.8 to 20 mm, empty
+  // for the default.
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("label_height"), QStringLiteral("3.5"));
+  CHECK(command.value(QStringLiteral("label_height")).toDouble() == 3.5);
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("label_height"), QString());
+  CHECK(command.value(QStringLiteral("label_height")).isNull() && command.contains(QStringLiteral("label_height")));
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("label_height"), QStringLiteral("1")).isEmpty());
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("label_height"), QStringLiteral("25")).isEmpty());
+  // The drawing's Extension Line Gap (mitcad#4359): 0 to 10 mm, empty for
+  // the default.
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("2.5"));
+  CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing"));
+  CHECK(command.value(QStringLiteral("extension_gap")).toDouble() == 2.5);
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("0"));
+  CHECK(command.value(QStringLiteral("extension_gap")).toDouble() == 0.0);
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QString());
+  CHECK(command.value(QStringLiteral("extension_gap")).isNull() && command.contains(QStringLiteral("extension_gap")));
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("-1")).isEmpty());
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("10.5")).isEmpty());
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("wide")).isEmpty());
   // Width and Pattern, two choices that combine (mitcad#1447); Extra Thick
   // right after Thick (mitcad#1402).
   CHECK(widthChoices().size() == 3 && widthChoices().first().first == QStringLiteral("thin"));

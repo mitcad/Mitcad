@@ -52,6 +52,9 @@ pub(crate) mod end_cap;
 pub(crate) mod panel_joint;
 // Sheets in the cut list, wood grain (mitcad#2604).
 pub(crate) mod wood_list;
+// Mount Component: any component on a profile, its holes cut into the
+// profile (mitcad#4345).
+pub(crate) mod mount;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -99,6 +102,14 @@ pub use end_cap::{CapAt, CapInfo, CapMade, EndCapBuild, EndCapInput};
 pub use panel_joint::{Growth, PanelJointBuild, PanelJointInput, PanelJointKind, PanelJointPlan};
 // Sheets in the cut list, wood grain (mitcad#2604).
 pub use wood_list::{BOARD_FEET_PER_CUBIC_METRE, Grain, SheetRow, grain_of};
+// Mount Component (mitcad#4345).
+pub use mount::{
+    BuildMountHole, BuildMountInput, BuildMountPlan, HardwareInput, HoleDepth, MountBuild, Mounted,
+    OutOfDate, PARTS_LIBRARY, PARTS_URL, ProfileHole, ProfileHoleInput, RepeatInput, SCREW_LENGTHS,
+    Screw, plan_json as mount_plan_json, screw_length, screw_size_for,
+};
+// Mount Component's Rivet nut holes (mitcad#4373).
+pub use mount::{MountRivetNut, RivetNutInput};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -154,6 +165,8 @@ pub mod prelude {
     pub use super::end_cap::EndCapBuild;
     // Panel joints (mitcad#2604).
     pub use super::panel_joint::PanelJointBuild;
+    // Mount Component (mitcad#4345).
+    pub use super::mount::MountBuild;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

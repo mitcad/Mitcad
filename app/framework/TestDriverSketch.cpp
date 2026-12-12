@@ -97,6 +97,7 @@
 #include "../view/ViewController.hpp"
 #include "../view/ViewEdges.hpp"
 #include "../sketch/SketchController.hpp"
+#include "../sketch/FieldClearance.hpp"
 #include "../sketch/SketchOverlay.hpp"
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
@@ -155,6 +156,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A click on a sketch segment where the shown tooltip covers it
     // (mitcad#4105).
     {"sketch-click-under-tooltip", 5, 5, TestDriver::kInputOfMain},
+    // The pointer at view pixels off a sketch point, and where a drawing
+    // tool's value field lies against its preview (mitcad#4283).
+    {"sketch-pixels", 5, 5, TestDriver::kInputOfMain},
+    {"expect-sketch-field-place", 2, 2, TestDriver::kIdle},
 };
 
 // The window Qt shows a tooltip in (a QTipLabel): the visible top-level
@@ -556,7 +561,10 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
                      .arg(a.at(0)).arg(measured.value_or(-1)).arg(expected)); return;
     }
     const QRectF field = controller->fieldRect(value.field);
-    const auto at = controller->sketchAtF(field.center());
+    // Drawn through the field, or at its value's place when the field moved
+    // off it (mitcad#4283).
+    const QPointF valueAt = controller->fieldValuePlace(value.field).value_or(field.center());
+    const auto at = controller->sketchAtF(valueAt);
     if (field.isEmpty() || !at || !QRectF(viewer()->rect()).contains(field)) {
       fail(line, QStringLiteral("field %1 lies outside the view").arg(value.field)); return;
     }
@@ -566,10 +574,10 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
                                          controller->pixel(), controller->faceBend()};
     const auto shape = sketch::dimensionShape(dimension, value.model, projection, QString());
     if (!shape.valid || shape.arrows.empty() || (shape.lines.empty() && shape.arcs.empty()) ||
-        QLineF(shape.textAt, field.center()).length() > 1.0) {
+        QLineF(shape.textAt, valueAt).length() > 1.0) {
       fail(line, QStringLiteral("field %1 is missing its dimension graphics: valid=%2 arrows=%3 lines=%4 arcs=%5 text-field delta=%6 px")
                      .arg(value.field).arg(shape.valid).arg(shape.arrows.size()).arg(shape.lines.size())
-                     .arg(shape.arcs.size()).arg(QLineF(shape.textAt, field.center()).length(), 0, 'g', 12)); return;
+                     .arg(shape.arcs.size()).arg(QLineF(shape.textAt, valueAt).length(), 0, 'g', 12)); return;
     }
     for (auto* other : viewer()->findChildren<QLineEdit*>()) {
       if (other->isVisible() && other->objectName().startsWith(QStringLiteral("sketchField_")) &&
@@ -592,6 +600,121 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         }
       }
     }
+  } else if (name == QLatin1String("expect-sketch-field-place")) {
+    // Where a drawing tool's value field lies against the tool's preview
+    // (mitcad#4283): `leader`: placed on its value it would cross the
+    // preview's curves or points, and it is clear of them, off the pointer,
+    // with a leader to its value; `on-value`: clear of them, off the
+    // pointer, on its value, without a leader; `off-pointer`: placed on its
+    // value it would cover the pointer, and it does not.
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    const QString id = a.at(0);
+    const QString mode = a.at(1);
+    if (!controller || !controller->tool() ||
+        (mode != QLatin1String("leader") && mode != QLatin1String("on-value") && mode != QLatin1String("off-pointer"))) {
+      fail(line, QStringLiteral("expect-sketch-field-place <field> leader|on-value|off-pointer, with a drawing tool"));
+      return;
+    }
+    sketch::ToolPreview preview;
+    controller->tool()->paint(preview);
+    const auto found = std::find_if(preview.fieldDimensions.begin(), preview.fieldDimensions.end(),
+                                    [&id](const auto& value) { return value.field == id; });
+    const QRectF field = controller->fieldRect(id);
+    if (found == preview.fieldDimensions.end() || field.isEmpty()) {
+      fail(line, QStringLiteral("field %1 is not shown with a dimension preview").arg(id)); return;
+    }
+    const sketch::Projection projection{[controller](const sketch::V2& p) { return controller->toScreen(p); },
+                                         controller->pixel(), controller->faceBend()};
+    const auto shape = sketch::dimensionShape(found->dimension, found->model, projection, QString());
+    if (!shape.valid) {
+      fail(line, QStringLiteral("field %1's dimension cannot be drawn").arg(id)); return;
+    }
+    // The field as the tool places it, on its value.
+    const QRectF onValue(shape.textAt - QPointF(field.width() / 2.0, field.height() / 2.0), field.size());
+    sketch::PreviewInk ink;
+    for (const auto& path : preview.paths) {
+      if (path.style != sketch::ToolPreview::Style::Draw && path.style != sketch::ToolPreview::Style::Construction) {
+        continue;
+      }
+      const QPolygonF drawn = controller->screenPath(path.points, path.closed);
+      for (int i = 1; i < drawn.size(); ++i) {
+        ink.segments.emplace_back(drawn.at(i - 1), drawn.at(i));
+      }
+    }
+    for (const sketch::V2& p : preview.points) {
+      const QPointF s = controller->toScreen(p);
+      ink.points.emplace_back(s.x() - 3.0, s.y() - 3.0, 6.0, 6.0);
+    }
+    const QPointF pointer = controller->cursor();
+    // As the fields keep off the pointer (mitcad#671): 12 px around them.
+    const auto covers = [&pointer](const QRectF& rect) { return rect.adjusted(-12, -12, 12, 12).contains(pointer); };
+    const std::optional<QPointF> valuePlace = controller->fieldValuePlace(id);
+    const QString where = QStringLiteral("field at %1,%2 %3x%4, its value at %5,%6, the pointer at %7,%8, %9 mm a pixel")
+                              .arg(field.x()).arg(field.y()).arg(field.width()).arg(field.height())
+                              .arg(shape.textAt.x(), 0, 'f', 1).arg(shape.textAt.y(), 0, 'f', 1)
+                              .arg(pointer.x(), 0, 'f', 1).arg(pointer.y(), 0, 'f', 1)
+                              .arg(controller->pixel(), 0, 'g', 4);
+    if (!QRectF(viewer()->rect()).contains(field)) {
+      fail(line, QStringLiteral("field %1 lies outside the view: %2").arg(id, where)); return;
+    }
+    if (mode == QLatin1String("off-pointer")) {
+      if (!covers(onValue)) {
+        fail(line, QStringLiteral("field %1 on its value would not cover the pointer: %2").arg(id, where)); return;
+      }
+      if (covers(field)) {
+        fail(line, QStringLiteral("field %1 covers the pointer: %2").arg(id, where)); return;
+      }
+    } else {
+      if (sketch::crossesInk(field, ink)) {
+        fail(line, QStringLiteral("field %1 crosses the preview: %2").arg(id, where)); return;
+      }
+      if (covers(field)) {
+        fail(line, QStringLiteral("field %1 covers the pointer: %2").arg(id, where)); return;
+      }
+      if (mode == QLatin1String("leader")) {
+        if (!sketch::crossesInk(onValue, ink)) {
+          fail(line, QStringLiteral("field %1 on its value would not cross the preview: %2").arg(id, where)); return;
+        }
+        if (!valuePlace || !sketch::fieldLeader(field, *valuePlace) || QLineF(*valuePlace, shape.textAt).length() > 1.5) {
+          fail(line, QStringLiteral("field %1 has no leader to its value: %2").arg(id, where)); return;
+        }
+      } else if (valuePlace || !field.contains(shape.textAt)) {
+        fail(line, QStringLiteral("field %1 is off its value: %2").arg(id, where)); return;
+      }
+    }
+    qInfo().noquote() << QStringLiteral("Sketch field %1 placed %2: %3").arg(id, mode, where);
+  } else if (name == QLatin1String("sketch-pixels")) {
+    // A click or a move with no button held at view pixels off a sketch
+    // point (mm): dx to the right, dy down (mitcad#4283), so that a test
+    // draws geometry of a size in the view whatever the zoom.
+    const QString phase = a.at(0);
+    double c[4] = {0, 0, 0, 0};
+    bool numbers = true;
+    for (int i = 0; i < 4; ++i) {
+      numbers = numbers && toNumber(a.at(i + 1), c[i]);
+    }
+    if ((phase != QLatin1String("click") && phase != QLatin1String("move")) || !numbers) {
+      fail(line, QStringLiteral("sketch-pixels click|move <x> <y> <dx> <dy>")); return;
+    }
+    const bool move = phase == QLatin1String("move");
+    const double x = c[0];
+    const double y = c[1];
+    const QPoint offset(qRound(c[2]), qRound(c[3]));
+    const auto at = std::make_shared<QPoint>();
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
+    whenReady(
+        [this, x, y, at, settle] { return sketchPlacesSettled(*settle) && sketchPoint(x, y, *at); }, 6,
+        QStringLiteral("the app logged no sketch view"),
+        [this, move, at, offset] {
+          const QPoint to = *at + offset;
+          if (move) {
+            sendMouse(QEvent::MouseMove, to, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+          } else {
+            queueClick(to, Qt::LeftButton, Qt::NoModifier, 1);
+          }
+        },
+        mainWindow);
   } else if (name == QLatin1String("expect-profiles")) {
     double count = 0;
     if (!toNumber(a.at(0), count) || count < 0 || count != std::floor(count)) {

@@ -599,3 +599,111 @@ fn chosen_parts_of_a_design_without_rows_are_linked_as_before() {
     );
     assert_eq!(listed["config"], Value::Null, "{listed}");
 }
+
+/// The rows `reads` offers for `parts`, as the `link_part_rows` query
+/// writes them.
+fn rows_read(reads: &mitcad_model::LinkPartReads, parts: &Value) -> Value {
+    let input: mitcad_model::LinkPartsInput = serde_json::from_value(parts.clone()).unwrap();
+    let rows: Vec<Value> = reads
+        .rows_for(&input)
+        .unwrap_or_else(|e| panic!("{parts}: {e}"))
+        .iter()
+        .map(|row| {
+            json!({"name": row.name, "default": row.default, "affected": row.affected,
+                   "removed": row.removed, "hidden": row.hidden})
+        })
+        .collect();
+    Value::Array(rows)
+}
+
+/// mitcad#4336: the rows are read once per file (every row, for any
+/// parts), and the rows for some ticked parts are a comparison of what was
+/// read: the same answer as the `link_part_rows` query for every set of
+/// ticks, nested ones too; asked again, the reads kept are used, and a
+/// changed file or document is read again.
+#[test]
+fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
+    let (dir, ids) = saved("4336-reads", true);
+    let mut doc = Document::new(MockKernel::default());
+    let reads = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    assert_eq!(reads.file(), "chess.mitcad");
+    assert_eq!(
+        reads.row_names(),
+        ["White", "Black", "Tall queen", "No queen"]
+    );
+    let ticks = [
+        json!({"bodies": [ids.king.to_string()]}),
+        json!({"bodies": [ids.queen.to_string()]}),
+        json!({"occurrences": [ids.pawn_path()]}),
+        json!({"bodies": [ids.king.to_string()], "occurrences": [ids.pawn_path()]}),
+        json!({"bodies": [ids.king.to_string(), ids.queen.to_string()]}),
+        json!({"occurrences": [ids.pawns.to_string()]}),
+        json!({"occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
+        json!({"bodies": [ids.king.to_string(), ids.queen.to_string()],
+               "occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
+    ];
+    for parts in &ticks {
+        assert_eq!(
+            rows_read(&reads, parts),
+            rows(&doc, &dir, parts.clone()),
+            "{parts}"
+        );
+    }
+    // The answers themselves (those of the query before the split): the
+    // king with the queen, Black and both queen rows; the pawn inside its
+    // ticked Pawns lies in the pawn, so Pawns brings nothing of its own.
+    let royals = rows_read(&reads, &ticks[4]);
+    assert_eq!(
+        names(&royals),
+        ["White", "Black", "Tall queen", "No queen"],
+        "{royals}"
+    );
+    assert_eq!(
+        royals[3]["removed"].as_array().unwrap().len(),
+        1,
+        "{royals}"
+    );
+    let nested = rows_read(&reads, &ticks[6]);
+    assert_eq!(names(&nested), ["White"], "{nested}");
+    assert_eq!(nested[0]["hidden"].as_array().unwrap().len(), 1, "{nested}");
+    assert_eq!(nested[0]["affected"], json!([]), "{nested}");
+    // Refused in words as before: no parts, a part the design lacks.
+    let none = mitcad_model::LinkPartsInput::default();
+    assert!(reads.rows_for(&none).is_err());
+    let lacking = mitcad_model::LinkPartsInput {
+        occurrences: vec!["O999".into()],
+        bodies: Vec::new(),
+    };
+    assert!(reads.rows_for(&lacking).is_err());
+
+    // Asked again: what was read is kept, nothing read again.
+    let again = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&reads, &again));
+
+    // The file changed: read again, and its rows follow it (the pawn wider
+    // in no row still: only White for it; a design without rows: none).
+    let (wider, _) = chess(true, 12.0);
+    std::fs::write(dir.join("chess.mitcad"), wider.to_json()).unwrap();
+    let changed = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&reads, &changed));
+    assert_eq!(names(&rows_read(&changed, &ticks[2])), ["White"]);
+    let (plain, _) = chess(false, 10.0);
+    std::fs::write(dir.join("chess.mitcad"), plain.to_json()).unwrap();
+    let plain_reads = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    assert!(plain_reads.row_names().is_empty());
+    assert_eq!(rows_read(&plain_reads, &ticks[0]), json!([]));
+    assert_eq!(rows(&doc, &dir, ticks[0].clone()), json!([]));
+
+    // The document changed (its parameters work out a row's values): read
+    // again.
+    let (chess_again, _) = chess(true, 10.0);
+    std::fs::write(dir.join("chess.mitcad"), chess_again.to_json()).unwrap();
+    let before = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    run(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Spare", "expression": "1", "unit": ""}),
+    );
+    let after = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&before, &after));
+    assert_eq!(rows_read(&after, &ticks[0]), rows_read(&before, &ticks[0]));
+}

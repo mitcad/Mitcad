@@ -738,7 +738,11 @@ pub(crate) fn check_participants(
 /// [`SketchOutput::found`]; the main region keeps the referenced key, so
 /// the faces made from it keep their names). Two references that find the
 /// same region, such as a key listed twice or an old key and the current
-/// one, use it once. Err: the first reference that finds no region.
+/// one, use it once. A stored piece of a face sketch's area (its key found
+/// exactly among the pieces the face's edges cut, `OwnRegions::earlier`)
+/// that lies in a region another reference finds is left out, so that the
+/// composition does not take it out of that region (mitcad#4410).
+/// Err: the first reference that finds no region.
 #[cfg(any(test, feature = "testing"))]
 #[doc(hidden)]
 pub fn selected_regions<'a>(
@@ -771,7 +775,33 @@ pub(crate) fn found_regions<'a>(
             }
         }
     }
+    // A face's piece of an area that another reference finds whole now
+    // (the face changed, mitcad#4410) is in that area: the area alone.
+    let covered: Vec<bool> = regions
+        .iter()
+        .enumerate()
+        .map(|(i, piece)| {
+            regions
+                .iter()
+                .enumerate()
+                .any(|(j, area)| i != j && sketch.piece_within(piece, area))
+        })
+        .collect();
+    let mut covered = covered.into_iter();
+    regions.retain(|_| !covered.next().unwrap_or(false));
     Ok((regions, warnings))
+}
+
+/// The error of a profile reference that finds no region in the sketch
+/// named `name`: a whole text (mitcad#4339) whose text has no letters now
+/// (an empty text, or the text deleted), else a region the sketch has
+/// nothing like.
+pub(crate) fn no_profile(name: &str, region: &RegionKey) -> String {
+    if region.text().is_some() {
+        format!("the text picked in {name} has no letters")
+    } else {
+        format!("{name} has no profile {region}")
+    }
 }
 
 /// The evaluated sketch of the profiles and the regions they select
@@ -811,8 +841,8 @@ pub(crate) fn profile_regions_on_faces<K: Kernel>(
     // (mitcad#3553); `check_profiles` keeps them to one.
     let sketch = profile_sketch(ctx, first)?;
     let name = ctx.feature_name(sketch_uid);
-    let (regions, warnings) = found_regions(&sketch, profiles, &name)
-        .map_err(|p| format!("{name} has no profile {}", p.region))?;
+    let (regions, warnings) =
+        found_regions(&sketch, profiles, &name).map_err(|p| no_profile(&name, &p.region))?;
     for (warning, p) in warnings {
         let place = crate::notice::NoticePlace::region_of(p.sketch, p.region.to_string());
         ctx.warn_at(warning, vec![place]);
@@ -1558,27 +1588,34 @@ impl ExtrudeDef {
 
     /// The tool of a developed sketch's profiles (mitcad#1768): raised out
     /// of the material by the distance along the face's normals, or sunk
-    /// into it with `flip` or a negative distance.
+    /// into it with `flip` or a negative distance; the walls tilted from
+    /// the normals by the taper (mitcad#4312), as an emboss's.
     fn developed_tool<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         development: &crate::developed::Development,
         regions: &[ProfileRegion],
     ) -> Result<K::Shape, String> {
-        let Extent::Distance {
-            distance,
-            taper: None,
-        } = &self.extent
-        else {
+        let Extent::Distance { distance, taper } = &self.extent else {
             return Err(
                 "an extrusion of a sketch on a curved face goes a distance along the face's \
-                 normals, without a taper"
+                 normals"
                     .to_owned(),
             );
         };
         let d = ctx.param(*distance)?;
+        let taper = match taper {
+            Some(id) => ctx.param(*id)?,
+            None => 0.0,
+        };
+        if !(taper.is_finite() && taper.abs() < std::f64::consts::FRAC_PI_2 - 1e-9) {
+            return Err(format!(
+                "the taper angle must lie between -90 and 90 degrees, got {} deg",
+                taper.to_degrees()
+            ));
+        }
         let raise = (d > 0.0) != self.flip;
-        super::developed::wrapped_regions(ctx, development, regions, d.abs(), raise, 0.0)
+        super::developed::wrapped_regions(ctx, development, regions, d.abs(), raise, taper)
     }
 
     /// The evaluated sketch and the regions the profiles select (none for

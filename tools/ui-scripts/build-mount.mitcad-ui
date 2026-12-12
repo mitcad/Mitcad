@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Mount Component (mitcad#4345), on build-mount.json with the profile
+# library the runner makes (the side-middle test's 20x40 profile):
+# Upright (F1) standing 500 long at the origin, its x+ side at x = 10 from
+# y = -20 to 20; Bracket (F2.b0), a 40 x 40 x 4 plate with its mount setup
+# (a face frame and four 5.5 mm hole frames), beside it facing +X (x = 0
+# to 4, y = 60 to 100, z = 230 to 270). Seen from the right (+X).
+#   1. Mount Component; a click on the bracket: it has its mount setup, so
+#      its setup picks hide and the next click goes to the profile's side.
+#   2. Offset 100 from End A, Profile Hole Drill; a click on the upright's
+#      x+ side: the preview lists four M5 clearance holes.
+#   3. Mount: the bracket lies on the side, centred across it, its near
+#      face 100 from end A (x = 10 to 14, y = -20 to 20, z = 100 to 140),
+#      four holes cut into the upright (it loses volume and gains faces),
+#      one mounted component listed by the model. Escape closes the
+#      panel; one undo takes it all back.
+# Run by tools/ui-build-mount-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+capture-model-number volume0 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+capture-model-number faces0 '{"query": "properties", "bodies": ["F1.b0"]}' total.faces
+
+# 1. The bracket: its setup is there, the setup picks hide.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4,80,250
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-log '^Inspect Mount Component: asks: Click a side of a profile' 30
+wait-idle
+
+# 2. The side, 100 from End A, drilled holes.
+type-in '^Panel Mount Component input offset at ' '100'
+wait-idle
+qt-choice input_hole 'Drill'
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+
+# 3. Mount: the bracket on the side, the holes in the upright.
+mark
+key Return
+wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-idle 30
+capture-model-number xmin '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.0
+expect-near ${xmin} 10
+capture-model-number xmax '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.max.0
+expect-near ${xmax} 14
+capture-model-number ymin '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.1
+expect-near ${ymin} -20
+capture-model-number zmin '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.2
+expect-near ${zmin} 100
+capture-model-number zmax '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.max.2
+expect-near ${zmax} 140
+capture-model-number volume1 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-less ${volume1} ${volume0}
+capture-model-number faces1 '{"query": "properties", "bodies": ["F1.b0"]}' total.faces
+expect-less ${faces0} ${faces1}
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.name' '^Bracket$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
+
+# Escape closes the panel, one undo takes the mount back.
+key Escape
+wait-idle
+mark
+command edit.undo
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+capture-model-number volume2 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-near ${volume2} ${volume0}
+expect-never 'TestDriver: FAIL'

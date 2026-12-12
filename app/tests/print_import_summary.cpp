@@ -5,7 +5,9 @@
 // counts by kind and says one setting was not read; the whole report names
 // what came in and what was left out and gives the problem once with the
 // number of profiles that had it. A library import counts its
-// items; distinct problems keep their order.
+// items; distinct problems keep their order. A send's warnings
+// (mitcad#4397): the keys of each by their plain names, the rest counted,
+// never a raw key; the last line counts them.
 #include "UnitTests.hpp"
 #include "print/PrintImportSummary.hpp"
 
@@ -13,6 +15,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 
@@ -208,6 +211,98 @@ int printImportSummaryTests() {
   CHECK(distinct == QStringList({QStringLiteral("a: “15%2” is no number (3 times)"),
                                  QStringLiteral("b (2 times)"), QStringLiteral("c")}));
   CHECK(distinctProblems({}).isEmpty());
+
+  // A send's warnings (mitcad#4397): a Bambu Studio export of a design
+  // whose print settings were imported before their templates were read.
+  // The key table knows the nozzle diameter by its plain name; the AMS
+  // drying keys have none and are counted.
+  using mitcad::PrintKeyTable;
+  using mitcad::sendLineWithWarnings;
+  using mitcad::sendWarningLines;
+  using mitcad::warningKeysText;
+  QJsonArray tableKeys;
+  QJsonArray nozzleDialects;
+  nozzleDialects.append(QJsonObject{{QStringLiteral("dialect"), QStringLiteral("bambu_studio")},
+                                    {QStringLiteral("key"), QStringLiteral("nozzle_diameter")}});
+  tableKeys.append(QJsonObject{{QStringLiteral("key"), QStringLiteral("nozzle_diameter")},
+                               {QStringLiteral("set"), QStringLiteral("printer")},
+                               {QStringLiteral("name"), QStringLiteral("Nozzle diameter")},
+                               {QStringLiteral("kind"), QStringLiteral("number")},
+                               {QStringLiteral("dialects"), nozzleDialects}});
+  tableKeys.append(QJsonObject{{QStringLiteral("key"), QStringLiteral("filament_type")},
+                               {QStringLiteral("set"), QStringLiteral("filament")},
+                               {QStringLiteral("name"), QStringLiteral("Filament type")},
+                               {QStringLiteral("kind"), QStringLiteral("text")}});
+  const PrintKeyTable table(QJsonObject{{QStringLiteral("keys"), tableKeys}});
+  // The counts as the interface says them (English's plural forms where
+  // its catalogue is loaded, mitcad#1756).
+  const QString threeSettings = QObject::tr("%n setting(s)", nullptr, 3);
+  const QString threeOthers = QObject::tr("%n other setting(s)", nullptr, 3);
+  const QStringList ams{QStringLiteral("filament_dev_ams_drying_ams_limitations"),
+                        QStringLiteral("filament_dev_ams_drying_heat_distortion_temperature"),
+                        QStringLiteral("filament_dev_ams_drying_temperature")};
+  CHECK(threeSettings.startsWith(QStringLiteral("3 setting")));
+  CHECK(warningKeysText(ams, &table) == threeSettings);
+  CHECK(warningKeysText(ams, nullptr) == threeSettings);
+  CHECK(warningKeysText({QStringLiteral("nozzle_diameter")}, &table) == QStringLiteral("Nozzle diameter"));
+  CHECK(warningKeysText(QStringList{QStringLiteral("nozzle_diameter")} + ams, &table) ==
+        QStringLiteral("Nozzle diameter and ") + threeOthers);
+  CHECK(warningKeysText({QStringLiteral("nozzle_diameter"), QStringLiteral("filament_type")}, &table) ==
+        QStringLiteral("Nozzle diameter and Filament type"));
+  CHECK(warningKeysText({}, &table).isEmpty());
+
+  const QString stale = QStringLiteral(
+      "the print settings were imported before their templates were read, so the printer's start and end "
+      "G-code and other template values may be the base preset's: import the printer and its materials again "
+      "with Import from Slicer…, the first row of Send to Slicer");
+  const QString partial = QStringLiteral(
+      "kept by the materials of only some filament slots; the project has one list for every filament, so the "
+      "slicer's own presets give them for all");
+  const QString nozzle =
+      QStringLiteral("the printer has 2 extruders and the design one nozzle diameter, written for each of them");
+  QJsonArray agents;
+  agents.append(ams.join(QStringLiteral(", ")) + QStringLiteral(": ") + partial);
+  agents.append(QStringLiteral("nozzle_diameter: ") + nozzle);
+  agents.append(stale);
+  QJsonArray messages;
+  messages.append(partial);
+  messages.append(nozzle);
+  messages.append(stale);
+  QJsonArray keyLists;
+  keyLists.append(QJsonArray::fromStringList(ams));
+  keyLists.append(QJsonArray::fromStringList({QStringLiteral("nozzle_diameter")}));
+  keyLists.append(QJsonArray());
+  const QJsonObject sent{{QStringLiteral("warnings"), agents},
+                         {QStringLiteral("warning_messages"), messages},
+                         {QStringLiteral("warning_keys"), keyLists}};
+  const QStringList sendLines = sendWarningLines(sent, &table);
+  CHECK(sendLines == QStringList({threeSettings + QStringLiteral(": ") + partial,
+                              QStringLiteral("Nozzle diameter: ") + nozzle, stale}));
+  for (const QString& shown : sendLines) {
+    CHECK(!shown.contains(QStringLiteral("filament_dev_ams")) && !shown.contains(QStringLiteral("nozzle_diameter")));
+    CHECK(!shown.contains(QStringLiteral("bookkeeping")));
+  }
+  // Translated as given; a warning repeated (two plates) shown once.
+  QJsonArray twice = messages;
+  twice.append(stale);
+  QJsonArray twiceKeys = keyLists;
+  twiceKeys.append(QJsonArray());
+  const QJsonObject repeated{{QStringLiteral("warning_messages"), twice}, {QStringLiteral("warning_keys"), twiceKeys}};
+  const QStringList upper = sendWarningLines(repeated, &table, [](const QString& text) { return text.toUpper(); });
+  CHECK(upper.size() == 3 && upper.last() == stale.toUpper());
+  // Without warning_messages: the agents' texts, a slicer by its title.
+  const QJsonObject agentsOnly{
+      {QStringLiteral("warnings"), QJsonArray{QStringLiteral("nozzle_diameter: kept as bambu_studio has it")}}};
+  CHECK(sendWarningLines(agentsOnly, &table) == QStringList{QStringLiteral("Nozzle diameter: kept as Bambu Studio has it")});
+  CHECK(sendWarningLines(QJsonObject(), &table).isEmpty());
+
+  // The last line counts them; none: the line as it is.
+  CHECK(sendLineWithWarnings(QStringLiteral("Sent 1 plate to Bambu Studio. 1 body on its print bed face."), 2) ==
+        QStringLiteral("Sent 1 plate to Bambu Studio. 1 body on its print bed face. %1.")
+            .arg(QObject::tr("%n warning(s)", nullptr, 2)));
+  CHECK(sendLineWithWarnings(QStringLiteral("Sent 1 body to Bambu Studio."), 1) ==
+        QStringLiteral("Sent 1 body to Bambu Studio. %1.").arg(QObject::tr("%n warning(s)", nullptr, 1)));
+  CHECK(sendLineWithWarnings(QStringLiteral("The files are in /tmp/x."), 0) == QStringLiteral("The files are in /tmp/x."));
   return failures;
 }
 MITCAD_UNIT_TEST(printImportSummaryTests);

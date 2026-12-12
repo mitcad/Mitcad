@@ -21,13 +21,13 @@ LOOK="outline accent yes, fill accent no, icon shown yes"
 
 # reveal name: the palette scrolled by the wheel over its scroll bar (as
 # ui-sketch-palette-families-test.sh does) until "<name> at x,y" is the
-# newest place logged for it; down first, then up.
+# newest place logged for it and that point is inside the view. A family
+# button can be partly visible while its menu corner is below the view.
 reveal() {
-  local last view vxy vsize vx vy vw vh wheel=5
+  local last point px py view vxy vsize vx vy vw vh wheel=5
   for attempt in $(seq 1 40); do
     ui_sync
     last=$(grep -F -e "$1 at " -e "$1 out of sight" "$UI_LOG" | tail -1)
-    [[ $last == *" at "* ]] && return 0
     view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
     [ -n "$view" ] || ui_fail "no Palette view line in the log"
     read -r _ _ _ vxy _ vsize <<< "$view"
@@ -35,6 +35,12 @@ reveal() {
     vy=${vxy#*,}
     vw=${vsize%x*}
     vh=${vsize#*x}
+    if [[ $last == *" at "* ]]; then
+      point=${last##* }
+      px=${point%,*}
+      py=${point#*,}
+      ((px >= vx && px < vx + vw && py >= vy && py < vy + vh)) && return 0
+    fi
     [ "$attempt" -gt 20 ] && wheel=4
     xdotool mousemove $((X + (vx + vw + 4) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$wheel"
     sleep 0.3
@@ -60,6 +66,7 @@ menu_down() {
 # button's corner, the entry chosen with the keys.
 family_choose() {
   local before menu
+  reveal "Palette paletteFamily_$1 corner"
   before=$(grep -c "^Palette family menu $1 (click): " "$UI_LOG")
   ui_click_logged "Palette paletteFamily_$1 corner"
   for _ in $(seq 1 25); do
@@ -97,7 +104,7 @@ for run in "docked light" "docked dark" "floating light" "floating dark"; do
   ui_sync
   ui_mark
   ui_step "create sketch on XY"            ui_create_sketch xy
-  ui_expect_new "Palette paletteFamily_Rectangles corner at" "the Rectangles button's corner is placed"
+  ui_expect_new "Palette view at " "the palette's scroll area is placed"
 
   echo "--- A family's variant: Rectangles > 2-Point Rounded Rectangle"
   ui_mark

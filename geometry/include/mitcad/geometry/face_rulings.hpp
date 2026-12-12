@@ -46,10 +46,14 @@ struct FaceRulings {
 FaceRulings face_rulings(const Shape& shape, const std::string& face);
 
 // A region on a face: its loops (the outer one first), each its curves on
-// the face end to end round it, named after their profile segments.
+// the face end to end round it, named after their profile segments. A
+// tapered region (mitcad#4312) has `tops`: for each loop, as many curves on
+// the face end to end in the same order, whose images moved along the
+// face's normals bound the top; empty, the loops' own images bound it.
 struct FaceRegion {
   std::string key;
   std::vector<Path> loops;
+  std::vector<Path> tops;
 };
 
 struct FaceEmbossSpec {
@@ -63,7 +67,8 @@ struct FaceEmbossSpec {
 // The regions raised (or sunk) on the face of `body` (its first piece): each
 // region's foot the face's own surface bounded by its loops, its top that
 // surface moved `offset` along its normals bounded by the same loops'
-// images, the walls ruled between them; faces <feature>:side(<curve>),
+// images (a tapered region's by its tops' images), the walls ruled between
+// them; faces <feature>:side(<curve>),
 // start(<region>) and end(<region>), touching regions fused. The body is
 // read only.
 ShapePtr face_emboss(const Shape& body, const FaceEmbossSpec& spec);

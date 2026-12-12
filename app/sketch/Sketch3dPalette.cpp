@@ -48,7 +48,7 @@ namespace mitcad::sketch {
 namespace {
 
 const char* const kFieldIds[] = {"dx",     "dy",    "dz",    "length", "radius", "arc_length", "diameter", "major",
-                                 "minor",  "width", "height", "sides", "text",   "text_height"};
+                                 "minor",  "width", "height", "sides", "text",   "text_height", "degree"};
 
 // The columns of the relations and dimensions buttons (mitcad#1592).
 constexpr int kEditColumns = 2;

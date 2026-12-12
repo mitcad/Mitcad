@@ -905,7 +905,7 @@ QJsonObject arcCommand(const QString& sketch, const ArcRequest& arc) {
 }
 
 QJsonObject splineCommand(const QString& sketch, const std::vector<PlacedPoint>& points, bool controlPoints,
-                          bool closed, bool construction) {
+                          bool closed, bool construction, int degree) {
   QJsonArray inputs;
   for (const PlacedPoint& point : points) {
     inputs.append(pointInput(point));
@@ -914,7 +914,7 @@ QJsonObject splineCommand(const QString& sketch, const std::vector<PlacedPoint>&
                   {QStringLiteral("sketch"), sketch},
                   {QStringLiteral("points"), inputs}};
   if (controlPoints) {
-    cmd.insert(QStringLiteral("degree"), std::min(3, static_cast<int>(points.size()) - 1));
+    cmd.insert(QStringLiteral("degree"), madeSplineDegree(degree, points.size()));
   } else if (closed) {
     cmd.insert(QStringLiteral("closed"), true);
   }
@@ -1027,12 +1027,12 @@ std::vector<Xyz> fitSplinePreview(const std::vector<Xyz>& points, bool closed) {
   return out;
 }
 
-std::vector<Xyz> controlSplinePreview(const std::vector<Xyz>& control) {
+std::vector<Xyz> controlSplinePreview(const std::vector<Xyz>& control, int chosen) {
   const int n = static_cast<int>(control.size());
   if (n < 2) {
     return control;
   }
-  const int degree = std::min(3, n - 1);
+  const int degree = madeSplineDegree(chosen, control.size());
   std::vector<double> knots;
   for (int i = 0; i <= degree; ++i) {
     knots.push_back(0.0);

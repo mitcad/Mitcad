@@ -465,6 +465,9 @@ pub struct MockKernel {
     /// gives (mitcad#4290: a sketch on a general cone or cylinder); other
     /// faces are unsupported there.
     pub face_rulings: RefCell<BTreeMap<String, mitcad_model_base::kernel::FaceRulings>>,
+    /// The regions `face_emboss` was given, with the feature and the
+    /// offset (mitcad#4312: the curves of a taper's tops are measured).
+    pub face_embossed: RefCell<Vec<(String, Vec<mitcad_model_base::kernel::FaceRegion>, f64)>>,
     /// Remarks of the results of operations (mitcad#1914), as `notes`:
     /// "fillet" -> what the panel points out and its places; `remarks`
     /// gives them for shapes the operation made.
@@ -616,6 +619,12 @@ pub struct MockKernel {
     pub face_developments:
         RefCell<BTreeMap<String, mitcad_model_base::sheet_charts::SheetFaceDevelopment>>,
     pub face_bendings: RefCell<BTreeMap<String, f64>>,
+    /// Square tubes (mitcad#4373, Mount Component's rivet nuts in a tube's
+    /// wall): with a thickness, `segment_crossings` reads every box longer
+    /// along z than across as a tube along z with walls this thick (its
+    /// ends open), and every other box as a solid box, as `box_faces`
+    /// does: a segment across a tube enters and leaves each wall it meets.
+    pub square_tube_walls: Cell<Option<f64>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -3612,6 +3621,12 @@ impl Kernel for MockKernel {
                 .map(|b| tube_crossings(&b, bore, from, to))
                 .unwrap_or_default());
         }
+        if let Some(wall) = self.square_tube_walls.get() {
+            return Ok(shape
+                .bounds
+                .map(|b| square_tube_crossings(&b, wall, from, to))
+                .unwrap_or_default());
+        }
         if !self.box_faces.get() {
             return Err(KernelError::Unsupported("segment crossings"));
         }
@@ -3981,6 +3996,10 @@ impl Kernel for MockKernel {
                 );
             }
             None => {}
+        }
+        // Reverse Edge Pairing of open chains (mitcad#4438).
+        if spec.reverse_pairing {
+            text += " reverse pairing";
         }
         // The parallel orientation along the centre line (mitcad#547).
         if spec.centerline_parallel {
@@ -4786,6 +4805,7 @@ impl Kernel for MockKernel {
             box_face_outlines: self.box_face_outlines.clone(),
             tangent_edge_chains: self.tangent_edge_chains.clone(),
             sheets_hold_no_solids: self.sheets_hold_no_solids.clone(),
+            square_tube_walls: self.square_tube_walls.clone(),
             ..MockKernel::default()
         })
     }
@@ -9987,7 +10007,8 @@ impl Kernel for MockKernel {
     /// (`<feature>:side(<curve>)`, `start(<region>)`, `end(<region>)`),
     /// history `face_emboss(<feature>)`; the spec described in `specs`
     /// (`face_emboss F4 face F2:side(c1) offset 1.5 regions r{c1}:
-    /// c1[c4,c2]>c2[c1,c3]…`).
+    /// c1[c4,c2]>c2[c1,c3]…`, ` tapered` at the end with tops), its
+    /// regions kept in `face_embossed`.
     fn face_emboss(
         &self,
         spec: &mitcad_model_base::kernel::FaceEmbossSpec<'_, MockShape>,
@@ -10011,12 +10032,23 @@ impl Kernel for MockKernel {
                 format!("{}: {}", region.key, loops.join(" | "))
             })
             .collect();
+        // A taper's tops (mitcad#4312) said at the end.
+        let tapered = if spec.regions.iter().any(|r| !r.tops.is_empty()) {
+            " tapered"
+        } else {
+            ""
+        };
         self.specs.borrow_mut().push(format!(
-            "face_emboss {} face {} offset {} regions {}",
+            "face_emboss {} face {} offset {} regions {}{tapered}",
             spec.feature,
             spec.face,
             number(spec.offset),
             regions.join("; ")
+        ));
+        self.face_embossed.borrow_mut().push((
+            spec.feature.to_string(),
+            spec.regions.to_vec(),
+            spec.offset,
         ));
         let mut faces = Vec::new();
         for region in spec.regions {
@@ -10915,6 +10947,64 @@ fn tube_crossings(b: &BoundingBox, bore: f64, from: [f64; 3], to: [f64; 3]) -> V
     }
     out.sort_by(|x, y| x.0.total_cmp(&y.0));
     out
+}
+
+/// Where a segment from `from` to `to` passes through a box `b`: the
+/// fractions of the way where it enters and leaves it, None when it misses
+/// it.
+fn box_span(b: &BoundingBox, from: [f64; 3], to: [f64; 3]) -> Option<(f64, f64)> {
+    let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
+    for i in 0..3 {
+        let d = to[i] - from[i];
+        if d.abs() < 1e-12 {
+            if from[i] < b.min[i] || from[i] > b.max[i] {
+                return None;
+            }
+            continue;
+        }
+        let (a, c) = ((b.min[i] - from[i]) / d, (b.max[i] - from[i]) / d);
+        t0 = t0.max(a.min(c));
+        t1 = t1.min(a.max(c));
+    }
+    (t0 < t1).then_some((t0, t1))
+}
+
+/// Where a segment crosses the material of the square tube
+/// `MockKernel::square_tube_walls` makes of bounds (mitcad#4373): a box
+/// longer along z than across is a tube along z with walls `wall` thick
+/// (the cavity runs its whole length), any other a solid box. The fraction
+/// of the way and whether it enters the material there, in order along it,
+/// between 0 and 1.
+fn square_tube_crossings(
+    b: &BoundingBox,
+    wall: f64,
+    from: [f64; 3],
+    to: [f64; 3],
+) -> Vec<(f64, bool)> {
+    let mut events = Vec::new();
+    let Some((t0, t1)) = box_span(b, from, to) else {
+        return events;
+    };
+    events.push((t0, true));
+    events.push((t1, false));
+    let width = [b.max[0] - b.min[0], b.max[1] - b.min[1]];
+    let length = b.max[2] - b.min[2];
+    let tube = length > width[0].max(width[1]) && width.iter().all(|w| *w > 2.0 * wall);
+    if tube {
+        let cavity = BoundingBox {
+            min: [b.min[0] + wall, b.min[1] + wall, b.min[2]],
+            max: [b.max[0] - wall, b.max[1] - wall, b.max[2]],
+        };
+        if let Some((s0, s1)) = box_span(&cavity, from, to) {
+            // Into the cavity the segment leaves the material, out of it it
+            // enters again.
+            events.push((s0, false));
+            events.push((s1, true));
+        }
+    }
+    events.retain(|(t, _)| *t > 0.0 && *t < 1.0);
+    events.sort_by(|x, y| x.0.total_cmp(&y.0));
+    events
 }
 
 fn plain_role(face: &FaceName) -> &str {

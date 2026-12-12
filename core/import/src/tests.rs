@@ -160,3 +160,9 @@ mod stored_profile_face_4225_tests;
 mod deleted_sketch_mid_plane_4227_tests;
 // A text's letters that overlap their neighbours as profiles (mitcad#2930).
 mod text_letters_tests;
+// A relationship at which the file puts occurrences back where it had
+// them before a captured position (mitcad#4303).
+mod put_back_4303_tests;
+// A face lying on another one that faces the other way: the one facing
+// the way the file's does (mitcad#4383).
+mod split_face_side_4383_tests;

@@ -394,6 +394,14 @@ just before the item (its `_f3d.result_no`) and finds them there
     curves with the edges of the face it lies on has its edges' ends 1 to
     2 µm apart, which split a rounding of 44 edges round a ring into 9
     features that no longer built, and two more roundings after it).
+    Every chain's edges are named on the body before the first chain's
+    feature; where several of them lie between the same two faces their
+    names carry a number, their place among the edges there, and a
+    feature that rounds one of them shifts the numbers of the ones after
+    it. Where the chains' order would shift a later chain's number, the
+    chains go highest number first, which leaves the lower numbers where
+    they were (mitcad#4450: twelve rib-top edges, three against each of
+    four walls, failed with "edge …#2 no longer exists after …").
 - **Bodies** of moves, splits, body patterns and mirrors: by their tags;
   the middle points of some of their edges let the import find them among
   its bodies (`refs::resolve_body`), else as the only body whose faces
@@ -2259,3 +2267,206 @@ history state turned in the file's order, the guess), and
 `cli.f3d_rev_two_sides` (`f3d-rev-two-sides-test.cmake`: the reference
 model of `MITCAD_F3D_MODELS` fully parametric with its inputs read and
 the quarter tube's volume).
+
+## Replace faces, stored scale factors and offset faces by the history (mitcad#4376)
+
+From cadmpeg's format description (CC BY 4.0, the cadmpeg project; its
+code is not used).
+
+**Replace face** (`ReplaceFaceFeature`, class `8BD31492`, version 1) was a
+class the decoder did not know: the item came in as the file's stored
+bodies. Its record (`classes::REPLACE_FACE`) holds, after the header,
+`u8 0` (no root references), a flag (`0`, or `1` and a `u32` word), the
+tangent-chain byte (1: the faces tangent to those replaced are replaced
+too), `u32 n | n refs` to the input slots of the replacement, `u32 m | m
+refs` to the slots of the faces it replaces, and a null GUID; the item's
+inputs list each slot with its members. A replacement slot has role 9
+(faces of a body, or a whole body) or 33 (an entity: a construction
+plane); a replaced-face slot role 16.
+
+- **Decoded** (`build.rs`, `Builder::replace_face`): `isTangentChain`,
+  `targetFaces` (the replacement's members: faces by their names, a body,
+  a construction plane) and `sourceFaces` (the faces replaced). A slot of
+  another role, or a member that does not decode, leaves that list out.
+  Their faces are looked for in the history as other items' faces are
+  (`inputs.rs`, `resolve_replace_faces`; the replacement also in other
+  components).
+- **Replayed** (`ops.rs`, `replace_face`): a `replace_face` of the faces
+  the file names onto the replacement, with the file's tangent chain, its
+  inputs read, tried first. Where the replay has no face for one of them,
+  or that replacement fails, the faces the history's next state lost are
+  taken, as for a dump that names none (inferred).
+- **The tangent chain over rounds** (replayed since mitcad#4429, the next
+  section; what was missing then:). On the reference
+  model with the chain on (a block's top face, its two long top edges
+  rounded, replaced by a plane above it), the file moves the top face
+  onto the plane and carries the rounds up with it: the long sides
+  extend, the rounds stay (8 faces before and after, the volume grows by
+  exactly the top's area times the distance). MitCad's chain
+  (`tangent_closure` in `geometry/src/faceops.cpp`, `replace_faces`) takes
+  the top face, the rounds and the long sides tangent to the rounds, which
+  are not all planar; the slab between them and the plane removes and adds
+  nothing ("the target does not meet the body where the faces are"), and
+  the history's faces (the top face and the rounds the state no longer
+  has) are not all planar either. What it needs: a replace face whose
+  chain carries the faces tangent to the faces replaced along with them
+  (the rounds moved with the top face, the faces beside them extended)
+  instead of replacing them by the target.
+- **The surface extrusion beside it** (read since mitcad#4429; an extrusion of one sketch line
+  into a surface, `isSolid` false) comes in parametric with its inputs
+  unknown: the curves its profile names (`wall_curves` exact) are no
+  decoded region set, and no reading of the extrusion marks those inputs
+  read (`features.rs`, `extrude`).
+
+**Scales without parameters.** A scale whose factors are no parameters
+(neither `ScaleFactor` nor `ScaleX`, `ScaleY`, `ScaleZ`) now has its stored
+factors as fixed values (`scale_stored_factors`): the matrix form (after
+the root part `u32 word | u32 n | n` body groups, the centre, four
+optional factor slots of `u8 0` or a reference, `u8 0`, a row-major 4x4
+matrix and a null GUID) by its diagonal, where the matrix's other basis
+entries are zero and its last row `(0, 0, 0, 1)`; else the positive
+uniform factor right after the root part (the legacy and counted-group
+forms; in the modern uniform form the root part's attribute flag and
+empty count are the factor kind word). Equal factors are a uniform scale.
+Scales with parameters (every one of the reference models and of the
+coverage run's ranks) are read as before (mitcad#3935).
+
+**Offset faces by the history.** An offset of faces whose face inputs the
+replay has no face for (their names find none) is now proven by the history
+(`offset_history.rs`): between the replay's bodies and the next states'
+changed bodies, the faces the state no longer has (each point off every
+face after it) are the faces the item changed. Where each of them lies on
+a plane, cylinder or cone, those that moved by the distance's length
+along their normal (a plane of the same normal that far away, a cylinder
+on the same axis with its radius that much larger or smaller; a cone
+follows no offset) are the selection when they number exactly the item's
+distinct face inputs, offset by the item's distance parameter, a guess
+the history checks (inferred). Any other count leaves the selection
+unproven and the item falls back as before. The 253- and 264-byte frames
+of the description are read by the item's inputs and its parameter's
+role, which do not depend on the frame's length.
+
+Tests: `replace_faces_by_their_runs_and_slot_roles` and
+`scales_by_their_stored_factors` (`mitcad-f3d-design`, synthetic streams),
+`replace_faces_the_file_names_come_in_read` (`mitcad-import`: the named
+face read; a face the replay lacks, the history's), the unit tests of
+`offset_history.rs` (`mitcad-import-replay`: planes and cylinders that
+follow an offset, the selection by the count of inputs), and
+`cli.f3d_replace_face_<variant>` (`f3d-replace-face-test.cmake`: the
+three reference replace faces of `MITCAD_F3D_MODELS` with the tangent chain
+off, each fully parametric, the replace face verified with its inputs read
+in the report).
+
+## Coincident faces facing opposite ways; the offset of spherical pockets (mitcad#4443)
+
+**Faces resolved by the way they face.** A face input is looked for
+through its decoded point (`refs::resolve_face_where`). Two faces of
+different bodies can lie at one place with one area, facing opposite
+ways: a split of a ball retainer by its eight balls leaves each pocket of
+the retainer and the piece the ball cut out of it a face each on the
+ball's sphere. The offset of the eight pockets found four of them on the
+retainer and four on cut-out pieces (whichever body came first), an offset
+of five bodies where the file changes one. The face side the lookup now
+takes between faces that fit equally well (mitcad#4383: the one facing
+the way the decoded `normal_at_point`, oriented by the face's sense in
+the file, says) settles it: the pockets' decoded normals are the
+retainer's, and in the import lab (with the same side rule, taken before
+equal fits only) all eight pockets resolve on the retainer piece (88
+faces), one `offset_face`. The pockets' decoded faces carry no area, and
+the two faces at each pocket lie on one sphere, so their fits are equal.
+
+**The offset of the pockets.** With the selection the file's, the offset
+of the eight spherical faces (radius 1.96 mm, by -0.1 mm: the pockets grow
+to 2.06 mm and the retainer piece goes from 54.714 to 33.733 mm³, as the
+file's state after the item has it) still fails in the kernel, also on the
+file's exact stored body of the state before the item (`--retry-bodies
+replace`), so the cause is the kernel's offset, not the replay's bodies:
+
+- the offset of the body (`move_faces` in `geometry/src/faceops.cpp`,
+  `BRepOffset_MakeOffset` with the eight faces offset and the others
+  kept) is not done after 11 s with `BRepOffset_CannotExtentEdge`: in
+  `BRepOffset_Inter2d::ConnexIntByInt` an image of an edge of one of the
+  faces could not be extended (`ExtentEdge`). Each pocket meets, at convex
+  edges that are B-spline intersection curves, two tori of the retainer
+  (major radius 10.509 mm and 4.691 mm, minor radius 2 mm, their tubes'
+  centres 2.967 mm from the ball's centre), the bore's cylinder (radius
+  6.663 mm) on each side and a surface of revolution on each side;
+- the regions the faces enclose (`move_through_region`) build an invalid
+  shape after 37 s.
+
+Which edge's extension fails needs the state body in DRAW (the follow-up
+of mitcad#4443). The import's trace (`MITCAD_IMPORT_TRACE`) now writes the
+offset's `offset faces trace:` lines: the distance, each moved face's
+surface, each of its edges with the face beyond it, how the two meet by
+the kernel's own analysis (convex, concave, tangent), the kernel's
+`BRepOffset_Error` where its offset is not done, and how long the offset
+of the body and the regions the faces enclose took.
+
+Tests: `a_face_on_another_one_is_the_one_facing_the_files_way`
+(`mitcad-import`, mitcad#4383's synthetic case) and `cli.f3d_offset_pockets`
+(`f3d-offset-pockets-test.py`: the design by its content id under
+`MITCAD_F3D_MODELS` or `MITCAD_F3D_BACKUP`; the offset's definition one
+offset of the eight pockets on one body, the item parametric, verified and
+read, or falling back with the kernel's offset of those faces only; no
+other fallback but base features).
+
+## Replace faces carrying their tangent chain; surface extrusions along named curves (mitcad#4429)
+
+**The tangent chain over rounds.** The reference model with the chain on
+(a block 6 x 4 x 2 cm, its two long top edges rounded with radius 0.3 cm,
+the top replaced by a flat surface 0.5 cm above it) stores after the item:
+the top at the surface, the rounds with the same radius and their axes
+0.5 cm higher, the long sides 2.2 cm high (extended to the raised rounds),
+8 faces before and after, the volume 12 cm³ larger (the block's whole
+section, 6 x 4, times 0.5). That is the tangent chain (the top, the rounds
+and the sides tangent to them) moved rigidly by the top's translation
+onto the target: the sides, parallel to the motion, are moved along
+themselves and so only extended. MitCad's own chain replaces every face
+of the chain by the target, which here is no region at all.
+
+- **Replayed** as `replace_face` with `carry_tangent` where the stream
+  decoder reads the tangent chain on (`ops.rs`, `replace_face`): the
+  kernel's `replace_faces_carrying_tangent`
+  (`geometry/src/replace_carried.cpp`) moves the whole chain by the
+  translation that puts the faces replaced (flat, parallel to a planar
+  target) on the target, with Move Face's rebuild
+  (`move_faces_rigidly`: the faces around extend or shorten to them), and
+  names the faces replaced `<feature>:replace(<face>)` as `replace_faces`
+  does. The faces, the replacement and the chain are the file's: read.
+  Where the chain adds no face the result is the plain replace face's, so
+  the three references with the chain off are unchanged.
+- A dump without the decoded chain keeps `tangent_chain` without
+  `carry_tangent`, as before.
+
+**Surface extrusions along named curves.** An extrusion into a surface
+(`isSolid` false) whose profile names its sketch curves (`wall_curves`
+exact: the open path the profile references list) now counts its profile
+as read, as a decoded region set's regions are: with its other inputs read
+(operation, start, extent), its inputs are `read` (`features.rs`, `extrude`,
+`surface_curves_named`). Curves taken from a sketch without regions because
+the profile names none stay inferred.
+
+Tests: `geometry.replace_face_carried_chain` (a synthetic rounded block
+raised, lowered and replaced onto another body's face, the volume by the
+section times the distance, the rounds' axes and the sides' heights; no
+tangent faces as the plain replace face; a tilted target refused),
+`replace_faces_with_the_files_tangent_chain_carry_it` and
+`a_surface_extrusion_along_the_curves_its_profile_names_is_read`
+(`mitcad-import`), `carry_tangent_is_off_unless_given` (`mitcad-model`), and
+`cli.f3d_replace_face_<variant>` now with `rounds` (the reference above)
+and every modeling input read in all four references (before: the rounds
+model 5 of 6 items parametric, the replace face a fallback; each reference
+one input unknown, its surface extrusion).
+
+**Scales and offset faces on dev (import lab, December 2026).** The three
+Scale ranks of the coverage run (a uniform, a non-uniform and one in an
+eight-item design) are fully parametric with every input
+read. The OffsetFaces design (one design in three folders, 70 items) still
+has its Offset Faces item fall back with "the neighbouring faces cannot
+follow the moved faces", the same in all three: the replay before it matches
+the file's state for the item's component within 1.1e-5 mm; the file's next
+state changes one body of it (88 faces before and after, the volume
+33.733 → 54.714 mm³), while the item's eight spherical pocket faces, as
+read, lie on five bodies of the replay, whose offset by the item's distance
+the kernel's offset of the body does not complete. Which of the five fails,
+and whether the faces should lie on one body, is the follow-up's.

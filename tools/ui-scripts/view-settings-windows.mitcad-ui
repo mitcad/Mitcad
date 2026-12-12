@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# The view settings of two open designs (mitcad#4454, GitHub
+# mitcad/Mitcad#1547), the first of two runs of
+# tools/ui-view-settings-windows-test.sh (view-settings-windows-restored
+# .mitcad-ui runs after the restart), on the demo block and a new design:
+#   1. The navigation preset CA chosen in Preferences from the new design
+#      is saved.
+#   2. The demo block's design, open before, navigates as CA does at once.
+#   3. Its View menu's visual style and grid are saved, and the navigation
+#      saved in 1. stays.
+wait-idle
+expect-viewport
+expect-document-windows 1
+capture-document-window first
+command view.fit
+wait-idle
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+capture-document-window second
+
+# 1. CA chosen in Preferences from the second design.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+expect-navigation-controls presets
+wait-log '^Preferences: navigation preset CA$'
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting view/navigationPreset ca
+expect-setting view/navigationScheme middle-right-tap-zoom
+
+# 2. The first design follows at once.
+focus-document-window first
+expect-document-window-active first
+wait-idle
+expect-middle-right-navigation zoom
+
+# 3. Its View menu's changes save their own keys only.
+mark
+command view.style.wireframe
+wait-log '^Visual style ' 10
+wait-idle
+mark
+command view.grid
+wait-log '^Layout grid off$' 10
+wait-idle
+expect-setting view/style 3
+expect-setting view/grid false
+expect-setting view/navigationPreset ca
+expect-setting view/navigationScheme middle-right-tap-zoom
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

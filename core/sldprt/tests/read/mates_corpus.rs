@@ -46,8 +46,14 @@ fn norm(a: [f64; 3]) -> f64 {
 }
 
 #[test]
-#[ignore = "the whole corpus: ctest sldprt.corpus_reads, in the full check"]
+#[ignore = "the whole corpus: ctest sldprt.corpus_reads.1, in the full check"]
 fn the_corpus_mates_read() {
+    // Whole in the first shard only: its share of planes apart holds over
+    // all assemblies, not over every n-th of them.
+    if super::corpus::shard().is_some_and(|(i, _)| i != 1) {
+        eprintln!("the mates are read in shard 1");
+        return;
+    }
     let Some(roots) = std::env::var_os("MITCAD_SLDPRT_CORPUS") else {
         eprintln!("MITCAD_SLDPRT_CORPUS not set: skipped");
         return;

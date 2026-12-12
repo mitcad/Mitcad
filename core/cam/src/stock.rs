@@ -30,6 +30,9 @@
 //!   places of the thickest, and the gouges (the part cut into, measured
 //!   against the lowest of each node and its neighbours, so that a node on
 //!   a wall the tool runs along is no gouge).
+//! - **Compared with the part** ([`compare`], simulation S6): each node's
+//!   shortest distance to the part's surface, so that wall and slope stock
+//!   read their true thickness; classes against the leftover expected.
 //!
 //! The crate's collision check ([`crate::check_collisions`]) runs the same
 //! simulation alongside its sweep, so that the spindle meets the stock as
@@ -1095,6 +1098,7 @@ pub fn rapid_cuts_alone(program: &Program, stock: &HeightMap) -> Vec<RapidCut> {
             work_offset: program.work_offset,
             safe_z: program.safe_z,
             operations: vec![op.clone()],
+            manual: Vec::new(),
         };
         simulate(&one, stock.clone(), None, |_, _| {})
             .rapid_cuts
@@ -1359,6 +1363,8 @@ impl MaxPyramid {
         self.levels.len() - 1
     }
 }
+
+pub mod compare;
 
 #[cfg(test)]
 mod tests;

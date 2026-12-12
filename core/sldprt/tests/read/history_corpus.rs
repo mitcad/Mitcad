@@ -8,7 +8,7 @@
 //! is the import's (`import_sldprt`), not checked here.
 //!
 //! Ignored in `core.sldprt`: the whole corpus takes over twenty minutes,
-//! too long for the scoped check. The ctest `sldprt.corpus_reads` runs
+//! too long for the scoped check. The ctests `sldprt.corpus_reads.1` to `.12` run (each its shard, `MITCAD_SLDPRT_SHARD`)
 //! it with the group's other corpus tests (`--ignored`), only in the full
 //! check (`FULL_ONLY` in `tools/ctest-fingerprints.py`); by hand:
 //! `cargo test --release -p mitcad-sldprt --test read history_corpus -- --ignored --nocapture`.
@@ -34,7 +34,7 @@ fn parts(root: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-#[ignore = "the whole corpus: ctest sldprt.corpus_reads, in the full check"]
+#[ignore = "the whole corpus: ctests sldprt.corpus_reads.1 to .12, in the full check"]
 fn the_corpus_histories_read() {
     let Some(roots) = std::env::var_os("MITCAD_SLDPRT_CORPUS") else {
         eprintln!("MITCAD_SLDPRT_CORPUS not set: skipped");
@@ -44,6 +44,7 @@ fn the_corpus_histories_read() {
     for root in std::env::split_paths(&roots) {
         parts(&root, &mut all);
     }
+    let all = super::corpus::of_shard(all);
     let mut kinds: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut count = |k: &'static str, n: usize| *counts.entry(k).or_default() += n;

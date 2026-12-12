@@ -426,9 +426,11 @@ pub enum Chart {
     /// when the plane's `reverse_v` is set.
     Plane { root: P3, u_dir: P3, v_dir: P3 },
     /// `u` the generator distance normalised by `u_scale`, `v` the angle
-    /// from `major` towards `minor`: at the axial distance `d = u dir cos
-    /// u_scale` (`dir` -1 when `sin cos < 0`) the base ellipse scaled by
-    /// `1 + d sin / (cos |major|)`, moved by `d axis`.
+    /// from `major` towards `minor`: at the axial distance `d = u |cos|
+    /// u_scale`, negated when the cone's u sense is reversed, the base
+    /// ellipse scaled by `1 + d sin / (cos |major|)`, moved by `d axis`.
+    /// The sign of `cos` picks the normal's side only (the published
+    /// format notes, corrected 18.10.2026; mitcad#4379).
     Cone {
         center: P3,
         axis: P3,
@@ -437,6 +439,32 @@ pub enum Chart {
         sin: f64,
         cos: f64,
         u_scale: f64,
+        u_reversed: bool,
+    },
+    /// `u` the latitude from the equator towards the pole `z`, `v` the
+    /// longitude from `x` towards `y` (`z x x`, negated when the sphere's
+    /// `reverse_v` is set): `center + radius (cos u (cos v x + sin v y) +
+    /// sin u z)`, `radius` the magnitude of the stored signed one
+    /// (mitcad#4379).
+    Sphere {
+        center: P3,
+        radius: f64,
+        x: P3,
+        y: P3,
+        z: P3,
+    },
+    /// `u` the minor angle, `v` the major angle about the axis `z` from
+    /// `x` towards `y` (`z x x`, negated when the torus's `reverse_v` is
+    /// set): `center + (major + minor cos u) (cos v x + sin v y) + minor
+    /// sin u z`, with the signed major radius and the magnitude of the
+    /// minor one (mitcad#4379).
+    Torus {
+        center: P3,
+        major: f64,
+        minor: f64,
+        x: P3,
+        y: P3,
+        z: P3,
     },
     /// A spline surface's B-spline (exact or its stored approximation), in
     /// its own parameters.
@@ -466,9 +494,9 @@ impl Chart {
                 sin,
                 cos,
                 u_scale,
+                u_reversed,
             } => {
-                let dir = if sin * cos < 0.0 { -1.0 } else { 1.0 };
-                let d = u * dir * cos * u_scale;
+                let d = u * cos.abs() * u_scale * if *u_reversed { -1.0 } else { 1.0 };
                 let r = (major[0] * major[0] + major[1] * major[1] + major[2] * major[2]).sqrt();
                 let grow = if r > 0.0 {
                     1.0 + d * sin / (cos * r)
@@ -479,6 +507,30 @@ impl Chart {
                 std::array::from_fn(|k| {
                     center[k] + d * axis[k] + grow * (major[k] * c + minor[k] * s)
                 })
+            }
+            Chart::Sphere {
+                center,
+                radius,
+                x,
+                y,
+                z,
+            } => {
+                let ((su, cu), (sv, cv)) = (u.sin_cos(), v.sin_cos());
+                std::array::from_fn(|k| {
+                    center[k] + radius * (cu * (cv * x[k] + sv * y[k]) + su * z[k])
+                })
+            }
+            Chart::Torus {
+                center,
+                major,
+                minor,
+                x,
+                y,
+                z,
+            } => {
+                let ((su, cu), (sv, cv)) = (u.sin_cos(), v.sin_cos());
+                let r = major + minor * cu;
+                std::array::from_fn(|k| center[k] + r * (cv * x[k] + sv * y[k]) + minor * su * z[k])
             }
             Chart::Spline(_) | Chart::Procedural(_) => return None,
         })
@@ -884,6 +936,17 @@ fn blend_curve(
     }
 }
 
+/// The frame of a sphere's or torus's chart: the unit axis `z`, the unit
+/// reference direction `x` (made square to `z`) and `y = z x x`, negated
+/// with `reverse_v` (which negates the angle about `z`).
+fn chart_frame(axis: P3, reference: P3, reverse_v: bool) -> (P3, P3, P3) {
+    let z = unit3(axis);
+    let along = reference[0] * z[0] + reference[1] * z[1] + reference[2] * z[2];
+    let x = unit3(std::array::from_fn(|k| reference[k] - along * z[k]));
+    let y = cross3(z, x);
+    (x, if reverse_v { y.map(|v| -v) } else { y }, z)
+}
+
 fn unit3(v: P3) -> P3 {
     let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if n > 0.0 {
@@ -954,7 +1017,7 @@ fn embedded_surface_with_chart(
             let sin = c.double()?;
             let cos = c.double()?;
             let u_scale = c.double()?;
-            c.boolean()?;
+            let u_reversed = c.boolean()?;
             let axis = unit3(normal);
             (
                 AsmSurface::Cone {
@@ -973,6 +1036,7 @@ fn embedded_surface_with_chart(
                     sin,
                     cos,
                     u_scale,
+                    u_reversed,
                 }),
             )
         }
@@ -981,7 +1045,8 @@ fn embedded_surface_with_chart(
             let radius = c.double()?;
             let u_dir = c.point()?;
             let pole = c.point()?;
-            c.boolean()?;
+            let reverse_v = c.boolean()?;
+            let (x, y, z) = chart_frame(pole, u_dir, reverse_v);
             (
                 AsmSurface::Sphere {
                     center,
@@ -989,7 +1054,13 @@ fn embedded_surface_with_chart(
                     u_dir,
                     pole,
                 },
-                Err("a sphere".to_string()),
+                Ok(Chart::Sphere {
+                    center,
+                    radius: radius.abs(),
+                    x,
+                    y,
+                    z,
+                }),
             )
         }
         "torus" => {
@@ -998,7 +1069,8 @@ fn embedded_surface_with_chart(
             let major = c.double()?;
             let minor = c.double()?;
             let u_dir = c.point()?;
-            c.boolean()?;
+            let reverse_v = c.boolean()?;
+            let (x, y, z) = chart_frame(normal, u_dir, reverse_v);
             (
                 AsmSurface::Torus {
                     center,
@@ -1007,7 +1079,14 @@ fn embedded_surface_with_chart(
                     minor,
                     u_dir,
                 },
-                Err("a torus".to_string()),
+                Ok(Chart::Torus {
+                    center,
+                    major,
+                    minor: minor.abs(),
+                    x,
+                    y,
+                    z,
+                }),
             )
         }
         "spline" => {
@@ -1937,15 +2016,53 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(chart.eval(1.0, 2.0), Some([11.0, -2.0, 0.0]));
-        // On a support the reader cannot evaluate: said so.
+        // On a torus with `reverse_v` (mitcad#4379): the major angle runs
+        // from x against z x x (-y).
         let f = file_with(|w| {
             summary_par_int_cur(w, |w| {
                 w.ident("torus")
                     .pos([0.0; 3])
                     .vec([0.0, 0.0, 1.0])
                     .dbl(5.0)
-                    .dbl(1.0)
+                    .dbl(-1.0)
                     .vec([1.0, 0.0, 0.0])
+                    .bool(true)
+                    .bool(false)
+                    .bool(false)
+                    .bool(false)
+                    .bool(false);
+            });
+        });
+        let c = curve_record(&f, 1).unwrap();
+        let AsmCurve::Int {
+            geom: IntGeom::OnSurface { chart, .. },
+            ..
+        } = c
+        else {
+            panic!("{c:?}")
+        };
+        assert_eq!(
+            chart,
+            Chart::Torus {
+                center: [0.0; 3],
+                major: 5.0,
+                minor: 1.0,
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, -1.0, 0.0],
+                z: [0.0, 0.0, 1.0],
+            }
+        );
+        let p = chart.eval(0.0, std::f64::consts::FRAC_PI_2).unwrap();
+        assert!(dist3(p, [0.0, -6.0, 0.0]) < 1e-12, "{p:?}");
+        // On a sphere of negative radius: its magnitude, the longitude
+        // from the equator direction towards pole x equator.
+        let f = file_with(|w| {
+            summary_par_int_cur(w, |w| {
+                w.ident("sphere")
+                    .pos([1.0, 2.0, 3.0])
+                    .dbl(-2.0)
+                    .vec([0.0, 1.0, 0.0])
+                    .vec([0.0, 0.0, 1.0])
                     .bool(false)
                     .bool(false)
                     .bool(false)
@@ -1954,10 +2071,57 @@ pub(crate) mod tests {
             });
         });
         let c = curve_record(&f, 1).unwrap();
-        assert!(
-            matches!(&c, AsmCurve::Int { geom: IntGeom::Unsupported(why), .. } if why == "par_int_cur on a torus"),
-            "{c:?}"
-        );
+        let AsmCurve::Int {
+            geom: IntGeom::OnSurface { chart, .. },
+            ..
+        } = c
+        else {
+            panic!("{c:?}")
+        };
+        let p = chart.eval(0.0, std::f64::consts::FRAC_PI_2).unwrap();
+        assert!(dist3(p, [-1.0, 2.0, 3.0]) < 1e-12, "{p:?}");
+        let p = chart.eval(std::f64::consts::FRAC_PI_2, 1.0).unwrap();
+        assert!(dist3(p, [1.0, 2.0, 5.0]) < 1e-12, "{p:?}");
+        // On a cone whose u sense is reversed: the flag is kept.
+        let f = file_with(|w| {
+            summary_par_int_cur(w, |w| {
+                w.ident("cone")
+                    .pos([0.0; 3])
+                    .vec([0.0, 0.0, 1.0])
+                    .vec([2.0, 0.0, 0.0])
+                    .dbl(1.0)
+                    .bool(false)
+                    .bool(false)
+                    .dbl(0.6)
+                    .dbl(-0.8)
+                    .dbl(2.0)
+                    .bool(true)
+                    .bool(false)
+                    .bool(false)
+                    .bool(false)
+                    .bool(false);
+            });
+        });
+        let c = curve_record(&f, 1).unwrap();
+        let AsmCurve::Int {
+            geom: IntGeom::OnSurface { chart, .. },
+            ..
+        } = c
+        else {
+            panic!("{c:?}")
+        };
+        let Chart::Cone {
+            u_reversed,
+            u_scale,
+            sin,
+            cos,
+            ..
+        } = chart
+        else {
+            panic!("{chart:?}")
+        };
+        assert!(u_reversed);
+        assert_eq!([sin, cos, u_scale], [0.6, -0.8, 2.0]);
     }
 
     /// An embedded plane support: root, normal, u direction, `reverse_v`
@@ -2490,6 +2654,7 @@ pub(crate) mod tests {
             sin: s,
             cos: c,
             u_scale: 2.0,
+            u_reversed: false,
         };
         let d = 2.0 * c;
         let p = cone.eval(1.0, std::f64::consts::FRAC_PI_2).unwrap();
@@ -2505,10 +2670,176 @@ pub(crate) mod tests {
             sin: 0.0,
             cos: 1.0,
             u_scale: 2.0,
+            u_reversed: false,
         };
         let p = cylinder.eval(0.5, 0.0).unwrap();
         for (got, want) in p.iter().zip([2.0, 0.0, 1.0]) {
             assert!((got - want).abs() < 1e-12, "{p:?}");
         }
+    }
+
+    fn dot3(a: P3, b: P3) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+
+    fn dist3(a: P3, b: P3) -> f64 {
+        let d: P3 = std::array::from_fn(|k| a[k] - b[k]);
+        dot3(d, d).sqrt()
+    }
+
+    /// The difference of two angles brought into (-pi, pi].
+    fn angle_off(a: f64, b: f64) -> f64 {
+        let tau = std::f64::consts::TAU;
+        let d = (a - b).rem_euclid(tau);
+        if d > std::f64::consts::PI { d - tau } else { d }
+    }
+
+    #[test]
+    fn cone_charts_scale_u_by_the_cosine_magnitude_and_the_u_sense() {
+        // mitcad#4379: the axial distance is u |cos| u_scale, negated when
+        // the u sense is reversed; the signs of sin and cos do not turn
+        // it. Each point lies on the cone: at its axial distance d its
+        // radius is r + d sin / cos, at the angle v from the major axis.
+        let center = [1.0, -2.0, 0.5];
+        let axis = unit3([1.0, 2.0, 2.0]);
+        let x = unit3(cross3(axis, [0.0, 0.0, 1.0]));
+        let y = cross3(axis, x);
+        let r = 2.0;
+        for (sin, cos) in [(0.6, 0.8), (0.6, -0.8), (-0.6, 0.8), (-0.6, -0.8)] {
+            for u_reversed in [false, true] {
+                let cone = Chart::Cone {
+                    center,
+                    axis,
+                    major: x.map(|c| c * r),
+                    minor: y.map(|c| c * r),
+                    sin,
+                    cos,
+                    u_scale: 2.5,
+                    u_reversed,
+                };
+                for u in [-0.4, 0.3, 0.7] {
+                    for v in [0.0, 1.0, 2.5, -2.0] {
+                        let p = cone.eval(u, v).unwrap();
+                        let q: P3 = std::array::from_fn(|k| p[k] - center[k]);
+                        let d = dot3(q, axis);
+                        let sense = if u_reversed { -1.0 } else { 1.0 };
+                        let want = u * 0.8 * 2.5 * sense;
+                        assert!((d - want).abs() < 1e-12, "{sin} {cos} {u_reversed}: {d}");
+                        let radial: P3 = std::array::from_fn(|k| q[k] - d * axis[k]);
+                        let rho = dot3(radial, radial).sqrt();
+                        assert!((rho - (r + d * sin / cos)).abs() < 1e-12, "{rho}");
+                        let angle = dot3(radial, y).atan2(dot3(radial, x));
+                        assert!(angle_off(angle, v).abs() < 1e-12, "{angle} {v}");
+                        // The reversed sense is the forward chart at -u.
+                        let flipped = Chart::Cone {
+                            center,
+                            axis,
+                            major: x.map(|c| c * r),
+                            minor: y.map(|c| c * r),
+                            sin,
+                            cos,
+                            u_scale: 2.5,
+                            u_reversed: !u_reversed,
+                        };
+                        assert!(dist3(p, flipped.eval(-u, v).unwrap()) < 1e-12);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sphere_charts_round_trip_points() {
+        // u the latitude towards the pole, v the longitude from the
+        // equator direction towards pole x equator, negated with
+        // reverse_v; the radius's magnitude (mitcad#4379).
+        let center = [3.0, -1.0, 2.0];
+        let pole = [0.0, 1.0, 1.0];
+        // Not square to the pole: the chart frame squares it.
+        let equator = [1.0, 0.5, 0.0];
+        for reverse_v in [false, true] {
+            let (x, y, z) = chart_frame(pole, equator, reverse_v);
+            assert!(dot3(x, z).abs() < 1e-12 && (dot3(x, x) - 1.0).abs() < 1e-12);
+            let chart = Chart::Sphere {
+                center,
+                radius: 1.5,
+                x,
+                y,
+                z,
+            };
+            let turn = cross3(z, x);
+            let sense = if reverse_v { -1.0 } else { 1.0 };
+            for u in [-1.2, 0.0, 0.4, 1.5] {
+                for v in [0.0, 0.8, 2.9, -1.7] {
+                    let p = chart.eval(u, v).unwrap();
+                    let q: P3 = std::array::from_fn(|k| p[k] - center[k]);
+                    assert!((dot3(q, q).sqrt() - 1.5).abs() < 1e-12);
+                    let lat = (dot3(q, z) / 1.5).asin();
+                    let lon = sense * dot3(q, turn).atan2(dot3(q, x));
+                    assert!((lat - u).abs() < 1e-12, "{lat} {u}");
+                    assert!(angle_off(lon, v).abs() < 1e-12, "{lon} {v}");
+                    assert!(dist3(chart.eval(lat, lon).unwrap(), p) < 1e-12);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn torus_charts_round_trip_points() {
+        // u the minor angle, v the major angle about the axis from the
+        // reference direction towards axis x reference, negated with
+        // reverse_v; the signed major radius and the minor radius's
+        // magnitude (mitcad#4379).
+        let center = [-1.0, 4.0, 0.5];
+        let axis = [1.0, 0.0, 1.0];
+        let reference = [0.0, 1.0, 0.0];
+        for reverse_v in [false, true] {
+            let (x, y, z) = chart_frame(axis, reference, reverse_v);
+            let chart = Chart::Torus {
+                center,
+                major: 5.0,
+                minor: 1.25,
+                x,
+                y,
+                z,
+            };
+            let turn = cross3(z, x);
+            let sense = if reverse_v { -1.0 } else { 1.0 };
+            for u in [0.0, 1.1, 3.0, -2.2] {
+                for v in [0.0, 0.6, 2.4, -3.0] {
+                    let p = chart.eval(u, v).unwrap();
+                    let q: P3 = std::array::from_fn(|k| p[k] - center[k]);
+                    let major_angle = sense * dot3(q, turn).atan2(dot3(q, x));
+                    assert!(angle_off(major_angle, v).abs() < 1e-12, "{major_angle} {v}");
+                    // The tube's centre at that angle, and the point on
+                    // its circle of radius 1.25.
+                    let out: P3 = std::array::from_fn(|k| {
+                        major_angle.cos() * x[k] + major_angle.sin() * y[k]
+                    });
+                    let w: P3 = std::array::from_fn(|k| q[k] - 5.0 * out[k]);
+                    assert!((dot3(w, w).sqrt() - 1.25).abs() < 1e-12);
+                    let minor_angle = dot3(w, z).atan2(dot3(w, out));
+                    assert!(angle_off(minor_angle, u).abs() < 1e-12, "{minor_angle} {u}");
+                    assert!(dist3(chart.eval(minor_angle, major_angle).unwrap(), p) < 1e-12);
+                }
+            }
+        }
+        // A lemon torus (negative major radius): the chart keeps the sign.
+        let (x, y, z) = chart_frame([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], false);
+        let lemon = Chart::Torus {
+            center: [0.0; 3],
+            major: -1.0,
+            minor: 2.0,
+            x,
+            y,
+            z,
+        };
+        assert!(dist3(lemon.eval(0.0, 0.0).unwrap(), [1.0, 0.0, 0.0]) < 1e-12);
+        assert!(
+            dist3(
+                lemon.eval(std::f64::consts::PI, 0.0).unwrap(),
+                [-3.0, 0.0, 0.0]
+            ) < 1e-12
+        );
     }
 }

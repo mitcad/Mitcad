@@ -70,6 +70,7 @@ fn round_at(radius: f64, degrees: f64) -> f64 {
 /// a half circle, and a finishing cut.
 pub(super) fn flange_program() -> TurningProgram {
     let holes = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([10.0, 0.0, 5.0]),
             rapid([10.0, 0.0, 1.0]),
@@ -81,6 +82,7 @@ pub(super) fn flange_program() -> TurningProgram {
             rapid([0.0, 10.0, 5.0]),
         ],
         cycles: vec![DrillCycle {
+            dwell: 0.0,
             first: 1,
             count: 7,
             kind: CycleKind::Drill,
@@ -93,6 +95,7 @@ pub(super) fn flange_program() -> TurningProgram {
         }],
     };
     let slot = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([10.0, 0.0, 5.0]),
             rapid([10.0, 0.0, 1.0]),
@@ -110,6 +113,7 @@ pub(super) fn flange_program() -> TurningProgram {
     };
     let s = round_at(15.0, 90.0);
     let cross = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([s, -10.0, 20.0]),
             rapid([s, -10.0, 16.0]),
@@ -117,6 +121,7 @@ pub(super) fn flange_program() -> TurningProgram {
             rapid([s, -10.0, 20.0]),
         ],
         cycles: vec![DrillCycle {
+            dwell: 0.0,
             first: 1,
             count: 3,
             kind: CycleKind::Peck,
@@ -129,6 +134,7 @@ pub(super) fn flange_program() -> TurningProgram {
         }],
     };
     let wrapped = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([0.0, -5.0, 17.0]),
             rapid([0.0, -5.0, 13.0]),

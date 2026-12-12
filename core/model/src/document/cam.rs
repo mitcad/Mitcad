@@ -35,6 +35,7 @@ use crate::cam::{
     CamState, CamToolInput, CamValue, Entry, LATHE_AXES, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
     OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin, check_operation, check_setup,
 };
+use crate::cam::{DrillCycleType, ToolKind};
 // Rest machining from earlier operations' cut (mitcad#2821).
 use crate::cam::RestSource;
 use crate::features::OccurrencePath;
@@ -104,6 +105,12 @@ mod timeline;
 mod tool_bodies;
 // Holders of the user's own made from a part (TL6b).
 mod part_holders;
+// Toolpath patterns in the setup's program (PT1).
+mod patterns;
+// Sort by Tool (PT3).
+mod sort;
+// Hole selection: the holes of a setup's bodies (H1a).
+mod holes;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -527,6 +534,8 @@ struct OpLevels {
     /// Its Retract Height; 2 mm above the top, at most the clearance,
     /// when empty.
     retract: f64,
+    /// Its Feed Height (LK4a); the retract height when empty (none).
+    feed: Option<f64>,
 }
 
 /// How far above the top rapids end when Retract Height is empty (mm).
@@ -945,15 +954,36 @@ impl<K: Kernel> Document<K> {
     /// The bodies a setup machines, each with its placement: its own,
     /// else every body as placed in the design but the stock body.
     fn cam_setup_bodies(&self, setup: &CamSetup) -> Result<Vec<(BodyUid, Transform)>, String> {
+        Ok(self
+            .cam_setup_bodies_at(setup)?
+            .into_iter()
+            .map(|(body, placement, _)| (body, placement))
+            .collect())
+    }
+
+    /// [`Document::cam_setup_bodies`] with the occurrence each is placed
+    /// by (H1a: a hole's input in that placement); a nest's copies have
+    /// none.
+    fn cam_setup_bodies_at(
+        &self,
+        setup: &CamSetup,
+    ) -> Result<Vec<(BodyUid, Transform, OccurrencePath)>, String> {
         // A nest's sheet (mitcad#3362): the copies on it.
         if let Some(at) = self.cam_nest_sheet(setup)? {
-            return Ok(self.cam_nest_bodies(at));
+            return Ok(self
+                .cam_nest_bodies(at)
+                .into_iter()
+                .map(|(body, placement)| (body, placement, OccurrencePath::default()))
+                .collect());
         }
         if !setup.bodies.is_empty() {
             return setup
                 .bodies
                 .iter()
-                .map(|body| self.cam_body_placed(body))
+                .map(|body| {
+                    self.cam_body_placed(body)
+                        .map(|(uid, placement)| (uid, placement, body.occurrence.clone()))
+                })
                 .collect();
         }
         let stock = setup
@@ -972,7 +1002,7 @@ impl<K: Kernel> Document<K> {
                     .as_ref()
                     .is_none_or(|(body, path)| i.body != *body || i.path != *path)
             })
-            .map(|i| (i.body, i.transform))
+            .map(|i| (i.body, i.transform, OccurrencePath(i.path)))
             .collect())
     }
 
@@ -1645,10 +1675,12 @@ impl<K: Kernel> Document<K> {
         let retract = self
             .cam_value(&op.heights.retract, ValueKind::Length)?
             .unwrap_or((top + RETRACT_ABOVE_TOP).min(clearance));
+        let feed = self.cam_value(&op.heights.feed, ValueKind::Length)?;
         Ok(OpLevels {
             top,
             clearance,
             retract,
+            feed,
         })
     }
 
@@ -1710,6 +1742,7 @@ impl<K: Kernel> Document<K> {
             top,
             clearance,
             retract,
+            feed: feed_height,
         } = self.cam_op_levels(op, sf)?;
         let stepover = self.cam_value(&op.stepover, Length)?;
         let stock_to_leave = self.cam_value(&op.stock_to_leave, Length)?.unwrap_or(0.0);
@@ -1717,7 +1750,14 @@ impl<K: Kernel> Document<K> {
             .cam_value(&op.depths.step_down, Length)?
             .unwrap_or_else(|| default_step_down(&op.kind, tool).value);
         let bottom_given = self.cam_value(&op.depths.bottom, Length)?;
-        let heights = json!({"clearance": clearance, "retract": retract});
+        let mut heights = json!({"clearance": clearance, "retract": retract});
+        // Feed Height (LK4a), not for Drill (its retract is the cycle's R
+        // plane): only when set, so that the engine's input is as before.
+        if let Some(f) = feed_height
+            && !matches!(op.kind, OperationKind::Drill { .. })
+        {
+            heights["feed"] = json!(f);
+        }
         let cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
         let depths = |bottom: f64| json!({"top": top, "bottom": bottom, "step_down": step_down});
         // Axial (floor) Stock to Leave: the bottom raised by it; left out,
@@ -2193,6 +2233,13 @@ impl<K: Kernel> Document<K> {
                 peck,
                 chip_break,
                 canned_cycle,
+                cycle,
+                dwell,
+                peck_reduction,
+                min_peck,
+                tip_through,
+                break_through,
+                holes: _,
             } => {
                 if outlines.points.is_empty() {
                     return Err(
@@ -2200,15 +2247,85 @@ impl<K: Kernel> Document<K> {
                             .to_owned(),
                     );
                 }
-                let bottom = resolve_bottom(&|| self.cam_drill_bottom(op, sf, top))?;
-                run::<DrillOp>(
-                    json!({"points": outlines.points, "depths": depths(bottom),
-                           "heights": heights, "peck": peck, "chip_break": chip_break,
-                           "canned_cycle": canned_cycle,
-                           "cutting": cutting}),
-                    &extra,
-                    |o| engine::ops::drill(o, &engine_tool),
-                )?
+                let mut bottom = resolve_bottom(&|| self.cam_drill_bottom(op, sf, top))?;
+                // H2a: the cycle and its values (docs/cam.md, "Drilling
+                // cycles"); none set, as before.
+                // A cycle that only says what peck / chip_break say (the
+                // app writes both) is no new thing on a lathe.
+                let same_as_flags = match cycle {
+                    None => true,
+                    Some(DrillCycleType::Drill) => !*peck,
+                    Some(DrillCycleType::Peck) => *peck && !*chip_break,
+                    Some(DrillCycleType::ChipBreak) => *peck && *chip_break,
+                    Some(_) => false,
+                };
+                let h2a = !same_as_flags
+                    || dwell.is_some()
+                    || peck_reduction.is_some()
+                    || min_peck.is_some()
+                    || *tip_through
+                    || break_through.is_some();
+                if h2a && self.cam_on_lathe(setup) {
+                    return Err("Cycle Type, the dwell, the pecking depth reduction and Drill Tip Through Bottom are for mills; on a lathe drill with Peck and Chip Break.".to_owned());
+                }
+                if *tip_through {
+                    bottom -= drill_point_length(tool)
+                        + non_negative(
+                            self.cam_value(break_through, Length)?,
+                            "The break-through depth",
+                        )?;
+                }
+                let kind = match cycle {
+                    None => None,
+                    Some(DrillCycleType::Auto) => Some(DrillCycleType::auto(
+                        matches!(tool.shape, ToolKind::SpotDrill { .. }),
+                        top - bottom,
+                        tool.diameter,
+                    )),
+                    Some(other) => Some(*other),
+                };
+                let dwell_s = non_negative(self.cam_value(dwell, Number)?, "The dwelling period")?;
+                let (peck, chip_break, dwell_s) = match kind {
+                    None => (*peck, *chip_break, 0.0),
+                    Some(DrillCycleType::Peck) => (true, false, 0.0),
+                    Some(DrillCycleType::ChipBreak) => (true, true, 0.0),
+                    Some(DrillCycleType::Dwell) if dwell_s <= 0.0 => {
+                        return Err(
+                            "Counterboring dwells at the bottom: give it a Dwelling Period."
+                                .to_owned(),
+                        );
+                    }
+                    Some(DrillCycleType::Dwell | DrillCycleType::Spot) => (false, false, dwell_s),
+                    Some(DrillCycleType::Drill | DrillCycleType::Auto) => (false, false, 0.0),
+                };
+                let (reduction, minimum) = if peck {
+                    (
+                        non_negative(
+                            self.cam_value(peck_reduction, Length)?,
+                            "The pecking depth reduction",
+                        )?,
+                        non_negative(
+                            self.cam_value(min_peck, Length)?,
+                            "The minimum pecking depth",
+                        )?,
+                    )
+                } else {
+                    (0.0, 0.0)
+                };
+                let mut drill = json!({"points": outlines.points, "depths": depths(bottom),
+                       "heights": heights, "peck": peck, "chip_break": chip_break,
+                       "canned_cycle": canned_cycle,
+                       "cutting": cutting});
+                for (key, value) in [
+                    ("dwell", dwell_s),
+                    ("peck_reduction", reduction),
+                    ("min_peck", minimum),
+                ] {
+                    if value > 0.0 {
+                        drill[key] = json!(value);
+                    }
+                }
+                run::<DrillOp>(drill, &extra, |o| engine::ops::drill(o, &engine_tool))?
             }
             // A Router Edge's cut with its own bit (mitcad#2604, step 7):
             // from its face down to its depth, the step down the
@@ -2237,6 +2354,7 @@ impl<K: Kernel> Document<K> {
         };
         Ok(MilledOperation {
             program: ProgramOp {
+                copy: None,
                 name: op.name.clone(),
                 tool: engine_tool,
                 spindle_rpm: rpm,
@@ -2260,6 +2378,13 @@ impl<K: Kernel> Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
     ) -> u128 {
+        // A drilling's Hole Selection (H1b): the holes it finds now are
+        // its inputs (a refusal: the rule as it is, computed again).
+        let expanded = sf
+            .as_ref()
+            .ok()
+            .and_then(|sf| self.cam_op_with_holes(setup, sf, op).ok());
+        let op = expanded.as_deref().unwrap_or(op);
         let mut f = Fingerprint::new("mitcad-cam-operation");
         let mut op_def = op.clone();
         op_def.generated = None;
@@ -2542,10 +2667,23 @@ impl<K: Kernel> Document<K> {
             .iter()
             .filter(|op| only.is_none_or(|ids| ids.contains(&op.id)))
         {
+            // (Its fingerprint finds a Hole Selection's holes itself.)
             let fingerprint = self.cam_fingerprint(setup, &frame, machine, op);
+            // A drilling's Hole Selection (H1b): the holes it finds now
+            // are its inputs.
+            let (op, refused) = match frame
+                .as_ref()
+                .map(|sf| self.cam_op_with_holes(setup, sf, op))
+            {
+                Ok(Ok(op)) => (op, None),
+                Ok(Err(e)) => (std::borrow::Cow::Borrowed(op), Some(e)),
+                Err(_) => (std::borrow::Cow::Borrowed(op), None),
+            };
+            let op = op.as_ref();
             let key = (setup.id, op.id, fingerprint);
             let result = (!op.suppressed).then(|| match (&frame, machine) {
                 (Err(e), _) => Err(e.clone()),
+                (Ok(_), _) if refused.is_some() => Err(refused.clone().unwrap_or_default()),
                 (Ok(_), None) => Err(NO_MACHINE.to_owned()),
                 (Ok(sf), Some(m)) => match kept.get(key) {
                     Some(milled) => Ok(milled),
@@ -2570,24 +2708,6 @@ impl<K: Kernel> Document<K> {
             machine,
             operations,
         }
-    }
-
-    /// The program of a computed setup; refused when an operation failed.
-    fn cam_program(setup: &CamSetup, run: &SetupRun<'_>) -> Result<Program, String> {
-        let sf = run.frame.as_ref().map_err(Clone::clone)?;
-        let mut program = Program::new(&setup.name, sf.safe_z);
-        program.work_offset = setup.work_offset;
-        for computed in &run.operations {
-            match &computed.result {
-                None => {}
-                Some(Ok(op)) => program.operations.push(op.program.clone()),
-                Some(Err(e)) => return Err(format!("{}: {e}", computed.name)),
-            }
-        }
-        if program.operations.is_empty() {
-            return Err("The setup has no operations to write.".to_owned());
-        }
-        Ok(program)
     }
 
     /// The machine check's findings of a computed program. Only the
@@ -2769,9 +2889,29 @@ impl<K: Kernel> Document<K> {
                 None => return Err(invalid(e)),
             }
         }
+        // Its toolpath patterns (PT1): on a mill, not on a nest's sheet,
+        // their operations together, their values good.
+        if !setup.patterns.is_empty() {
+            if on_lathe {
+                return Err(invalid(
+                    "Toolpath patterns are for mill setups: a lathe setup has none.",
+                ));
+            }
+            if setup.nest.is_some() {
+                return Err(invalid(
+                    "A nest's sheet places its parts itself: it has no toolpath patterns.",
+                ));
+            }
+            setup.check_patterns_together().map_err(invalid)?;
+            for pattern in &setup.patterns {
+                self.cam_engine_pattern(pattern, None)
+                    .and_then(|p| p.validate().map_err(|e| e.message))
+                    .map_err(|e| invalid(format!("{}: {e}", pattern.name)))?;
+            }
+        }
         // Each manual G-code block after an operation of the setup
         // (mitcad#2506).
-        for block in setup.lathe.iter().flat_map(|l| &l.manual_code) {
+        for block in setup.manual_blocks() {
             if let Some(after) = block.after
                 && !setup.operations.iter().any(|o| o.id == after)
             {
@@ -2797,6 +2937,12 @@ impl<K: Kernel> Document<K> {
         op: &CamOperation,
     ) -> Result<(), ModelError> {
         check_operation(op).map_err(invalid)?;
+        // Hole Selection finds a mill setup's holes (H1b).
+        if matches!(op.kind, OperationKind::Drill { holes: Some(_), .. })
+            && self.cam_on_lathe(setup)
+        {
+            return Err(invalid(holes::LATHE_SELECTION));
+        }
         // A points profile of its setup (mitcad#2766).
         crate::cam::check_profile_reference(setup, op).map_err(invalid)?;
         if let Some(machine) = setup.machine.as_deref().and_then(|m| cam.machine(m))
@@ -3213,6 +3359,7 @@ impl<K: Kernel> Document<K> {
     /// design's only machine, if it has one.
     fn new_cam_setup(cam: &CamState, id: u32) -> CamSetup {
         CamSetup {
+            patterns: Vec::new(),
             id,
             name: format!("Setup {}", cam.setups.len() + 1),
             bodies: Vec::new(),
@@ -3230,6 +3377,7 @@ impl<K: Kernel> Document<K> {
             operations: Vec::new(),
             lathe: None,
             nest: None,
+            manual_code: Vec::new(),
         }
     }
 
@@ -3542,6 +3690,12 @@ impl<K: Kernel> Document<K> {
         let operations = &mut cam.setups[target].operations;
         let to = index.min(operations.len());
         operations.insert(to, moved);
+        // A pattern's operations stay together (PT1).
+        cam.setups[target].check_patterns_together().map_err(|e| {
+            invalid(format!(
+                "{e} Move it within them, or take it out of the pattern."
+            ))
+        })?;
         self.commit_cam(cam, "Move CAM Operation", ())
     }
 
@@ -3561,6 +3715,11 @@ impl<K: Kernel> Document<K> {
         let mut copy = cam.setups[s].operations[o].clone();
         let name = duplicate_name(&cam, &copy.name);
         copy.id = cam.take_id();
+        // A copy of a pattern's operation is in the pattern too, right
+        // after it (PT1).
+        if let Some(p) = cam.setups[s].pattern_of(operation) {
+            cam.setups[s].patterns[p].operations.push(copy.id);
+        }
         copy.name = name;
         copy.generated = None;
         let id = copy.id;
@@ -3739,10 +3898,11 @@ impl<K: Kernel> Document<K> {
                 operations.push(entry);
             }
             let setup_ref = &self.state.cam.setups[index];
-            let findings = match Self::cam_program(setup_ref, &run) {
-                Ok(program) => {
+            let findings = match self.cam_program_placed(setup_ref, &run) {
+                Ok((program, places)) => {
                     let mut findings = Self::cam_findings(setup_ref, &run, &program);
                     self.cam_alone_findings(setup_ref, &run, &program, &mut findings);
+                    Self::cam_findings_of_copies(&mut findings, &places, &run);
                     findings
                 }
                 Err(_) => json!([]),
@@ -3825,6 +3985,72 @@ impl<K: Kernel> Document<K> {
             value["turning"] = json!(true);
         } else {
             value["work"] = Self::cam_frame_json(&frame);
+            // Each toolpath pattern's copies as they are cut (PT1): numbers
+            // and shifts (work X, Y), the spacings worked out; or its error.
+            if let (Ok(sf), Some(list)) = (
+                &frame,
+                value.get_mut("patterns").and_then(Value::as_array_mut),
+            ) {
+                for (pattern, row) in setup.patterns.iter().zip(list.iter_mut()) {
+                    row["copies"] = match self
+                        .cam_engine_pattern(pattern, Some(sf))
+                        .and_then(|p| p.copies().map_err(|e| e.message).map(|c| (p, c)))
+                    {
+                        Ok((engine_pattern, copies)) => {
+                            row["count"] = json!(engine_pattern.count());
+                            row["spacings"] = match engine_pattern.kind {
+                                engine::pattern::PatternKind::Linear { spacing, .. } => {
+                                    json!([spacing])
+                                }
+                                engine::pattern::PatternKind::Grid {
+                                    spacing, spacing2, ..
+                                } => {
+                                    json!([spacing, spacing2])
+                                }
+                            };
+                            // Copies closer than the stock's size: their
+                            // stock overlaps (a warning, not refused).
+                            let steps = match engine_pattern.kind {
+                                engine::pattern::PatternKind::Linear {
+                                    direction,
+                                    count,
+                                    spacing,
+                                } => vec![(direction, count, spacing)],
+                                engine::pattern::PatternKind::Grid {
+                                    direction,
+                                    count,
+                                    spacing,
+                                    direction2,
+                                    count2,
+                                    spacing2,
+                                } => vec![
+                                    (direction, count, spacing),
+                                    (direction2, count2, spacing2),
+                                ],
+                            };
+                            let overlaps = steps.iter().any(|&(direction, count, spacing)| {
+                                let size = crate::cam::pattern::auto_spacing(
+                                    direction,
+                                    sf.stock_min,
+                                    sf.stock_max,
+                                ) - crate::cam::pattern::AUTO_GAP;
+                                count > 1 && spacing < size - 1e-6
+                            });
+                            if overlaps {
+                                row["warning"] = json!(
+                                    "The copies are closer than the stock is wide: their stock overlaps. \
+                                     Make the spacing at least the stock's size."
+                                );
+                            }
+                            json!(copies)
+                        }
+                        Err(e) => {
+                            row["error"] = json!(e);
+                            json!([])
+                        }
+                    };
+                }
+            }
         }
         // The setup's own error (mitcad#2891), as Generate gives it: what
         // keeps the whole setup from being computed, its work's error, or
@@ -3929,8 +4155,12 @@ impl<K: Kernel> Document<K> {
                 value
             })
             .collect();
-        let findings = match Self::cam_program(setup, &run) {
-            Ok(program) => Self::cam_findings(setup, &run, &program),
+        let findings = match self.cam_program_placed(setup, &run) {
+            Ok((program, places)) => {
+                let mut findings = Self::cam_findings(setup, &run, &program);
+                Self::cam_findings_of_copies(&mut findings, &places, &run);
+                findings
+            }
             Err(_) => json!([]),
         };
         let mut value = json!({
@@ -3998,7 +4228,7 @@ impl<K: Kernel> Document<K> {
                     .ok_or_else(|| invalid("MitCad does not write G-code for that controller."))?,
             ),
         };
-        let mut program = Self::cam_program(setup, &run).map_err(invalid)?;
+        let mut program = self.cam_program(setup, &run).map_err(invalid)?;
         if let Some(selection) = &selection {
             program.name = selection.name.clone();
         }
@@ -4012,6 +4242,14 @@ impl<K: Kernel> Document<K> {
                     .milling
                     .as_ref()
                     .ok_or_else(|| invalid("This post of your own is no milling post."))?;
+                // A pattern's work offset per copy (PT1) is the built-in
+                // posts' only.
+                if program.operations.iter().any(|o| o.copy.is_some()) {
+                    return Err(invalid(
+                        "A post of your own writes a toolpath pattern with shifted coordinates only: \
+                         turn off the work offset per copy.",
+                    ));
+                }
                 let text = engine::my_post::post_milling(
                     &program,
                     template,
@@ -4267,5 +4505,28 @@ impl<K: Kernel> Document<K> {
             version,
         });
         self.commit_cam(cam, "Save CAM Machine", (path, version))
+    }
+}
+
+/// A drill's point length (H2a, Drill Tip Through Bottom): from its point
+/// angle, `D / 2 / tan(angle / 2)`; a tool without a point angle (or a
+/// flat one) has none.
+pub(super) fn drill_point_length(tool: &crate::cam::CamTool) -> f64 {
+    let angle = match tool.shape {
+        ToolKind::Drill { point_angle } | ToolKind::SpotDrill { point_angle } => point_angle,
+        _ => return 0.0,
+    };
+    if !(angle > 0.0 && angle < 180.0) {
+        return 0.0;
+    }
+    tool.diameter / 2.0 / (angle.to_radians() / 2.0).tan()
+}
+
+/// A value that must not be below zero (none: zero), refused in words.
+fn non_negative(value: Option<f64>, what: &str) -> Result<f64, String> {
+    match value {
+        None => Ok(0.0),
+        Some(v) if v.is_finite() && v >= 0.0 => Ok(v),
+        Some(_) => Err(format!("{what} must be zero or more.")),
     }
 }

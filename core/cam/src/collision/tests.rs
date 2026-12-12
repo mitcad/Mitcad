@@ -390,12 +390,14 @@ fn a_point_inside_a_closed_mesh_is_inside() {
 
 fn operation(name: &str, tool: Tool, moves: Vec<Move>) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: name.into(),
         tool,
         spindle_rpm: 18000.0,
         spindle: crate::program::SpindleDirection::Cw,
         coolant: crate::program::Coolant::Off,
         toolpath: crate::toolpath::Toolpath {
+            dwells: Vec::new(),
             moves,
             cycles: vec![],
         },

@@ -586,4 +586,18 @@ void keepCurvesOrProfiles(CommandState& state, const SelectionItem& picked, cons
                             .arg(static_cast<qlonglong>(others));
 }
 
+bool isTextOutlinePick(const SelectionItem& item) {
+  return isTextOutline(item);
+}
+
+SelectionItem wholeTextProfile(const SelectionItem& item) {
+  if (!isTextOutlinePick(item)) {
+    return item;
+  }
+  SelectionItem profile{SelectKind::Profile, item.owner, QStringLiteral("r{%1}").arg(item.name), QString(),
+                        item.occurrence};
+  profile.at = item.at;
+  return profile;
+}
+
 } // namespace mitcad::cmd

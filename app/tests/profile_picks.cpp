@@ -713,6 +713,63 @@ void sketchTests() {
   }
 }
 
+// A whole sketch text as one profile (mitcad#4339, GitHub
+// mitcad/Mitcad#1506): a click on a text's outline is the profile
+// `r{t<n>}` at the occurrence clicked; a letter's region, another curve and
+// a text's curve of a 3D sketch's name stay as they are. The entry is one
+// of its own: never the letters it means now, even of a one-letter text,
+// while a letter clicked inside it is a piece of it.
+void wholeTextTests() {
+  using mitcad::cmd::isTextOutlinePick;
+  using mitcad::cmd::wholeTextProfile;
+  SelectionItem outline{SelectKind::SketchCurve, QStringLiteral("F5"), QStringLiteral("t7"), QStringLiteral("text"),
+                        QStringLiteral("O1")};
+  outline.at = std::array<double, 3>{1.0, 2.0, 0.0};
+  CHECK(isTextOutlinePick(outline));
+  const SelectionItem whole = wholeTextProfile(outline);
+  CHECK(whole.kind == SelectKind::Profile);
+  CHECK(whole.owner == QStringLiteral("F5"));
+  CHECK(whole.name == QStringLiteral("r{t7}"));
+  CHECK(whole.occurrence == QStringLiteral("O1"));
+  CHECK(whole.at.has_value());
+  CHECK(mitcad::isWholeTextProfile(whole));
+  CHECK(whole.reference().toObject().value(QStringLiteral("region")).toString() == QStringLiteral("r{t7}"));
+  const SelectionItem letter{SelectKind::Profile, QStringLiteral("F5"), QStringLiteral("r{t7.g0.c0}"), QString()};
+  CHECK(!isTextOutlinePick(letter));
+  CHECK(!mitcad::isWholeTextProfile(letter));
+  CHECK(wholeTextProfile(letter) == letter);
+  CHECK(!isTextOutlinePick(kCurve));
+  CHECK(wholeTextProfile(kCurve) == kCurve);
+  const SelectionItem glyph{SelectKind::SketchCurve, QStringLiteral("F5"), QStringLiteral("t7.g0.c0"), QString()};
+  CHECK(!isTextOutlinePick(glyph));
+  // A one-letter text and its letter mean the same region now, and are
+  // still two entries; the letter clicked inside a held text is a piece of
+  // it, the text clicked beside held letters is no piece of them.
+  const mitcad::ItemResolver resolve = [](const SelectionItem&) {
+    return QStringList{QStringLiteral("r{t7.g0.c0}")};
+  };
+  CHECK(!mitcad::sameEntry(whole, letter, resolve));
+  CHECK(mitcad::sameEntry(whole, whole, resolve));
+  CHECK(mitcad::containsEntry({whole}, letter, resolve));
+  CHECK(!mitcad::containsEntry({letter}, whole, resolve));
+  Selection held{letter};
+  CHECK(mitcad::toggleEntry(held, whole, resolve));
+  CHECK(held.size() == 2);
+  CHECK(!mitcad::toggleEntry(held, whole, resolve));
+  CHECK(held.size() == 1 && held.first() == letter);
+  // The outline gives way to the text's letters and counters under the
+  // cursor (setTextOutlinesBehindLetters), not to a region around them.
+  CHECK(mitcad::isTextOutline(outline));
+  CHECK(!mitcad::isTextOutline(glyph));
+  CHECK(mitcad::isTextRegion(letter));
+  CHECK(mitcad::isTextRegion(
+      SelectionItem{SelectKind::Profile, QStringLiteral("F5"), QStringLiteral("r{t7.g1.c0,t7.g1.c1}"), QString()}));
+  CHECK(!mitcad::isTextRegion(whole));
+  CHECK(!mitcad::isTextRegion(SelectionItem{SelectKind::Profile, QStringLiteral("F5"),
+                                            QStringLiteral("r{c1[c4,c2],c2[c1,c3],t7.g0.c0}"), QString()}));
+  CHECK(!mitcad::isTextRegion(glyph));
+}
+
 } // namespace
 
 int profilePicksTests() {
@@ -724,6 +781,7 @@ int profilePicksTests() {
   outlineTests();
   componentTests();
   sketchTests();
+  wholeTextTests();
   if (failures == 0) {
     std::printf("profile picks tests passed\n");
   }

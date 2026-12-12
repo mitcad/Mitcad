@@ -288,6 +288,7 @@ fn discovery_contains_typed_tools_without_unimplemented_capabilities() {
             "document_save",
             "model_export",
             "model_insert_board",
+            "model_import",
             "model_reference",
             "model_render"
         ]
@@ -654,6 +655,7 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             "model_command",
             "model_export",
             "model_insert_board",
+            "model_import",
             "model_reference",
             "model_render",
             "document_save",
@@ -826,6 +828,9 @@ fn model_export_takes_a_usdz_animation() {
                    "tracks": [{"body": "F2.b0", "transforms": [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]}]}),
             json!({"fps": 30, "study": "Study1", "from": 0, "to": 40, "frames": 41}),
             json!({"fps": 30, "times": [0, 2, 4], "study": "Study1", "frames": 3}),
+            // An explode view played (mitcad#4338).
+            json!({"fps": 24, "explode": "Explode1"}),
+            json!({"fps": 1, "explode": "Explode1", "from": 0, "to": 4, "frames": 5}),
         ] {
             if let Err(error) = check(animation.clone()) {
                 panic!("{animation}: {error}");
@@ -850,9 +855,33 @@ fn model_export_takes_a_usdz_animation() {
                 json!({"fps": 24, "loop": true}),
                 "Unknown argument arguments.animation.loop",
             ),
+            (
+                json!({"fps": 24, "explode": ""}),
+                "arguments.animation.explode",
+            ),
+            (
+                json!({"fps": 24, "explode": 3}),
+                "arguments.animation.explode",
+            ),
         ] {
             let refused = check(animation.clone()).unwrap_err();
             assert!(refused.contains(error), "{animation}: {refused}");
+        }
+        // The schema says how explode plays (mitcad#4338).
+        let animation = &schema["properties"]["animation"];
+        let description = animation["description"].as_str().unwrap();
+        for text in ["explode", "space is for tracks", "Animated USDZ"] {
+            assert!(description.contains(text), "{text}: {description}");
+        }
+        let explode = animation["properties"]["explode"]["description"]
+            .as_str()
+            .unwrap();
+        assert!(explode.contains("explode view"), "{explode}");
+        for field in ["from", "to", "frames"] {
+            let text = animation["properties"][field]["description"]
+                .as_str()
+                .unwrap();
+            assert!(text.contains("explode"), "{field}: {text}");
         }
     }
 }
@@ -3080,6 +3109,8 @@ fn the_instructions_arrive_whole_and_the_moved_rules_are_in_their_tools() {
         "model_command: go through the sketch session",
         "model_command: wait until the sketch or command panel is finished",
         "model_command: Editing is refused when the document is read-only",
+        // A slicer's settings from the folders for designs (mitcad#4404).
+        "model_command: but print imports from folders for designs",
         // What each ui_* tool shows or does.
         "ui_state: mode (idle, sketch, command, pick_plane)",
         "ui_state: Sketch Palette status and warnings",
@@ -3108,7 +3139,9 @@ fn the_instructions_arrive_whole_and_the_moved_rules_are_in_their_tools() {
         "model_command: undoes with Ctrl+Z",
         // Handles, closing and disconnecting.
         "document_list: Handles become invalid when their document is closed or replaced",
-        "document_list: File imports other than model_insert_board (a circuit board) and closing are not available through this connection",
+        "document_list: Files are imported with model_import (a mesh or CAD file, from these folders or inline) and model_insert_board (a circuit board)",
+        "document_list: a slicer's print settings with import_print_profile and import_slicer_presets (from these folders, into the design)",
+        "document_list: other file imports and closing are not available through this connection",
         "document_list: Disconnecting leaves the application's document open, including unsaved",
         // A failed feature stays in the timeline (mitcad#1481).
         "model_command: stays in the timeline",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Restart.hpp"
+#include "EndRoutines.hpp"
 
 #include <optional>
 
@@ -37,7 +38,8 @@ QString describe(const Pending& restart) {
   return parts.join(QLatin1Char(' '));
 }
 
-// From QCoreApplication's destructor (qAddPostRoutine).
+// From QCoreApplication's destructor (addEndRoutine: qAddPostRoutine), or
+// before it in a run that kept its document windows (mitcad#4344).
 void launchPending() {
   const std::optional<Pending> restart = pending();
   pending().reset();
@@ -84,7 +86,7 @@ QString scheduleRestart(const QStringList& extra) {
   }
   static bool routineAdded = false;
   if (!routineAdded) {
-    qAddPostRoutine(launchPending);
+    addEndRoutine(launchPending);
     routineAdded = true;
   }
   pending() = restart;

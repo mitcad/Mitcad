@@ -400,6 +400,12 @@ fn approvals_by_mode() {
             json!({"path": "/designs/board.kicad_pcb"}),
             "insert_board",
         ),
+        // A mesh or CAD file read into the design (mitcad#4405).
+        (
+            "model_import",
+            json!({"path": "/designs/ramp.stl"}),
+            "import_file",
+        ),
         ("some_new_tool", json!({}), "other"),
     ] {
         let decided = approval(tool, arguments, "model", json!([]));
@@ -1058,4 +1064,26 @@ fn claude_correlates_corrections_and_keeps_the_cancelled_and_pending_receipts_se
     assert_eq!(receipt[0]["id"], "stop");
     assert_eq!(receipt[0]["cancelled"], json!([id]));
     assert_eq!(receipt[0]["still_queued"], json!(["different"]));
+}
+
+/// model_import (mitcad#4405) asks as a file operation, as
+/// model_insert_board does: its card names the path, or the name of the
+/// file sent inline (never its bytes); Allow everything and Always allow
+/// run it.
+#[test]
+fn model_import_is_guarded_and_names_its_file() {
+    let by_path = json!({"path": "/designs/ramp.stl"});
+    let inline = json!({"data": "c29saWQ=", "filename": "ramp.stl"});
+    for (arguments, named) in [(by_path, "/designs/ramp.stl"), (inline, "ramp.stl")] {
+        for mode in ["ask", "model"] {
+            let decided = approval("model_import", arguments.clone(), mode, json!([]));
+            assert_eq!(decided["verdict"], "ask", "{mode}");
+            assert_eq!(decided["kind"], "import_file");
+            assert_eq!(decided["path"], named);
+        }
+        let decided = approval("model_import", arguments.clone(), "all", json!([]));
+        assert_eq!(decided["verdict"], "run");
+        let decided = approval("model_import", arguments, "model", json!(["import_file"]));
+        assert_eq!(decided["verdict"], "run");
+    }
 }

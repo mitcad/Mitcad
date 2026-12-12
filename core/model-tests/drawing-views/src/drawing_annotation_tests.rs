@@ -1095,3 +1095,255 @@ fn a_replaced_dimension_writes_its_text() {
     assert_eq!(decimals["label"], "2 x X", "{decimals}");
     assert_eq!(decimals["measured"], "40.00 ±0.1", "{decimals}");
 }
+
+/// The isometric view of the annotated blocks at 1:1 (mitcad#4333): the
+/// first block's front left upright side (`names[0]`, 20 mm along z) is
+/// drawn upright on the sheet, [`iso_upright`] long.
+fn with_isometric_view(doc: &mut Document<MockKernel>) -> u64 {
+    command(
+        doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
+               "at": [300, 220], "scale": "1:1"}),
+    )["view"]
+        .as_u64()
+        .unwrap()
+}
+
+/// A 20 mm upright edge as the isometric view draws it: 20 · √(2/3).
+fn iso_upright() -> f64 {
+    20.0 * (2.0f64 / 3.0).sqrt()
+}
+
+/// The result of a slide of annotation `id` by `delta` on the sheet.
+fn slide(doc: &mut Document<MockKernel>, id: u64, delta: [f64; 2]) -> Value {
+    command(
+        doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "slide": delta}),
+    )
+}
+
+#[test]
+fn a_balloons_and_a_notes_arrow_slide_along_their_edge_on_an_isometric_view() {
+    // mitcad#4333: on a view from an angle a note's and a balloon's pick
+    // stays the edge the view shows, not a point, so the arrow slides
+    // along it each time, with an undo step each time.
+    let (mut doc, names) = annotated();
+    let iso = with_isometric_view(&mut doc);
+    let length = iso_upright();
+    let note = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "note",
+               "picks": [pick(&names[0])], "text": "DEBURR"}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let start = arrow_tip(&doc, note);
+    // Its arrowhead dragged 3 mm up the drawn edge and 2 off it: 3 mm
+    // along the edge.
+    let slid = slide(&mut doc, note, [2.0, 3.0]);
+    assert!(slid.get("warning").is_none(), "{slid}");
+    assert_eq!(undo_label(&doc), format!("Move note {note} of Drawing1"));
+    let first = annotation(&doc, note);
+    let t1 = first["tip_along"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("no place along its edge: {first}"));
+    assert!(t1 > 0.0 && t1 < 1.0, "{first}");
+    let tip = arrow_tip(&doc, note);
+    assert!(
+        near(tip[0], start[0]) && near(tip[1], start[1] + 3.0),
+        "{start:?} {tip:?}"
+    );
+    // Again, the other way: it moves again, one more undo step.
+    let revision = query(&doc, json!({"query": "document"}))["revision"].clone();
+    slide(&mut doc, note, [-1.0, -6.0]);
+    assert_ne!(
+        query(&doc, json!({"query": "document"}))["revision"],
+        revision
+    );
+    assert_eq!(undo_label(&doc), format!("Move note {note} of Drawing1"));
+    let t2 = annotation(&doc, note)["tip_along"].as_f64().unwrap();
+    assert!(near(t2 - t1, -6.0 / length), "{t1} {t2}");
+    let tip = arrow_tip(&doc, note);
+    assert!(
+        near(tip[0], start[0]) && near(tip[1], start[1] - 3.0),
+        "{start:?} {tip:?}"
+    );
+    // Undone: back where the first slide put it.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert!(near(
+        annotation(&doc, note)["tip_along"].as_f64().unwrap(),
+        t1
+    ));
+
+    // A balloon on the same edge: its tip slides along it twice.
+    let balloon = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "balloon",
+               "picks": [pick(&names[0])]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    slide(&mut doc, balloon, [0.0, 4.0]);
+    assert_eq!(
+        undo_label(&doc),
+        format!("Move balloon {balloon} of Drawing1")
+    );
+    let b1 = annotation(&doc, balloon)["tip_along"].as_f64().unwrap();
+    let revision = query(&doc, json!({"query": "document"}))["revision"].clone();
+    let slid = slide(&mut doc, balloon, [0.0, -2.0]);
+    assert!(slid.get("warning").is_none(), "{slid}");
+    assert_ne!(
+        query(&doc, json!({"query": "document"}))["revision"],
+        revision
+    );
+    assert_eq!(
+        undo_label(&doc),
+        format!("Move balloon {balloon} of Drawing1")
+    );
+    let b2 = annotation(&doc, balloon)["tip_along"].as_f64().unwrap();
+    assert!(near(b2 - b1, -2.0 / length), "{b1} {b2}");
+}
+
+#[test]
+fn datums_frames_finish_and_weld_symbols_slide_on_an_isometric_view() {
+    // mitcad#4333: the other annotations whose tip slides keep their edge
+    // on a view from an angle too: each slide moves the tip along it.
+    let (mut doc, names) = annotated();
+    let iso = with_isometric_view(&mut doc);
+    let length = iso_upright();
+    for (kind, extra, what) in [
+        ("datum", json!({}), "datum A".to_owned()),
+        (
+            "frame",
+            json!({"frame": {"characteristic": "flatness", "value": 0.1}}),
+            "feature control frame".to_owned(),
+        ),
+        (
+            "finish",
+            json!({"finish": {"process": "removal", "text": "Ra 1.6"}}),
+            "surface finish symbol".to_owned(),
+        ),
+        ("weld", json!({}), "weld symbol".to_owned()),
+    ] {
+        let mut add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso,
+                             "type": kind, "picks": [pick(&names[0])]});
+        for (key, value) in extra.as_object().unwrap() {
+            add[key] = value.clone();
+        }
+        let id = command(&mut doc, add)["annotation"].as_u64().unwrap();
+        let what = if kind == "datum" {
+            what
+        } else {
+            format!("{what} {id}")
+        };
+        slide(&mut doc, id, [1.0, 3.0]);
+        assert_eq!(
+            undo_label(&doc),
+            format!("Move {what} of Drawing1"),
+            "{kind}"
+        );
+        let t1 = annotation(&doc, id)["tip_along"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("{kind}: no place along its edge"));
+        let slid = slide(&mut doc, id, [0.0, -2.0]);
+        assert!(slid.get("warning").is_none(), "{kind}: {slid}");
+        let t2 = annotation(&doc, id)["tip_along"].as_f64().unwrap();
+        assert!(near(t2 - t1, -2.0 / length), "{kind}: {t1} {t2}");
+    }
+}
+
+#[test]
+fn a_dimension_on_an_isometric_view_still_measures_true_lengths() {
+    // mitcad#4333, unchanged (mitcad#722): a dimension takes its picks as
+    // points on a view from an angle and measures their true distance.
+    let (mut doc, names) = annotated();
+    let iso = with_isometric_view(&mut doc);
+    let ends = json!([
+        {"body": "F2.b0", "edge": names[0], "point": "start"},
+        {"body": "F2.b0", "edge": names[0], "point": "end"},
+    ]);
+    let upright = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "linear",
+               "picks": ends}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let upright = annotation(&doc, upright);
+    assert_eq!(upright["along"], "aligned", "{upright}");
+    assert!(near(upright["value"].as_f64().unwrap(), 20.0), "{upright}");
+    // Between the two upright sides 40 mm apart: their points' true
+    // distance, not the drawn gap between the two lines.
+    let across = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "linear",
+               "picks": [pick(&names[0]), pick(&names[1])]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let across = annotation(&doc, across);
+    assert!(near(across["value"].as_f64().unwrap(), 40.0), "{across}");
+    // Foreshortened ones are still refused.
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "linear",
+               "along": "horizontal", "picks": ends}),
+    );
+    assert!(error.contains("foreshortened"), "{error}");
+}
+
+#[test]
+fn a_slide_that_cannot_move_the_arrow_says_so() {
+    // mitcad#4333: the edit stands unchanged, without an undo step, and its
+    // result says why in words.
+    let (mut doc, names) = annotated();
+    // A note on the left side's start point: its arrow stays there.
+    let on_point = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
+               "picks": [{"body": "F2.b0", "edge": names[0], "point": "start"}],
+               "text": "POINT"}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    slide(&mut doc, on_point, [0.0, 5.0]);
+    let label = undo_label(&doc);
+    let revision = query(&doc, json!({"query": "document"}))["revision"].clone();
+    let slid = slide(&mut doc, on_point, [0.0, 5.0]);
+    assert_eq!(
+        slid["warning"], "the arrow is on a point and cannot slide",
+        "{slid}"
+    );
+    assert_eq!(undo_label(&doc), label);
+    assert_eq!(
+        query(&doc, json!({"query": "document"}))["revision"],
+        revision
+    );
+    let tip = arrow_tip(&doc, on_point);
+    assert!(near(tip[0], 65.0) && near(tip[1], 110.0), "{tip:?}");
+
+    // A note's arrow at its edge's end, dragged on past it.
+    let at_end = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
+               "picks": [[65, 115]], "text": "END"}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let slid = slide(&mut doc, at_end, [0.0, 30.0]);
+    assert!(slid.get("warning").is_none(), "{slid}");
+    assert_eq!(undo_label(&doc), format!("Move note {at_end} of Drawing1"));
+    let revision = query(&doc, json!({"query": "document"}))["revision"].clone();
+    let slid = slide(&mut doc, at_end, [0.0, 5.0]);
+    assert_eq!(
+        slid["warning"], "the arrow cannot slide further along its edge",
+        "{slid}"
+    );
+    assert_eq!(
+        query(&doc, json!({"query": "document"}))["revision"],
+        revision
+    );
+    let tip = arrow_tip(&doc, at_end);
+    assert!(near(tip[0], 65.0) && near(tip[1], 130.0), "{tip:?}");
+}

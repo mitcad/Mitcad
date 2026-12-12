@@ -66,6 +66,16 @@ extern const QString kInsert;
 
 bool insertHole(const CommandState& state);
 
+// Hole Tap Type Rivet Nut (mitcad#4346): a simple hole for a blind rivet
+// nut, sized from the model's rivet nuts (`hole_sizes`' `rivet_nut`, M4 to
+// M10) for its Screw Size: the rivet nut's mounting hole as its Diameter,
+// editable and following the size until typed, as a clearance hole's; no
+// Screw Standard (metric only) and no Fit. The definition names the size
+// (`rivet_nut`).
+extern const QString kRivetNut;
+
+bool rivetNutHole(const CommandState& state);
+
 // A custom thread (mitcad#893): Thread Type Custom, and its Major Diameter
 // input.
 extern const QString kCustom;
@@ -95,6 +105,9 @@ struct HoleSize {
     double depth = std::numeric_limits<double>::quiet_NaN();
   };
   std::optional<Insert> insert;
+  // The blind rivet nut's mounting hole (mitcad#4346), mm; NaN for a size
+  // without a rivet nut.
+  double rivetNut = std::numeric_limits<double>::quiet_NaN();
 };
 
 // A screw standard of the table (mitcad#3034): its name, its fits (an
@@ -152,6 +165,13 @@ QVector<QPair<QString, QString>> insertSizeChoices(const CommandState& state, co
 // series lacks gives way to the standard's first size, else its first
 // insert size (the fields are filled by the tap's followSizeAgain).
 void startInsert(CommandState& state, const CommandContext& model);
+// Rivet Nut's Screw Size choices (mitcad#4346): the metric sizes that have
+// a rivet nut.
+QVector<QPair<QString, QString>> rivetNutSizeChoices(const CommandContext& context);
+// Hole Tap Type Rivet Nut chosen: a simple hole of a metric size, and a
+// size without a rivet nut gives way to M6, else the first rivet nut size
+// (the fields are filled by the tap's followSizeAgain).
+void startRivetNut(CommandState& state, const CommandContext& model);
 
 // What the size gives the fields in a state: the values (mm and degrees)
 // of a clearance hole's Diameter and each recess's (all of them, the

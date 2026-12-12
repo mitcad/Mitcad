@@ -149,7 +149,7 @@ MessageCenter::MessageCenter(QObject* parent) : QObject(parent) {
 }
 
 void MessageCenter::post(const QString& text, NoticeLevel level, const QString& feature, const QString& source,
-                         const QString& subject, const QJsonArray& places) {
+                         const QString& subject, const QJsonArray& places, const MessageDetails& details) {
   if (text.isEmpty()) {
     const bool full = m_log.shown() == MessageLog::Shown::Full;
     m_log.add(text, level, feature, QDateTime::currentDateTime());
@@ -161,7 +161,8 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
     return;
   }
   qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
-  const bool full = m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places);
+  const bool full =
+      m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places, details);
   logEntryNumber();
   if (full) {
     qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
@@ -719,7 +720,9 @@ void MessageHistory::fill() {
   int index = 0;
   for (const MessageEntry& entry : entries) {
     ++index;
-    auto* row = new HistoryRow(!entry.feature.isEmpty());
+    // A message with details (mitcad#4397: a send's warnings) opens them.
+    const bool details = !entry.details.isEmpty();
+    auto* row = new HistoryRow(!entry.feature.isEmpty() || details);
     row->setObjectName(QStringLiteral("messageHistoryRow"));
     row->setAutoRaise(true);
     row->setFocusPolicy(Qt::NoFocus);
@@ -736,10 +739,16 @@ void MessageHistory::fill() {
       text += QLatin1Char(' ') + tr("(put right)");
     }
     const QString time = QLocale().toString(entry.time.time(), QStringLiteral("HH:mm:ss"));
+    // Details… stays whole after the text, which gives way to it.
+    const QString more = details ? QStringLiteral("   ") + tr("Details…") : QString();
     row->setText(row->fontMetrics().elidedText(QStringLiteral("%1   %2").arg(time, text), Qt::ElideRight,
-                                               std::max(80, room)));
+                                               std::max(80, room - row->fontMetrics().horizontalAdvance(more))) +
+                 more);
     QString tip = noticeLevelText(entry.level, entry.text);
-    if (!entry.feature.isEmpty()) {
+    if (details) {
+      tip += QLatin1Char('\n') + tr("Click to see the details.");
+      row->setCursor(Qt::PointingHandCursor);
+    } else if (!entry.feature.isEmpty()) {
       tip += QLatin1Char('\n') + tr("Click to select the feature.");
       row->setCursor(Qt::PointingHandCursor);
     }
@@ -751,11 +760,23 @@ void MessageHistory::fill() {
     if (isProblem(entry.level)) {
       styleForLevel(row, entry.level);
     }
-    row->setProperty("historyLine", QStringLiteral("Message history row %1: %2 %3%4")
+    row->setProperty("historyLine", QStringLiteral("Message history row %1: %2 %3%4%5")
                                         .arg(index)
                                         .arg(noticeLevelName(entry.level), oneLine(entry.text),
-                                             entry.resolved ? QStringLiteral(" (put right)") : QString()));
+                                             entry.resolved ? QStringLiteral(" (put right)") : QString(),
+                                             details ? QStringLiteral(" (details)") : QString()));
     const QString feature = entry.feature;
+    if (details) {
+      const MessageDetails shown = entry.details;
+      const int number = entry.number;
+      connect(row, &QToolButton::clicked, this, [this, shown, number] {
+        qDebug().noquote() << QStringLiteral("Message history: details of entry %1").arg(number);
+        dismiss();
+        emit detailsChosen(shown);
+      });
+      m_rowsLayout->addWidget(row, 0, Qt::AlignLeft);
+      continue;
+    }
     connect(row, &QToolButton::clicked, this, [this, feature] {
       if (feature.isEmpty()) {
         return; // a message about no feature: nothing to select

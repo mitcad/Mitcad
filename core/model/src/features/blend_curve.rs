@@ -33,6 +33,15 @@
 //! [`EndCurve::FreeEdge`]). The edge is found again on each recompute, the
 //! one of its opening nearest the point, so the blend follows the surface
 //! when it changes.
+//!
+//! An end may also be an end of a curve feature's curve (mitcad#4332): a
+//! Helix Curve, an Intersection Curve, a 3D Equation Curve, a Composite
+//! Curve, another Blend Curve or any feature that makes a curve, picked
+//! whole as a path picks it (`{"feature": "F5"}`, [`EndCurve::Feature`]).
+//! Its start is the free end of its first piece, its end the free end of
+//! its last ([`feature_end`]): a Helix Curve with Growth or an Intersection
+//! Curve has several pieces. The curve is read again on each recompute, so
+//! the blend follows the feature when its values change.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -66,7 +75,8 @@ pub enum CurveEnd {
 }
 
 /// What an end of the blend is on: a reference (one curve of a sketch, one
-/// named edge of a body), or one free edge of a surface body (mitcad#4096).
+/// named edge of a body), one free edge of a surface body (mitcad#4096),
+/// or the curve of a curve feature (mitcad#4332).
 #[derive(Debug, Clone, PartialEq)]
 pub enum EndCurve {
     Ref(GeomRef),
@@ -78,6 +88,9 @@ pub enum EndCurve {
         body: BodyUid,
         free_edges: OpeningEdgesRef,
     },
+    /// `{"feature": "F5"}`: the whole curve of a feature that makes one (a
+    /// Helix Curve, an Intersection Curve, ...), as a path names it.
+    Feature(FeatureUid),
 }
 
 impl From<GeomRef> for EndCurve {
@@ -94,14 +107,19 @@ impl EndCurve {
                 references.body(*body);
                 super::sheet_edges::add_references(references, std::slice::from_ref(free_edges));
             }
+            // The blend follows the feature as a path's curve does.
+            Self::Feature(feature) => {
+                references.features.insert(*feature);
+            }
         }
     }
 
-    /// The body of an edge end (named or free); None for a sketch curve.
+    /// The body of an edge end (named or free); None for a sketch curve or
+    /// a curve feature.
     fn edge_body(&self) -> Option<BodyUid> {
         match self {
             Self::Ref(GeomRef::Edge { body, .. }) | Self::FreeEdge { body, .. } => Some(*body),
-            Self::Ref(_) => None,
+            Self::Ref(_) | Self::Feature(_) => None,
         }
     }
 
@@ -111,6 +129,16 @@ impl EndCurve {
         struct Free {
             body: BodyUid,
             free_edges: OpeningEdgesRef,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Whole {
+            feature: FeatureUid,
+        }
+        // A curve feature's curve (mitcad#4332), as a path names it.
+        if value.get("feature").is_some() {
+            let whole: Whole = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            return Ok(Self::Feature(whole.feature));
         }
         if value.get("free_edges").is_none() {
             return GeomRef::from_value(value).map(Self::Ref);
@@ -137,6 +165,11 @@ impl Serialize for EndCurve {
                 map.serialize_entry("free_edges", free_edges)?;
                 map.end()
             }
+            Self::Feature(feature) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("feature", feature)?;
+                map.end()
+            }
         }
     }
 }
@@ -152,12 +185,13 @@ impl fmt::Display for EndCurve {
         match self {
             Self::Ref(reference) => fmt::Display::fmt(reference, f),
             Self::FreeEdge { body, .. } => write!(f, "a free edge of {body}"),
+            Self::Feature(feature) => write!(f, "the curve of {feature}"),
         }
     }
 }
 
-/// One end of the blend: a sketch curve or a model edge, which of its
-/// ends, and the continuity there.
+/// One end of the blend: a sketch curve, a model edge or a curve feature,
+/// which of its ends, and the continuity there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlendEndRef {
@@ -165,7 +199,8 @@ pub struct BlendEndRef {
     /// "c3"}`; or one edge of a body (mitcad#3118): `{"body": "F2.b0",
     /// "edge": "E{…|…}"}`; or one free edge of a surface body
     /// (mitcad#4096): `{"body": "F2.b0", "free_edges": {"opening": {...},
-    /// "at": [[x, y, z]]}}`.
+    /// "at": [[x, y, z]]}}`; or the curve of a curve feature
+    /// (mitcad#4332): `{"feature": "F5"}`.
     pub curve: EndCurve,
     /// Its start or its end (the default).
     #[serde(default)]
@@ -228,16 +263,20 @@ impl Which {
 }
 
 /// What an end's reference picks: one curve of a sketch, one edge of a
-/// body (mitcad#3118), or one free edge of a surface body (mitcad#4096).
+/// body (mitcad#3118), one free edge of a surface body (mitcad#4096), or
+/// the curve of a curve feature (mitcad#4332).
 enum Source<'a> {
     Sketch(FeatureUid, EntityUid),
     Edge(BodyUid, &'a EdgeName),
     FreeEdge(BodyUid, &'a OpeningEdgesRef),
+    Feature(FeatureUid),
 }
 
-/// Another reference than one sketch curve or one edge, refused.
-const NOT_AN_END: &str = "a blend curve joins ends of sketch curves or model edges: pick one \
-                          curve of a sketch or a 3D sketch, or one edge of a body";
+/// Another reference than one sketch curve, one edge or a curve feature,
+/// refused.
+const NOT_AN_END: &str = "a blend curve joins ends of sketch curves, model edges or curve \
+                          features: pick one curve of a sketch or a 3D sketch, one edge of a \
+                          body or a curve feature";
 
 /// The sketch and the curve, or the body and the edge, of an end's
 /// reference.
@@ -245,6 +284,7 @@ fn source(curve: &EndCurve) -> Result<Source<'_>, String> {
     let curve = match curve {
         EndCurve::Ref(reference) => reference,
         EndCurve::FreeEdge { body, free_edges } => return Ok(Source::FreeEdge(*body, free_edges)),
+        EndCurve::Feature(feature) => return Ok(Source::Feature(*feature)),
     };
     match curve {
         GeomRef::SketchCurves { sketch, curves } if curves.len() == 1 => {
@@ -297,12 +337,24 @@ impl BlendEndRef {
     /// A free edge of a surface body made before the blend (mitcad#4096):
     /// its opening's faces on the body; whether the edge is still there is
     /// the evaluation's.
+    /// A curve feature before the blend (mitcad#4332); whether it has a
+    /// curve is the evaluation's.
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         let reference = match &self.curve {
             EndCurve::Ref(reference) => reference,
             EndCurve::FreeEdge { body, free_edges } => {
                 ctx.body(*body)?;
                 return super::sheet_edges::check(ctx, std::slice::from_ref(free_edges));
+            }
+            EndCurve::Feature(feature) => {
+                let entry = ctx.feature(*feature)?;
+                if entry.def.makes_curve() {
+                    return Ok(());
+                }
+                return Err(crate::notice::said(
+                    NOT_AN_END,
+                    format!("{} ({feature}) makes no curve", entry.name),
+                ));
             }
         };
         let sketch = match source(&self.curve)? {
@@ -351,6 +403,7 @@ impl BlendEndRef {
             Source::FreeEdge(body, free_edges) => {
                 return free_edge_end(r, body, free_edges, at_end, which);
             }
+            Source::Feature(feature) => return feature_end(r, feature, at_end, which),
         };
         let name = r.name(sketch);
         let named = format!("curve {} of {name} ({sketch})", curve.curve_name());
@@ -531,6 +584,80 @@ fn edge_end<R: Resolver>(
         return Err(EndFault::Closed.said(&named));
     }
     space_end(curve, at_end).map_err(|kind| kind.said(&named))
+}
+
+/// The curve feature of an end has no curve (mitcad#4332).
+fn feature_gone(which: Which, error: &str) -> String {
+    crate::notice::said(
+        which.said(
+            "the curve feature of the blend's first end has no curve: it was suppressed, removed \
+             or failed",
+            "the curve feature of the blend's second end has no curve: it was suppressed, \
+             removed or failed",
+        ),
+        agents(error),
+    )
+}
+
+/// Which end of `piece`, the first or the last piece of a curve, is the
+/// curve's own: the one away from its neighbour piece (true: the piece's
+/// end). `own` without a neighbour, or when its ends cannot be told apart.
+fn free_end_of(piece: &Curve3, neighbour: Option<&Curve3>, own: bool) -> bool {
+    use mitcad_model_base::curves::curve_ends;
+    let (Some((start, end)), Some((a, b))) = (curve_ends(piece), neighbour.and_then(curve_ends))
+    else {
+        return own;
+    };
+    let gap = |p: Vec3| distance(p, a).min(distance(p, b));
+    let (from_start, from_end) = (gap(start), gap(end));
+    if (from_start - from_end).abs() <= MEET {
+        return own;
+    }
+    from_end > from_start
+}
+
+/// An end of a curve feature's curve (mitcad#4332) in the feature's
+/// coordinates: the curve as the feature reads it (its pieces in order
+/// along it, as a path takes them), its start at the free end of the first
+/// piece, its end at the free end of the last ([`free_end_of`]: a piece
+/// may run either way), the point, direction outward and curvature vector
+/// from that piece's curve ([`space_end`]). A closed curve (one closed
+/// piece, or pieces whose start and end meet) has no end.
+fn feature_end<R: Resolver>(
+    r: &mut R,
+    feature: FeatureUid,
+    at_end: bool,
+    which: Which,
+) -> Result<SpaceEnd, String> {
+    let name = r.name(feature);
+    let named = format!("the curve of {name} ({feature})");
+    let curve = r
+        .feature_curve(feature)
+        .map_err(|e| feature_gone(which, &e))?;
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
+        return Err(feature_gone(
+            which,
+            &format!("the curve of {name} has no pieces"),
+        ));
+    };
+    let second = (curve.len() > 1).then(|| &curve[1].curve);
+    let before_last = (curve.len() > 1).then(|| &curve[curve.len() - 2].curve);
+    let start_at = free_end_of(&first.curve, second, false);
+    let end_at = free_end_of(&last.curve, before_last, true);
+    let point = |piece: &Curve3, at: bool| {
+        mitcad_model_base::curves::curve_ends(piece).map(|(s, e)| if at { e } else { s })
+    };
+    if let (Some(start), Some(end)) = (point(&first.curve, start_at), point(&last.curve, end_at))
+        && distance(start, end) <= MEET
+    {
+        return Err(EndFault::Closed.said(&named));
+    }
+    let (piece, piece_end) = if at_end {
+        (&last.curve, end_at)
+    } else {
+        (&first.curve, start_at)
+    };
+    space_end(piece, piece_end).map_err(|kind| kind.said(&named))
 }
 
 /// Why a curve gives no end to blend from.
@@ -805,7 +932,8 @@ impl<K: Kernel> crate::Document<K> {
     /// The start and the end of a sketch curve (`{"sketch", "curve"}`, a
     /// planar or a 3D sketch's) or of a model edge (`{"body", "edge"}`,
     /// mitcad#3118) or of a free edge of a surface body (`{"body",
-    /// "free_edges"}`, mitcad#4096) at the timeline marker, in its
+    /// "free_edges"}`, mitcad#4096) or of a curve feature's curve
+    /// (`{"feature"}`, mitcad#4332) at the timeline marker, in its
     /// component's coordinates, as a Blend Curve takes them (mitcad#3116:
     /// the `sketch_curve_ends` query, which tells the panel the end nearest
     /// a click).
@@ -885,6 +1013,28 @@ mod tests {
         assert!(close(end.curvature, [0.0, -0.5, 0.0]), "{end:?}");
         let start = space_end(&arc, false).unwrap();
         assert!(close(start.curvature, [-0.5, 0.0, 0.0]), "{start:?}");
+    }
+
+    #[test]
+    fn a_curve_features_ends_are_its_first_and_last_pieces_free_ends() {
+        let line = |start: Vec3, end: Vec3| Curve3::Line { start, end };
+        let first = line([0.0; 3], [1.0, 0.0, 0.0]);
+        let second = line([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        // Pieces running along the curve: the first's start, the last's end.
+        assert!(!free_end_of(&first, Some(&second), false));
+        assert!(free_end_of(&second, Some(&first), true));
+        // A piece running against it (mitcad#4332): its other end.
+        let back = line([1.0, 1.0, 0.0], [1.0, 0.0, 0.0]);
+        assert!(!free_end_of(&back, Some(&first), true));
+        let reversed_first = line([1.0, 0.0, 0.0], [0.0; 3]);
+        assert!(free_end_of(&reversed_first, Some(&second), false));
+        // One piece: its own ends.
+        assert!(!free_end_of(&first, None, false));
+        assert!(free_end_of(&first, None, true));
+        let at = space_end(&back, free_end_of(&back, Some(&first), true)).unwrap();
+        assert!(close(at.at, [1.0, 1.0, 0.0]));
+        // Outward: on along the curve, away from the piece before it.
+        assert!(close(at.dir, [0.0, 1.0, 0.0]));
     }
 
     #[test]

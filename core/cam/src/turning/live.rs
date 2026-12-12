@@ -378,7 +378,11 @@ impl LiveOp {
         };
         LiveOp {
             side,
-            path: Toolpath { moves, cycles },
+            path: Toolpath {
+                dwells: Vec::new(),
+                moves,
+                cycles,
+            },
             ..self.clone()
         }
     }
@@ -1241,6 +1245,7 @@ pub fn simulate_live(
             let op = &program.operations[i];
             let Some(live) = &op.live else { continue };
             milling.operations.push(ProgramOp {
+                copy: None,
                 name: op.name.clone(),
                 tool: live.cutter.clone(),
                 spindle_rpm: op.spindle.rpm_at(0.0),

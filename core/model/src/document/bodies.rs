@@ -70,6 +70,11 @@ pub struct BodyAttributes {
     /// (mitcad#1802: kept from an imported design), by name; None: in the
     /// Bodies folder itself. Organisation only, like the name.
     pub folder: Option<String>,
+    /// The way the body's wood grain runs (mitcad#4366, `body_grain.rs`):
+    /// a unit vector in the body's own coordinates that its textures laid
+    /// along the grain follow; None: each face's longest side (or its
+    /// Build panel's Grain).
+    pub grain: Option<PrintDown>,
 }
 
 impl Default for BodyAttributes {
@@ -87,6 +92,7 @@ impl Default for BodyAttributes {
             face_appearance_exprs: BTreeMap::new(),
             transparent: false,
             folder: None,
+            grain: None,
         }
     }
 }
@@ -94,7 +100,8 @@ impl Default for BodyAttributes {
 /// A direction of a body's print orientation (mitcad#2910): a unit vector
 /// in the body's own coordinates, pointing down onto the print bed. Two are
 /// equal when their numbers are the same bits, so that the attributes stay
-/// comparable as a whole.
+/// comparable as a whole. A body's grain direction (mitcad#4366) is kept
+/// the same way.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrintDown(pub [f64; 3]);
 

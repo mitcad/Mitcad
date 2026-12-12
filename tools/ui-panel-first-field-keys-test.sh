@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandPanel.cpp app/framework/GlassCard.cpp app/framework/TestDriver.cpp
+# check-all sources: app/framework/TestSync.cpp app/framework/FloatingPanelWindow.cpp app/framework/CommandSession.cpp
 # check-all sources: app/MainWindow.cpp app/view/ViewController.cpp app/commands/ExtrudeCommands.cpp tools/cli
 # check-all sources: tools/ui-scripts/panel-first-field-keys.mitcad-ui tools/ui-scripts/panel-first-field-keys.json
 # check-all sources: tools/ui-scripts/panel-first-field-keys-floated.mitcad-ui
@@ -52,5 +53,8 @@ first_field_keys() {
 
 first_field_keys "Floating" panel-first-field-keys.mitcad-ui --chrome=floating
 first_field_keys "Docked" panel-first-field-keys.mitcad-ui --chrome=docked
+# The floated panel's window is activated by the app: its log says what the
+# X server did with the keyboard (TestInputTime, mitcad#4381).
+export MITCAD_LOG_X_FOCUS=1
 first_field_keys "Docked, the Command panel floated" panel-first-field-keys-floated.mitcad-ui --chrome=docked
 ui_finish 'UI first value field keys'

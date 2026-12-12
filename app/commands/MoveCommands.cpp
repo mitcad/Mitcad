@@ -1513,13 +1513,18 @@ CommandDef moveCommand(const CommandContext& context) {
   def.editsAlso = {QStringLiteral("move_occurrence")};
   const auto bodies = choiceIs(QStringLiteral("move_type"), QStringLiteral("bodies"));
   // A body of another component moves as its occurrence (mitcad#1196).
-  // At the top of the context menu for bodies (below): not for a curve.
-  // A mesh body's face, which a right click on its triangles selects, as
-  // its mesh body (mitcad#3543, meshFaceAsBody); the view still picks
-  // bodies only.
+  // At the top of the context menu for bodies (below). A mesh body's face,
+  // which a right click on its triangles selects, as its mesh body
+  // (mitcad#3543, meshFaceAsBody); the view still picks bodies only.
   const InputDef bodyPicks = selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
                                  .withAlsoTakes(SelectKind::Face)
                                  .withConvert(meshFaceAsBody);
+  // And for curve features' curves (mitcad#4332: a Helix Curve in the view,
+  // the Browser's Construction folder or the timeline), not for another
+  // timeline feature.
+  const InputDef curvePicks =
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Feature, 1, 0)
+          .withAccepts([](const SelectionItem& item) { return isFeatureCurve(item); });
   // The curves of curve features too (a Helix Curve, mitcad#3223): they
   // move as the move's own curve.
   const InputDef bodyObjects =
@@ -1569,9 +1574,10 @@ CommandDef moveCommand(const CommandContext& context) {
       componentObjects,
   };
   // At the top of the view's context menu and on the browser's rows
-  // (mitcad#735): for bodies, or for placed components (occurrences), which
-  // it starts with; not for a mix, which it would move as bodies only.
-  def.offeredAtTop = takenWholeByOneOf({bodyPicks, componentObjects});
+  // (mitcad#735): for bodies, for curve features' curves (mitcad#4332), or
+  // for placed components (occurrences), which it starts with; not for a
+  // mix, which it would move as bodies only.
+  def.offeredAtTop = takenWholeByOneOf({bodyPicks, curvePicks, componentObjects});
   // The motion, as Move Face's (mitcad#531).
   def.inputs << motionInputs(kMoveTypes, false);
   // Point to Point's points made visible on dense geometry (mitcad#3544,
@@ -1589,7 +1595,9 @@ CommandDef moveCommand(const CommandContext& context) {
              << textInput(kMoveHome, QObject::tr("Active Component")).withVisible([](const CommandState&) {
                   return false;
                 });
-  def.enabled = [&context] { return hasBodies(context); };
+  // A curve feature alone too (mitcad#4332): a Helix Curve moved in a
+  // design that has no body.
+  def.enabled = [&context] { return hasBodies(context) || hasFeatureCurves(context); };
   // Bodies and faces of other components selected before (a placed BUILD
   // part clicked, mitcad#1196) move as their occurrences.
   def.preselected = [](const Selection& selection, CommandState& state, const CommandContext& context) {
@@ -1765,6 +1773,15 @@ CommandDef poseCommand(const CommandContext& context) {
   // It edits no feature: a Move is Move/Copy's.
   def.featureType.clear();
   def.editsAlso.clear();
+  // It poses bodies and components: not enabled by curve features alone,
+  // and not offered at the top of a curve feature's menu, as Move/Copy is
+  // (mitcad#4332).
+  def.enabled = [&context] { return hasBodies(context); };
+  def.offeredAtTop = [offered = def.offeredAtTop](const Selection& selection) {
+    return std::none_of(selection.begin(), selection.end(),
+                        [](const SelectionItem& item) { return isFeatureCurve(item); }) &&
+           offered && offered(selection);
+  };
   // The Move's command, sent as a pose: its preview, and OK.
   def.addOptions = [](QJsonObject& command, const CommandState& state) {
     moveAddOptions(command, state);

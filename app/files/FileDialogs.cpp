@@ -44,6 +44,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/BusyMark.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Numbers.hpp"
@@ -1604,6 +1605,9 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
   const QString defaultRow = tree.value(QStringLiteral("default_row")).toString();
   QComboBox* row = nullptr;
   QLabel* rowNote = nullptr;
+  // The busy mark beside the chooser while the rows are read off the UI
+  // thread (mitcad#4336, docs/ui-conventions.md "Busy without moving").
+  BusyMark* rowBusy = nullptr;
   if (rowsFor && !tableRows.isEmpty()) {
     row = new QComboBox(&dialog);
     row->setObjectName(QStringLiteral("linkPartsRow"));
@@ -1612,8 +1616,17 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
                         : QObject::tr("The row the parts are linked in; it lists those that change a ticked part"));
     row->addItem(defaultRow.isEmpty() ? tableRows.first().toString() : defaultRow);
     row->setEnabled(false);
+    auto* rowField = new QWidget(&dialog);
+    auto* rowFieldBox = new QHBoxLayout(rowField);
+    rowFieldBox->setContentsMargins(0, 0, 0, 0);
+    rowFieldBox->addWidget(row, 1);
+    rowBusy = new BusyMark(rowField);
+    rowBusy->setObjectName(QStringLiteral("linkPartsRowBusy"));
+    rowFieldBox->addWidget(rowBusy, 0, Qt::AlignVCenter);
+    auto* rowLabel = new QLabel(presets ? QObject::tr("&Preset:") : QObject::tr("Configuration &row:"), &dialog);
+    rowLabel->setBuddy(row);
     auto* rowForm = new QFormLayout;
-    rowForm->addRow(presets ? QObject::tr("&Preset:") : QObject::tr("Configuration &row:"), row);
+    rowForm->addRow(rowLabel, rowField);
     layout->addLayout(rowForm);
     rowNote = new QLabel(&dialog);
     rowNote->setObjectName(QStringLiteral("linkPartsRowNote"));
@@ -1653,9 +1666,19 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
   };
   // The rows the model offers for the ticked parts, as last asked.
   QJsonArray offered;
+  // The rows' reads off the UI thread (mitcad#4336), one at a time.
+  struct RowsReading {
+    bool running = false; // a read runs
+    bool stopped = false; // the dialog closed: nothing more is read
+    bool current = true;  // `offered` answers the ticks as they are
+    QJsonObject wanted;   // the ticks an answer is wanted for
+    QJsonObject asked;    // the ticks of the read running
+    int cancels = 0;      // reads stopped by a cancel one after another
+  } reading;
   // Under the row: what it does to the ticked parts, in words. A row that
-  // takes a ticked part out of the design leaves OK off.
-  const auto settleOk = [ok, anything, row, rowNote, presets, &offered] {
+  // takes a ticked part out of the design leaves OK off, and so does an
+  // answer still to come for the ticks as they are.
+  const auto settleOk = [ok, anything, row, rowNote, presets, &offered, &reading] {
     bool removes = false;
     if (row != nullptr && rowNote != nullptr) {
       QString note;
@@ -1695,21 +1718,13 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
       rowNote->setVisible(!note.isEmpty());
     }
     if (ok != nullptr) {
-      ok->setEnabled(anything() && !removes);
+      ok->setEnabled(anything() && !removes && reading.current);
     }
   };
-  // The rows offered asked again for the ticked parts: the one chosen
-  // stays while it is offered, else the default row is chosen.
-  const auto refreshRows = [row, rowsFor, tickedParts, anything, defaultRow, &offered, settleOk] {
-    if (row == nullptr) {
-      settleOk();
-      return;
-    }
+  // The rows offered for the ticked parts shown: the one chosen stays while
+  // it is offered, else the default row is chosen.
+  const auto showRows = [row, defaultRow, &offered, settleOk] {
     const QString keep = row->currentText();
-    offered = QJsonArray();
-    if (anything()) {
-      offered = rowsFor(tickedParts()).value(QStringLiteral("rows")).toArray();
-    }
     QStringList names;
     QString fallback = defaultRow;
     for (const QJsonValue& value : offered) {
@@ -1737,14 +1752,96 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
                               .arg(names.join(QStringLiteral(", ")), row->currentText());
     settleOk();
   };
+  // The busy mark while a read runs or the answer for the ticks as they
+  // are is still to come.
+  const QString busyText =
+      presets ? QObject::tr("Reading the presets…") : QObject::tr("Reading the configuration rows…");
+  const auto showBusy = [rowBusy, busyText, &reading] {
+    if (rowBusy != nullptr) {
+      rowBusy->setBusy(reading.running || !reading.current ? busyText : QString());
+    }
+  };
+  // The answer for the ticks as they are has come (or none can come): shown.
+  const auto answered = [&reading, &offered, showRows, showBusy](const QJsonArray& rows) {
+    offered = rows;
+    reading.current = true;
+    showBusy();
+    showRows();
+  };
+  // Reads the rows for `parts` off the UI thread; its answer is taken when
+  // the ticks are still those, else the rows are read for the ticks as they
+  // are now. A read a cancel stopped (one that gave way to other work of the
+  // model) is asked again, the rows the model read before it kept; a read
+  // that cannot start waits for the model.
+  std::function<void(const QJsonObject&)> startRead;
+  const auto readDone = [&reading, &startRead, answered, showBusy](const QJsonObject& answer, bool cancelled) {
+    reading.running = false;
+    if (reading.stopped) {
+      return;
+    }
+    if (cancelled && !reading.current && ++reading.cancels <= 3) {
+      startRead(reading.wanted);
+      return;
+    }
+    if (!cancelled) {
+      reading.cancels = 0;
+    }
+    if (!reading.current && reading.asked != reading.wanted && !cancelled) {
+      startRead(reading.wanted);
+      return;
+    }
+    if (!reading.current) {
+      answered(answer.value(QStringLiteral("rows")).toArray());
+      return;
+    }
+    showBusy();
+  };
+  startRead = [&dialog, &rowsFor, &reading, &startRead, readDone, showBusy](const QJsonObject& parts) {
+    reading.asked = parts;
+    reading.running = rowsFor.read(parts, &dialog, readDone);
+    if (!reading.running) {
+      qDebug().noquote() << QStringLiteral("Choose Parts rows: waiting for the design to finish computing");
+      QTimer::singleShot(250, &dialog, [&reading, &startRead] {
+        if (!reading.stopped && !reading.running) {
+          startRead(reading.current ? reading.asked : reading.wanted);
+        }
+      });
+    }
+    showBusy();
+  };
+  // The ticks changed: the rows read for them, once the read running ends.
+  const auto askRows = [row, tickedParts, anything, &reading, &startRead, answered, showBusy, settleOk] {
+    if (row == nullptr) {
+      settleOk();
+      return;
+    }
+    if (!anything()) {
+      // Nothing ticked: no rows offered, none to read (as before).
+      reading.wanted = QJsonObject();
+      answered(QJsonArray());
+      return;
+    }
+    reading.wanted = tickedParts();
+    reading.current = false;
+    reading.cancels = 0;
+    showBusy();
+    settleOk();
+    if (reading.running) {
+      qDebug().noquote() << QStringLiteral("Choose Parts rows: waiting for the read running");
+      return;
+    }
+    startRead(reading.wanted);
+  };
   if (row != nullptr) {
     QObject::connect(row, &QComboBox::currentTextChanged, &dialog, [settleOk](const QString& text) {
       qDebug().noquote() << QStringLiteral("Choose Parts row chosen: %1").arg(text);
       settleOk();
     });
+    showRows();
+  } else {
+    settleOk();
   }
-  refreshRows();
-  QObject::connect(view, &QTreeWidget::itemChanged, &dialog, [&settling, view, refreshRows](QTreeWidgetItem* item) {
+  QObject::connect(view, &QTreeWidget::itemChanged, &dialog, [&settling, view, askRows](QTreeWidgetItem* item) {
     if (settling) {
       return;
     }
@@ -1759,7 +1856,7 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
     qDebug().noquote() << QStringLiteral("Choose Parts: %1 %2")
                               .arg(whole == Qt::Checked ? QStringLiteral("ticked") : QStringLiteral("unticked"),
                                    item->text(0));
-    refreshRows();
+    askRows();
     view->viewport()->update();
   });
   if (view->topLevelItemCount() > 0) {
@@ -1774,8 +1871,40 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
     }
     return rows;
   }());
+  // The rows read once, for all the parts listed, while the list is looked
+  // at (mitcad#4336): the model keeps what it read, and the rows for the
+  // ticks are then a comparison of it.
+  if (row != nullptr) {
+    QJsonArray allOccurrences;
+    QJsonArray allBodies;
+    for (QTreeWidgetItemIterator it(view); *it != nullptr; ++it) {
+      const int kind = (*it)->data(0, kPartKindRole).toInt();
+      if (kind == kOccurrencePart) {
+        allOccurrences.append((*it)->data(0, kPartRole).toString());
+      } else if (kind == kBodyPart) {
+        allBodies.append((*it)->data(0, kPartRole).toString());
+      }
+    }
+    if (!allOccurrences.isEmpty() || !allBodies.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Choose Parts: reading the rows of %1").arg(file);
+      startRead(QJsonObject{{QStringLiteral("occurrences"), allOccurrences}, {QStringLiteral("bodies"), allBodies}});
+    }
+    if (anything()) {
+      askRows();
+    }
+  }
+  // Closed: nothing more is read, and a read running is asked to stop.
+  QObject::connect(&dialog, &QDialog::finished, &dialog, [&reading, &rowsFor](int) {
+    reading.stopped = true;
+    if (reading.running && rowsFor.cancel) {
+      qDebug().noquote() << QStringLiteral("Choose Parts: the rows' read stopped");
+      rowsFor.cancel();
+    }
+  });
   prepareModal(&dialog);
-  if (execDialog(&dialog) != QDialog::Accepted) {
+  const int result = execDialog(&dialog);
+  reading.stopped = true;
+  if (result != QDialog::Accepted) {
     qDebug().noquote() << QStringLiteral("Choose Parts: canceled");
     return std::nullopt;
   }

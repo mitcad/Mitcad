@@ -236,7 +236,15 @@ pub struct SheetMiterCorner {
 ///   flat pattern, from where its tangent line on the face ends (the inner
 ///   corner of the two bends' tangent lines, or the end of the edge across
 ///   a recorded gap) to the end of its wall; the miter is not used. Needs a
-///   Corner Gap above 0 and one bend on each edge.
+///   Corner Gap above 0 and one bend on each edge;
+/// - `trim_walls_to_bend` (mitcad#4385): the walls are not mitred; each
+///   wall, and its bend, ends square where it reaches the plane through the
+///   other bend's tangent line on the face, square to the face, so neither
+///   wall reaches into the corner and the zone where the bends would cross
+///   stays open, with no corner relief cut beyond it; the miter and the
+///   corner gap are not used. Only at a corner of two edges of one flat
+///   face whose bends leave it on either side of the corner, and with one
+///   bend on each edge.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SheetCornerShape {
@@ -245,6 +253,7 @@ pub enum SheetCornerShape {
     TrimToBend,
     WeldGap,
     Diagonal,
+    TrimWallsToBend,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

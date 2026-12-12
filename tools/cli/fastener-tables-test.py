@@ -21,6 +21,11 @@ inches whose millimetres are the table's inches times 25.4 (the 1/4-20
 UNC screw of 2 in: L 50.8 mm), the screws' sizes those of the nuts and
 washers, and the dimensions those of a part.
 
+The blind rivet nuts (mitcad#4346): a flat head and a reduced head
+component whose rows are the model's rivet nut table (hole_sizes.json),
+each size, grip and material, named as the model names them, with the two
+mount frames.
+
     python3 fastener-tables-test.py --libraries <tools/libraries>
 """
 
@@ -454,6 +459,74 @@ def check_inch(g, items, libraries):
                   f"{sid} {name}: {parameter} {row['values'][parameter]} is {got_mm} mm, not {value}")
 
 
+def check_rivet_nuts(g, libraries):
+    """The blind rivet nuts (mitcad#4346): a flat head and a reduced head
+    component, their rows every size, grip and material of the model's
+    rivet nut table (core/model/data/hole_sizes.json), named as the model
+    names them (`M5 0.5-3 Steel`), with the table's values, a part's
+    dimensions and the two mount frames."""
+    path = os.path.join(libraries, "..", "..", "core", "model", "data", "hole_sizes.json")
+    with open(path, encoding="utf-8") as f:
+        table = json.load(f)["rivet_nut"]["rows"]
+    check([row["size"] for row in table] == ["M4", "M5", "M6", "M8", "M10"],
+          f"rivet nut sizes {[row['size'] for row in table]}")
+    items = {item["id"]: item for item in g.rivet_nut_items(g.SIZES)}
+    check(list(items) == ["rivet-nut-flat", "rivet-nut-reduced"], f"rivet nut components {list(items)}")
+    check(g.rivet_nut_items(["M3", "M12"]) == [], "rivet nuts of sizes the table lacks")
+    check([item["id"] for item in g.rivet_nut_items(["M5"])] == ["rivet-nut-flat", "rivet-nut-reduced"],
+          "the M5 rivet nuts alone")
+    expected_rows = sum(len(row["grips"]) for row in table) * len(g.RIVET_NUT_MATERIALS)
+    for sid, head_key in (("rivet-nut-flat", "flat_head"), ("rivet-nut-reduced", "reduced_head")):
+        item = items.get(sid)
+        if item is None:
+            continue
+        check(item["category"] == "rivet-nuts" and item["path"] == f"rivet-nuts/{sid}.mitcad",
+              f"{sid}: category {item['category']}, path {item['path']}")
+        check(item["selectors"] == ["Size", "Grip", "Material"], f"{sid}: selectors {item['selectors']}")
+        check(item["default"] == "M5 0.5-3 Steel", f"{sid}: default {item['default']}")
+        check(len(item["rows"]) == expected_rows, f"{sid}: {len(item['rows'])} rows, not {expected_rows}")
+        check(item["profile"] == "rivet_nut" and g.manifest_mounts(item) == [
+            {"name": "seat", "kind": "shaft", "joint": "rigid"}, {"name": "screw", "kind": "hole", "joint": "rigid"}],
+            f"{sid}: mount frames {g.manifest_mounts(item)}")
+        commands = item["build"](item["first"], item.get("comments"))
+        frames = g.mount_frames(item, commands)
+        check([frame["def"]["mount"] for frame in frames] == [{"name": "seat", "kind": "shaft"},
+                                                              {"name": "screw", "kind": "hole"}],
+              f"{sid}: the design's mount frames {frames}")
+        check(frames[1]["def"]["geometry"] == g.feature_uid(commands, "Head top") == "F5",
+              f"{sid}: the screw frame on the head's top {frames[1]['def']['geometry']}")
+        names = set()
+        for row in item["rows"]:
+            names.add(row["name"])
+            where = f"{sid} {row['name']}"
+            entry = next((e for e in table if e["size"] == row["select"]["Size"]), None)
+            check(entry is not None, f"{where}: a size the table lacks")
+            if entry is None:
+                continue
+            grip = next((gr for gr in entry["grips"] if f"{gr['min']:g}-{gr['max']:g}" == row["select"]["Grip"]),
+                        None)
+            check(grip is not None, f"{where}: a grip the table lacks")
+            if grip is None:
+                continue
+            check(row["select"]["Material"] in ("Steel", "Aluminum"), f"{where}: material")
+            check(row["name"] == f"{row['select']['Size']} {row['select']['Grip']} {row['select']['Material']}",
+                  f"{where}: name")
+            values = {name: float(text.split()[0]) for name, text in row["values"].items()}
+            wanted = {"d": g.DIAMETER[entry["size"]], "dh": entry["hole"], "d1": entry["body"],
+                      "dk": entry[head_key]["diameter"], "k": entry[head_key]["height"], "L": grip["length"],
+                      "gmin": grip["min"], "gmax": grip["max"]}
+            check(values == wanted, f"{where}: values {values}, not {wanted}")
+            check(values["d"] < values["d1"] <= values["dh"] < values["dk"] and 0 < values["k"] < values["L"]
+                  and values["gmax"] < values["L"], f"{where}: no rivet nut {values}")
+        check(len(names) == len(item["rows"]), f"{sid}: rows of the same name")
+    # The M5 rows the tube mount of the ticket uses: 7 mm hole, 0.5 to 3 mm.
+    flat = items.get("rivet-nut-flat")
+    if flat is not None:
+        row = next((r for r in flat["rows"] if r["name"] == "M5 0.5-3 Aluminum"), None)
+        check(row is not None and row["values"]["dh"] == "7 mm" and row["values"]["dk"] == "10 mm"
+              and row["values"]["L"] == "11.5 mm", f"rivet-nut-flat M5 0.5-3 Aluminum: {row}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--libraries", required=True, help="tools/libraries")
@@ -465,6 +538,7 @@ def main():
     check_standards(g, items)
     check_articles(g, sys.modules["fastener_suppliers"], items)
     check_inch(g, items, os.path.abspath(args.libraries))
+    check_rivet_nuts(g, os.path.abspath(args.libraries))
     if FAILURES:
         sys.exit("fastener tables: FAILED:\n" + "\n".join(FAILURES))
     print("fastener tables: ok")

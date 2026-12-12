@@ -153,6 +153,30 @@ QString askAssignDetails(const MaterialTargets& targets, const QString& material
   return parts.join(QLatin1Char('\n'));
 }
 
+QString askAssignTextForComponents(const MaterialTargets& targets) {
+  if (targets.mixed) {
+    return MaterialTargetTexts::tr("The bodies of the selected components are made of different materials.");
+  }
+  return MaterialTargetTexts::tr("A material binding drives bodies of the selected components.");
+}
+
+QString targetBodiesLine(const MaterialTargets& targets, const QHash<QString, QString>& componentNames, int limit) {
+  QStringList named;
+  int more = 0;
+  for (const MaterialTargetBody& body : targets.bodies) {
+    if (named.size() >= limit) {
+      ++more;
+      continue;
+    }
+    const QString component = componentNames.value(body.component, body.component);
+    named << (component.isEmpty() ? body.name : MaterialTargetTexts::tr("%1 in %2").arg(body.name, component));
+  }
+  if (more > 0) {
+    named << (more == 1 ? MaterialTargetTexts::tr("1 more") : MaterialTargetTexts::tr("%1 more").arg(more));
+  }
+  return MaterialTargetTexts::tr("Bodies: %1.").arg(named.join(QStringLiteral(", ")));
+}
+
 QStringList sourceMaterialNames(const MaterialTargets& targets) {
   QStringList names;
   for (const MaterialTargetBody& body : targets.bodies) {

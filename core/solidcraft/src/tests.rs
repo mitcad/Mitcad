@@ -717,3 +717,66 @@ fn reference_forms_of_formats_64_to_80_read() {
     .unwrap();
     assert!(matches!(point, PointDef::AlongPath { chain: true, .. }));
 }
+
+/// Designs before format 52 took Through All's side from Direction alone:
+/// as they are read, every Through All extrude (not one to an object, not
+/// another kind) gets `through_all_by_direction`, as SolidCraft's format 76
+/// gives it them; format 52 and later designs are left as they are, and a
+/// newer design's own flag is read (mitcad#4458).
+#[test]
+fn through_all_extrudes_before_format_52_take_the_side_from_direction() {
+    use crate::kinds::Extrude;
+    let design = |format: &str, flagged: bool| {
+        let mut through =
+            json!({"distance": "-44 mm", "direction": "negative", "through_all": true});
+        if flagged {
+            through["through_all_by_direction"] = json!(true);
+        }
+        json!({"format": format, "name": "T", "params": [], "features": [
+            {"id": 1, "name": "Sketch1", "type": "sketch",
+             "plane": {"type": "origin", "name": "XY"},
+             "sketch": {"points": [], "curves": [], "constraints": []}},
+            {"id": 2, "name": "Cut1", "type": "extrude", "sketch": 1, "operation": "cut",
+             "extent": through},
+            {"id": 3, "name": "Cut2", "type": "extrude", "sketch": 1, "operation": "cut",
+             "extent": {"distance": "-44 mm", "direction": "negative"}},
+            {"id": 4, "name": "Cut3", "type": "extrude", "sketch": 1, "operation": "cut",
+             "extent": {"distance": "0", "through_all": true, "to": [0.0, 0.0, 30.0]}}]})
+    };
+    let marked = |file: &SolidcraftFile| -> Vec<bool> {
+        file.design.features[1..]
+            .iter()
+            .map(|f| {
+                f.typed::<Extrude>()
+                    .unwrap()
+                    .extent
+                    .through_all_by_direction
+            })
+            .collect()
+    };
+    let old = SolidcraftFile::from_value(design("solidcraft/51", false)).unwrap();
+    assert_eq!(marked(&old), [true, false, false]);
+    assert!(
+        old.upgrades
+            .iter()
+            .any(|u| u == "through-all-side-by-direction"),
+        "{:?}",
+        old.upgrades
+    );
+    let new = SolidcraftFile::from_value(design("solidcraft/52", false)).unwrap();
+    assert_eq!(marked(&new), [false, false, false]);
+    assert!(
+        !new.upgrades
+            .iter()
+            .any(|u| u == "through-all-side-by-direction")
+    );
+    let flagged = SolidcraftFile::from_value(design("solidcraft/63", true)).unwrap();
+    assert_eq!(marked(&flagged), [true, false, false]);
+    // A surface extrude is not marked, as SolidCraft leaves it.
+    let mut v = json!({"features": [
+        {"type": "surface_extrude", "extent": {"distance": "-5 mm", "through_all": true}},
+        {"type": "sketch"}]});
+    let before = v.clone();
+    through_all_side_by_direction(&mut v);
+    assert_eq!(v, before);
+}

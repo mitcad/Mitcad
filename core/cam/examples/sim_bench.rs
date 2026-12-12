@@ -13,9 +13,14 @@
 //! - **first**: the first answer's heights as runs, written as JSON;
 //! - **frame**: a frame of play at 10x (seek, the changes since the last
 //!   frame as runs, JSON): the mean and the slowest.
+//! - **compare** (S6): the stock compared with the part (`stock::compare`):
+//!   the part made ready and the whole stock at the end measured; then per
+//!   frame of play the nodes changed measured again, the classes and their
+//!   changes as runs.
 //!
 //! Targets: build + part + first under 5 s (first picture under 1 s once
-//! the player plays while it builds), a frame under 10 ms.
+//! the player plays while it builds), a frame under 10 ms; the whole
+//! compare under 1 s, a compared frame under 30 ms.
 
 use std::time::Instant;
 
@@ -23,6 +28,7 @@ use mitcad_cam::collision::TriMesh;
 use mitcad_cam::machine::Bounds;
 use mitcad_cam::playback::{DEFAULT_BUDGET, Playback};
 use mitcad_cam::program::{Coolant, Program, ProgramOp, SpindleDirection};
+use mitcad_cam::stock::compare::{self, Comparison, PartDistance};
 use mitcad_cam::stock::{HeightMap, remaining};
 use mitcad_cam::tool::{Tool, ToolShape};
 use mitcad_cam::toolpath::{Move, Toolpath};
@@ -32,6 +38,7 @@ const MAX_NODES: usize = 1_000_000;
 
 fn op(name: &str, tool: Tool, moves: Vec<Move>) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: name.to_owned(),
         tool,
         spindle_rpm: 10000.0,
@@ -376,6 +383,42 @@ fn run(case: Case, frames: usize) -> bool {
     let worst = times.last().copied().unwrap_or(0.0);
     let median = times.get(times.len() / 2).copied().unwrap_or(0.0);
 
+    // S6: the part made ready, the whole stock at the end compared; then
+    // frames of play with the changed nodes compared again.
+    let t = Instant::now();
+    let measure = PartDistance::new(&case.part, g);
+    let ready_ms = ms(t);
+    let t = Instant::now();
+    let mut cmp = Comparison::new(&measure, compare::REACH);
+    cmp.update(&measure, &playback.end, compare::REACH);
+    let classes = cmp.classes(&measure, 0.0, compare::TOLERANCE);
+    let report = cmp.report(&measure, 0.0, compare::TOLERANCE);
+    let whole_ms = ms(t);
+    let mut cmp = Comparison::new(&measure, compare::REACH);
+    let mut sent: Option<Vec<u8>> = None;
+    let mut ctimes = Vec::with_capacity(frames);
+    let mut measured = 0usize;
+    for f in 0..frames {
+        let done = (f * step).min(moves);
+        let (map, _tip) = playback.seek_partial(done, 0.5);
+        let t = Instant::now();
+        measured += cmp.update(&measure, &map, compare::REACH);
+        let now = cmp.classes(&measure, 0.0, compare::TOLERANCE);
+        let runs = match &sent {
+            Some(before) => compare::class_runs_since(&now, before),
+            None => compare::class_runs(&now),
+        };
+        let _ = serde_json::to_string(&runs).unwrap_or_default();
+        sent = Some(now);
+        if f > 0 {
+            ctimes.push(ms(t));
+        }
+    }
+    ctimes.sort_by(|a, b| a.total_cmp(b));
+    let cmedian = ctimes.get(ctimes.len() / 2).copied().unwrap_or(0.0);
+    let cworst = ctimes.last().copied().unwrap_or(0.0);
+    let ok_compare = ready_ms + whole_ms < 1000.0 && cmedian < 30.0;
+
     // The stock at the end, bit for bit: a speed-up must not change it.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for z in &playback.end.z {
@@ -423,7 +466,20 @@ fn run(case: Case, frames: usize) -> bool {
             "SLOW (target 10 ms)"
         }
     );
-    ok_total && ok_frame
+    println!(
+        "  compare ready {ready_ms:.0} ms + whole {whole_ms:.0} ms (worst left {:.2}, gouge {:.2}, {} of {} nodes cut); frame median {cmedian:.1} ms, worst {cworst:.1} ({:.0} nodes/frame)  {}",
+        report.worst_left.as_ref().map_or(0.0, |w| w.thickness),
+        report.worst_gouge.as_ref().map_or(0.0, |w| w.thickness),
+        classes.iter().filter(|&&c| c == 0).count(),
+        classes.len(),
+        measured as f64 / frames.max(1) as f64,
+        if ok_compare {
+            "ok (< 1 s, < 30 ms)"
+        } else {
+            "SLOW (target 1 s, 30 ms)"
+        }
+    );
+    ok_total && ok_frame && ok_compare
 }
 
 fn main() {

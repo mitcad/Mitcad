@@ -65,8 +65,10 @@ UpdateNotice::UpdateNotice(QWidget* parent, Placement placement) : QWidget(paren
     layout->addWidget(b);
     return b;
   };
-  m_notes = button("updateNoticeReleaseNotes", tr("&Release Notes"), tr("Opens the release's page"),
-                   &UpdateNotice::releaseNotesClicked);
+  // The notes of every release since this version, or the release's page
+  // when it is the next one (mitcad#4362, UpdateController).
+  m_notes = button("updateNoticeReleaseNotes", tr("&Release Notes"),
+                   tr("Shows what changed in the releases since this version"), &UpdateNotice::releaseNotesClicked);
   m_install = button("updateNoticeInstall", tr("&Install"),
                      tr("Downloads, verifies and installs the update, then starts MitCad again"),
                      &UpdateNotice::installClicked);

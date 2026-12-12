@@ -222,6 +222,9 @@ impl<K: Kernel> Document<K> {
         if let Some(z) = self.cam_value(&op.depths.bottom, ValueKind::Length)? {
             return Ok(ResolvedBottom::new(z, BottomSource::Explicit));
         }
+        // The holes a Hole Selection finds count as picked (H1b).
+        let op = self.cam_op_with_holes(setup, &sf, op)?;
+        let op = op.as_ref();
         if !op.auto_bottom_from_selection {
             return Ok(ResolvedBottom::new(
                 sf.stock_min[2],

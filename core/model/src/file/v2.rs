@@ -520,6 +520,10 @@ struct BodyOut<'a> {
     // The folder of the Bodies folder it is in (mitcad#1802).
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<&'a str>,
+    // The way its wood grain runs, in the body's own coordinates
+    // (mitcad#4366).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grain: Option<[f64; 3]>,
 }
 
 pub(super) fn save(state: &DocState) -> String {
@@ -698,6 +702,7 @@ pub(super) fn save_with_conversation(
                         .filter(|faces| !faces.is_empty()),
                     transparent: attributes.is_some_and(|a| a.transparent),
                     folder: attributes.and_then(|a| a.folder.as_deref()),
+                    grain: attributes.and_then(|a| a.grain).map(|grain| grain.0),
                 }
             })
             .collect(),
@@ -1181,6 +1186,9 @@ struct BodyIn {
     // The folder of the Bodies folder it is in (mitcad#1802).
     #[serde(default)]
     folder: Option<String>,
+    // The way its wood grain runs (mitcad#4366).
+    #[serde(default)]
+    grain: Option<[f64; 3]>,
 }
 
 fn visible() -> bool {
@@ -2760,6 +2768,17 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 "bodies[{i}]: a body has print_bed_face or print_down, not both"
             )));
         }
+        // A grain direction of a length (mitcad#4366).
+        let grain = body
+            .grain
+            .map(|grain| {
+                crate::document::PrintDown::of(grain).ok_or_else(|| {
+                    invalid(format!(
+                        "bodies[{i}]: grain must be a direction with a length"
+                    ))
+                })
+            })
+            .transpose()?;
         let attributes = BodyAttributes {
             visible: body.visible,
             material: body.material,
@@ -2773,6 +2792,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             face_appearance_exprs: body.face_appearance_exprs,
             transparent: body.transparent,
             folder: body.folder.filter(|f| !f.trim().is_empty()),
+            grain,
         };
         if !attributes.is_default() {
             state.body_attributes.insert(body.uid, attributes);

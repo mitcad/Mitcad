@@ -31,6 +31,9 @@ constexpr double kAxisTiePixels = 1.0;
 // And the acquired lines' extensions and where they meet (mitcad#2035):
 // the sketch's own points, curves and intersections win, as over the axes.
 constexpr double kExtensionTiePixels = kAxisTiePixels;
+// And the guides level and plumb with the acquired points (mitcad#4282) a
+// little further still: the extensions and the axes win ties too.
+constexpr double kAlignTiePixels = 1.5;
 
 double screenDistance(const QPointF& a, const QPointF& b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 
@@ -51,6 +54,33 @@ bool beyondEnds(const CurveData& c, const V2& p) {
   lineFoot(c.curve, p, &t);
   constexpr double e = 1e-9;
   return t < -e || t > 1.0 + e;
+}
+
+// Where an acquired point (mitcad#4282) is: a point of the model, or the
+// origin by its pick when the sketch has no point there.
+std::optional<V2> alignAnchor(const SketchModel& model, const QString& id) {
+  if (id == originPick()) {
+    return V2{};
+  }
+  for (const PointData& p : model.points) {
+    if (p.id == id && p.axis.isEmpty()) {
+      return p.at;
+    }
+  }
+  return std::nullopt;
+}
+
+// What a snap is level or plumb with, for describe(): "level with p3",
+// "plumb with p4", "level with p3 and plumb with p4".
+QString alignmentText(const Snap& s) {
+  QStringList parts;
+  if (!s.level.isEmpty()) {
+    parts << QStringLiteral("level with %1").arg(s.level);
+  }
+  if (!s.plumb.isEmpty()) {
+    parts << QStringLiteral("plumb with %1").arg(s.plumb);
+  }
+  return parts.join(QStringLiteral(" and "));
 }
 
 struct Candidate {
@@ -100,6 +130,9 @@ QString Snap::describe() const {
     if (!axis.isEmpty()) {
       return QStringLiteral("on the %1 axis (%2)").arg(axis, curve);
     }
+    if (aligned()) {
+      return QStringLiteral("on %1, %2").arg(curve, alignmentText(*this));
+    }
     return QStringLiteral("on %1").arg(curve);
   case Kind::BodyVertex:
     return QStringLiteral("body vertex %1").arg(bodyItem.source);
@@ -115,6 +148,8 @@ QString Snap::describe() const {
     return QStringLiteral("end of the section of body face %1").arg(bodyItem.source);
   case Kind::BodySectionCenter:
     return QStringLiteral("center of the section of body face %1").arg(bodyItem.source);
+  case Kind::Aligned:
+    return alignmentText(*this);
   }
   return QString();
 }
@@ -316,6 +351,100 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
     }
   }
 
+  // Level and plumb with the acquired points (mitcad#4282): each point's
+  // horizontal and vertical line through it as a guide to snap onto, as
+  // the axes below; where one point's horizontal guide crosses the other's
+  // vertical one, and where a guide crosses a curve near the cursor, as
+  // special points. All a little further than they are, so that the
+  // sketch's own geometry, the extensions and the axes win ties; a point
+  // of the sketch where they cross wins outright.
+  if (settings.alignment && !settings.alignPoints.isEmpty()) {
+    struct Anchor {
+      QString id;
+      V2 at;
+    };
+    std::vector<Anchor> anchors;
+    for (const QString& id : settings.alignPoints) {
+      if (anchors.size() >= 2 || settings.skipPoints.contains(id) ||
+          std::any_of(anchors.begin(), anchors.end(), [&id](const Anchor& a) { return a.id == id; })) {
+        continue;
+      }
+      if (const auto at = alignAnchor(model, id)) {
+        anchors.push_back({id, *at});
+      }
+    }
+    const auto atPoint = [&model](const V2& hit) {
+      return std::any_of(model.points.begin(), model.points.end(),
+                         [&hit](const PointData& p) { return dist(p.at, hit) < 1e-6; });
+    };
+    const auto alongGrid = [&settings](double along) {
+      if (settings.grid && settings.gridStep > 0.0) {
+        along = std::round(along / settings.gridStep) * settings.gridStep;
+      }
+      return along + 0.0; // no -0 in logs and commands
+    };
+    for (const Anchor& a : anchors) {
+      for (int i = 0; i < 2; ++i) {
+        const bool level = i == 0;
+        const V2 foot = level ? V2{raw.x, a.at.y} : V2{a.at.x, raw.y};
+        const double d = screenDistance(toScreen(foot), screen);
+        if (d > kCurvePixels) {
+          continue;
+        }
+        Snap s;
+        s.kind = Snap::Kind::Aligned;
+        s.at = level ? V2{alongGrid(raw.x), a.at.y} : V2{a.at.x, alongGrid(raw.y)};
+        (level ? s.level : s.plumb) = a.id;
+        best.offer(2, d + kAlignTiePixels, s);
+      }
+    }
+    // One point's horizontal guide across the other's vertical one.
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+      for (std::size_t j = 0; j < anchors.size(); ++j) {
+        const V2 hit{anchors[j].at.x, anchors[i].at.y};
+        if (i == j || atPoint(hit)) {
+          continue; // a point snap there wins
+        }
+        const double d = screenDistance(toScreen(hit), screen);
+        if (d > kSpecialPixels) {
+          continue;
+        }
+        Snap s;
+        s.kind = Snap::Kind::Aligned;
+        s.at = hit;
+        s.level = anchors[i].id;
+        s.plumb = anchors[j].id;
+        best.offer(1, d + kAlignTiePixels, s);
+      }
+    }
+    // A guide across a curve near the cursor: on the curve and level or
+    // plumb with the point, exactly so.
+    for (const Anchor& a : anchors) {
+      for (int i = 0; i < 2; ++i) {
+        const bool level = i == 0;
+        const Curve2 guide = Curve2::line(a.at, a.at + (level ? V2{1.0, 0.0} : V2{0.0, 1.0}));
+        for (const CurveData* other : nearby) {
+          for (V2 hit : lineCrossings(guide, other->curve)) {
+            (level ? hit.y : hit.x) = level ? a.at.y : a.at.x;
+            if (atPoint(hit)) {
+              continue;
+            }
+            const double d = screenDistance(toScreen(hit), screen);
+            if (d > kSpecialPixels) {
+              continue;
+            }
+            Snap s;
+            s.kind = Snap::Kind::OnCurve;
+            s.at = hit;
+            s.curve = other->id;
+            (level ? s.level : s.plumb) = a.id;
+            best.offer(1, d + kAlignTiePixels, s);
+          }
+        }
+      }
+    }
+  }
+
   // The x and y axes as lines across the view (mitcad#948), as curves to
   // snap onto, a little further than they are: a sketch curve along an
   // axis wins, and so do points, the origin and the special points.
@@ -466,6 +595,22 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
   return result;
 }
 
+std::vector<std::pair<V2, V2>> alignmentGuides(const SketchModel& model, const Snap& snap) {
+  std::vector<std::pair<V2, V2>> guides;
+  if (snap.kind != Snap::Kind::Aligned && snap.kind != Snap::Kind::OnCurve) {
+    return guides;
+  }
+  for (const QString& id : {snap.level, snap.plumb}) {
+    if (id.isEmpty()) {
+      continue;
+    }
+    if (const auto at = alignAnchor(model, id)) {
+      guides.emplace_back(*at, snap.at);
+    }
+  }
+  return guides;
+}
+
 std::vector<std::pair<V2, V2>> extensionGuides(const SketchModel& model, const Snap& snap) {
   std::vector<std::pair<V2, V2>> guides;
   const auto guide = [&](const QString& id) {
@@ -541,6 +686,12 @@ QStringList snapPlaces(const SketchModel& model, const Snap& snap) {
   case Snap::Kind::BodySectionCenter: places << QStringLiteral("body_center"); break;
   case Snap::Kind::BodySection:
   case Snap::Kind::BodySectionVertex: places << QStringLiteral("body_section"); break;
+  case Snap::Kind::Aligned: places << QStringLiteral("alignment"); break;
+  }
+  // Where a guide crosses a curve (mitcad#4282): on the curve, and level
+  // or plumb with the point.
+  if (snap.kind == Snap::Kind::OnCurve && snap.aligned()) {
+    places << QStringLiteral("alignment");
   }
   return places;
 }
@@ -728,7 +879,7 @@ QString autoConstraintReason(const QString& error) {
 
 std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, const V2& from, const V2& toward,
                                     double tolerance) {
-  if (snap.kind != Snap::Kind::OnCurve || !snap.axis.isEmpty() || snap.onExtension()) {
+  if (snap.kind != Snap::Kind::OnCurve || !snap.axis.isEmpty() || snap.onExtension() || snap.aligned()) {
     return std::nullopt;
   }
   const CurveData* target = curveOf(model, snap.curve);

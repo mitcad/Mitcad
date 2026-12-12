@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::parts::{PartInfo, designation, part_number, part_values, typed_section};
 use crate::prelude::*;
-use crate::{BuildItem, MaterialMeta, SourceId};
+use crate::{BuildItem, BuildRole, MaterialMeta, SourceId};
 use mitcad_model::Document;
 use mitcad_model::features::FeatureDef;
 use mitcad_model::features::derived_part::Tilt;
@@ -246,6 +246,12 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                     plane: mitcad_model::features::GeomRef::Mount { name, .. },
                     ..
                 } => name.clone(),
+                // A mounted component's hole (mitcad#4345): at its linked
+                // point on the profile's side frame.
+                mitcad_model::features::HolePlacement::At { at } => match &at.plane {
+                    Some(mitcad_model::features::GeomRef::Mount { name, .. }) => name.clone(),
+                    _ => String::new(),
+                },
                 _ => String::new(),
             };
             let depth = match &hole.extent {
@@ -305,11 +311,22 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                 .map(|(_, m)| m)
                 .collect();
             let joinery = self.part_joinery(&info);
-            let holes: Vec<FeatureUid> = self
+            let mut holes: Vec<FeatureUid> = self
                 .part_machining(&info)
                 .into_iter()
                 .map(|(f, _)| f)
                 .collect();
+            // The points a mounted component's holes are linked to
+            // (mitcad#4345) are its, not the profile's own features: they
+            // keep identical profiles grouped.
+            for c in &self.assembly().components {
+                if let Some(record) = c.build.as_ref().filter(|r| r.role == BuildRole::Mounted) {
+                    holes.extend(record.adds.iter().filter_map(|item| match item {
+                        BuildItem::Feature(f) => Some(*f),
+                        BuildItem::Component(_) => None,
+                    }));
+                }
+            }
             // Its own features, with their values, for the grouping.
             let own: Vec<String> = self
                 .features()

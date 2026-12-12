@@ -36,6 +36,9 @@ pub mod tool_files;
 // Parts nested on stock sheets, a setup per sheet (mitcad#3362).
 pub mod nest;
 pub use nest::{CamNest, NestSheetRef};
+// Toolpath patterns: several parts from one program (PT1).
+pub mod pattern;
+pub use pattern::{CamPattern, CamPatternKind};
 pub mod tool_library;
 // The speeds and feeds calculator's query fields.
 pub mod cutting_query;
@@ -1675,6 +1678,15 @@ pub struct CamSetup {
     /// What a setup on a lathe adds (mitcad#1869).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lathe: Option<LatheSetup>,
+    /// A mill setup's blocks of manual G-code (PT4), as a lathe setup's
+    /// (`LatheSetup::manual_code`, which a lathe setup keeps them in), in
+    /// their order. Written only when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual_code: Vec<ManualCode>,
+    /// Its toolpath patterns (PT1, [`pattern`]): runs of its operations cut
+    /// again at more places. Written only when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patterns: Vec<CamPattern>,
     /// The sheet of a nest it machines (mitcad#3362): its bodies are the
     /// copies on the sheet and its stock the sheet's box (see
     /// [`nest`]); `bodies` and `stock` are not used then.
@@ -1830,6 +1842,15 @@ impl ManualCode {
 }
 
 impl CamSetup {
+    /// Its manual G-code blocks (mitcad#2506, PT4): a lathe setup's, then
+    /// a mill setup's own.
+    pub fn manual_blocks(&self) -> impl Iterator<Item = &ManualCode> {
+        self.lathe
+            .iter()
+            .flat_map(|l| &l.manual_code)
+            .chain(&self.manual_code)
+    }
+
     /// Keeps the manual blocks in their place when an operation leaves the
     /// setup (mitcad#2506): those after it follow the operation before it,
     /// or come first.
@@ -1841,13 +1862,14 @@ impl CamSetup {
             .checked_sub(1)
             .and_then(|i| self.operations.get(i))
             .map(|o| o.id);
-        if let Some(lathe) = &mut self.lathe {
-            for block in &mut lathe.manual_code {
-                if block.after == Some(gone) {
-                    block.after = before;
-                }
+        let lathe = self.lathe.iter_mut().flat_map(|l| &mut l.manual_code);
+        for block in lathe.chain(&mut self.manual_code) {
+            if block.after == Some(gone) {
+                block.after = before;
             }
         }
+        // Nor in a pattern (PT1).
+        self.operation_leaves_patterns(gone);
     }
 }
 
@@ -1973,6 +1995,11 @@ pub struct HeightsInput {
     pub clearance: Option<CamValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retract: Option<CamValue>,
+    /// Feed Height (LK4a): the rapid down before a plunge or an entry
+    /// ends here and the feed starts here; empty: at the retract height
+    /// (files without it unchanged). Not used by Drill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<CamValue>,
 }
 
 /// Speeds and feeds of an operation; the tool's where left out.
@@ -2106,6 +2133,31 @@ pub enum OperationKind {
         chip_break: bool,
         #[serde(default = "allowed")]
         canned_cycle: bool,
+        /// Cycle Type (H2a); left out: `peck` and `chip_break` decide, as
+        /// before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cycle: Option<DrillCycleType>,
+        /// Dwelling Period at the bottom (seconds; Spot Drilling and
+        /// Counterboring).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dwell: Option<CamValue>,
+        /// Pecking Depth Reduction and Minimum Pecking Depth (pecking
+        /// cycles).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        peck_reduction: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_peck: Option<CamValue>,
+        /// Drill Tip Through Bottom: the bottom lowered by the drill's
+        /// point length plus `break_through` (Break-Through Depth).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tip_through: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        break_through: Option<CamValue>,
+        /// Hole Selection (H1b): more holes found in the setup's bodies
+        /// by a rule, drilled after the picked ones; left out: the picks
+        /// alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holes: Option<HoleSelection>,
     },
     /// Constant-engagement clearing of a region: the tool's arc in the
     /// material at most `max_engagement` (degrees, more than 0 and less
@@ -2338,6 +2390,110 @@ impl RestSource {
 
 fn outside() -> Side {
     Side::Outside
+}
+
+/// A drilling operation's Hole Selection (H1b): the holes of the setup's
+/// bodies it adds to the picked ones, found again whenever the model
+/// changes. Only holes open from the setup's side are added; partial ones
+/// with `partial`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoleSelection {
+    pub mode: HoleSelectMode,
+    /// Diameter Range: the smallest and largest diameter (a hole's
+    /// smallest step).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<CamValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<CamValue>,
+    /// Only Same Hole Depth and Only Same Z Top Height: only holes as deep
+    /// as, or with their top level with, a picked hole.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_depth: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_top: bool,
+    /// Include Partial Holes (a wall that is not a whole turn).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
+}
+
+/// How a [`HoleSelection`] finds holes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoleSelectMode {
+    /// Every hole with the diameter of a picked hole.
+    SameDiameter,
+    /// Every hole from `min` to `max`.
+    DiameterRange,
+}
+
+impl HoleSelection {
+    /// Whether its mode has the diameters it needs, and no others.
+    pub fn check(&self) -> Result<(), String> {
+        match self.mode {
+            HoleSelectMode::SameDiameter if self.min.is_some() || self.max.is_some() => Err(
+                "Same Diameter takes the picked holes' diameter: leave the diameters out."
+                    .to_owned(),
+            ),
+            HoleSelectMode::DiameterRange if self.min.is_none() && self.max.is_none() => {
+                Err("Diameter Range needs a smallest or a largest diameter.".to_owned())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A drilling operation's Cycle Type (H2a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrillCycleType {
+    /// By the tool and the hole: a spot drill spots; else by depth over
+    /// diameter, to 1 in one go, to 4 chip breaking, deeper full retract.
+    Auto,
+    /// Drilling: in one go (G81).
+    Drill,
+    /// Spot Drilling: in one go, with the dwell when one is given (G81 /
+    /// G82).
+    Spot,
+    /// Counterboring: in one go with a dwell at the bottom (G82).
+    Dwell,
+    /// Deep Drilling, full retract after each peck (G83).
+    Peck,
+    /// Chip Breaking, partial retract (G73).
+    ChipBreak,
+}
+
+impl DrillCycleType {
+    /// Auto's choice for a tool (a spot drill when `spot`) and a hole
+    /// `depth` deep of `diameter`.
+    pub fn auto(spot: bool, depth: f64, diameter: f64) -> DrillCycleType {
+        if spot {
+            return DrillCycleType::Spot;
+        }
+        let ratio = if diameter > 0.0 {
+            depth / diameter
+        } else {
+            0.0
+        };
+        if ratio <= 1.0 + 1e-9 {
+            DrillCycleType::Drill
+        } else if ratio <= 4.0 + 1e-9 {
+            DrillCycleType::ChipBreak
+        } else {
+            DrillCycleType::Peck
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            DrillCycleType::Auto => "auto",
+            DrillCycleType::Drill => "drill",
+            DrillCycleType::Spot => "spot",
+            DrillCycleType::Dwell => "dwell",
+            DrillCycleType::Peck => "peck",
+            DrillCycleType::ChipBreak => "chip_break",
+        }
+    }
 }
 
 fn allowed() -> bool {
@@ -2852,6 +3008,27 @@ impl CamOperation {
             OperationKind::RasterFinish { angle, slope } => {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
             }
+            // The cycle's values (H2a) and the Hole Selection's diameters
+            // (H1b).
+            OperationKind::Drill {
+                dwell,
+                peck_reduction,
+                min_peck,
+                break_through,
+                holes,
+                ..
+            } => {
+                out.extend(dwell.iter().map(|v| (v, Number)));
+                out.extend(
+                    [peck_reduction, min_peck, break_through]
+                        .into_iter()
+                        .flatten()
+                        .map(|v| (v, Length)),
+                );
+                if let Some(h) = holes {
+                    out.extend([&h.min, &h.max].into_iter().flatten().map(|v| (v, Length)));
+                }
+            }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
             // Adaptive clearing's maximum engagement (mitcad#2824) or
             // Optimal Load.
@@ -3020,6 +3197,30 @@ impl CamOperation {
         match &mut self.kind {
             OperationKind::RasterFinish { angle, slope } => {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
+            }
+            OperationKind::Drill {
+                dwell,
+                peck_reduction,
+                min_peck,
+                break_through,
+                holes,
+                ..
+            } => {
+                out.extend(dwell.iter_mut().map(|v| (v, Number)));
+                out.extend(
+                    [peck_reduction, min_peck, break_through]
+                        .into_iter()
+                        .flatten()
+                        .map(|v| (v, Length)),
+                );
+                if let Some(h) = holes {
+                    out.extend(
+                        [&mut h.min, &mut h.max]
+                            .into_iter()
+                            .flatten()
+                            .map(|v| (v, Length)),
+                    );
+                }
             }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
             // Adaptive clearing's maximum engagement (mitcad#2824) or
@@ -3450,7 +3651,7 @@ pub fn check_setup(setup: &CamSetup) -> Result<(), String> {
     }
     // Manual G-code (mitcad#2506); what the controller takes is checked
     // when the program is written.
-    let manual = setup.lathe.as_ref().map_or(&[][..], |l| &l.manual_code[..]);
+    let manual: Vec<&ManualCode> = setup.manual_blocks().collect();
     if manual.len() > MAX_MANUAL_BLOCKS {
         return Err(format!(
             "A setup has at most {MAX_MANUAL_BLOCKS} blocks of manual G-code."
@@ -3580,6 +3781,12 @@ pub fn curve_input_uid(name: &str) -> Result<crate::ids::EntityUid, String> {
 /// What is wrong with an operation by itself.
 pub fn check_operation(op: &CamOperation) -> Result<(), String> {
     check_name(&op.name, "operation")?;
+    if let OperationKind::Drill {
+        holes: Some(holes), ..
+    } = &op.kind
+    {
+        holes.check()?;
+    }
     if !(1..=999).contains(&op.tool) {
         return Err("An operation's tool number must be from 1 to 999.".to_owned());
     }
@@ -3779,6 +3986,14 @@ pub struct CamSetupInput {
     /// The stock's material; null clears it.
     #[serde(default, deserialize_with = "double")]
     pub stock_material: Option<Option<WorkMaterial>>,
+    /// A mill setup's manual G-code blocks (PT4), all of them; [] clears
+    /// them.
+    #[serde(default)]
+    pub manual_code: Option<Vec<ManualCode>>,
+    /// A mill setup's toolpath patterns (PT1), all of them; [] clears
+    /// them.
+    #[serde(default)]
+    pub patterns: Option<Vec<CamPattern>>,
 }
 
 impl CamSetupInput {
@@ -3835,6 +4050,12 @@ impl CamSetupInput {
         }
         if let Some(material) = self.stock_material {
             setup.stock_material = material;
+        }
+        if let Some(manual) = self.manual_code {
+            setup.manual_code = manual;
+        }
+        if let Some(patterns) = self.patterns {
+            setup.patterns = patterns;
         }
     }
 }
@@ -4281,6 +4502,8 @@ pub enum ToolShapeInput {
         #[serde(default)]
         bearing: Option<CamValue>,
         #[serde(default)]
+        tip_diameter: Option<CamValue>,
+        #[serde(default)]
         points: Vec<[f64; 2]>,
     },
 }
@@ -4420,6 +4643,7 @@ impl CamToolInput {
                 angle: a,
                 quirk,
                 bearing,
+                tip_diameter,
                 points,
             } => {
                 // A dovetail's usual side angle, a chamfer's 45 degrees.
@@ -4442,6 +4666,7 @@ impl CamToolInput {
                         },
                         quirk: opt_length(quirk)?.unwrap_or(0.0),
                         bearing: opt_length(bearing)?.unwrap_or(0.0),
+                        tip_diameter: opt_length(tip_diameter)?,
                         points: points.clone(),
                         ..engine::RouterBit::default()
                     },

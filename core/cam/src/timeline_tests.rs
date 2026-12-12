@@ -38,6 +38,7 @@ fn machine(changer: ToolChanger) -> Machine {
 
 fn op(name: &str, tool: u32, rpm: f64, moves: Vec<Move>) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: name.into(),
         tool: Tool::flat_end_mill(tool, 6.0),
         spindle_rpm: rpm,

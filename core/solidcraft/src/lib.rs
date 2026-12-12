@@ -190,7 +190,11 @@ impl SolidcraftFile {
             Some(_) => return Err("damaged design: `format_pending` is not a list".to_owned()),
         };
         let newer = format::newer(version, pending.as_deref());
-        let upgrades = format::upgrade(&mut v, version, pending.as_deref())?;
+        let mut upgrades = format::upgrade(&mut v, version, pending.as_deref())?;
+        if version < SIGNED_THROUGH_ALL {
+            through_all_side_by_direction(&mut v);
+            upgrades.push("through-all-side-by-direction".to_owned());
+        }
         let mut left_out = Vec::new();
         if newer.is_some() {
             read_around(&mut v, &mut left_out);
@@ -208,6 +212,31 @@ impl SolidcraftFile {
             newer,
             left_out,
         })
+    }
+}
+
+/// The first format whose Through All takes the side of a negative saved
+/// distance (SolidCraft 0.40.0-rc.4).
+pub const SIGNED_THROUGH_ALL: u32 = 52;
+
+/// Designs of formats before [`SIGNED_THROUGH_ALL`] were built with Through
+/// All on the side Direction names, whatever the sign of the saved
+/// distance: every Through All extrude (not one to an object) gets
+/// `through_all_by_direction`, so it keeps that side (mitcad#4458). This is
+/// SolidCraft's own format 76 step (`through-all-side-by-direction`), past
+/// [`PINNED`], run here for the older designs it marks.
+pub fn through_all_side_by_direction(v: &mut Value) {
+    let features = v.get_mut("features").and_then(Value::as_array_mut);
+    for feature in features.into_iter().flatten() {
+        if feature.get("type").and_then(Value::as_str) != Some("extrude") {
+            continue;
+        }
+        if let Some(extent) = feature.get_mut("extent").and_then(Value::as_object_mut)
+            && extent.get("through_all").and_then(Value::as_bool) == Some(true)
+            && extent.get("to").is_none_or(Value::is_null)
+        {
+            extent.insert("through_all_by_direction".into(), Value::Bool(true));
+        }
     }
 }
 

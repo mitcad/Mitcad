@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "../browser/DocumentSnapshot.hpp"
@@ -675,6 +676,21 @@ SelectKind preferredKind(const Selection& items) {
   return SelectKind::None;
 }
 
+bool isWholeTextProfile(const SelectionItem& item) {
+  static const QRegularExpression wholeText(QStringLiteral("^r\\{t\\d+\\}$"));
+  return item.kind == SelectKind::Profile && wholeText.match(item.name).hasMatch();
+}
+
+bool isTextOutline(const SelectionItem& item) {
+  static const QRegularExpression textId(QStringLiteral("^t\\d+$"));
+  return item.kind == SelectKind::SketchCurve && textId.match(item.name).hasMatch();
+}
+
+bool isTextRegion(const SelectionItem& item) {
+  static const QRegularExpression letter(QStringLiteral("^r\\{t\\d+\\.g"));
+  return item.kind == SelectKind::Profile && letter.match(item.name).hasMatch();
+}
+
 bool sameEntry(const SelectionItem& a, const SelectionItem& b, const ItemResolver& resolve) {
   if (a == b) {
     return true;
@@ -685,7 +701,8 @@ bool sameEntry(const SelectionItem& a, const SelectionItem& b, const ItemResolve
   if (a.name == b.name) {
     return true; // placed by another occurrence, or by none
   }
-  if (!resolve) {
+  // A whole text (mitcad#4339) is no letter, even of a one-letter text.
+  if (!resolve || isWholeTextProfile(a) || isWholeTextProfile(b)) {
     return false;
   }
   QStringList regions = resolve(a);
@@ -701,8 +718,10 @@ namespace {
 // region `item` does: `item` is `entry`'s region or pieces of it (a split
 // region, mitcad#410). Empty otherwise.
 QStringList piecesOf(const SelectionItem& entry, const SelectionItem& item, const ItemResolver& resolve) {
+  // A whole text clicked (mitcad#4339) is an entry of its own, never a
+  // piece of the letters held.
   if (!resolve || entry.kind != SelectKind::Profile || item.kind != SelectKind::Profile ||
-      entry.owner != item.owner) {
+      entry.owner != item.owner || isWholeTextProfile(item)) {
     return {};
   }
   const QStringList pieces = resolve(item);

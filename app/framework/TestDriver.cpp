@@ -935,6 +935,7 @@ TestDriver::TestDriver() {
   }
   m_clock.start();
   load(script);
+  TestInputTime::install();
   g_previousHandler = qInstallMessageHandler(handleMessage);
   g_driver.store(this);
   m_timer = new QTimer(this);
@@ -1469,6 +1470,13 @@ void TestDriver::tick() {
     if (m_clock.elapsed() > kNoMainLimitMs) {
       fail(0, QStringLiteral("no main window"));
     }
+    return;
+  }
+  // After a focus change the input waits for the X server's time, which
+  // the user's input brings with it (mitcad#4381, TestInputTime): a window
+  // that the step's key or click has the application activate is then
+  // activated by the server.
+  if (!TestInputTime::current()) {
     return;
   }
   const qint64 now = m_clock.elapsed();

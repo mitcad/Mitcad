@@ -54,8 +54,22 @@
 // - MITCAD_DIAG_LIVE_RESIZE_SAMPLES: a live window resize keeps the view's
 //   multisampling; no effect now that every resize keeps it (0.81.0 to
 //   0.86.0 drew without on Windows, mitcad#2967, mitcad#2874).
+// - MITCAD_DIAG_NO_REDRAW: OCCT attaches and follows the view's size, but
+//   never draws a frame (OcctViewer::handleViewRedraw); the view's
+//   framebuffer is cleared to grey as with MITCAD_DIAG_NO_VIEW_GL. OCCT
+//   makes its own framebuffers only as it draws, so it makes none: this
+//   tells OCCT's attach and size from its drawing.
+// - MITCAD_DIAG_NO_FBO_RESIZE: OCCT keeps the size it attached at (no
+//   Aspect_NeutralWindow::SetSize, no V3d_View::MustBeResized after it), so
+//   it never makes its framebuffers again for a new size; it draws its
+//   old size into Qt's framebuffer, stretched or cropped.
+// - MITCAD_DIAG_NO_CAM_LAYER: the CAM work zeros' layer (mitcad#2762) is an
+//   ordinary one, not immediate, so the view has only OCCT's own immediate
+//   layers.
 // - MITCAD_DIAG_SWAP_INTERVAL=<n>: the swap interval of every OpenGL
-//   context, 0 to swap without waiting for the display (Qt's default 1).
+//   context, 0 to swap without waiting for the display (Qt's default 1);
+//   OCCT's too (OpenGl_Caps::swapInterval, which it otherwise sets to 1 on
+//   the context current as it attaches).
 // - MITCAD_DIAG_START_NORMAL: the first window shows at its normal place and
 //   size, never maximized at the start (the screens kept the image from
 //   before the maximize).
@@ -65,10 +79,22 @@
 //   (glFinish) before Qt composes the window with it.
 // - MITCAD_DIAG_SCREEN_CHECK=0: no screen checks (they are on by default).
 //
+// A hang (the UI thread not responding for 5 s, framework/HangWatchdog.hpp)
+// also writes a minidump of the process beside the session log, once per
+// session.
+//
 // The existing MITCAD_GPU_PREFERENCE=high-performance sets both exports to 1
 // as 0.78.0 had them; MITCAD_VIEWPORT_AA=off draws the view without
 // multisampling. A build configured with -DMITCAD_GPU_EXPORTS=OFF has no
 // export table at all (app/CMakeLists.txt).
+//
+// The outcome (GitHub #924, 0.87.0, 12.12.2026): with MITCAD_VIEWPORT_AA=off
+// the window never froze, in a normal window or maximized, while
+// MITCAD_DIAG_GL_FINISH and MITCAD_DIAG_NO_RESET_NOTIFICATION still froze on
+// a maximize with the processor idle. Since then the view draws without
+// multisampling by default on Windows with Intel's OpenGL driver
+// (view/ViewportSamples.hpp, "Viewport MSAA off on Intel GPU" in the log);
+// MITCAD_VIEWPORT_AA=msaa4 brings the samples back there for a diagnosis.
 //
 // Portable code calls these functions without #ifdefs: the switches are
 // read on every platform, the checks are Windows only (inline stubs

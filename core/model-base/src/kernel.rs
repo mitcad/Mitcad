@@ -1063,6 +1063,10 @@ pub trait Kernel: Send {
     /// How the tool lies against each body ([`ToolContact`]), with the
     /// contact test of Join. Cheap enough to follow a dragged distance: the
     /// caller leaves out bodies whose boxes the tool's does not reach.
+    /// Extrude's automatic operation asks it of the whole tool for Join,
+    /// and of the tool's start (the extrusion a small step long from where
+    /// each side begins) for Cut: an extrusion goes into a body when it
+    /// starts inside it (mitcad#4284).
     fn tool_contacts(
         &self,
         _tool: &Self::Shape,
@@ -3169,9 +3173,11 @@ pub trait Kernel: Send {
     /// The tool of regions drawn on a face of a body raised out of the
     /// material or sunk into it along the face's normals
     /// ([`FaceEmbossSpec`]): its foot on the face's own surface, its top on
-    /// that surface moved `offset` along its normals, the walls ruled
-    /// between them; faces named as an extrusion's, `<feature>:side(<curve
-    /// name>)`, `start(<region>)` (the foot) and `end(<region>)` (the top).
+    /// that surface moved `offset` along its normals (bounded by the
+    /// images of a tapered region's [`FaceRegion::tops`], mitcad#4312),
+    /// the walls ruled between them; faces named as an extrusion's,
+    /// `<feature>:side(<curve name>)`, `start(<region>)` (the foot) and
+    /// `end(<region>)` (the top).
     /// The body is not changed.
     fn face_emboss(
         &self,
@@ -3189,6 +3195,31 @@ pub trait Kernel: Send {
         _bands: &[RuledBand],
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("ruled bands"))
+    }
+
+    // Replace face carrying its tangent chain (mitcad#4429;
+    // `features/replace_face.rs`).
+
+    /// Replaces the faces with the target as [`Kernel::replace_faces`] does,
+    /// the faces joined to them through smooth edges (its tangent chain)
+    /// moved with them by the same translation instead of replaced by the
+    /// target: a block's top with rounded long edges raised onto a plane
+    /// keeps its rounds, raised with it, and the sides tangent to them
+    /// extend. The faces replaced are flat, in one plane parallel to the
+    /// target (a plane, a flat face or a body whose faces lie in one
+    /// plane); others are refused. Where no face is tangent to them, the
+    /// result is `replace_faces` without the chain. The new face is
+    /// `<feature>:replace(<face>)`; the other faces keep their names.
+    fn replace_faces_carrying_tangent(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _faces: &[FaceName],
+        _target: &ToolInput<'_, Self::Shape>,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "replace face carrying its tangent faces",
+        ))
     }
 }
 
@@ -5488,6 +5519,12 @@ pub struct FaceEmbossSpec<'a, S> {
 pub struct FaceRegion {
     pub key: String,
     pub loops: Vec<Vec<crate::sweeps::PathCurve>>,
+    /// A tapered region's top (mitcad#4312): for each loop, curves on the
+    /// face as many as the loop's, end to end in the same order, whose
+    /// images moved `offset` along the face's normals bound the top (each
+    /// wall ruled between a loop's curve and its top's). Empty: the top is
+    /// bounded by the loops' own images, the walls along the normals.
+    pub tops: Vec<Vec<crate::sweeps::PathCurve>>,
 }
 
 /// A band between two curves ([`Kernel::ruled_bands`], mitcad#4290): the

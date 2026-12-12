@@ -1,0 +1,396 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: a rounding or bevel ending at a vertex where faces
+close round it in separate fans, touching only there, ends as at a vertex
+of its own fan's three edges (mitcad#4439, GitHub mitcad/Mitcad#1530).
+
+A block 100 x 60 x 20, the triangle from its centre to one short side cut
+out from the top down to mid-height, the mirrored triangle on the other
+side cut out from the bottom up to mid-height. The cut-outs meet only at
+the vertex V at the centre, where six faces and six sharp edges meet; each
+cut-out's two walls and floor (or ceiling) close round V on their own, a
+fan of three faces and three sharp edges, apart from the other's. Each
+cut-out's vertical corner edge ends at V. Its rounding alone ended at a
+vertex of six edges (PerformExtremity gave the end no state of a corner of
+three edges, PerformFilletOnVertex counted six sharp edges and called
+PerformIntersectionAtEnd), and that corner took the faces to cross between
+the rounding's two contacts from all six faces at V (nbface = nface - 2,
+four) where only the cut-out's floor lies between them: the build ended in
+a segmentation fault. Both corner edges rounded met at V as two stripes of
+a vertex of six edges (PerformMoreThreeCorner), which failed ("an edge met
+twice"); the bevels likewise.
+
+- ChFi3d_SharpEdgesOfOwnFan: the faces about a vertex reached from an
+  edge's two faces across the edges at the vertex (its fan) and that fan's
+  sharp edges (not a seam, not between faces tangent there), counted where
+  the fan does not hold every face at the vertex (each edge at it with two
+  faces, none closed). ChFi3d_StripesByFan: the stripes at a vertex grouped
+  by fan, where every one ends in such a fan of three sharp edges.
+- PerformExtremity: a spine's end at a vertex of other than three edges,
+  its edge in such a fan of three, takes the state of those three edges
+  (ChFi3d_EdgeState), and is not made a break point for the faces of the
+  other fans.
+- ExtentAnalyse and PerformFilletOnVertex: the stripes of each fan are
+  extended and get their corner as at a vertex of that fan's three edges
+  alone (one, two or three stripes), fan after fan; the other fans' edges
+  are not counted.
+- ChFiDS_StripeMap::ChangeFromIndex: the stripes at a vertex, to change
+  (the stripes of one fan at a time).
+
+Vertices whose faces close round them in one fan, and fans of other than
+three sharp edges, are as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4439.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index ffec804c..8d96757d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -219,6 +219,31 @@ void ChFi3d_Builder::ExtentAnalyse()
+     const TopoDS_Vertex& Vtx = myVDataMap.FindKey(iv);
+     // nbedges = ChFi3d_NumberOfEdges(Vtx, myVEMap);
+     nbedges = ChFi3d_NumberOfSharpEdges(Vtx, myVEMap, myEFMap);
++    // (Stripes in fans of three sharp edges, the vertex's faces in fans
++    // touching only there: each fan's stripes as at a vertex of its three
++    // edges alone, mitcad#4439.)
++    NCollection_Sequence<NCollection_List<occ::handle<ChFiDS_Stripe>>> aFanGroups;
++    if (ChFi3d_StripesByFan(Vtx, myVDataMap(iv), myVEMap, myEFMap, aFanGroups))
++    {
++      for (const NCollection_List<occ::handle<ChFiDS_Stripe>>& aGroup : aFanGroups)
++      {
++        switch (aGroup.Extent())
++        {
++          case 1:
++            ExtentOneCorner(Vtx, aGroup.First());
++            break;
++          case 2:
++            ExtentTwoCorner(Vtx, aGroup);
++            break;
++          case 3:
++            ExtentThreeCorner(Vtx, aGroup);
++            break;
++          default:
++            break;
++        }
++      }
++      continue;
++    }
+     switch (nbs)
+     {
+       case 1:
+@@ -11936,6 +11961,37 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+   occ::handle<ChFiDS_Spine>                              sp;
+   const TopoDS_Vertex&                                   Vtx = myVDataMap.FindKey(Index);
+ 
++  // Stripes ending at a vertex where fans of faces touch, each fan of three
++  // sharp edges (two cut-outs meeting at one point, the edges of both
++  // rounded): the corner of each fan's stripes is made in turn, as at a
++  // vertex of its three edges alone (mitcad#4439).
++  NCollection_Sequence<NCollection_List<occ::handle<ChFiDS_Stripe>>> aFanGroups;
++  // (The sharp edges counted for the corner: those of the stripes' fan.)
++  bool anOwnFan = false;
++  if (ChFi3d_StripesByFan(Vtx, myVDataMap(Index), myVEMap, myEFMap, aFanGroups))
++  {
++    anOwnFan = true;
++    if (aFanGroups.Length() > 1)
++    {
++      const NCollection_List<occ::handle<ChFiDS_Stripe>> aStripes = myVDataMap(Index);
++      for (const NCollection_List<occ::handle<ChFiDS_Stripe>>& aGroup : aFanGroups)
++      {
++        myVDataMap.ChangeFromIndex(Index) = aGroup;
++        try
++        {
++          PerformFilletOnVertex(Index);
++        }
++        catch (const Standard_Failure&)
++        {
++          myVDataMap.ChangeFromIndex(Index) = aStripes;
++          throw;
++        }
++      }
++      myVDataMap.ChangeFromIndex(Index) = aStripes;
++      return;
++    }
++  }
++
+   occ::handle<ChFiDS_SurfData> Fd;
+   int                          i;
+   bool                         nondegenere      = true;
+@@ -12064,6 +12120,12 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+     }
+     nba=nba/2;*/
+   int nba = ChFi3d_NumberOfSharpEdges(Vtx, myVEMap, myEFMap);
++  // (The stripes all in one fan of three sharp edges, the vertex's faces in
++  // fans touching only there: a vertex of three edges for them, mitcad#4439.)
++  if (anOwnFan)
++  {
++    nba = 3;
++  }
+   myCornerBlends = i;
+   myCornerEdges  = nba;
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 672e38d8..eeb7fcd1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -9475,6 +9475,151 @@ int ChFi3d_NumberOfSharpEdges(const TopoDS_Vertex& Vtx,
+   return nba;
+ }
+ 
++//=======================================================================
++// function : SharpEdgesOfOwnFan
++// purpose  : Two cut-outs of a block, one from the top and one from the
++//            bottom, meeting at one vertex only: their faces close round
++//            the vertex in two fans (each cut-out's walls and floor), and
++//            the vertex counts six sharp edges though each fan has three
++//            (mitcad#4439).
++//=======================================================================
++int ChFi3d_SharpEdgesOfOwnFan(const TopoDS_Vertex&            Vtx,
++                              const TopoDS_Edge&              E,
++                              const ChFiDS_Map&               VEMap,
++                              const ChFiDS_Map&               EFMap,
++                              NCollection_List<TopoDS_Shape>& Edges)
++{
++  Edges.Clear();
++  if (Vtx.IsNull() || E.IsNull() || !VEMap.Contains(Vtx) || !EFMap.Contains(E))
++  {
++    return 0;
++  }
++  // The edges at the vertex, each with two faces (else no fan is told).
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anEdges, anAll;
++  for (const TopoDS_Shape& anE : VEMap.FindFromKey(Vtx))
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(anE);
++    if (BRep_Tool::Degenerated(anEdge))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(anEdge, aV1, aV2);
++    if (!EFMap.Contains(anEdge) || EFMap.FindFromKey(anEdge).Extent() != 2 || aV1.IsSame(aV2))
++    {
++      return 0;
++    }
++    anEdges.Add(anEdge);
++    for (const TopoDS_Shape& aF : EFMap.FindFromKey(anEdge))
++    {
++      anAll.Add(aF);
++    }
++  }
++  if (!anEdges.Contains(E))
++  {
++    return 0;
++  }
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFan;
++  for (const TopoDS_Shape& aF : EFMap.FindFromKey(E))
++  {
++    aFan.Add(aF);
++  }
++  for (int i = 1; i <= aFan.Extent(); i++)
++  {
++    for (int j = 1; j <= anEdges.Extent(); j++)
++    {
++      const NCollection_List<TopoDS_Shape>& aFaces = EFMap.FindFromKey(anEdges(j));
++      if (aFaces.First().IsSame(aFan(i)) || aFaces.Last().IsSame(aFan(i)))
++      {
++        aFan.Add(aFaces.First());
++        aFan.Add(aFaces.Last());
++      }
++    }
++  }
++  if (aFan.Extent() >= anAll.Extent())
++  {
++    return 0;
++  }
++  Edges.Append(E);
++  for (int j = 1; j <= anEdges.Extent(); j++)
++  {
++    const TopoDS_Edge&                    anEdge = TopoDS::Edge(anEdges(j));
++    const NCollection_List<TopoDS_Shape>& aFaces = EFMap.FindFromKey(anEdge);
++    if (anEdge.IsSame(E) || !aFan.Contains(aFaces.First()))
++    {
++      continue;
++    }
++    const TopoDS_Face& aF1 = TopoDS::Face(aFaces.First());
++    const TopoDS_Face& aF2 = TopoDS::Face(aFaces.Last());
++    // (A seam, the same face on both sides, is no sharp edge.)
++    if (!aF1.IsSame(aF2) && !ChFi3d::IsTangentFaces(anEdge, aF1, aF2, GeomAbs_G2))
++    {
++      Edges.Append(anEdge);
++    }
++  }
++  return Edges.Extent();
++}
++
++//=================================================================================================
++
++bool ChFi3d_StripesByFan(const TopoDS_Vertex&                                              Vtx,
++                         const NCollection_List<occ::handle<ChFiDS_Stripe>>&               Stripes,
++                         const ChFiDS_Map&                                                 VEMap,
++                         const ChFiDS_Map&                                                 EFMap,
++                         NCollection_Sequence<NCollection_List<occ::handle<ChFiDS_Stripe>>>& Groups)
++{
++  Groups.Clear();
++  // The sharp edges of each group's fan.
++  NCollection_Sequence<NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>> aFans;
++  for (const occ::handle<ChFiDS_Stripe>& aStripe : Stripes)
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = aStripe.IsNull() ? occ::handle<ChFiDS_Spine>() : aStripe->Spine();
++    if (aSp.IsNull() || aSp->IsPeriodic() || aSp->FirstVertex().IsSame(aSp->LastVertex()))
++    {
++      Groups.Clear();
++      return false;
++    }
++    const bool aFirst = aSp->FirstVertex().IsSame(Vtx);
++    if (!aFirst && !aSp->LastVertex().IsSame(Vtx))
++    {
++      Groups.Clear();
++      return false;
++    }
++    const TopoDS_Edge& anEnd = aSp->Edges(aFirst ? 1 : aSp->NbEdges());
++    int                aGroup = 0;
++    for (int g = 1; g <= aFans.Length() && aGroup == 0; g++)
++    {
++      if (aFans(g).Contains(anEnd))
++      {
++        aGroup = g;
++      }
++    }
++    if (aGroup == 0)
++    {
++      NCollection_List<TopoDS_Shape> aFanEdges;
++      if (ChFi3d_SharpEdgesOfOwnFan(Vtx, anEnd, VEMap, EFMap, aFanEdges) != 3)
++      {
++        Groups.Clear();
++        return false;
++      }
++      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFan;
++      for (const TopoDS_Shape& anEdge : aFanEdges)
++      {
++        aFan.Add(anEdge);
++      }
++      aFans.Append(aFan);
++      Groups.Append(NCollection_List<occ::handle<ChFiDS_Stripe>>());
++      aGroup = aFans.Length();
++    }
++    Groups.ChangeValue(aGroup).Append(aStripe);
++  }
++  if (Groups.IsEmpty())
++  {
++    return false;
++  }
++  return true;
++}
++
+ //=====================================================
+ // function cherche_vertex
+ // finds common vertex between two edges
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 99239f07..e80e94a3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -31,6 +31,8 @@
+ #include <NCollection_Sequence.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <ChFiDS_Map.hxx>
++#include <NCollection_IndexedMap.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <TopAbs_Orientation.hxx>
+@@ -650,6 +652,27 @@ int ChFi3d_NumberOfSharpEdges(const TopoDS_Vertex& Vtx,
+                               const ChFiDS_Map&    VEMap,
+                               const ChFiDS_Map&    EFmap);
+ 
++//! The sharp edges at Vtx of the fan of faces about Vtx that holds the edge
++//! E (the faces reached from E's faces across the edges at Vtx). Returns
++//! the number of those edges where that fan does not hold every face at
++//! Vtx (fans touching only at the vertex: a pinch, two cut-outs meeting at
++//! one point), 0 otherwise; Edges then lists them, E first.
++int ChFi3d_SharpEdgesOfOwnFan(const TopoDS_Vertex&            Vtx,
++                              const TopoDS_Edge&              E,
++                              const ChFiDS_Map&               VEMap,
++                              const ChFiDS_Map&               EFMap,
++                              NCollection_List<TopoDS_Shape>& Edges);
++
++//! Whether every stripe at Vtx ends in a fan of faces of three sharp edges
++//! that does not hold every face at Vtx (ChFi3d_SharpEdgesOfOwnFan); Groups
++//! then holds the stripes of each such fan. The stripes of a fan end there
++//! as at a vertex of those three edges alone, apart from the other fans'.
++bool ChFi3d_StripesByFan(const TopoDS_Vertex&                                                Vtx,
++                         const NCollection_List<occ::handle<ChFiDS_Stripe>>&                 Stripes,
++                         const ChFiDS_Map&                                                   VEMap,
++                         const ChFiDS_Map&                                                   EFMap,
++                         NCollection_Sequence<NCollection_List<occ::handle<ChFiDS_Stripe>>>& Groups);
++
+ void ChFi3d_cherche_vertex(const TopoDS_Edge& E1,
+                            const TopoDS_Edge& E2,
+                            TopoDS_Vertex&     vertex,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index ca677720..22bf89d6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1117,6 +1117,18 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+       if (EdgesOfV.Extent() != 3)
+       {
+         sommetpourri = true;
++        // (At a vertex where fans of faces touch, the spine's edge in a fan
++        // of three sharp edges of its own: those three, mitcad#4439.)
++        NCollection_List<TopoDS_Shape> aFanEdges;
++        if (ChFi3d_SharpEdgesOfOwnFan(V, E[0], myVEMap, myEFMap, aFanEdges) == 3)
++        {
++          int k = 0;
++          for (const TopoDS_Shape& anEdge : aFanEdges)
++          {
++            E[k++] = TopoDS::Edge(anEdge);
++          }
++          sommetpourri = false;
++        }
+       }
+ 
+       if (!sommetpourri && aLocNbG1Connections < 4)
+@@ -1156,7 +1168,13 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+       }
+     }
+     nbf -= NbG1Connections;
+-    if (nbf > 3)
++    // (Not where the spine's edge lies in a fan of three sharp edges of its
++    // own, the vertex's faces in fans touching only there, mitcad#4439.)
++    const auto anInOwnFan = [&](const TopoDS_Vertex& theV, const TopoDS_Edge& theE) {
++      NCollection_List<TopoDS_Shape> aFanEdges;
++      return ChFi3d_SharpEdgesOfOwnFan(theV, theE, myVEMap, myEFMap, aFanEdges) == 3;
++    };
++    if (nbf > 3 && !anInOwnFan(Spine->FirstVertex(), Spine->Edges(1)))
+     {
+       Spine->SetFirstStatus(ChFiDS_BreakPoint);
+     }
+@@ -1179,7 +1197,7 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+       }
+     }
+     nbf -= NbG1Connections;
+-    if (nbf > 3)
++    if (nbf > 3 && !anInOwnFan(Spine->LastVertex(), Spine->Edges(Spine->NbEdges())))
+     {
+       Spine->SetLastStatus(ChFiDS_BreakPoint);
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_StripeMap.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_StripeMap.hxx
+index 763e6178..b82ff1f3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_StripeMap.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_StripeMap.hxx
+@@ -58,6 +58,12 @@ public:
+     return FindFromIndex(I);
+   }
+ 
++  //! The stripes at the I-th vertex, to change (mitcad#4439).
++  NCollection_List<occ::handle<ChFiDS_Stripe>>& ChangeFromIndex(const int I)
++  {
++    return mymap.ChangeFromIndex(I);
++  }
++
+   const TopoDS_Vertex& FindKey(const int I) const;
+ 
+   Standard_EXPORT void Clear();

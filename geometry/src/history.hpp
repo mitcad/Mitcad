@@ -95,7 +95,9 @@ public:
              const std::function<TopoDS_Shape(const TopoDS_Shape&)>& stand_in, int source = -1);
   // The same with the history of an algorithm that is not a MakeShape
   // (BRepTools_History has a constructor for any algorithm with Modified,
-  // Generated and IsDeleted). Faces listed in `except` are not carried.
+  // Generated and IsDeleted). Faces listed in `except` are not carried. A
+  // face the history marks removed but still gives a modified image in the
+  // result (a merged history's) passes its names to that image.
   void carry(const BRepTools_History& history, const Shape& input,
              const std::vector<int>& except = {});
   void generated(const BRepTools_History& history, const TopoDS_Shape& source,

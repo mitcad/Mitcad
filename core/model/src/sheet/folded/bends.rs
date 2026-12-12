@@ -1454,6 +1454,68 @@ fn beside_ends(
     )
 }
 
+/// Whether a bend relief cut from `back` (port frame coordinates: `u`
+/// across the boundary, `back` its least `u`) out past the material over
+/// the axial interval `along` reaches into the seam of a bend with the
+/// boundary's panel (mitcad#4415): beside an end of the boundary, past a
+/// neighbouring flange's Tear slit, the neighbour's bend starts there and
+/// the relief would cut its seam. A seam that only touches the relief's
+/// outline does not count.
+fn relief_meets_seam(
+    state: &SheetState,
+    boundary: &BoundaryRef,
+    frame: &PortFrame,
+    back: f64,
+    along: [f64; 2],
+) -> bool {
+    let domain = SheetDomainRef::Panel(boundary.panel);
+    let min = [back + TOLERANCE, along[0].min(along[1]) + TOLERANCE];
+    let max = [f64::MAX, along[0].max(along[1]) - TOLERANCE];
+    if max[1] <= min[1] {
+        return false;
+    }
+    state.joins.iter().any(|port| {
+        [(&port.first, &port.second), (&port.second, &port.first)]
+            .into_iter()
+            .any(|(here, there)| {
+                here.boundary.domain == domain
+                    && matches!(there.boundary.domain, SheetDomainRef::Bend(_))
+                    && port_ends(state, here).is_some_and(|(a, b)| {
+                        segment_meets_box(
+                            frame.to_operation.point(a),
+                            frame.to_operation.point(b),
+                            min,
+                            max,
+                        )
+                    })
+            })
+    })
+}
+
+/// Whether the segment `a`–`b` has a point strictly inside the box `min`
+/// to `max` (clipped along its parameter, Liang and Barsky).
+fn segment_meets_box(a: [f64; 2], b: [f64; 2], min: [f64; 2], max: [f64; 2]) -> bool {
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for k in 0..2 {
+        let d = b[k] - a[k];
+        for (p, q) in [(-d, a[k] - min[k]), (d, max[k] - a[k])] {
+            if p == 0.0 {
+                if q <= 0.0 {
+                    return false;
+                }
+            } else {
+                let r = q / p;
+                if p < 0.0 {
+                    t0 = t0.max(r);
+                } else {
+                    t1 = t1.min(r);
+                }
+            }
+        }
+    }
+    t0 < t1
+}
+
 /// [`outline_overreach`] from the ends of the boundary's straight run
 /// ([`collinear_run`]) where `run` is set (mitcad#2117).
 pub(super) fn outline_overreach_run(
@@ -1684,10 +1746,12 @@ fn flange_built<K: Kernel>(
     let (lo, hi) = match &profile {
         Some(wall) => (wall.start, wall.end),
         // Ends where the panel goes on along the bend line take the bend
-        // relief inside the span (mitcad#2117).
+        // relief inside the span (mitcad#2117): set in by the relief's
+        // width, a Tear's too, whose slit is then cut at the flange's end
+        // and leaves the material up to the corner flat (mitcad#4446).
         None if d.relieve_ends && d.offsets.is_none() && d.width.is_none() => {
             let (lo, hi) = flange_span(d, frame.width)?;
-            let w = d.relief.as_ref().unwrap_or(&rules.bend_relief).cut_width();
+            let w = d.relief.as_ref().unwrap_or(&rules.bend_relief).end_set_in();
             let (at_start, at_end) = concave_ends(&state, &d.boundary, &frame, d.run)?;
             let span = (if at_start { w } else { lo }, if at_end { w } else { hi });
             if span.0 + span.1 >= frame.width - TOLERANCE {
@@ -1753,6 +1817,40 @@ fn flange_built<K: Kernel>(
             relief,
         )
     };
+    // A relief beside an end that would reach into the seam of a bend
+    // beside it (a neighbouring flange's bend past its Tear slit,
+    // mitcad#4415) is cut inside the span, as a concave corner's is
+    // (mitcad#2117): the bend ends the relief's width before the end, and
+    // the neighbour's bend stays whole.
+    let w = relief.cut_width();
+    let back = tangent - relief.cut_depth();
+    let inward = (
+        beside.0 && relief_meets_seam(&state, &d.boundary, &frame, back, [-w, 0.0]),
+        beside.1
+            && relief_meets_seam(
+                &state,
+                &d.boundary,
+                &frame,
+                back,
+                [frame.width, frame.width + w],
+            ),
+    );
+    let (start, end) = (
+        if inward.0 { w } else { start },
+        if inward.1 { w } else { end },
+    );
+    if (inward.0 || inward.1) && start + end >= frame.width - TOLERANCE {
+        return Err(format!(
+            "the bend reliefs at the ends of a {:.4} mm boundary leave no flange",
+            frame.width
+        ));
+    }
+    let whole = (whole.0 && !inward.0, whole.1 && !inward.1);
+    let reach = (
+        if inward.0 { 0.0 } else { reach.0 },
+        if inward.1 { 0.0 } else { reach.1 },
+    );
+    let beside = (beside.0 && !inward.0, beside.1 && !inward.1);
     // Where the overhangs start along the wall: cut back by the relief
     // depth, or by the width's own `root` (mitcad#242).
     let root = match &d.width {
@@ -1772,6 +1870,40 @@ fn flange_built<K: Kernel>(
         (start, start > TOLERANCE || beside.0),
         (end, end > TOLERANCE || beside.1),
     );
+    // A relief at an end that reaches into the seam of a bend beside the
+    // flange's edge (an offset end closer to a neighbouring flange's bend
+    // than its relief is wide, mitcad#4415) would cut that bend's seam:
+    // refused in words. (Where the trim itself crosses a bend's seam, the
+    // cut goes on through that bend, mitcad#211.)
+    if crossed_bends(
+        &state,
+        d.boundary.panel,
+        frame.to_operation,
+        [tangent, start - reach.0],
+        [f64::MAX, frame.width - end + reach.1],
+    )
+    .is_empty()
+    {
+        if relief_ends.0.1
+            && relief_meets_seam(&state, &d.boundary, &frame, back, [start - w, start])
+        {
+            return Err(
+                "the flange's bend relief at its start reaches into the bend beside its \
+                        edge: a larger offset at that end, or a narrower relief, leaves the bend \
+                        beside it whole"
+                    .into(),
+            );
+        }
+        let upper = [frame.width - end, frame.width - end + w];
+        if relief_ends.1.1 && relief_meets_seam(&state, &d.boundary, &frame, back, upper) {
+            return Err(
+                "the flange's bend relief at its end reaches into the bend beside its \
+                        edge: a larger offset at that end, or a narrower relief, leaves the bend \
+                        beside it whole"
+                    .into(),
+            );
+        }
+    }
     // (At the edge the trim removes nothing: the boundary is the port.)
     let tangent_piece = cut_back(
         ctx,
@@ -5024,5 +5156,33 @@ mod tests {
             concave_ends(&state, &reference(4), &frame, false).unwrap(),
             (false, false)
         );
+    }
+
+    /// A seam reaches into a relief's box only through its inside
+    /// (mitcad#4415): a neighbour's bend seam starting 1e-5 past a
+    /// flange's end (a Tear's slit between them) crosses a 1 mm relief
+    /// beside that end; one along the box's side, or ending on it, does not.
+    #[test]
+    fn a_seam_meets_a_relief_box_only_through_its_inside() {
+        let (min, max) = (
+            [-4.0 + TOLERANCE, 34.99999 + TOLERANCE],
+            [f64::MAX, 35.99999 - TOLERANCE],
+        );
+        // The neighbour's seam, 0.7 mm into the material, from 35 on.
+        assert!(segment_meets_box([-0.7, 35.0], [-0.7, 100.0], min, max));
+        assert!(segment_meets_box([-0.7, 100.0], [-0.7, 35.0], min, max));
+        // Behind the relief's back, or wholly past its far side.
+        assert!(!segment_meets_box([-5.0, 35.0], [-5.0, 100.0], min, max));
+        assert!(!segment_meets_box([-0.7, 36.0], [-0.7, 100.0], min, max));
+        // Ending on the relief's near side, or along it.
+        assert!(!segment_meets_box([-0.7, 0.0], [-0.7, 34.99999], min, max));
+        assert!(!segment_meets_box(
+            [-3.0, 34.99999],
+            [0.0, 34.99999],
+            min,
+            max
+        ));
+        // Across the box.
+        assert!(segment_meets_box([-6.0, 35.5], [2.0, 35.5], min, max));
     }
 }

@@ -165,7 +165,7 @@ impl<K: Kernel> Document<K> {
         let ToolKind::Router { bit } = &tool.shape else {
             return Err(OTHER_BIT.to_owned());
         };
-        if !run.bit.same_cutter(bit) {
+        if !run.bit.can_machine_with(bit) {
             return Err(OTHER_BIT.to_owned());
         }
         let input = CamInput::Body {
@@ -238,7 +238,9 @@ impl<K: Kernel> Document<K> {
             .tools
             .tools
             .iter()
-            .filter(|t| matches!(&t.shape, ToolKind::Router { bit } if run.bit.same_cutter(bit)))
+            .filter(
+                |t| matches!(&t.shape, ToolKind::Router { bit } if run.bit.can_machine_with(bit)),
+            )
             .collect();
         same.iter()
             .find(|t| t.flute_length >= run.depth - 1e-9)

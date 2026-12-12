@@ -1068,6 +1068,85 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
     }))
 }
 
+/// The Build parts of `role` made for `system` in the fetched libraries
+/// at their newest versions (`LinkResolver::build_parts`, mitcad#4374:
+/// Mount Component's slot nut), as `library_build_candidates` picks them
+/// for a picker: best first, then by name; each with its design's rows.
+/// Read from the clones the pickers read, never fetched; a part made for
+/// no system is left out when a system is asked for.
+pub(crate) fn build_parts(
+    cache: &LibraryCache,
+    role: &str,
+    system: Option<&mitcad_model::build::System>,
+) -> Result<Vec<mitcad_model::library::LibraryBuildPart>, String> {
+    let wanted = system.map(|s| System {
+        kind: s.kind.trim().to_ascii_uppercase(),
+        slot: s.slot,
+        grid: s.grid,
+    });
+    let picker = Picker {
+        role: Some(role),
+        system: wanted.clone(),
+        kind: None,
+        size: None,
+        mount: None,
+    };
+    let mut fits: Vec<(u32, String, mitcad_model::library::LibraryBuildPart)> = Vec::new();
+    for repo in cache.clones_read(&[]).read {
+        let Ok(Some(head)) = repo.head() else {
+            continue;
+        };
+        if repo.kind(head) != RepoKind::Library {
+            continue;
+        }
+        let Ok(Some(version)) = repo.newest() else {
+            continue;
+        };
+        let Ok(commit) = repo.resolve(&version.rev) else {
+            continue;
+        };
+        let Ok(manifest) = repo.manifest(commit) else {
+            continue;
+        };
+        let url = repo.url().unwrap_or_default();
+        for c in &manifest.components {
+            let Fit::Fits(score) = build::fit_picker(c, &picker) else {
+                continue;
+            };
+            if wanted.is_some()
+                && build::BuildPart::of(c).is_none_or(|part| part.systems().is_empty())
+            {
+                continue;
+            }
+            let rows = component_state(&repo, commit, &c.path)
+                .map(|state| {
+                    state
+                        .configurations
+                        .rows
+                        .iter()
+                        .map(|row| row.name.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            fits.push((
+                score,
+                c.name.to_lowercase(),
+                mitcad_model::library::LibraryBuildPart {
+                    library: manifest.id.clone(),
+                    url: url.clone(),
+                    rev: commit.to_string(),
+                    component: c.id.clone(),
+                    name: c.name.clone(),
+                    build: c.build.clone(),
+                    rows,
+                },
+            ));
+        }
+    }
+    fits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Ok(fits.into_iter().map(|(_, _, part)| part).collect())
+}
+
 /// `library_preview`: a component's preview image (PNG, base64), or null;
 /// with `config`, that row's own when it has one (mitcad#484).
 fn preview(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {

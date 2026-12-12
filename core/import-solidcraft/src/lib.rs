@@ -71,6 +71,8 @@ mod sketch_offsets_tests;
 mod appearances;
 #[cfg(test)]
 mod appearances_tests;
+// Profiles by curves whose loop no longer bounds one exactly (mitcad#4447).
+mod curve_loops;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;

@@ -49,10 +49,11 @@ fn command_description(server: &str) -> String {
 }
 
 /// The headless server's own line of `model_command`'s description.
-const COMMAND_HEADLESS: &str = "Headless: import_print_profile and import_slicer_presets read only workspace sources into the design (into omitted or design; no project); inherited JSON needs a confined slicer folder. Other file imports and external links are refused.";
+const COMMAND_HEADLESS: &str = "Headless: import_print_profile and import_slicer_presets read only workspace sources into the design (into omitted or design; no project); inherited JSON needs a confined slicer folder. A mesh or CAD file comes in with model_import; other file imports and external links are refused.";
 
 /// The live server's own line of `model_command`'s description.
-const COMMAND_LIVE: &str = "Live: one undo step labeled (agent) in the undo text, which the user undoes with Ctrl+Z. While a sketch is open, sketch.* commands on it, edit_feature of it, undo and redo go through the sketch session; others wait until the sketch or command panel is finished. Editing is refused when the document is read-only; file, remote and internal commands are refused; undo and redo run alone.";
+/// Print imports read from the folders for designs (mitcad#4404).
+const COMMAND_LIVE: &str = "Live: one undo step labeled (agent) in the undo text; the user undoes with Ctrl+Z. With a sketch open, sketch.* commands on it, edit_feature of it, undo and redo go through the sketch session; others wait until the sketch or command panel is finished. Editing is refused when the document is read-only; file (but print imports from folders for designs), remote and internal ones are refused; undo and redo run alone.";
 
 /// How the application's command ids are found (mitcad#1269), in
 /// `ui_command`'s description (mitcad#1506).
@@ -144,7 +145,7 @@ pub(crate) fn tools() -> Vec<Value> {
                  {EXPORT_DXF}\n\
                  Drawings: {EXPORT_DRAWING} (sheet, orientation, scale, projection, views, section, hidden_lines, ...; model_reference {{\"section\": \"Drawings\"}}).\n\
                  {EXPORT_3MF}\n\
-                 USDZ: animation writes a mechanism's motion as time-sampled placements (poses per occurrence or body, or a motion study; model_reference {{\"section\": \"Animated USDZ\"}}).\n\
+                 USDZ: animation writes a mechanism's motion as time-sampled placements (poses per occurrence or body, a motion study or an explode view; model_reference {{\"section\": \"Animated USDZ\"}}).\n\
                  URDF: a ROS 2 package folder beside path (links, joints, an STL per body; package, effort, velocity; model_reference {{\"section\": \"URDF\"}}).\n\
                  {EXPORT_RESULT}"
             ),
@@ -202,6 +203,15 @@ pub(crate) fn tools() -> Vec<Value> {
             false,
             false,
         ),
+        // A mesh or CAD file read into the design (mitcad#4405).
+        tool(
+            "model_import",
+            IMPORT,
+            import_properties(&document),
+            &["document"],
+            false,
+            false,
+        ),
         {
             // The headless server draws pictures (mitcad#1486).
             let mut reference = reference_tool();
@@ -217,6 +227,26 @@ pub(crate) fn tools() -> Vec<Value> {
 
 // model_insert_board's description (mitcad#2648), both servers'.
 const INSERT_BOARD: &str = "Insert a printed circuit board from its .kicad_pcb file into the document, linked: the board's outline extruded by its thickness with the holes chosen, and each footprint of its parts list a read-only component where the file places it (on the bottom turned over), made of its 3D model's STEP file when that is in an allowed folder, else a 1 mm stand-in of its courtyard, fabrication or silkscreen outline or pads unless stand_ins is false (the answer's messages say which and why); with bom_excluded the footprints left out of the parts list come in too when their models can be read, not counted. Its reference, value and part number are the component's properties (sets Board and Identity). One undo step. update_link reads the file again keeping the placement and the options; set_board_options (model_command) changes the options. model_reference {\"section\": \"Circuit boards from .kicad_pcb files\"}. Answer: document, path and result (component, occurrence, name, bodies, components with name, component and occurrence, boxes, holes, options, messages).";
+
+// model_import's description (mitcad#4405), both servers'; each adds where
+// a path may be.
+const IMPORT: &str = "Import a mesh or CAD file into the document, as File > Import does (the model's import_file): for example a user's STL of an existing part, to design a mating part around it. One base feature with a body per STEP part or solid, IGES solid or OBJ object, one mesh body for an STL file; glTF and 3MF files as their meshes; a STEP assembly as components. Give the file by path, or its bytes in data (base64, at most 4 MiB of file; a larger file by path) with filename, whose extension says the format (.step, .stp, .iges, .igs, .brep, .brp, .stl, .obj, .glb, .gltf, .3mf, .serp). name, unit_mm and wrap as import_file takes them. One undo step; undo takes the import out. Result: import_file's (uid, name, bodies with uid, name and kind; component when wrapped). Designs with their history (.f3d, .ipt and the like) are not read here.";
+
+/// model_import's input (mitcad#4405): the file by path, or its bytes
+/// inline with its name, and import_file's own fields.
+fn import_properties(document: &Value) -> Value {
+    // The base64 of IMPORT_DATA_BYTES with room for line breaks.
+    let data_chars = 6 * 1024 * 1024;
+    json!({
+        "document": document,
+        "path": {"type": "string", "minLength": 1, "maxLength": PATH_CHARS, "description": "The file within the configured workspace; instead of data. '..' is refused"},
+        "data": {"type": "string", "minLength": 1, "maxLength": data_chars, "description": "Instead of path: the file's bytes in base64, at most 4 MiB of file (a larger file by path); needs filename"},
+        "filename": {"type": "string", "minLength": 1, "maxLength": 255, "description": "With data: the file's name with its extension, which says its format, for example part.stl; the base feature's source and the undo step name it"},
+        "name": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "The base feature's name; the file's name by default"},
+        "unit_mm": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "STL and OBJ: millimeters per file unit (25.4 for a file in inches)"},
+        "wrap": {"type": "boolean", "description": "true: into a new component named after the file, placed in the active component; false: straight into the active component. Left out: true for STEP, IGES and BRep into a design with content, else false"}
+    })
+}
 
 // model_export's description in labelled lines (mitcad#1897), the lines
 // both servers share.
@@ -410,7 +440,7 @@ fn animation_schema() -> Value {
     });
     json!({
         "type": "object",
-        "description": "USDZ: a mechanism's motion as time-sampled placements of the occurrences and bodies; the meshes and materials are written once and the design does not change. Either tracks (poses given, one per frame) or study (a saved motion study's placements). model_reference {\"section\": \"Animated USDZ\"}",
+        "description": "USDZ: a mechanism's motion as time-sampled placements of the occurrences and bodies; the meshes and materials are written once and the design does not change. One of tracks (poses given, one per frame), study (a saved motion study's placements) or explode (an explode view's steps played); space is for tracks. model_reference {\"section\": \"Animated USDZ\"}",
         "properties": {
             "fps": {"type": "number", "minimum": 0, "description": "Frames per second (> 0): the file's timeCodesPerSecond"},
             "start": {"type": "number", "description": "The first frame's time code (default 0); the others follow one apart"},
@@ -433,9 +463,11 @@ fn animation_schema() -> Value {
                 "description": "Poses given: each an occurrence or a body and its transforms"
             },
             "study": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A saved motion study's name: its keyed joints solved at each frame's step, as play_study solves them"},
-            "from": {"type": "number", "description": "study: the first frame's step (default 0)"},
-            "to": {"type": "number", "description": "study: the last frame's step (default the study's steps)"},
-            "frames": {"type": "integer", "minimum": 1, "maximum": 100000, "description": "study: the number of frames from from to to (default one per step)"}
+            // An explode view played (mitcad#2113, mitcad#2328; MCP: mitcad#4338).
+            "explode": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "An explode view's name, of the design or of any assembly component: its steps played as the export command plays them, each placement of the view's component moving (model_reference {\"section\": \"Exploded views (mitcad#2113)\"})"},
+            "from": {"type": "number", "description": "study: the first frame's step (default 0); explode: the first frame's time in seconds (default 0, assembled)"},
+            "to": {"type": "number", "description": "study: the last frame's step (default the study's steps); explode: the last frame's time in seconds (default the view's end, exploded)"},
+            "frames": {"type": "integer", "minimum": 1, "maximum": 100000, "description": "study or explode: the number of frames from from to to, both ends included (default: study one per step, explode fps per second)"}
         },
         "required": ["fps"],
         "additionalProperties": false
@@ -472,6 +504,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
                         | "model_command"
                         | "model_export"
                         | "model_insert_board"
+                        | "model_import"
                         | "model_reference"
                         | "model_render"
                 )
@@ -482,7 +515,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
         match tool["name"].as_str() {
             Some("document_list") => {
                 tool["description"] = json!(
-                    "List every open document (its handle, path, name, active flag and state) and the folders the user allows agents to save to and open from (folders; empty: none allowed). Handles become invalid when their document is closed or replaced. File imports other than model_insert_board (a circuit board) and closing are not available through this connection. Disconnecting leaves the application's document open, including unsaved changes."
+                    "List every open document (its handle, path, name, active flag and state) and the folders the user allows agents to save to and open from (folders; empty: none allowed). Handles become invalid when their document is closed or replaced. Files are imported with model_import (a mesh or CAD file, from these folders or inline) and model_insert_board (a circuit board); a slicer's print settings with import_print_profile and import_slicer_presets (from these folders, into the design); other file imports and closing are not available through this connection. Disconnecting leaves the application's document open, including unsaved changes."
                 );
             }
             Some("model_reference") => {
@@ -521,6 +554,16 @@ pub(crate) fn live_tools() -> Vec<Value> {
                 ));
                 tool["inputSchema"]["properties"]["path"]["description"] = json!(
                     "The board's .kicad_pcb file in a folder the user allows agents to use (document_list lists them); a relative path is relative to the first allowed folder; '..' is refused"
+                );
+            }
+            // From a folder the user allows agents to use, or inline
+            // (mitcad#4405), as model_insert_board's path.
+            Some("model_import") => {
+                tool["description"] = json!(format!(
+                    "{IMPORT}\nLive: one undo step labeled (agent); refused while a command panel is open, a sketch is edited or the design is busy."
+                ));
+                tool["inputSchema"]["properties"]["path"]["description"] = json!(
+                    "The file in a folder the user allows agents to use (document_list lists them); instead of data. A relative path is relative to the first allowed folder; '..' is refused"
                 );
             }
             // The headless server's fast picture (mitcad#1487).

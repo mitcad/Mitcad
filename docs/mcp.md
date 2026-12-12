@@ -462,7 +462,8 @@ The live catalogue has these tools:
 - `model_query`
 - `model_command`
 - `model_export`
-- `model_insert_board` (a circuit board from its `.kicad_pcb` file in a folder for designs, linked with its components, mitcad#2648; the only file import of this connection)
+- `model_insert_board` (a circuit board from its `.kicad_pcb` file in a folder for designs, linked with its components, mitcad#2648)
+- `model_import` (a mesh or CAD file from a folder for designs, or its bytes sent inline, read in with `import_file`, mitcad#4405; [Mesh and CAD files](#mesh-and-cad-files-model_import)); with `model_insert_board` the only file imports of this connection
 - `model_reference` (the command reference in parts, as in headless
   mode; [Look up the reference](#look-up-the-reference))
 - `model_render` (a picture of the design, as in headless mode;
@@ -569,7 +570,28 @@ same rules: an existing file is replaced only with `overwrite: true`
 (mitcad#1569), and never through a link or outside the folders. It writes
 the formats of the headless `model_export` (3MF, STL, STEP, drawings,
 …), with `bodies` choosing what goes in, for example without a hidden
-helper body. The export does not change the document. It is refused
+helper body.
+
+`model_command` reads a slicer's settings from these folders into the
+open design (mitcad#4404): `import_print_profile` (a 3MF project, a
+preset or bundle, a PrusaSlicer `.ini`) and `import_slicer_presets` (a
+copied slicer data folder with `folder` and the selected `presets`),
+with `into` left out or `design`, as the headless server takes them from
+its workspace ("Tools and results" below). The file, the folder, each
+selected preset and every preset it inherits must lie in a folder for
+designs by the rules above, a link only to a place in them; all of them
+are read before any entry of the call runs, under the same budget as
+headless (4,096 files, 4,096 directory entries, 64 MiB), and the import
+reads nothing else: no installed slicer folder, no print library. `into`
+`user` or `project`, a `project` path, a source outside the folders and
+no folder allowed are refused in words, with nothing read and nothing
+changed. The import is one undo step labelled `(agent)`; the design's
+root chooses the printer and process read (unless `choose: false`), as
+Send to Slicer › Import from Slicer… does, and the open Printers,
+Processes and Materials managers show the new items. `model_export`
+with `format: "3mf"` and a `dialect` (`bambu_studio`) then writes them
+into the slicer project. The folders for designs are the permission:
+there is no preference of its own. The export does not change the document. It is refused
 while a command panel is open, while a dialog is open and when the
 document has failed features. It is also refused while a sketch that
 has later features is edited (mitcad#750): editing it rolls those
@@ -805,7 +827,9 @@ array it names the `entry`, and nothing of the array runs.
 
 Still refused with it on: `slicer_presets` (an installed slicer's own
 folders, mitcad#830), `import_print_profile` and `import_slicer_presets`
-into a library (they read files by path), Send to Slicer (another
+into a library (they read files by path; into the design they read from
+the folders for designs whether the preference is on or off, see
+"Folders for designs", mitcad#4404), Send to Slicer (another
 program's window), every call that reads a file path, and Flex types
 from a library (`flex.set_item` with `library`: not a print library). The
 headless server has no Preferences: it refuses the print libraries in
@@ -891,6 +915,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `model_command` | `document`, `command` (an object or an array). Optional `timeline` (`changed` default, `full`, `none`). | `document`, `applied`, native `result`, `failed_features`, `state`, `changes` (with `full` `timeline` and `bodies` instead). For an array also `ran`, `results`, `stopped_at`. In a sketch, also `sketch`. Refer to the command arrays above and [failed features](#transport-errors-and-limits). |
 | `model_export` | `document`, `path` (a new file in a folder for designs, or an existing one with `overwrite`), `format`. Optional `bodies`, `sketch`, `flat_pattern`, `drawing`, `refinement`, `overwrite` (default false), and the print plates and print bed fields (`plates`, `plate`, `dialect`, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`, `occurrence`, `occurrences`, `whole`), as in headless mode; each file a `file_per_plate` writes is in a folder for designs, new unless `overwrite` is true. | `document`, `path`, `exported`, native export `result`. |
 | `model_insert_board` | `document` (optional), `path` (a `.kicad_pcb` file in a folder for designs), optional `holes`, `copper`, `silkscreen`, `stand_ins`, `bom_excluded`, `name`, as in headless mode; its 3D models are read only from the folders for designs. One undo step labelled (agent). | `document`, `path`, native `result`. |
+| `model_import` | `document` (optional), `path` (a file in a folder for designs), or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename`; optional `name`, `unit_mm`, `wrap`, as in headless mode. One undo step labelled (agent); refused while a sketch or command panel is open or the design is busy ([Mesh and CAD files](#mesh-and-cad-files-model_import)). | `document`, `path` (the file read) or `filename` (inline), native `import_file` `result`. |
 | `model_reference` | As in headless mode: none, or one of `section`, `query`, `command`, `feature`, `search`; optional `offset` and `extended`. | As in headless mode ([Look up the reference](#look-up-the-reference)). The protocol answers it, without the document. |
 | `model_render` | As in headless mode, without `quality` and its fields (fast only); `document` optional; `path` a new `.png` file (`.svg` with `format: "svg"`) in a folder for designs. | As in headless mode ([Preview images](#preview-images-model_render)): the same picture as the headless server's for the same design and arguments. |
 | `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). | `document`, `path`, `saved`, `status`, `state`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
@@ -1640,6 +1665,7 @@ required.
 | `document_save` | `document`, `path`, `overwrite` (default false) | `document`, canonical `path`, saved `state` |
 | `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
 | `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, commands.md "Circuit boards from .kicad_pcb files"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
+| `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
 | `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
 
@@ -1676,7 +1702,9 @@ and print libraries are never searched. The command memory guard also covers
 preparation. A whole call shares limits of 4,096 file reads, 4,096 directory
 entries and 64 MiB of source bytes plus expanded preset snapshots; repeated
 sources in arrays count again. Archives are parsed in memory, without extracting entries. These two file
-commands remain refused in live mode and under `--read-only`.
+commands remain refused under `--read-only`. The live connection takes them
+by the same rules from the folders for designs (mitcad#4404, "Folders for
+designs" above).
 
 `model_export` with `flat_pattern` takes a sheet-metal body and exports
 its Flat Pattern as DXF. With `format` `pdf` or `svg`, or `dxf` with
@@ -1784,7 +1812,68 @@ The server refuses the file IO, remote and internal ones by their class
 (refer to "Live tools" above). These are file imports, external
 component refresh, raw save and export commands, disk cache access and
 remote operations.
-Files are accessed through the dedicated document and export tools.
+Files are accessed through the dedicated document, export and import
+tools: a mesh or CAD file comes in with `model_import`
+([Mesh and CAD files](#mesh-and-cad-files-model_import)), not with
+`import_file` in `model_command`.
+
+### Mesh and CAD files: model_import
+
+`model_import` (mitcad#4405) reads a mesh or CAD file into the design
+with the model's `import_file`, as File › Import does. An agent brings
+in, for example, a user's STL of an existing part as a reference body
+and designs a mating part around it: projections, `interference`,
+sections in `model_render`.
+
+- **The file.** `path` names a file the connection may read: in the
+  workspace (headless) or in a folder for designs (live, checked as
+  `document_open`'s path; a relative path is relative to the first
+  folder). `..` is refused. Instead of `path`, `data` holds the file's
+  bytes in base64, for an agent whose files are on another computer than
+  MitCad; `filename` names the file, and its extension says the format.
+  Inline, at most 4 MiB of file is taken, so that the request stays
+  within the 8 MiB message limit; a larger file is refused in words and
+  comes by path.
+- **The formats** are `import_file`'s: `.step`, `.stp`, `.iges`, `.igs`,
+  `.brep`, `.brp`, `.stl`, `.obj`, `.glb`, `.gltf`, `.3mf` and `.serp`. An
+  STL file comes in as one mesh body. The imports of designs with their
+  history (`.f3d`, `.ipt` and the others) are not read by this tool.
+- **Inline bytes** are written to a private file of the server's own: a
+  new folder in the system's folder for temporary files that only the
+  user can read, the file named `filename`. The import reads it there,
+  and the file and its folder are removed after it, also when the import
+  fails. The base feature's `source` and the undo step name the file as
+  `filename` gives it (`Import ramp.stl`). A `.gltf` file sent inline
+  has no files beside it: one that refers to separate buffers or images
+  comes by path.
+- `name`, `unit_mm` (STL and OBJ: millimetres per file unit) and `wrap`
+  are passed to `import_file` as they are.
+- **Live**, the import is one undo step labelled (agent), refused while a
+  sketch or command panel is open, when the design cannot be edited, or
+  while it is busy, as `model_insert_board` is. In the chat panel it asks
+  first, as a file operation (kind `import_file`, its card naming the
+  path or `filename`).
+- **The answer** is `document`, the file (`path`, or `filename` for
+  inline bytes) and `import_file`'s `result`: `uid`, `name` and `bodies`
+  (`uid`, `name`, `kind`), and `component` when wrapped.
+
+`import_file` in `model_command` stays refused (file IO), with a pointer
+to `model_import`.
+
+Code: `core/mcp/src/model_import.rs` (the checks both servers share, the
+private file of inline bytes and the live plan, mitcad#4433),
+`core/ffi/src/mcp/model_import.rs` (the headless tool, the live plan's
+bridge), `app/MainWindowMcp.cpp` (`MainWindow::mcpImport`, the
+folders for designs through `mcp::agentInputPath`). Tests: `core.mcp`
+(`model_import_tests.rs`: the catalogues, `..`, the formats, the names,
+the base64 and its limit; the private file: its name, its rights, its
+removal after the import and that no other path is removed; the live
+plan; `chat/tests.rs`: the chat's approval),
+`cli.mcp` (`test_model_import_by_path_and_inline`: an STL by path and
+inline, one mesh body in one undo step each, the refusals), the live
+flow `tools/ui-mcp-live.py` (`check_live_import`, Linux and macOS; the
+refusal while a sketch is open, mitcad#4433) and
+`tools/ui-windows-mcp-test.ps1` (inline).
 
 ### Selections by geometry
 
@@ -2365,7 +2454,7 @@ characters:
 | A failed feature stays in the timeline | `model_command` |
 | What each `ui_*` tool shows or does | the `ui_*` tools |
 | The folders of save, open, new and export | `document_save`, `document_open`, `document_new`, `model_export`, `ui_screenshot`, `model_render`, `document_list` |
-| Handles that become invalid, no imports or closing, what Disconnect leaves | `document_list` |
+| Handles that become invalid, which imports there are (`model_import`, `model_insert_board`) and no closing, what Disconnect leaves | `document_list` |
 
 A tool whose input has many forms keeps them in its input schema's
 field descriptions instead: `ui_guide`'s step targets and ways of being

@@ -32,6 +32,10 @@ use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit};
 use crate::curves::{bspline_point, conic_point, helix_point};
 use crate::kernel::Curve3;
 
+// The face moved along its normals, unrolled (mitcad#4312).
+mod lifted;
+pub use lifted::Lifted;
+
 /// Steps of the table of `phi` along the curve.
 const STEPS: usize = 512;
 
@@ -590,7 +594,7 @@ mod tests {
     use super::*;
 
     /// An ellipse of half axes 20 and 10 about the origin in the XY plane.
-    fn ellipse(to: f64) -> Curve3 {
+    pub(super) fn ellipse(to: f64) -> Curve3 {
         Curve3::Conic {
             center: [0.0, 0.0, 0.0],
             normal: [0.0, 0.0, 1.0],
@@ -620,7 +624,7 @@ mod tests {
 
     /// An oblique cone: the apex (5, 0, 30) over half of the ellipse, the
     /// sketch's origin halfway up its line through (0, 10, 0).
-    fn oblique_cone() -> (Ruled, Place) {
+    pub(super) fn oblique_cone() -> (Ruled, Place) {
         let apex = [5.0, 0.0, 30.0];
         let foot = [0.0, 10.0, 0.0];
         let point = scale(add(apex, foot), 0.5);

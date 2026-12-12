@@ -1,0 +1,187 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), sharp joins: a dome standing on the
+removed face and poking out through a slanted side (mitcad#4307, MitCad
+Cloud report #1496: a swept body cut flat, a wedge cut off its side, a
+revolved dome joined on the flat bottom, the bottom removed). The thick
+solid was not done at any thickness, inside and outside. Two causes, both
+needed for that body, and a third for the whole design (the body
+mirrored, its sides on a spindle torus):
+
+1. The section of the dome's offset with the side's offset is a whole
+   circle; the arc over the dome's edge, above the removed face's plane,
+   runs across the circle's origin. TrimOverOrigins (patch 2050) finds that
+   run, but where no vertex lies at the origin TrimEdge fell back to the
+   range from the smallest to the largest parameter, the arc on the other
+   side of the plane, and the dome's offset got no loop. Now, where the
+   edge may be cut in two (TrimEdge's second piece), a vertex is made at
+   the curve's origin and the edge is cut there, as at a vertex lying
+   there before.
+
+2. The dome's foot splits the side's edge on the removed face in two; the
+   removed face is whole under the dome, so its section with the side's
+   offset is one line past both edges. ContextIntByInt gave it to the first
+   edge only; the second, finding it stored, got no image, and the side's
+   offset edge, below the removed face, stood for it, where the dome's
+   section met it. Patch 4194 gives each such edge (one apart from the
+   face's other edges on the cap) a section of its own on caps with steps
+   only; now on every cap. TrimEdges trims each at its own ends.
+
+3. The offset of a face on a spindle torus (its minor radius not below its
+   major one; BRepOffset::Surface handles the other tori only) was a
+   general offset surface (BRepOffset_Offset), the face's offset only on
+   the face's side of the torus's axis: beyond it the torus's normal turns
+   over and that surface lies twice the offset off. The offset of a
+   smooth edge to the face, extended over the face's enlarged offset to
+   meet the other sections (BRepOffset_Inter2d::ExtentEdge), ran past the
+   axis and got a tolerance of twice the offset (9.4 mm at 4 mm), and
+   vertices 20 mm apart were fused into one (CannotFuseVertices). Now a
+   face lying all on one side of the axis gets the torus of the same axes
+   and the minor radius offset the way of its normals, in the same
+   parameters, as for the other tori.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4307.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 486421cf..a1bbe1c2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -3564,9 +3564,15 @@ void BRepOffset_Inter3d::ContextIntByInt(
+             {
+               toStepSide(LInt1, LInt2, myBossRimTraces, myStepTraces);
+             }
++            // (mitcad#4307) Apart from the face's other edges on the cap on
++            // any cap, not only one with steps: the foot of a dome joined
++            // to a plate's slanted side splits that side's edge on the cap
++            // in two, the cap whole under the dome, and the section with
++            // the side's offset is one line past both edges. The second
++            // edge got no image and its offset edge, below the cap, stood
++            // for it: the dome's section met it there, past the cap.
+             if (!LInt1.IsEmpty()
+-                && (!sectionStoredOn(myAsDes, CF, LInt1)
+-                    || (!aSteps.IsEmpty() && apartFromFacesOtherEdges(CF, F, E, Analyse))))
++                && (!sectionStoredOn(myAsDes, CF, LInt1) || apartFromFacesOtherEdges(CF, F, E, Analyse)))
+             {
+               Store(CF, NF, LInt1, LInt2);
+               aOwn = LInt1;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 585b8742..619ed6b9 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -8176,6 +8176,25 @@ bool TrimEdge(
+           // (No vertex of the trim at the origin: the edge's own.)
+           aV0 = aVClosed;
+         }
++        if (aV0.IsNull() && theSecond != nullptr && !aWholeClosed
++            && aUMax > aCF + aPeriod + Precision::PConfusion())
++        {
++          // (mitcad#4307) The run crosses the curve's origin where no
++          // vertex lies (the section of a sphere and a plane, a full
++          // circle, cut by a removed face's plane at two points: the arc
++          // over the edge, the larger part above that plane, runs across
++          // the circle's origin): a vertex is made there, at which the
++          // two pieces meet. Without it the edge was trimmed from the
++          // smallest to the largest parameter, the arc on the other side
++          // of the plane, and the face's offset got no loop.
++          const gp_Pnt aP0  = aCurve->Value(aCF);
++          const double aTol = BRep_Tool::Tolerance(NE);
++          if (aP0.Distance(BRep_Tool::Pnt(aV1)) > std::max(aTol, BRep_Tool::Tolerance(aV1))
++              && aP0.Distance(BRep_Tool::Pnt(aV2)) > std::max(aTol, BRep_Tool::Tolerance(aV2)))
++          {
++            BRep_Builder().MakeVertex(aV0, aP0, aTol);
++          }
++        }
+         if (aUMax <= aCF + aPeriod + Precision::PConfusion())
+         {
+           UMin = aUMin;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+index d85b0d03..f91a7bbf 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+@@ -45,6 +45,7 @@
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <Geom_Circle.hxx>
+ #include <Geom_ConicalSurface.hxx>
++#include <Geom_ToroidalSurface.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Line.hxx>
+ #include <Geom_OffsetSurface.hxx>
+@@ -89,6 +90,8 @@
+ static bool Affich   = false;
+ static int  NbOFFSET = 0;
+ #endif
++#include <algorithm>
++#include <cmath>
+ #include <cstdio>
+ #include <OSD_Environment.hxx>
+ #include <Geom_BSplineSurface.hxx>
+@@ -563,6 +566,65 @@ void BRepOffset_Offset::Init(
+ 
+   occ::handle<Geom_Surface> TheSurf = BRepOffset::Surface(S, myOffset, myStatus);
+ 
++  // (mitcad#4307) Particular case of a spindle torus (its minor radius not
++  // below its major one): BRepOffset::Surface gives a general offset surface,
++  // whose points are the offset of the torus only where its normals point
++  // the way of the face's: the torus's normal turns over at its axis (it is
++  // the tube's own direction outside the axis, the opposite one beyond it,
++  // where the surface's circles of the major angle have crossed the axis),
++  // so past the axis that surface lies twice the offset off the offset of
++  // the face's circles. A curve on the face's offset extended past the axis
++  // (a section of a neighbour, the offset of a smooth edge to the face,
++  // extended over the enlarged face to meet the other sections) then got a
++  // tolerance of twice the offset, and the vertices on it within it were
++  // fused into one (an offset of a body built from a mirrored sweep over a
++  // tight arc failed to fuse its vertices). The face lying all on one side
++  // of the axis, its offset is the torus of the same axes and the minor
++  // radius offset the way of the face's normals there, in the same
++  // parameters; kept when the new torus's normals would not run the face's
++  // way all over it.
++  {
++    occ::handle<Geom_ToroidalSurface> aTorus = occ::down_cast<Geom_ToroidalSurface>(S);
++    if (!aTorus.IsNull() && aTorus->MinorRadius() >= aTorus->MajorRadius()
++        && TheSurf->IsKind(STANDARD_TYPE(Geom_OffsetSurface)))
++    {
++      double aU1, aU2, aV1, aV2;
++      BRepTools::UVBounds(Face, aU1, aU2, aV1, aV2);
++      // The least and largest cos(v) over [aV1, aV2].
++      const auto aCosRange = [](const double theV1, const double theV2, double& theMin, double& theMax) {
++        theMin = std::min(std::cos(theV1), std::cos(theV2));
++        theMax = std::max(std::cos(theV1), std::cos(theV2));
++        if (std::floor(theV2 / (2. * M_PI)) > std::floor(theV1 / (2. * M_PI)))
++        {
++          theMax = 1.;
++        }
++        if (std::floor((theV2 - M_PI) / (2. * M_PI)) > std::floor((theV1 - M_PI) / (2. * M_PI)))
++        {
++          theMin = -1.;
++        }
++      };
++      const double aR = aTorus->MajorRadius();
++      const double aRm = aTorus->MinorRadius();
++      double       aCosMin = 0., aCosMax = 0.;
++      aCosRange(aV1, aV2, aCosMin, aCosMax);
++      // +1: the face all outside the axis, -1: all beyond it, 0: across it
++      const int aSide = aR + aRm * aCosMin > Precision::Confusion()    ? 1
++                        : aR + aRm * aCosMax < -Precision::Confusion() ? -1
++                                                                        : 0;
++      if (aSide != 0 && aV2 - aV1 < 2. * M_PI)
++      {
++        const double aSign  = aTorus->Position().Direct() ? 1. : -1.;
++        const double aNewRm = aRm + aSide * aSign * myOffset;
++        if (aNewRm > Precision::Confusion()
++            && (aSide > 0 ? aR + aNewRm * aCosMin > Precision::Confusion()
++                          : aR + aNewRm * aCosMax < -Precision::Confusion()))
++        {
++          TheSurf = new Geom_ToroidalSurface(aTorus->Position(), aR, aNewRm);
++        }
++      }
++    }
++  }
++
+   // processing offsets of faces with possible degenerated edges
+   bool   UminDegen = false;
+   bool   UmaxDegen = false;

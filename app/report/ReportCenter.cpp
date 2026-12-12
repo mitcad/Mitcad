@@ -48,6 +48,7 @@
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DebugLog.hpp"
+#include "framework/DisplayPlatform.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/HangWatchdog.hpp"
 #include "framework/PaintWatch.hpp"
@@ -294,9 +295,9 @@ void ReportCenter::startUp() {
       crash::crashNow();
     });
   } else if (crash::testCrashRequested("app-exception")) {
-    // An exception out of a slot (mitcad#773): the report names its type
-    // and message.
-    QTimer::singleShot(500, this, [] {
+    // Exercise an uncaught exception (mitcad#773). A noexcept slot keeps it
+    // from reaching Application::notify's recoverable event boundary.
+    QTimer::singleShot(500, this, []() noexcept {
       qInfo().noquote() << QStringLiteral("Throwing for a test (MITCAD_TEST_CRASH=app-exception)");
       crash::throwNow();
     });
@@ -325,7 +326,7 @@ void ReportCenter::setGraphics(const QString& renderer, const QString& version) 
 
 QString ReportCenter::recentActions() const { return m_actions.join(QLatin1Char('\n')); }
 
-QString ReportCenter::diagnostics() const {
+QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
   QStringList lines;
   lines << QStringLiteral("MitCad %1").arg(QApplication::applicationVersion());
   lines << QStringLiteral("System: %1 (%2 %3, %4)")
@@ -336,6 +337,13 @@ QString ReportCenter::diagnostics() const {
   lines << QStringLiteral("Graphics: %1%2")
                .arg(m_renderer.isEmpty() ? QStringLiteral("not known yet") : m_renderer,
                     m_glVersion.isEmpty() ? QString() : QStringLiteral(", OpenGL ") + m_glVersion);
+  // Which platform Qt ran on (Linux: native Wayland, or X11 and its OpenGL
+  // integration; mitcad#4344), a crash's as the crashed run wrote it.
+  if (const QString display = report::displayPlatformDiagnosticsLine(
+          displayPlatformLine(), crash != nullptr, crash != nullptr ? crash->display : QString());
+      !display.isEmpty()) {
+    lines << display;
+  }
   // The worker as shipped or the user's own (mitcad#1332), without its path.
   lines << QStringLiteral("Rendered view: render device setting %1, %2 render worker")
                .arg(render::renderDeviceChoice(),
@@ -1219,8 +1227,8 @@ report::Report ReportCenter::crashReport(const report::CrashReport& crash, int e
   }
   report.sections << report::Section{QStringLiteral("actions"), QStringLiteral("Recent actions"),
                                      actions.join(QLatin1Char('\n')), true, true, true};
-  report.sections << report::Section{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"), diagnostics(),
-                                     true, true, true};
+  report.sections << report::Section{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"),
+                                     diagnostics(&crash), true, true, true};
   return report;
 }
 

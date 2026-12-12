@@ -62,7 +62,7 @@ use mitcad_model_drawing::local_boundary::{
     BoundaryShape, SKETCH_JOIN, linked_loop, sketched_loop_linked,
 };
 use mitcad_model_drawing::shade::{self, Gradient};
-use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
+use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
 use mitcad_model_drawing::sheet_copy::{PasteSource, SheetItems};
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
@@ -167,6 +167,13 @@ pub(super) struct EditDrawingCommand {
     /// Snap to Grid (mitcad#4137).
     #[serde(default)]
     snap_grid: Option<bool>,
+    /// Its View Label Height, paper mm (mitcad#4360); `null`: 5 mm.
+    #[serde(default, deserialize_with = "present")]
+    label_height: Option<Option<f64>>,
+    /// Its Extension Line Gap (mitcad#4359), paper mm, 0 to 10; `null`:
+    /// 1 mm.
+    #[serde(default, deserialize_with = "present")]
+    extension_gap: Option<Option<f64>>,
 }
 
 impl EditDrawingCommand {
@@ -184,6 +191,8 @@ impl EditDrawingCommand {
             || self.decimal_separator.is_some()
             || self.grid.is_some()
             || self.snap_grid.is_some()
+            || self.label_height.is_some()
+            || self.extension_gap.is_some()
     }
 }
 
@@ -2010,6 +2019,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(on) = c.snap_grid {
                     changed.defaults.snap_grid = on;
                 }
+                // Its View Label Height (mitcad#4360): every view's label
+                // and its section and detail letters follow.
+                if let Some(height) = c.label_height {
+                    changed.defaults.label_height = height;
+                }
+                // Its Extension Line Gap (mitcad#4359): `null` the
+                // default.
+                if let Some(gap) = c.extension_gap {
+                    changed.defaults.extension_gap = gap;
+                }
                 let label = if c.changes_defaults() {
                     format!("Edit {}", old.name)
                 } else {
@@ -3025,6 +3044,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         // separator (mitcad#4118).
                         label: sheet.label_in(view.id, drawing.defaults.decimal_separator),
                         label_offset: view.label_offset.unwrap_or([0.0, 0.0]),
+                        // The drawing's View Label Height (mitcad#4360).
+                        label_height: drawing.defaults.label_height(),
                         hatch,
                         shading: shading_shown,
                         holes: None,
@@ -3195,6 +3216,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                             // (mitcad#3466).
                             letter_offsets: view.letter_offsets,
                             letter_gap: drawing.defaults.letter_gap(),
+                            // As high as the section's label (mitcad#4360).
+                            letter_height: drawing.defaults.label_height(),
                             line: parent.and(*span),
                             corners: path.as_ref().map(|p| p.corners.clone()).unwrap_or_default(),
                             end_normal,
@@ -3216,6 +3239,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                             center: *center,
                             radius: *radius,
                             letter: letter.clone(),
+                            // As high as the detail's label (mitcad#4360).
+                            letter_height: drawing.defaults.label_height(),
                         });
                     }
                 }
@@ -3608,7 +3633,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                     sheet.view(id).and_then(|v| v.kind.letter()),
                                 ) {
                                     view["letter_boxes"] = json!(
-                                        at.map(|p| compose::section_letter_box(letter, p))
+                                        at.map(|p| {
+                                            compose::section_letter_box(
+                                                letter,
+                                                p,
+                                                drawing.defaults.label_height(),
+                                            )
+                                        })
                                     );
                                 }
                                 // Its line on its parent as a drag edits it
@@ -3711,6 +3742,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             // given even while it is left out.
             "grid": drawing.defaults.grid_step(),
             "snap_grid": drawing.defaults.snap_grid,
+            // Its View Label Height (mitcad#4360): null for 5 mm.
+            "label_height": drawing.defaults.label_height,
+            // Its Extension Line Gap (mitcad#4359): null for 1 mm.
+            "extension_gap": drawing.defaults.extension_gap,
         });
         if missed {
             let mut answer = answer;
@@ -5707,6 +5742,9 @@ pub(super) fn group_json(group: &Group) -> Value {
                 data,
             } => json!({"image": data.base64(), "format": kind.name(), "at": at,
                         "size": size}),
+            // Its `width` as the layout measures it (mitcad#4412): the
+            // application paints the text that wide, whatever font the
+            // platform gives it, so that it ends where the PDF's does.
             Item::Text {
                 at,
                 height,
@@ -5714,6 +5752,7 @@ pub(super) fn group_json(group: &Group) -> Value {
                 anchor,
                 text,
             } => json!({"text": text, "at": at, "height": height, "angle": angle,
+            "width": text_width(text, *height),
             "anchor": match anchor {
                 Anchor::Start => "start",
                 Anchor::Middle => "middle",

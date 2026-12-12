@@ -157,14 +157,14 @@ public:
 };
 
 // A stored tool as `cam_tool_put` and `cam_tool_shape` take it: a router
-// bit's values out of its `bit` (no bearing).
+// bit's values out of its `bit`, including legacy tools' geometry.
 QJsonObject asInput(QJsonObject tool) {
   tool.remove(QStringLiteral("source"));
   tool.remove(QStringLiteral("own"));
   QJsonObject shape = tool.value(QStringLiteral("shape")).toObject();
   if (shape.contains(QStringLiteral("bit"))) {
     const QJsonObject bit = shape.take(QStringLiteral("bit")).toObject();
-    for (const char* key : {"profile", "radius", "angle", "quirk", "points"}) {
+    for (const char* key : {"profile", "radius", "angle", "quirk", "tip_diameter", "bearing", "points"}) {
       if (bit.contains(QLatin1String(key))) {
         shape.insert(QLatin1String(key), bit.value(QLatin1String(key)));
       }

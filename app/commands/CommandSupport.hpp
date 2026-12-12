@@ -259,6 +259,12 @@ bool hasBodies(const CommandContext& context);
 // Planar sketches; with `spatial` 3D sketches too (a Pipe's route,
 // mitcad#1527).
 bool hasSketches(const CommandContext& context, bool spatial = false);
+// Whether the design has a curve feature (a Helix Curve, a 3D Equation
+// Curve, ...: DocumentSnapshot::Feature::makesCurve): a path of its own for
+// Pipe (mitcad#3222), an end of a Blend Curve, a pick of Composite Curve and
+// Boundary Surface, and an object Move/Copy moves (mitcad#4332), in a design
+// without sketches or bodies.
+bool hasFeatureCurves(const CommandContext& context);
 
 // --- Components and occurrence paths (uids from the root, "O1/O4")
 

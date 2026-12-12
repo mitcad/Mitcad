@@ -210,6 +210,70 @@ int titleBlockEditorTests() {
     CHECK(blank->setShowTitleBlock(true) && blank->showTitleBlock() && blank->changed());
     CHECK(blank->setShowFrame(true) && blank->showFrame());
   }
+
+  // Esc with the button still held during a move (mitcad#4402): the item
+  // goes back where the move started, the move ends and the release that
+  // follows moves nothing; the next Esc clears the selection.
+  std::optional<TitleBlockEditor> held = TitleBlockEditor::fromSheet(sheet());
+  CHECK(held.has_value());
+  if (held) {
+    TitleBlockEditor& e = *held;
+    // A line.
+    CHECK(e.press(QPointF(300.0, 28.0), 0.5) == QStringLiteral("line 1 selected"));
+    e.moveTo(QPointF(300.0, 31.0));
+    CHECK(e.moving() && e.lines().at(0) == QLineF(0.0, 21.0, 180.0, 21.0));
+    CHECK(e.escape() && !e.moving());
+    CHECK(e.lines().at(0) == QLineF(0.0, 18.0, 180.0, 18.0));
+    CHECK(e.selectedKind() == TitleBlockEditor::Kind::Line && e.selectedIndex() == 0);
+    CHECK(e.release(QPointF(300.0, 31.0)).isEmpty());
+    CHECK(e.lines().at(0) == QLineF(0.0, 18.0, 180.0, 18.0));
+    CHECK(e.escape() && e.selectedKind() == TitleBlockEditor::Kind::None);
+    // A field.
+    CHECK(e.press(QPointF(300.0, 40.0), 0.5) == QStringLiteral("field 1 selected"));
+    e.moveTo(QPointF(300.0, 37.0));
+    CHECK(e.fields().at(0).cell.topLeft() == QPointF(0.0, 15.0));
+    CHECK(e.escape() && !e.moving());
+    CHECK(e.fields().at(0).cell.topLeft() == QPointF(0.0, 18.0));
+    CHECK(e.release(QPointF(300.0, 37.0)).isEmpty());
+    CHECK(e.fields().at(0).cell.topLeft() == QPointF(0.0, 18.0));
+    CHECK(e.escape() && e.selectedKind() == TitleBlockEditor::Kind::None);
+    // The selection cleared during a drag: the move ends, the line back,
+    // and the release with nothing selected reads nothing.
+    e.press(QPointF(300.0, 28.0), 0.5);
+    e.moveTo(QPointF(300.0, 31.0));
+    e.select(TitleBlockEditor::Kind::None, -1);
+    CHECK(!e.moving() && e.lines().at(0) == QLineF(0.0, 18.0, 180.0, 18.0));
+    e.moveTo(QPointF(300.0, 33.0));
+    CHECK(e.release(QPointF(300.0, 33.0)).isEmpty());
+    CHECK(e.lines().at(0) == QLineF(0.0, 18.0, 180.0, 18.0));
+    CHECK(!e.changed());
+    // A plain drag and release still moves it.
+    e.press(QPointF(300.0, 28.0), 0.5);
+    e.moveTo(QPointF(300.0, 31.0));
+    CHECK(e.release(QPointF(300.0, 31.0)) == QStringLiteral("line 1 moved: 0,21 180,21"));
+    CHECK(e.changed() && !e.moving());
+    CHECK(e.escape() && e.selectedKind() == TitleBlockEditor::Kind::None);
+    // An image.
+    e.setTool(TitleBlockEditor::Tool::Image);
+    e.setPendingImage(QStringLiteral("iVBORw0KGgo="), QStringLiteral("png"));
+    e.press(QPointF(232.0, 12.0), 1.0);
+    CHECK(e.press(QPointF(262.0, 22.0), 1.0) == QStringLiteral("image added: png 2,2 30x10"));
+    CHECK(e.escape() && e.selectedKind() == TitleBlockEditor::Kind::None);
+    CHECK(e.press(QPointF(240.0, 15.0), 0.5) == QStringLiteral("image 1 selected"));
+    e.moveTo(QPointF(250.0, 15.0));
+    CHECK(e.images().at(0).box.topLeft() == QPointF(12.0, 2.0));
+    CHECK(e.escape() && !e.moving());
+    CHECK(e.images().at(0).box.topLeft() == QPointF(2.0, 2.0));
+    CHECK(e.release(QPointF(250.0, 15.0)).isEmpty());
+    CHECK(e.images().at(0).box.topLeft() == QPointF(2.0, 2.0));
+    // Delete during a drag: the release after it moves nothing.
+    e.press(QPointF(300.0, 31.0), 0.5);
+    e.moveTo(QPointF(300.0, 33.0));
+    CHECK(e.deleteSelected() == QStringLiteral("line 1"));
+    e.moveTo(QPointF(300.0, 34.0));
+    CHECK(e.release(QPointF(300.0, 34.0)).isEmpty());
+    CHECK(e.lines().isEmpty() && e.selectedKind() == TitleBlockEditor::Kind::None);
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(titleBlockEditorTests);

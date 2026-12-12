@@ -1003,6 +1003,7 @@ fn mini_mill() -> Machine {
 
 fn op(name: &str, tool: Tool, rpm: f64, coolant: Coolant, toolpath: Toolpath) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: name.into(),
         tool,
         spindle_rpm: rpm,
@@ -1103,6 +1104,9 @@ const HOLES: [P3; 3] = [[10.0, 10.0, -9.0], [30.0, 25.0, -9.0], [30.0, 40.0, -9.
 /// the cycle.
 fn holes(peck: bool, chip_break: bool) -> Program {
     let drill = DrillOp {
+        dwell: 0.0,
+        min_peck: 0.0,
+        peck_reduction: 0.0,
         points: HOLES.iter().map(|h| [h[0], h[1]]).collect(),
         depths: Depths {
             top: 0.0,
@@ -1112,6 +1116,7 @@ fn holes(peck: bool, chip_break: bool) -> Program {
         heights: Heights {
             clearance: 10.0,
             retract: 2.0,
+            feed: None,
         },
         peck,
         chip_break,

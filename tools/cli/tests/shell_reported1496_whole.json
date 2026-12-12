@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1496 (mitcad#4307; opened with --open, never committed; tools/cli/shell-reported-test.cmake): the reporter's whole design (shell_reported1496.json describes it): Sweep1 cut flat and a wedge cut off its side, Revolve1 (F7) a dome of 30 mm on the flat bottom joined through the cut side, Mirror1 (F24) the body mirrored about x = 0 and combined. The reporter's Shell, the flat bottom open, 4 mm Inside, Sharp, failed at every setting: the section of the dome's offset with the cut side's offset, a whole circle, was trimmed to the arc below the bottom's plane, and the cut side's second edge on the bottom (beyond the dome's foot) got no section of its own (port patch 4307). It builds into one valid solid with the dome's wall 4 mm thick."},
+  {"expect": {"feature": "Revolve1", "status": "ok"}},
+  {"expect": {"feature": "Mirror1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "inside": 4, "rounded": false}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F3.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"comment": "The inside of the dome (the half Revolve1 made) is the offset of its sphere."},
+  {"expect": {"body": "Body1", "has_face": "F25:offset(F7:side(c2[c3,c8]))"}}
+]

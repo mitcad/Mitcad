@@ -2017,7 +2017,8 @@ pub(super) fn relink(
             }
             changed
         }
-        _ => false,
+        // A primitive on another component's face (mitcad#4306).
+        def => def.primitive_links_mut().is_some_and(rekey),
     }
 }
 
@@ -2112,7 +2113,12 @@ fn take_outside_bodies(
             }
             transfer = Some(moved.transform);
         }
-        _ => {}
+        // A primitive on another component's face (mitcad#4306).
+        def => {
+            if let Some(links) = def.primitive_links_mut() {
+                take_links(links, outside, &mut bodies);
+            }
+        }
     }
     (bodies, transfer)
 }

@@ -166,7 +166,9 @@ private:
 // Cloud's while it is not available, cloud/CloudConsent.hpp): its action
 // is hidden, the ribbon makes no button of it, its group's menu no row and
 // the command search does not list it. Set once, before the ribbon and the
-// menus are made.
+// menus are made. `commandUnavailable` also holds for a command hidden in
+// the UI (CommandDef::hiddenInUi, mitcad#4451), whose action stays
+// visible and enabled so that its id still starts it.
 void setCommandUnavailable(QAction* action, bool unavailable);
 bool commandUnavailable(const QAction* action);
 

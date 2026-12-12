@@ -66,6 +66,7 @@
 #include "../view/OriginPlaneNames.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../cam/CamManualCode.hpp"
+#include "../cam/CamPatterns.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
 
 namespace mitcad {
@@ -4043,6 +4044,8 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("cam-manual:") + node.uid;
   case BrowserNode::Type::CamPointsProfile: // mitcad#2767
     return QStringLiteral("cam-profile:") + node.uid;
+  case BrowserNode::Type::CamPattern: // PT2: by its place in its setup's patterns
+    return QStringLiteral("cam-pattern:") + node.uid;
   case BrowserNode::Type::BodyFolder: // mitcad#1802
     return QStringLiteral("body-folder:") + node.uid + at;
   case BrowserNode::Type::SketchCurve: // mitcad#1978: under each of its sketch's rows
@@ -4310,6 +4313,7 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                          node.type == BrowserNode::Type::Decal || // mitcad#2244
                          node.type == BrowserNode::Type::SketchBlock ||
                          node.type == BrowserNode::Type::CamSetup || node.type == BrowserNode::Type::CamOperation ||
+                         node.type == BrowserNode::Type::CamPattern || // PT2
                          // A folder of bodies or of components (mitcad#2103).
                          node.type == BrowserNode::Type::BodyFolder ||
                          node.type == BrowserNode::Type::ComponentFolder ||
@@ -4345,6 +4349,7 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::Measurements || node.type == BrowserNode::Type::Drawings ||
                     node.type == BrowserNode::Type::ImageReferences || node.type == BrowserNode::Type::Features ||
                     node.type == BrowserNode::Type::CamFolder || node.type == BrowserNode::Type::CamSetup ||
+                    node.type == BrowserNode::Type::CamPattern || // PT2: its operations in sight
                     node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::PointClouds ||
                     node.type == BrowserNode::Type::Decals || node.type == BrowserNode::Type::ExplodeViews ||
                     node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514: its new items in sight
@@ -4424,6 +4429,10 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
       tip += QLatin1Char('\n') + (body.printBedError.isEmpty()
                                       ? tr("Printed with a chosen side down")
                                       : tr("Print orientation: %1").arg(printBedText(snapshot, body)));
+    }
+    // Its wood grain along a direction of its own (mitcad#4366).
+    if (body.ownGrain) {
+      tip += QLatin1Char('\n') + tr("Grain along a chosen direction");
     }
     QTreeWidgetItem* row = addRow(into, node, QStringLiteral("body"), tip);
     gray(row, drawn);
@@ -5678,6 +5687,15 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     if (!occurrence.machinedNote.isEmpty()) {
       tip += QLatin1Char('\n') + modelMessage(occurrence.machinedNote);
     }
+    // A mounted component whose holes a later step left behind
+    // (mitcad#4374): the model's words on their own line; the row is
+    // marked as a warning below and its menu offers the fix.
+    const auto stale = snapshot.staleMounts.constFind(occurrence.component);
+    const bool staleMount = stale != snapshot.staleMounts.cend();
+    if (staleMount) {
+      tip += QLatin1Char('\n') + noticeLevelText(NoticeLevel::Warning, modelMessage(stale.value())) +
+             QLatin1Char('\n') + tr("Right-click it and choose Bring the Holes Along.");
+    }
     // The values its component keeps per occurrence (mitcad#2691), also in
     // its tooltip.
     const QString values = def != nullptr ? browser_variants::valuesText(*def) : QString();
@@ -5713,6 +5731,12 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     if (linkFailed) {
       setNameRole(item, noticeTextRole(NoticeLevel::Error));
       item->setIcon(kName, QIcon(new LinkedIconEngine(item->icon(kName), noticeIcon(NoticeLevel::Error))));
+    } else if (staleMount) {
+      // Holes out of date (mitcad#4374): the warning's color and badge.
+      setNameRole(item, noticeTextRole(NoticeLevel::Warning));
+      item->setIcon(kName, QIcon(new LinkedIconEngine(item->icon(kName), noticeIcon(NoticeLevel::Warning))));
+      // A log line for the UI tests ("Browser holes out of date Root/Bracket:1").
+      qDebug().noquote() << QStringLiteral("Browser holes out of date %1").arg(m_nodes.value(item).path);
     }
     if (!occurrence.machinedNote.isEmpty()) {
       // A log line for the UI tests ("Browser machined Root/Plate:1").
@@ -6034,6 +6058,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // The setups marked for a changed crib, for the UI tests: "Browser CAM
     // crib changed: Setup 1 (T3)", or none.
     QStringList cribLogged;
+    // The patterns' folders, for the UI tests (PT2): "Browser CAM
+    // patterns: Setup 1/Plates (3 copies, 50 mm apart along X, order by operation)".
+    QStringList patternsLogged;
     const auto logError = [&](QTreeWidgetItem* item) {
       errorRows << QStringLiteral("%1 (%2)").arg(m_nodes.value(item).path, item->toolTip(kName));
     };
@@ -6086,13 +6113,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         setNameRole(setupItem, ColorRole::TextHidden);
       }
       QStringList states;
-      // A lathe setup's blocks of manual G-code (mitcad#2506) among its
-      // operations where the program writes them, after the operation each
-      // follows (or first), as manual code in their tooltip.
-      const QJsonArray manual =
-          setup.value(QStringLiteral("lathe")).toObject().value(QStringLiteral("manual_code")).toArray();
+      // A setup's blocks of manual G-code (mitcad#2506; a mill setup's
+      // too, PT4) among its operations where the program writes them, after
+      // the operation each follows (or first), as manual code in their
+      // tooltip.
+      const QJsonArray manual = mitcad::cam::manualHolder(setup).value(QStringLiteral("manual_code")).toArray();
       const QVector<int> manualPlaces = mitcad::cam::manualPlacesInOrder(setup);
-      const auto addManual = [&](int after) {
+      const auto addManual = [&](int after, QTreeWidgetItem* parent) {
         for (int b = 0; b < manualPlaces.size(); ++b) {
           if (manualPlaces.at(b) != after) {
             continue;
@@ -6106,14 +6133,62 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
             block.name = tr("Manual G-code");
           }
           block.camSetup = row.uid;
-          addRow(setupItem, block, QStringLiteral("cnc-post"),
+          addRow(parent, block, QStringLiteral("cnc-post"),
                  tr("%1: manual G-code, written as it is; neither simulated nor read back").arg(block.name));
           states << QStringLiteral("%1 manual").arg(block.name);
         }
       };
-      addManual(0);
+      addManual(0, setupItem);
+      // Its toolpath patterns (PT1-PT2): a folder where a pattern's first
+      // operation stands, its operations under it.
+      const QJsonArray patterns = setup.value(QStringLiteral("patterns")).toArray();
+      QHash<int, int> patternOf;
+      for (int p = 0; p < patterns.size(); ++p) {
+        for (const QJsonValue& member : patterns.at(p).toObject().value(QStringLiteral("operations")).toArray()) {
+          patternOf.insert(member.toInt(), p);
+        }
+      }
+      int openPattern = -1;
+      QTreeWidgetItem* patternItem = nullptr;
       for (int at = 0; at < operations.size(); ++at) {
         const QJsonObject operation = operations.at(at).toObject();
+        const int pattern = patternOf.value(operation.value(QStringLiteral("id")).toInt(), -1);
+        if (pattern >= 0 && pattern != openPattern) {
+          openPattern = pattern;
+          const QJsonObject about = patterns.at(pattern).toObject();
+          BrowserNode folderRow;
+          folderRow.type = BrowserNode::Type::CamPattern;
+          folderRow.component = rootNode.uid;
+          folderRow.uid = QStringLiteral("%1:%2").arg(row.uid).arg(pattern);
+          folderRow.name = about.value(QStringLiteral("name")).toString();
+          folderRow.camSetup = row.uid;
+          const QString patternError = mitcad::modelMessage(about.value(QStringLiteral("error")).toString());
+          const QString warning = mitcad::modelMessage(about.value(QStringLiteral("warning")).toString());
+          const bool patternSuppressed = about.value(QStringLiteral("suppressed")).toBool();
+          const QString words = mitcad::cam::patternWords(about);
+          QString patternTip = QStringLiteral("%1: %2").arg(folderRow.name, patternError.isEmpty() ? words : patternError);
+          if (!warning.isEmpty()) {
+            patternTip += QStringLiteral("\n") + warning;
+          }
+          if (patternSuppressed) {
+            patternTip += QStringLiteral("\n") + tr("Suppressed: its operations are cut once, where they are");
+          }
+          patternItem = addRow(setupItem, folderRow, QStringLiteral("rectangular-pattern"), patternTip);
+          if (!patternError.isEmpty()) {
+            setNameRole(patternItem, ColorRole::ErrorText);
+            logError(patternItem);
+          } else if (patternSuppressed) {
+            setNameRole(patternItem, ColorRole::TextHidden);
+          } else if (!warning.isEmpty()) {
+            setNameRole(patternItem, ColorRole::WarningText);
+          }
+          patternsLogged << QStringLiteral("%1/%2 (%3)").arg(row.name, folderRow.name,
+                                                             patternSuppressed ? QStringLiteral("suppressed") : words);
+        } else if (pattern < 0) {
+          openPattern = -1;
+          patternItem = nullptr;
+        }
+        QTreeWidgetItem* opParent = patternItem != nullptr ? patternItem : setupItem;
         BrowserNode op;
         op.type = BrowserNode::Type::CamOperation;
         op.component = rootNode.uid;
@@ -6153,7 +6228,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                                              "from Crib… on its setup.")
                                               .arg(opTool);
         }
-        QTreeWidgetItem* opItem = addRow(setupItem, op, icon, opTip);
+        QTreeWidgetItem* opItem = addRow(opParent, op, icon, opTip);
         if (suppressed) {
           setNameRole(opItem, ColorRole::TextHidden);
         } else if (!problem.isEmpty() || failed) {
@@ -6170,7 +6245,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         const QString shownState = op.visible ? op.camState : op.camState + QStringLiteral(" hidden");
         states << (reason.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, shownState)
                                     : QStringLiteral("%1 %2 (%3)").arg(op.name, shownState, reason));
-        addManual(at + 1);
+        addManual(at + 1, opParent);
       }
       logged << QStringLiteral("%1 [%2]").arg(row.name, states.join(QStringLiteral(", ")));
       // A lathe setup's points profiles (mitcad#2767), after its
@@ -6205,6 +6280,14 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     if (line != m_loggedCam) {
       m_loggedCam = line;
       qDebug().noquote() << line;
+    }
+    // The patterns in a line of their own once there are some (PT2).
+    const QString patternsLine = QStringLiteral("Browser CAM patterns: %1")
+                                     .arg(patternsLogged.isEmpty() ? QStringLiteral("none")
+                                                                   : patternsLogged.join(QStringLiteral("; ")));
+    if (patternsLine != m_loggedCamPatterns && (!patternsLogged.isEmpty() || !m_loggedCamPatterns.isEmpty())) {
+      m_loggedCamPatterns = patternsLine;
+      qDebug().noquote() << patternsLine;
     }
     // The profiles in a line of their own, for UI tests (mitcad#2767).
     const QString profilesLine = QStringLiteral("Browser CAM points profiles: %1")

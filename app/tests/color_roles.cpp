@@ -283,6 +283,9 @@ void reservedHueTests() {
       ColorRole::PrintGap,    ColorRole::DraftPositive, ColorRole::DraftUnder, ColorRole::DraftNegative,
       ColorRole::SearchMatch, ColorRole::JointA,    ColorRole::JointB,     ColorRole::JointOrigin,
       ColorRole::CamStock,    ColorRole::CamLeftThin, ColorRole::CamLeftThick, ColorRole::CamGouge,
+      ColorRole::CamCompareLeft, ColorRole::CamCompareOver, ColorRole::CamCompareGouge,
+      ColorRole::CamCompareNotJudged, ColorRole::CamStockAluminium, ColorRole::CamStockSteel,
+      ColorRole::CamStockStainless, ColorRole::CamStockPlastic, ColorRole::CamStockWood, ColorRole::CamStockBrass, ColorRole::CamStockCopper,
       ColorRole::Support,     ColorRole::DiscordFill,
       ColorRole::DeviationInside, ColorRole::DeviationNeutral, ColorRole::DeviationOutside,
       ColorRole::DeviationUnmeasured,
@@ -412,6 +415,15 @@ void reservedHueTests() {
       CHECK_ROLE(hueDistance(themeColor(classes[i], dark), green) >= 30.0, classes[i]);
       CHECK_ROLE(themeColor(classes[i], true).lightnessF() > themeColor(classes[i], false).lightnessF(), classes[i]);
     }
+  }
+  // Simulate's stock compared with the part (mitcad#4262): what is still to
+  // cut is not the success's green, and apart from the over-cut's blue and
+  // the gouge's crimson, on either background.
+  for (const bool dark : {false, true}) {
+    const QColor left = themeColor(ColorRole::CamCompareLeft, dark);
+    CHECK(hueDistance(left, green) >= 30.0);
+    CHECK(hueDistance(left, themeColor(ColorRole::CamCompareOver, dark)) >= 30.0);
+    CHECK(hueDistance(left, themeColor(ColorRole::CamCompareGouge, dark)) >= 60.0);
   }
 }
 

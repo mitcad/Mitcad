@@ -24,7 +24,9 @@
 #include <optional>
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
+#include <QWidget>
 
 #include "UpdateClient.hpp"
 #include "UpdateInstaller.hpp"
@@ -101,6 +103,12 @@ private:
   // The verified download replaces the installation once Mitcad has quit.
   void finish(const QString& path);
   void cancelDownload();
+  // Release Notes (mitcad#4362): the notes of every release since the
+  // installed version in a window when the offer is more than one release
+  // above it, else (or when the list cannot be read) the offer's page.
+  void showReleaseNotes();
+  void onReleaseNotesRead(const QString& json);
+  void openReleasePage();
   bool installable() const;
   bool canInstall() const;
   // The tests' fake offer (useTestFakeOffer).
@@ -126,6 +134,11 @@ private:
   QTimer* m_fakeTimer = nullptr;
   qint64 m_fakeReceived = 0;
   int m_fakeSeconds = 0;
+  // Release Notes clicked: the offer's page and the window clicked in, kept
+  // while the list is read; the window of the notes, while it is open.
+  QString m_notesPage;
+  QPointer<QWidget> m_notesParent;
+  QPointer<QWidget> m_notesWindow;
 };
 
 } // namespace mitcad

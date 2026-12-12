@@ -11,6 +11,7 @@
 #include <QIcon>
 #include <QImage>
 #include <QLineF>
+#include <QPaintDevice>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -109,6 +110,25 @@ void paintConstructionBadge(QPainter& painter, const Metrics& m, qreal unit) {
   painter.restore();
 }
 
+// The tool's icon `toolIcon` on a light plate (the badge of Metrics): in
+// the light theme's colours, also on a dark palette; nothing for an empty
+// or unknown name. False when nothing was drawn.
+bool paintToolBadge(QPainter& painter, const Metrics& m, qreal unit, const QString& toolIcon) {
+  const QIcon icon = themeIcon(toolIcon, IconBackdrop::Light);
+  if (icon.isNull()) {
+    return false;
+  }
+  const QRect badge(m.centre + m.badgeOffset, m.centre + m.badgeOffset, m.badgeSize, m.badgeSize);
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(kHalo);
+  painter.drawRoundedRect(QRectF(badge), 2.0 * unit, 2.0 * unit);
+  painter.drawPixmap(badge, icon.pixmap(badge.size(), 1.0));
+  painter.restore();
+  return true;
+}
+
 qreal unitOf(qreal dpr, qreal scale) { return std::max(dpr, 0.5) * std::clamp(scale, 1.0, 2.0); }
 
 // The dark parts of the four arms.
@@ -197,17 +217,8 @@ QPixmap precisionCursorPixmap(const QString& toolIcon, qreal dpr, bool snapping,
   if (snapping) {
     fillFrame(painter, square, m.line, kArm);
   }
-  // The tool's icon on a light plate, below and right of the cross: in the
-  // light theme's colours, also on a dark palette.
-  const QIcon icon = themeIcon(toolIcon, IconBackdrop::Light);
-  if (!icon.isNull()) {
-    const QRect badge(m.centre + m.badgeOffset, m.centre + m.badgeOffset, m.badgeSize, m.badgeSize);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(kHalo);
-    painter.drawRoundedRect(QRectF(badge), 2.0 * unit, 2.0 * unit);
-    painter.drawPixmap(badge, icon.pixmap(badge.size(), 1.0));
-  }
+  // The tool's icon on a light plate, below and right of the cross.
+  paintToolBadge(painter, m, unit, toolIcon);
   if (construction) {
     paintConstructionBadge(painter, m, unit);
   }
@@ -422,7 +433,12 @@ QCursor sketchPenCursor(qreal dpr, bool highContrast) {
 
 QCursor viewCursor(const ViewCursorState& state, qreal dpr) {
   if (state.sketchInput) {
-    return precisionCursor(state.toolIcon, dpr, state.snapping, state.highContrast, state.construction);
+    if (state.sketchCross) {
+      return precisionCursor(state.toolIcon, dpr, state.snapping, state.highContrast, state.construction);
+    }
+    // Sketch precision cross off (mitcad#4442): the idle arrow; the sketch
+    // overlay draws the badges beside it.
+    return state.highContrast ? pointerArrowCursor(dpr) : QCursor(Qt::ArrowCursor);
   }
   if (state.hand != ViewHand::None) {
     return QCursor(state.hand == ViewHand::Closed ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
@@ -434,6 +450,61 @@ QCursor viewCursor(const ViewCursorState& state, qreal dpr) {
     return sketchPenCursor(dpr, state.highContrast);
   }
   return state.highContrast ? pointerArrowCursor(dpr) : QCursor(Qt::ArrowCursor);
+}
+
+PointerBadgeLayout pointerBadgeLayout(qreal scale, bool construction) {
+  const qreal s = std::clamp(scale, 1.0, 2.0);
+  const int size = qRound(12.0 * s);
+  PointerBadgeLayout layout;
+  // Above right of the tip: the arrow lies below it, the inferred glyph
+  // above left, the value fields, the marks and the hover text below
+  // right.
+  layout.badge = QRect(qRound(12.0 * s), -qRound(18.0 * s), size, size);
+  if (construction) {
+    layout.construction = QRect(layout.badge.right() + 1 + qRound(2.0 * s), layout.badge.top(), size, size);
+  }
+  return layout;
+}
+
+QPixmap pointerBadgesPixmap(const QString& toolIcon, qreal dpr, qreal scale, bool construction) {
+  const qreal unit = unitOf(dpr, scale);
+  const Metrics m = metrics(unit, construction);
+  const bool known = !themeIcon(toolIcon, IconBackdrop::Light).isNull();
+  if (!known && !construction) {
+    return QPixmap();
+  }
+  // The cross's badges cut out of its picture: the tool's at the left, the
+  // construction badge right of it.
+  const int width = construction ? m.constructionOffset - m.badgeOffset + m.badgeSize : m.badgeSize;
+  QImage image(width, m.badgeSize, QImage::Format_ARGB32_Premultiplied);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  painter.translate(-(m.centre + m.badgeOffset), -(m.centre + m.badgeOffset));
+  paintToolBadge(painter, m, unit, toolIcon);
+  if (construction) {
+    paintConstructionBadge(painter, m, unit);
+  }
+  painter.end();
+  QPixmap pixmap = QPixmap::fromImage(image);
+  pixmap.setDevicePixelRatio(std::max(dpr, 0.5));
+  return pixmap;
+}
+
+void paintPointerBadges(QPainter& painter, const QPointF& hotSpot, const QString& toolIcon, bool construction) {
+  static const qreal scale = pointerScale();
+  static QHash<QString, QPixmap> cache;
+  const qreal dpr = painter.device() != nullptr ? painter.device()->devicePixelRatioF() : 1.0;
+  const QString key = QStringLiteral("%1|%2|%3").arg(toolIcon).arg(dpr).arg(construction ? 1 : 0);
+  if (!cache.contains(key)) {
+    cache.insert(key, pointerBadgesPixmap(toolIcon, dpr, scale, construction));
+  }
+  const QPixmap pixmap = cache.value(key);
+  if (pixmap.isNull()) {
+    return;
+  }
+  // On whole logical pixels, so that the picture is not resampled.
+  const QPoint tip(qRound(hotSpot.x()), qRound(hotSpot.y()));
+  painter.drawPixmap(tip + pointerBadgeLayout(scale, construction).badge.topLeft(), pixmap);
 }
 
 qreal pointerScale() {

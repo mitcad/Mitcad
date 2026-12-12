@@ -87,6 +87,7 @@
 #include "../WindowManager.hpp"
 #include "../files/Projects.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/SavedState.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -816,8 +817,9 @@ bool MainWindow::installLinkDesign(const QString& path, const QString& name, con
       }
     }
     if (saved) {
-      // As Version History's Open: nothing to save until it changes.
-      document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
+      // As Version History's Open: nothing to save until it changes; not
+      // marked (logged, mitcad#4281), it opens as changed.
+      markSavedState(*document, name);
     }
     return document;
   };

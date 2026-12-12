@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: MIT -->
-# A removed face beside roundings: the arc join (2463) and the wall strips (2462)
+# A removed face beside roundings: the arc join (2463), the wall strips (2462) and the top crossed past its edges (4166, 4372)
 
-mitcad#2463 and mitcad#2462, GitHub mitcad/Mitcad#645. Follow-ups of
-[2433](offset-vanishing-beside-removed-face-2433.md). Back to the
-[port's README](../README.md).
+mitcad#2463, mitcad#2462, mitcad#4166 and mitcad#4372, GitHub mitcad/Mitcad#645.
+Follow-ups of [2433](offset-vanishing-beside-removed-face-2433.md). Back
+to the [port's README](../README.md).
 
 ## Overview
 
@@ -26,6 +26,18 @@ mitcad#2463 and mitcad#2462, GitHub mitcad/Mitcad#645. Follow-ups of
   common edge is cut there (a mitre's offset ran on past that point and
   across, and the offset faces got no loop): OCCT's thickening of an open
   shell with rounded edges, Sharp, gives the right wall now too.
+- **4166** keeps such a removed face as the wall's end where the offsets of
+  faces past its edges cross it: a notch cut across a rounded top edge
+  whose back wall lies within the rounding's reach, nearer the top's edge
+  than the wall's thickness. Sharp: before, a thick solid done and invalid
+  (about 1.2e15 mm3); now one valid solid, the wall ending on the top's
+  plane over the notch and in strips elsewhere.
+- **4372** does the same where the top is round (a cylinder's rounded top
+  edge, a closed spline's): the back wall's offset crosses the top only
+  between the notch sides' offsets, which pass outside it, and meets the
+  rounding's offset past the top only along the middle of their edge; and
+  on bodies hundreds of millimetres across. Sharp: before, done and invalid
+  or not done; now one valid solid of the expected volume.
 
 ## The cases
 
@@ -96,6 +108,134 @@ pieces joined to it elsewhere. OCCT's thickening of the box's open shell
 (`thickshell`) was wrong in the same way, Sharp: an untrimmed face and a
 volume of -2.2e8 mm3; now 3822.8 mm3, valid.
 
+### 4166: the top crossed by the offsets of faces past its edges
+
+A block 60 x 40 x 25, its top edges rounded 4, a notch 4.8 wide and 12.5
+deep centred on the top's edge at y 20, its back wall at y = b, shelled
+inside by 2 with the top removed, Sharp. With b inside the rounding's
+reach (y 16 to 20) the notch cuts the rounding, not the top: every edge of
+the top still bounds the rounding tangentially and patch 2462 takes the
+top out of the caps. But where b < 18 the rounding's offset vanishes
+between the top's edge and the back wall (their offsets would meet at
+y b - 2, past the top's edge at y 16), and the offsets of the back wall
+(y b - 2) and of the notch's sides (x +-4.4) cross the top's plane inside
+its outline. Nothing ended them there: the back wall's offset stopped on
+the vanished part of the rounding's offset (z 22.96 at b = 17.6), the
+sides' offsets ran on, and the thick solid came out done and invalid.
+
+| b | before | after (one solid) | expected |
+| --- | --- | --- | --- |
+| 17.6 (the report) | done, invalid, about 1.2e15 mm3 | 13963.82338 mm3, valid | 13963.82339 |
+| 17.0 | done, invalid, 13855.0173 mm3 | 14005.02154 mm3, valid | 14005.02155 |
+| 17.9 | 13942.96102 mm3, valid | the same | 13942.96103 |
+| 18.5 | valid (the strips of 2462) | 13909.37605 mm3, valid (the patch takes no part) | |
+| no notch | 13828.7 mm3, valid (the report) | 13828.69602 mm3, valid (the patch takes no part) | |
+
+(The expected volume is the body's less the cavity: the rounded block's
+cavity, the box 56 x 36 x 21 from 2 up with its top edges rounded 2 and
+the slab 52 x 32 x 2 over it, less its part past the notch's offsets.)
+
+`FindCapsMetTangentially` now looks, for each such cap (intersection join,
+inward), for the faces beside the tangent faces whose offsets meet the
+tangent face's past the cap's edges (`OffsetsMeetPastCap`: at five
+stations along their edge the offsets of the planes tangent there meet
+over the cap's inside; the back wall) and the faces beside those and the
+tangent face (the notch's sides). With such faces the cap stays a cap,
+together with its strips (`MakeCapStrips`: each edge swept along the
+inward normal, the faces taken as caps of their own). Then:
+
+- `CutImagesPastTangentCaps`: the images of the past edges (the back wall
+  with the rounding, or where those offsets do not meet the faces' own
+  offsets of that edge) leave the faces; the images of the edges beside
+  them (the notch's sides with the rounding) end where they cross the
+  strip, and the other sections that ended on those (the back wall with
+  the notch's sides) end where they cross the cap's plane.
+- `ContextIntByInt` intersects the cap and the strips with the offsets of
+  the faces crossing them, and `TrimSectionsOnTangentCaps` trims those
+  sections between the ends made above and the cap's edges, cut there into
+  pieces: the cap keeps the pieces between the sections, the strips the
+  others. The caps' own 2D intersections leave these out (the caps are
+  built the other way round, and would orient the vertices they find the
+  other way).
+- `MakeLoops` takes the cap's tangent edges as edges between caps,
+  `MakeThickSolid` puts their pieces into the kept faces beside them and
+  `SelectShells` counts the pieces among the free edges.
+
+The wall then ends on the top's plane over the notch (between y b - 2 and
+16, x -4.4 to 4.4) and in strips along the top's edges elsewhere.
+
+### 4372: the top crossed only between the sides' offsets
+
+The same notch on a cylinder of radius 20, 25 tall, its top edge rounded
+4 (the flat top a disc of radius 16), walls 2, the top removed, Sharp.
+With the back wall at y = b = 17.6 its offset (y 15.6) crosses the disc
+only between x -3.55 and 3.55, inside the offsets of the notch's sides
+(x +-4.4), which pass outside the disc and cross neither the top nor, over
+it, the strip; it meets the rounding's offset outside the top beside them
+(x 3.55 to 4.4, the corner the sharp join grows round the notch). 4166's
+trim found no vertex made on the back wall's section with the top (its
+ends lie on the top's edge), left the sides' sections with the top and the
+strip whole, and dropped the back wall's image with the rounding entirely
+(its faces' offsets meet past the top along the edge itself): done,
+invalid, two shells. With b = 17.9 the offsets of the back wall and the
+rounding meet past the top only along the middle of their edge (four of
+the five stations), and the top was not kept as a cap at all (the strips
+of 2462 alone): done, invalid, -4.4e14 mm3.
+
+| body | before | after (one solid) | expected |
+| --- | --- | --- | --- |
+| cylinder, b 17.6 (the report) | done, invalid, 2 shells, 28200.4 mm3 | 8229.24 mm3, valid, 18 faces | 8229.2 |
+| cylinder, b 17.9 | done, invalid, -4.4e14 mm3 | 8210.31 mm3, valid | 8210.3 |
+| cylinder, b 17.0 | 8270.15 mm3, valid | the same | 8270.2 |
+| cylinder, b 18.5 | 8178.11 mm3, valid (the strips alone) | the same | 8178.2 |
+| the cylinder a fifteenth as large (radius 1.5, walls 0.15) | done, invalid, 26.75 mm3 | 6.35172 mm3, valid | 6.3518 |
+| 4166's block forty times as large | not done | 8.93564e8 mm3, valid, 33 faces | 8.9356e8 |
+| a closed spline extruded 25, rounded 3.2, notch 3.8, walls 1.6 | not done | valid, 18 faces | the construction, within 1e-5 |
+| the same 1000 tall, rounded 130, notch 150, walls 64 | not done | valid, 18 faces | the same |
+| the same 1 tall, rounded 0.4, notch 0.48, walls 0.2 | not done | valid, 18 faces | the same |
+
+(Expected: the body's volume less the cavity's, the cavity being that of
+the same body without the notch less the notch grown by the wall; on the
+cylinder built exactly, a cylinder of radius 18 from 2 up, its top edge
+rounded 2, and the disc of radius 16 to the top. The volumes integrated
+by Gauss-Kronrod, `vpropsgk`: `vprops` scatters by percents on the spline
+offsets, where the thick solid and the construction leave nothing of each
+other in a boolean cut.)
+
+What changed:
+
+- `OffsetsMeetPastCap`: the offsets meeting past the cap at one of the
+  five stations is enough (on the round top they do so along the middle of
+  the edge only).
+- `CutImagesPastTangentCaps`: an image of an edge past the cap with
+  vertices kept (outside the cap) is not dropped: between two vertices kept
+  it is cut out where it lies past the cap's edges, and the pieces left,
+  each ended where it crosses the strip at a vertex made there, stay the
+  edge's images (the edge leaves the edges without image). Every vertex
+  made where an image crosses the strip is taken onto the strip's surface
+  itself (`CrossingOfCapEdges`: the classification of its foot in the cap
+  settles it only within the classifier's tolerance), and two vertices past
+  the strip on one side make one vertex.
+- The offsets of the faces past the cap's edges are intersected with the
+  strips too, every section kept (no reference edge: the back wall's
+  offset crosses the cylindrical strip once each side of the notch).
+- `TrimSectionsOnTangentCaps`: a section with no vertex made on it ends
+  where it meets the cap's edges round its longest stretch lying on the
+  cap when it is the cap's section with the offset of a face past the
+  edges (`EndsOnCapEdges`); any other such section (of a notch's side
+  passing outside the top, or on a strip) leaves the faces. A section's
+  ends lying on the cap's edges count among its crossings with them
+  (`SectionCrossings`: the extrema between curves leave out the ends of
+  the ranges, and a section of the cap is bounded by it; on a closed
+  spline's edge the side's section was trimmed to the far crossing).
+- `PutMadeOnStripSections`, after the 2D intersections: a vertex made on a
+  strip that the 2D intersection on the tangent face's offset did not put
+  on the strip's section with that offset (on the block forty times as
+  large, the rounding's offset 80 round, the crossing at the very end of
+  the image lay outside their tolerance in the surface's parameters) is put
+  there, oriented as `EdgeInter` orients it, so that the section is cut
+  there and its piece past the notch dropped.
+
 ## Not covered
 
 (Follow-up: [2494](offset-chained-rounding-and-seam-run-2494.md) builds
@@ -120,6 +260,14 @@ MitCad's words, and opens the loft without its rounding Rounded.)
 - A cap met tangentially by some neighbours and at a crease by others
   stays a cap (the strips would have to be cut by the walls of the creased
   edges).
+- **The top crossed past its edges in the arc join (Rounded) or outward**
+  (4166): only the intersection join inward keeps such a cap; the arc join
+  and outward offsets take the strips alone, as before (mitcad#4372 left
+  them as they were: on the round top of the cylinder below the arc join
+  gives invalid results at every depth tried, 17.0, 17.6 and 18.5, the
+  last already without the notch's crossing). The cap must be planar.
+  (The same notch on a cylinder, which 4166 left invalid, is closed by
+  [4372](#4372-the-top-crossed-only-between-the-sides-offsets).)
 - A failed thick solid may leave its input's edges with changed
   tolerances and curves; MitCad offsets a copy. The lab's case
   `2462-top-open-met-tangentially` takes a fresh copy per run;
@@ -151,6 +299,44 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   edges). `MakeThickSolid` glues the walls in. `Clear` empties the walls.
 - `BRepOffset_Tool.cxx`, `Inter3D`: `DropBranchesAtTangentEnd`, as above.
 
+## 4166: the top crossed by the offsets of faces past its edges
+
+### 4166-brepoffset-thick-solid-tangent-cap-crossed-past-its-edges
+
+- `BRepOffset_MakeOffset.cxx`, `MakeOffsetShape`: with the intersection
+  join inward, a cap met tangentially whose tangent faces have neighbours
+  whose offsets meet theirs past the cap's edges
+  (`FindOffsetsPastTangentEdges`, `OffsetsMeetPastCap`) stays a cap with
+  its strips (`MakeCapStrips`); the edges, faces and strips are kept in
+  new members, emptied by `Clear`. `BuildOffsetByInter`:
+  `CutImagesPastTangentCaps` after `IntersectEdges`, `TrimEdges` makes no
+  image of the past edges, `TrimSectionsOnTangentCaps` after it, and the
+  caps' 2D intersections leave the trimmed sections and pieces out.
+  `MakeThickSolid` and `SelectShells`: the pieces of the cap's edges, as
+  above.
+- `BRepOffset_Inter3d` (`SetCrossedTangentCaps`, `CrossingSections`):
+  `ContextIntByInt` skips the strips' far edges, stores the cap's tangent
+  edges with the cap, and intersects the cap and each strip with the
+  offsets of the faces crossing them (the strips' sections reversed: the
+  wall's end on a strip meets them at a reflex corner).
+- `BRepOffset_MakeLoops` (`SetTangentCapEdges`): `BuildOnContext` leaves
+  the cap's tangent edges out of its own edges; they come as edges between
+  caps.
+
+## 4372: the top crossed only between the sides' offsets
+
+### 4372-brepoffset-thick-solid-tangent-cap-crossed-inside-the-sides-offsets
+
+- `BRepOffset_MakeOffset.cxx`: `OffsetsMeetPastCap` (one station past the
+  cap is enough); `CrossingOfCapEdges` (a crossing of the strip taken onto
+  the strip's surface); `CutImagesPastTangentCaps` (the images of a past
+  edge keep their pieces outside the cap, `thePartlyKept`, which leave
+  `myEdgesPastCap`); `MakeOffsetShape` gives the faces past the edges to
+  the strips' crossings with no reference edge; `SectionCrossings`,
+  `VertexOnCapEdge` and `EndsOnCapEdges` in `TrimSectionsOnTangentCaps`
+  (the sections with no vertex made on them); `PutMadeOnStripSections`
+  after `FuseVertices` in `BuildOffsetByInter`.
+
 ## Reports and tests
 
 - `geometry.port.2463` (`p2463-arc-join-face-vanishing-beside-a-removed-face.cpp`),
@@ -175,3 +361,25 @@ MitCad's words, and opens the loft without its rounding Rounded.)
 - `cli.shell_sharp_reported` (`shell_sharp_reported645.json`): #645's design
   with the top open as reported, 2 mm Sharp and Rounded and 1 mm Sharp, the
   strips named `<shell>:offset_cap(<top>)`.
+- `geometry.port.4166` (`p4166-thick-solid-tangent-cap-crossed-past-its-edges.cpp`),
+  OCCT alone: the notched block with its back wall at y 17.6 and 17.0,
+  Sharp: one valid solid of the body's volume less the cavity, in the wall
+  over the notch at the top's plane, in the cavity just before it.
+- `geometry.shell_rounded_top_notch` (`test_shell_rounded_top_notch.cpp`):
+  MitCad's Shell of the same block (box, fillet of the top's edges, cut,
+  the top removed, 2 inside): one valid solid of that volume.
+- OCCT lab case `4166-rounded-top-notch-open`: the block without the notch
+  and with its back wall at 17.6, 17.0, 17.9 and 18.5, as in the table
+  above.
+- `geometry.port.4372` (`p4372-thick-solid-tangent-cap-crossed-inside-the-sides-offsets.cpp`),
+  OCCT alone: the cylinder with its back wall at 17.6 and 17.9, the same a
+  fifteenth as large, 4166's block forty times as large (each against its
+  cavity built by booleans, 1e-6 relative) and the closed spline extruded
+  25 (against the cavity of its own thick solid without the notch, 1e-4):
+  one valid solid, points in the wall over the notch and in the cavity.
+- `geometry.shell_round_top_notch` (`test_shell_round_top_notch.cpp`):
+  MitCad's Shell of the cylinder at 17.6: one valid solid of that volume.
+- OCCT lab case `4372-round-top-notch-open`: the cylinder at 17.6, 17.0,
+  17.9 and 18.5 (Sharp and Rounded), the stress corpus's other bodies of
+  the kind (the cylinder small, the spline extrusions normal, huge and
+  thin, the block huge), as in the table above.

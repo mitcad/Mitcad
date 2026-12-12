@@ -99,6 +99,7 @@ fn cutting(rpm: f64, feed: f64, plunge: f64) -> Cutting {
 
 fn op(name: &str, tool: &Tool, rpm: f64, coolant: Coolant, toolpath: Toolpath) -> ProgramOp {
     ProgramOp {
+        copy: None,
         name: name.into(),
         tool: tool.clone(),
         spindle_rpm: rpm,
@@ -110,6 +111,7 @@ fn op(name: &str, tool: &Tool, rpm: f64, coolant: Coolant, toolpath: Toolpath) -
 
 fn moves(moves: Vec<Move>) -> Toolpath {
     Toolpath {
+        dwells: Vec::new(),
         moves,
         cycles: vec![],
     }
@@ -186,6 +188,7 @@ fn plate() -> Program {
     let heights = Heights {
         clearance: 10.0,
         retract: 2.0,
+        feed: None,
     };
     let face = ops::face(
         &FaceOp {
@@ -262,6 +265,9 @@ fn plate() -> Program {
     .unwrap();
     let holes = ops::drill(
         &DrillOp {
+            dwell: 0.0,
+            min_peck: 0.0,
+            peck_reduction: 0.0,
             points: vec![[48.0, 10.0], [48.0, 30.0]],
             depths: Depths {
                 top: 0.0,
@@ -302,6 +308,7 @@ fn plate_of_many_ways() -> Program {
     let heights = Heights {
         clearance: 10.0,
         retract: 2.0,
+        feed: None,
     };
     let face = ops::face(
         &FaceOp {
@@ -383,6 +390,9 @@ fn plate_of_many_ways() -> Program {
     let drill = |points: Vec<[f64; 2]>, peck: bool| {
         ops::drill(
             &DrillOp {
+                dwell: 0.0,
+                min_peck: 0.0,
+                peck_reduction: 0.0,
                 points,
                 depths: Depths {
                     top: 0.0,
@@ -476,6 +486,7 @@ fn ramped_down_the_contour() -> Program {
                 heights: Heights {
                     clearance: 10.0,
                     retract: 2.0,
+                    feed: None,
                 },
                 stock_to_leave: 0.0,
                 cutting: cutting(18000.0, 1000.0, 300.0),

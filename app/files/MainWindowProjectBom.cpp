@@ -28,6 +28,7 @@
 
 #include "../build/ProjectBom.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/SavedState.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelWorker.hpp"
 #include "../projects/ProjectsTree.hpp"
@@ -235,7 +236,7 @@ std::shared_ptr<build::ProjectBomHost> MainWindow::projectBom() {
       const bool done =
           self->runJob(QStringLiteral("bill of materials"), QObject::tr("Changing %1").arg(name), [&](ModelJob& job) {
             rust::Box<Document> made = pack::readDesign(root, path, QString(), &job.control());
-            made->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
+            markSavedState(*made, name); // never throws (mitcad#4281)
             for (const QJsonValue& command : commands) {
               made->command(rustStr(compactJson(command.toObject())));
             }

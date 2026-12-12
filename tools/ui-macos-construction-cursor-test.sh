@@ -6,7 +6,9 @@
 # check-all sources: tools/ui-scripts/construction-cursor.mitcad-ui tools/ui-scripts/construction-cursor.json tools/cli
 # Construction (X) at the sketch cursor on macOS (mitcad#3652): the shared
 # input script of tools/ui-construction-cursor-test.sh at the screen's own
-# device pixel ratio, in the Floating and the Docked layout.
+# device pixel ratio, in the Floating and the Docked layout, with Sketch
+# precision cross at its default (off, mitcad#4442: the badges beside the
+# arrow).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -25,10 +27,12 @@ for layout in floating docked; do
   MITCAD_TEST_INPUT=$here/ui-scripts/construction-cursor.mitcad-ui MITCAD_TEST_STEP_MS=100 \
     ui_run_app "construction-cursor-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/cursor-$layout.mitcad"
-  ui_expect_log '^Sketch cursor: bitmap 46x46, hot spot 10,10, ratio [0-9.]+, icon line, construction$' \
-    "Line's cursor with the construction badge ($layout)"
-  ui_expect_log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon point$' \
-    "Point's cursor without the badge ($layout)"
+  # Sketch precision cross off by default (mitcad#4442): the arrow, the
+  # badges beside it.
+  ui_expect_log '^Sketch cursor: arrow, icon line, construction$' \
+    "Line's arrow with the construction badge ($layout)"
+  ui_expect_log '^Sketch cursor: arrow, icon point$' \
+    "Point's arrow without the badge ($layout)"
   ui_expect_log '^TestDriver: done' "the badge follows Construction (X) ($layout)"
   ui_expect_no_log 'TestDriver: FAIL' "no failed step ($layout)"
 done

@@ -75,6 +75,11 @@ public:
   QJsonObject command() const;
   // The model's answer to it, once OK kept it.
   QJsonObject result() const { return m_result; }
+  // A mounted component's replacement without a mount setup (mitcad#4374,
+  // the answer's `mount_setup_needed`): OK keeps the preview and hands its
+  // command checkpoint here, for the mount setup that replaces again with
+  // the picks (`mount_setup`) or takes it back; empty otherwise.
+  QString pendingToken() const { return m_pendingToken; }
 
   void accept() override;
   void reject() override;
@@ -111,6 +116,10 @@ private:
   ReplaceComponentSetup m_setup;
   QString m_token;
   bool m_replaced = false;
+  // The preview's replacement needs its mount setup (mitcad#4374), and the
+  // checkpoint OK handed over then.
+  bool m_setupNeeded = false;
+  QString m_pendingToken;
   QJsonObject m_result;
   QRadioButton* m_fromFile = nullptr;
   QLineEdit* m_path = nullptr;

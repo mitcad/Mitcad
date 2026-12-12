@@ -224,6 +224,21 @@ pub(crate) struct Ctx<'a> {
 /// Levenberg-Marquardt on one component until every residual is below the
 /// tolerance.
 pub(crate) fn lm(ctx: &Ctx, comp: &Component, params: &mut [f64], work: &mut Work) -> Run {
+    lm_damped(ctx, comp, params, work, 1e-10)
+}
+
+/// [`lm`] whose first step is damped by `damping` times the largest
+/// diagonal entry of the normal matrix ([`lm`]'s is 1e-10: nearly a
+/// Gauss-Newton step). A damping near 1 moves each step at most about as
+/// far as the residuals are, also along directions the rows leave nearly
+/// free, and the damping then falls as steps succeed (mitcad#4389).
+pub(crate) fn lm_damped(
+    ctx: &Ctx,
+    comp: &Component,
+    params: &mut [f64],
+    work: &mut Work,
+    damping: f64,
+) -> Run {
     let sym = &comp.plan.sym;
     ctx.eqs.evaluate(comp, params, ctx.scale, &mut work.f, None);
     let mut fn2 = norm2(&work.f);
@@ -271,7 +286,7 @@ pub(crate) fn lm(ctx: &Ctx, comp: &Component, params: &mut [f64], work: &mut Wor
                 .fold(0.0, |m: f64, &d| m.max(d))
                 .max(1e-300);
             if mu < 0.0 {
-                mu = 1e-10 * max_diag;
+                mu = damping * max_diag;
             }
             need_jac = false;
         }

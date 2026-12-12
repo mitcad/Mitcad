@@ -71,7 +71,9 @@ pub fn router_edge(op: &RouterOp, tool: &Tool) -> Result<Toolpath, CamError> {
         }
         op.depths.levels()?
     };
-    let Heights { clearance, retract } = op.heights;
+    let Heights {
+        clearance, retract, ..
+    } = op.heights;
     let (feed, plunge) = (op.cutting.feed, op.cutting.plunge_feed);
     let mut b = PathBuilder::new();
     for path in &op.paths {
@@ -111,6 +113,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             cutting: Cutting {
                 spindle_rpm: 18000.0,

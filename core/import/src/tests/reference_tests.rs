@@ -2929,3 +2929,138 @@ fn a_relationship_moves_a_part_inside_a_copy_where_the_file_next_places_it() {
         "{t:?}\n{text}"
     );
 }
+
+/// mitcad#4305: a relationship between a part inside a component of
+/// another document and a part of this design holds in the file where the
+/// file places the occurrences right after it, with the part inside where
+/// its own document stores it; the design's captured position after the
+/// relationship places the part inside elsewhere, and the copy starts it
+/// there (where the captured positions leave it). The row was measured with
+/// the part inside where the copy starts it, and left out *(the frame
+/// assembly: a T-nut inside an inserted belt idler, 43.08 mm off and turned
+/// over)*. Here the part stores the pin 30 mm up; the file has the first
+/// copy 28 mm down after GeometricRelationship1, whose row wants the pin's
+/// bottom 2 mm above the grounded second copy's origin plane; Position1,
+/// after it, has the copy 33 mm down and the pin 35 mm up inside it (2 mm
+/// up in the assembly, the row still holding). The row comes in, measured
+/// with the pin 30 mm up inside the copy, and no occurrence is made
+/// flexible for it.
+#[test]
+fn a_relationship_is_measured_with_a_part_inside_a_copy_where_its_document_has_it() {
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let at = |z: f64| {
+        json!([
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, z],
+            [0.0, 0.0, 0.0, 1.0]
+        ])
+    };
+    let occurrence = |id: u64, guid: &str, z: f64, grounded: bool| {
+        json!({
+            "transform": at(z),
+            "isReferencedComponent": true,
+            "isGrounded": grounded,
+            "children": [],
+            "_f3d": {"object_id": id, "component_object": 1, "external_key": "00000000000000aa",
+                     "external_document": PART_URN, "guids": [guid]}
+        })
+    };
+    let mut first = occurrence(10, "c0ffee00-0000-4000-8000-0000000000a1", -2.8, false);
+    first["_f3d"]["placements"] = json!([
+        {"index": 0, "object_id": 900, "transform": at(-2.8)},
+        {"index": 1, "object_id": 901, "transform": at(-3.3)}
+    ]);
+    let copy = json!({"kind": "occurrence", "_f3d": {
+        "path": [10],
+        "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1"],
+        "context_component": 1}});
+    let pin = json!({"kind": "occurrence", "_f3d": {
+        "path": [10, null],
+        "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1",
+                       "C0FFEE00-0000-4000-8000-0000000000B1"],
+        "context_component": 1}});
+    // Side one: the pin's bottom (facing down); side two: the second
+    // copy's origin plane (facing up); 2 mm apart in the file.
+    let down = json!([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    let offset = json!({"kind": "parameter", "name": "d20", "expression": "2 mm", "value": 0.2,
+                        "unit": "mm"});
+    let param = json!({"name": "d20", "role": "Offset", "expression": "2 mm", "value": 0.2,
+        "unit": "mm", "createdBy": {"kind": "feature", "objectType": "GeometricRelationship",
+        "name": "GeometricRelationship1", "timeline_index": 0}});
+    let row = json!({"type": "align", "geometry": ["plane", "plane"], "sense": "opposed",
+        "occurrenceOne": pin.clone(),
+        "occurrenceTwo": {"kind": "occurrence", "_f3d": {"path": [11], "context_component": 1}},
+        "offset": offset,
+        "_f3d": {"type_code": 5, "frames": [down, at(0.0)]}});
+    let relationship = json!({"index": 0, "name": "GeometricRelationship1",
+        "objectType": "GeometricRelationship", "detail": {"rows": [row]},
+        "_f3d": {"component": 1}});
+    let position = json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
+        "detail": {"positions": [
+            {"occurrence": copy, "transform": at(-3.3)},
+            {"occurrence": pin, "transform": at(0.2)}
+        ]},
+        "_f3d": {"component": 1}});
+    let a = json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "assembly.f3d"},
+        "document": {"name": "Assembly", "root_component": "Assembly"},
+        "parameters": {"user": [], "model": [param]},
+        "components": [{"name": "Assembly", "is_root": true, "_f3d": {"object_id": 1}}],
+        "occurrences": [
+            first,
+            occurrence(11, "c0ffee00-0000-4000-8000-0000000000a2", 0.0, true)
+        ],
+        "timeline": {"items": [relationship, position]},
+        "_f3d": {"external_documents": [{"key": "00000000000000aa", "urn": PART_URN, "version": 1}]}
+    });
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &dump(a),
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    let item = &report.items[0];
+    assert_eq!(item.name, "GeometricRelationship1", "{text}");
+    assert_ne!(item.outcome, Outcome::Skipped, "{text}");
+    let note = item.note.clone().unwrap_or_default();
+    assert!(!note.contains("does not hold"), "{note}\n{text}");
+    assert!(!note.contains("flexible"), "{note}\n{text}");
+    let r = &report.relationships;
+    assert_eq!((r.sets, r.translated), (1, 1), "{text}");
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+        panic!("a constraint set\n{text}");
+    };
+    assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+    let first = report.components.occurrence_objects[&10];
+    assert!(!doc.is_flexible(first), "{text}");
+    // At the end the copy is where Position1 has it, the pin 2 mm up.
+    doc.recompute();
+    let t = doc.placement(first).unwrap().translation;
+    assert!((t[2] + 33.0).abs() < 1e-6, "{t:?}\n{text}");
+    let copy = doc.assembly().occurrence(first).unwrap().component;
+    let pin = report.components.occurrence_guids["c0ffee00-0000-4000-8000-0000000000b1"]
+        .iter()
+        .copied()
+        .find(|o| {
+            doc.assembly()
+                .occurrence(*o)
+                .is_some_and(|x| x.parent == copy)
+        })
+        .unwrap_or_else(|| panic!("the pin's copy in the first copy\n{text}"));
+    let t = doc.path_transform(&[first, pin]).translation;
+    assert!((t[2] - 2.0).abs() < 1e-6, "{t:?}\n{text}");
+}

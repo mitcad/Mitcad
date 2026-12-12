@@ -305,7 +305,7 @@ impl<K: Kernel> Document<K> {
                 })?;
                 doc.project_free_edge(sketch, *body, &free, linked, occurrence, None, false)
             }
-            EndCurve::Ref(other) => Err(invalid(said(
+            other @ (EndCurve::Ref(_) | EndCurve::Feature(_)) => Err(invalid(said(
                 "a blend curve joins curves of the sketch or edges of the model",
                 format!("{other} is not one curve of the sketch or one edge of a body"),
             ))),

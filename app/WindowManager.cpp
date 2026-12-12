@@ -7,6 +7,7 @@
 #include "framework/Dialogs.hpp"
 #include "framework/DockState.hpp"
 #include "framework/InterfaceSize.hpp"
+#include "framework/OpenSteps.hpp"
 #include "framework/ShutdownSteps.hpp"
 #include "framework/WindowPlace.hpp"
 #include "platform/MacChrome.hpp"
@@ -287,14 +288,20 @@ QString WindowManager::handle(MainWindow* window) const {
 }
 
 void WindowManager::showOpenDesign(MainWindow* existing) {
-  present(existing);
-  // Asked for while it is open: shown, also when its window was left on
-  // the Start page (Home) meanwhile, which would otherwise cover it, its
-  // Browser hidden, as though the open did nothing (mitcad#3821).
-  existing->leaveStartPageForDesign(QStringLiteral("an open of the design"));
-  // Opened again while open: its linked files that changed since are
-  // offered with Update (mitcad#1416); the design is not read again.
-  existing->checkLinkedFiles();
+  const QPointer<MainWindow> guard = existing;
+  // A model error while it is shown (mitcad#4335) is said in its message
+  // band; the design stays open as it was.
+  const QString failure = runOpenStep(QStringLiteral("showing the open design %1").arg(handle(existing)), [&] {
+    present(existing);
+    // Asked for while it is open: shown, also when its window was left on
+    // the Start page (Home) meanwhile, which would otherwise cover it, its
+    // Browser hidden, as though the open did nothing (mitcad#3821).
+    if (guard) existing->leaveStartPageForDesign(QStringLiteral("an open of the design"));
+    // Opened again while open: its linked files that changed since are
+    // offered with Update (mitcad#1416); the design is not read again.
+    if (guard) existing->checkLinkedFiles();
+  });
+  if (!failure.isEmpty() && guard) guard->showError(failure);
 }
 
 bool WindowManager::openingAlready(const QString& path) const {
@@ -366,15 +373,37 @@ MainWindow* WindowManager::openFile(MainWindow* source, const QString& path, QSt
     });
     return nullptr;
   }
-  const bool created = target == nullptr || (!reusable(target) && !current);
-  if (created) target = createWindow(false, source, false);
-  else if (!replaceAsked && (!target->maybeSave() || !target)) return nullptr;
+  // A model error on the way (mitcad#4335: the memory guard of model
+  // commands refused a command of the new window's untitled design, or of
+  // the Save the open asked for) stops the open, said as a failed open is
+  // (`error`); a window made for it goes, the others stay as they were.
+  const QString name = QFileInfo(path).fileName();
+  const QList<MainWindow*> before = windows();
+  bool created = false;
+  bool goOn = true;
+  if (const QString failure = runOpenStep(QStringLiteral("the window for %1").arg(name), [&] {
+        created = target == nullptr || (!reusable(target) && !current);
+        if (created) target = createWindow(false, source, false);
+        else if (!replaceAsked) goOn = target->maybeSave();
+      });
+      !failure.isEmpty()) {
+    error = failure;
+    closeWindowsMadeSince(before, sourceGuard);
+    return nullptr;
+  }
+  if (!goOn || !target) return nullptr;
   beginOpening(path, target);
   const auto opening = qScopeGuard([this, path, target] { endOpening(path, target); });
   target->m_askImportChoices = true;
   target->m_openingNewDesign = newDesignRequest;
   target->m_openingReadOnly = readOnlyRequest;
-  const bool opened = target->openFile(path, error);
+  bool opened = false;
+  if (const QString failure =
+          runOpenStep(QStringLiteral("opening %1").arg(name), [&] { opened = target->openFile(path, error); });
+      !failure.isEmpty()) {
+    error = failure;
+    opened = false;
+  }
   if (!target) return nullptr;
   target->m_askImportChoices = false;
   target->m_openingNewDesign = false;
@@ -388,8 +417,28 @@ MainWindow* WindowManager::openFile(MainWindow* source, const QString& path, QSt
     }
     return nullptr;
   }
-  present(target);
+  presentOpened(target);
   return target;
+}
+
+void WindowManager::closeWindowsMadeSince(const QList<MainWindow*>& before, const QPointer<MainWindow>& source) {
+  // A window an open made and left without its design (mitcad#4335): closed
+  // as a failed open closes it, the window the open was asked in in front.
+  const QList<MainWindow*> now = windows();
+  for (MainWindow* window : now) {
+    if (!before.contains(window)) windowClosed(window);
+  }
+  if (source && windows().contains(source.data())) present(source);
+}
+
+void WindowManager::presentOpened(MainWindow* window) {
+  // The design is open: a model error while its window is shown
+  // (mitcad#4335) is said in that window's message band, the design kept.
+  const QPointer<MainWindow> guard = window;
+  if (const QString failure = runOpenStep(QStringLiteral("showing %1").arg(handle(window)), [&] { present(window); });
+      !failure.isEmpty() && guard) {
+    guard->showError(failure);
+  }
 }
 
 MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& path, QString& error, bool askChoices) {
@@ -400,11 +449,27 @@ MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& pat
   }
   if (openingAlready(path)) return nullptr;
   const QPointer<MainWindow> sourceGuard = source;
-  QPointer<MainWindow> target = createWindow(false, source, false);
+  const QString name = QFileInfo(path).fileName();
+  const QList<MainWindow*> before = windows();
+  QPointer<MainWindow> target;
+  // A model error of the new window's design stops the open (mitcad#4335).
+  if (const QString failure = runOpenStep(QStringLiteral("the window for %1").arg(name),
+                                          [&] { target = createWindow(false, source, false); });
+      !failure.isEmpty() || !target) {
+    error = failure;
+    closeWindowsMadeSince(before, sourceGuard);
+    return nullptr;
+  }
   beginOpening(path, target);
   const auto opening = qScopeGuard([this, path, target] { endOpening(path, target); });
   target->m_askImportChoices = askChoices;
-  const bool opened = target->openFile(path, error);
+  bool opened = false;
+  if (const QString failure =
+          runOpenStep(QStringLiteral("opening %1").arg(name), [&] { opened = target->openFile(path, error); });
+      !failure.isEmpty()) {
+    error = failure;
+    opened = false;
+  }
   if (!target) return nullptr;
   target->m_askImportChoices = false;
   if (!opened) {
@@ -412,7 +477,7 @@ MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& pat
     if (sourceGuard) present(sourceGuard);
     return nullptr;
   }
-  present(target);
+  presentOpened(target);
   return target;
 }
 

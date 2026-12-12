@@ -40,8 +40,8 @@
 
 use mitcad_dump::Suppression;
 use mitcad_dump::TimelineItem;
-use mitcad_model::FeatureUid;
 use mitcad_model::features::FeatureDef;
+use mitcad_model::{BodyUid, FeatureUid};
 use serde::Serialize;
 
 use crate::history::{self, Sig};
@@ -128,6 +128,30 @@ pub struct Run {
     /// The features of the runs closed so far, suppressed again, in
     /// timeline order ([`Importer::with_closed_runs`], mitcad#4177).
     closed: Vec<FeatureUid>,
+    /// The body inputs found by their records (`Importer::recorded_body`,
+    /// mitcad#4207).
+    pub(crate) recorded: std::cell::RefCell<Vec<Recorded>>,
+}
+
+/// A body input found by its record: the record's source, the history
+/// state the replay stood for, the replay's body and the stored body's id.
+pub(crate) type Recorded = (String, Option<usize>, BodyUid, u64);
+
+impl Run {
+    /// Whether features of items suppressed in the file are built now: the
+    /// run's own, before the run is suppressed as one, or those of the runs
+    /// closed before, unsuppressed to try an item with them
+    /// ([`Importer::with_closed_runs`]). A body input's record then names
+    /// the body as it was before them (mitcad#4207, `Importer::recorded_body`).
+    pub(crate) fn any_built<K: mitcad_model::Kernel>(
+        &self,
+        doc: &mitcad_model::Document<K>,
+    ) -> bool {
+        self.features
+            .iter()
+            .chain(&self.closed)
+            .any(|uid| doc.feature(*uid).is_some_and(|f| !f.suppressed))
+    }
 }
 
 /// The timeline position of the first item after the timeline marker in

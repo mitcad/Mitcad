@@ -24,6 +24,16 @@ mod raytrace;
 mod render;
 // Workspace-only, design-only print profile sources.
 mod print_import;
+// model_export's plan (mitcad#689, mitcad#4333), with its tests in
+// mitcad-mcp (mitcad#4444).
+use mitcad_mcp::export_plan::export_plan;
+// model_import: a mesh or CAD file by path or inline (mitcad#4405).
+mod model_import;
+pub use model_import::{mcp_import_done, mcp_import_plan};
+// A live agent's print import from the folders for designs (mitcad#4404).
+pub(crate) use print_import::is_folder_print_import;
+#[cfg(test)]
+mod print_import_tests;
 
 const MAX_DOCUMENTS: usize = 64;
 const MAX_DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
@@ -154,7 +164,16 @@ pub fn new_live_mcp_session() -> Box<LiveMcpSession> {
             .iter()
             .map(|name| (*name).to_owned()),
     );
+    // A slicer's settings imported into the design from the folders for
+    // designs (mitcad#4404), as the headless server takes them from its
+    // workspace.
+    names.commands.extend(
+        ["import_print_profile", "import_slicer_presets"]
+            .iter()
+            .map(|name| (*name).to_owned()),
+    );
     names.commands.sort();
+    names.commands.dedup();
     names.queries.extend(
         mitcad_mcp::print_library::QUERIES
             .iter()
@@ -342,6 +361,10 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
             return Err(format!(
                 "command {kind} is not available through MCP: it would read the file {path}; use embedded image data, stored text outlines or an installed font instead"
             ));
+        }
+        // A mesh or CAD file comes in through its own tool (mitcad#4405).
+        Some(ApiClass::FileIo) if kind == "import_file" => {
+            return Err("command import_file is not available through model_command: model_import reads a mesh or CAD file into the design, by path or as its bytes inline".to_owned());
         }
         // A design file, not an installed library's component (mitcad#2691).
         Some(ApiClass::FileIo) if kind == "insert_component" => {
@@ -678,6 +701,9 @@ impl Document {
     /// run: with `print_libraries` (the live application's preference,
     /// mitcad#2224) the print libraries' commands and library forms run
     /// too, bound to the design's project folder `project` (empty: none).
+    /// `import_print_profile` and `import_slicer_presets` into the design
+    /// pass (mitcad#4404): the application adds its folders for designs
+    /// to them, from which alone they read (`Document::command`).
     pub fn validate_mcp_document_command(
         &self,
         request: &str,
@@ -686,6 +712,13 @@ impl Document {
     ) -> Result<String, crate::ApiError> {
         let request: Value = serde_json::from_str(request)
             .map_err(|error| crate::ApiError(format!("invalid MCP command JSON: {error}")))?;
+        if print_import::is_print_import(&request) {
+            validate_live_print_import(&request).map_err(crate::ApiError)?;
+            // It edits no feature: the design's stored fonts are checked as
+            // for a recompute, as the headless server checks them.
+            opened_document_validation(&self.0, &json!({"cmd": "recompute"}))?;
+            return Ok(request.to_string());
+        }
         validate_command_with(&request, print_libraries).map_err(crate::ApiError)?;
         if print_libraries && mitcad_mcp::print_library::command_uses(&request) {
             // It edits no feature: the design's stored fonts are checked as
@@ -698,6 +731,25 @@ impl Document {
         opened_document_validation(&self.0, &request)?;
         Ok(request.to_string())
     }
+}
+
+/// A live agent's print import (mitcad#4404) before the application adds
+/// its folders for designs ([`print_import::FOLDERS_FIELD`]): into the
+/// design only (`into` left out or `design`, no `project`), with the
+/// import's own fields only, and without references to earlier entries,
+/// as the headless server takes it.
+fn validate_live_print_import(request: &Value) -> Result<(), String> {
+    let mut plain = request.clone();
+    if let Some(map) = plain.as_object_mut() {
+        map.remove("as");
+    }
+    if mitcad_mcp::has_refs(&plain) {
+        return Err(
+            "a print import reads the files it names, so it takes no references to earlier entries"
+                .to_owned(),
+        );
+    }
+    mitcad_model_api::validate_print_import_command(&plain).map_err(|error| error.to_string())
 }
 
 fn opened_document_validation(
@@ -1161,6 +1213,8 @@ impl Backend for CadBackend {
                     .map_err(|e| e.to_string())?;
                 success(json!({"document": id, "path": path, "result": parse_result(&result)?}))
             }
+            // A mesh or CAD file from the workspace or inline (mitcad#4405).
+            "model_import" => self.import(arguments),
             // The ray-traced picture (mitcad#1489), before the fast mode.
             "model_render" if raytrace::wanted(arguments) => self.raytrace(arguments),
             // A preview image (mitcad#1486): read-only, a file only when
@@ -1444,249 +1498,6 @@ fn run_commands(
     Ok(ToolResult { value, is_error })
 }
 
-/// A `model_export` call's model command writing to `path`, and the other
-/// files it writes (an OBJ's .mtl beside it); the same in the headless and
-/// the live server (mitcad#689). A drawing's further sheets are checked as
-/// the drawing names them.
-struct ExportPlan {
-    command: Value,
-    extra: Vec<PathBuf>,
-}
-
-fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String> {
-    let format = string(arguments, "format")?;
-    if !matches!(
-        format,
-        "step" | "iges" | "brep" | "stl" | "obj" | "3mf" | "usdz" | "urdf" | "dxf" | "pdf" | "svg"
-    ) {
-        return Err(format!("unknown export format “{format}”"));
-    }
-    // A cut sheet kept in the design (mitcad#853): DXF or SVG of its parts'
-    // outlines, their names on the layer LABEL with labels.
-    if arguments.get("cut_sheet").is_some() {
-        if !matches!(format, "dxf" | "svg") {
-            return Err("a cut sheet is written as DXF or SVG".to_owned());
-        }
-        if let Some(key) = [
-            "drawing",
-            "sketch",
-            "flat_pattern",
-            "bodies",
-            "construction",
-            "points",
-        ]
-        .into_iter()
-        .chain(THREE_MF_FIELDS)
-        .chain(BED_FIELDS)
-        .chain(["occurrence", "refinement", "animation", "print_colors"])
-        .chain(URDF_FIELDS)
-        .find(|k| arguments.get(*k).is_some())
-        {
-            return Err(format!("cut_sheet does not take {key}"));
-        }
-        let cut_sheet = string(arguments, "cut_sheet")?;
-        let labels = match arguments.get("labels") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(labels)) => *labels,
-            Some(_) => return Err("labels must be true or false".to_owned()),
-        };
-        require_extension(path, format)?;
-        let text = path_text(path)?;
-        return Ok(ExportPlan {
-            command: json!({"cmd": "export_cut_sheet", "path": text, "drawing": cut_sheet,
-                            "labels": labels}),
-            extra: Vec::new(),
-        });
-    }
-    if arguments.get("labels").is_some() {
-        return Err("labels is only accepted with cut_sheet".to_owned());
-    }
-    // Drawings (mitcad#471): PDF and SVG, and DXF with drawing.
-    let drawing = match arguments.get("drawing") {
-        Some(options) => Some(
-            options
-                .as_object()
-                .ok_or_else(|| "drawing must be an object".to_owned())?
-                .clone(),
-        ),
-        None if matches!(format, "pdf" | "svg") => Some(Map::new()),
-        None => None,
-    };
-    if let Some(options) = &drawing {
-        if !matches!(format, "pdf" | "svg" | "dxf") {
-            return Err("drawing is only accepted for PDF, SVG or DXF export".to_owned());
-        }
-        if arguments.get("sketch").is_some() || arguments.get("flat_pattern").is_some() {
-            return Err("a drawing uses bodies, not sketch or flat_pattern".to_owned());
-        }
-        if let Some(key) = ["cmd", "path", "bodies", "format"]
-            .into_iter()
-            .find(|k| options.contains_key(*k))
-        {
-            return Err(format!("drawing must not hold {key}"));
-        }
-    }
-    // DXF: a sketch, or a sheet body's Flat Pattern (mitcad#210).
-    let (sketch, flat) = if format == "dxf" && drawing.is_none() {
-        if arguments.get("bodies").is_some() {
-            return Err("DXF export uses sketch or flat_pattern, not bodies".to_owned());
-        }
-        match (arguments.get("sketch"), arguments.get("flat_pattern")) {
-            (Some(_), None) => (Some(string(arguments, "sketch")?), None),
-            (None, Some(_)) => (None, Some(string(arguments, "flat_pattern")?)),
-            _ => {
-                return Err("DXF export needs either sketch or flat_pattern".to_owned());
-            }
-        }
-    } else if format == "iges" && arguments.get("sketch").is_some() {
-        // IGES: a sketch's curves as wire geometry (mitcad#3540).
-        if arguments.get("bodies").is_some() {
-            return Err("an IGES export of a sketch does not take bodies".to_owned());
-        }
-        if arguments.get("flat_pattern").is_some() {
-            return Err("flat_pattern is only accepted for DXF export".to_owned());
-        }
-        (Some(string(arguments, "sketch")?), None)
-    } else {
-        if arguments.get("sketch").is_some() || arguments.get("flat_pattern").is_some() {
-            return Err(
-                "sketch is only accepted for DXF and IGES export, flat_pattern for DXF".to_owned(),
-            );
-        }
-        (None, None)
-    };
-    // A sketch's construction geometry only when asked for (mitcad#1445).
-    let construction = match arguments.get("construction") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(construction)) => *construction,
-        Some(_) => return Err("construction must be true or false".to_owned()),
-    };
-    if construction && sketch.is_none() {
-        return Err("construction is only accepted with sketch".to_owned());
-    }
-    // A sketch's free-standing points unless left out (mitcad#1963).
-    let points = match arguments.get("points") {
-        None | Some(Value::Null) => true,
-        Some(Value::Bool(points)) => *points,
-        Some(_) => return Err("points must be true or false".to_owned()),
-    };
-    if arguments.get("points").is_some_and(|p| !p.is_null()) && sketch.is_none() {
-        return Err("points is only accepted with sketch".to_owned());
-    }
-    // A 3MF's print plates, slicer and placements, and the print bed of a
-    // 3MF, STL or OBJ (mitcad#1490): passed on to `export` as given, which
-    // checks them and refuses what it does not take together (bodies with
-    // plates).
-    // A mesh's tolerances (mitcad#1569), checked by `export` as the CLI's
-    // and the application's are.
-    // A USDZ's animation (mitcad#1597), checked by `export`.
-    let given: Vec<&str> = THREE_MF_FIELDS
-        .into_iter()
-        .chain(BED_FIELDS)
-        .chain(["occurrence", "refinement", "animation", "print_colors"])
-        .chain(URDF_FIELDS)
-        .filter(|k| arguments.get(*k).is_some())
-        .collect();
-    if given.contains(&"refinement") && !matches!(format, "stl" | "obj" | "3mf" | "usdz" | "urdf") {
-        return Err(format!(
-            "refinement is for the mesh of an STL, OBJ, 3MF, USDZ or URDF export, not {format}"
-        ));
-    }
-    // A URDF package's name and its joints' effort and velocity
-    // (mitcad#2100).
-    if let Some(key) = given.iter().copied().find(|k| URDF_FIELDS.contains(k))
-        && format != "urdf"
-    {
-        return Err(format!("{key} is for URDF export (format urdf)"));
-    }
-    if given.contains(&"animation") && format != "usdz" {
-        return Err(format!(
-            "animation is for USDZ export (format usdz), not {format}: time-sampled placements \
-             of the occurrences and bodies"
-        ));
-    }
-    // Print colours by height (mitcad#1596): a USDZ's.
-    if given.contains(&"print_colors") && format != "usdz" {
-        return Err(format!(
-            "print_colors is for a USDZ export, not {format}: a 3MF for a slicer gets the \
-             filament changes themselves with dialect"
-        ));
-    }
-    let body_export = drawing.is_none() && sketch.is_none() && flat.is_none();
-    if let Some(key) = given.iter().copied().find(|k| THREE_MF_FIELDS.contains(k))
-        && format != "3mf"
-    {
-        return Err(format!(
-            "{key} is for 3MF export (format 3mf): the print plates, a slicer's settings and the \
-             placements picked go into 3MF files"
-        ));
-    }
-    if let Some(key) = given.iter().copied().find(|k| BED_FIELDS.contains(k))
-        && !matches!(format, "3mf" | "stl" | "obj")
-    {
-        return Err(format!(
-            "{key} is for the print bed of a 3MF, STL or OBJ export"
-        ));
-    }
-    if let Some(key) = given.first()
-        && !body_export
-    {
-        return Err(format!(
-            "{key} is for an export of the bodies, not of a drawing, sketch or Flat Pattern"
-        ));
-    }
-    let bodies = arguments.get("bodies");
-    if let Some(bodies) = bodies
-        && !bodies
-            .as_array()
-            .is_some_and(|items| items.iter().all(Value::is_string))
-    {
-        return Err("bodies must be an array of strings".to_owned());
-    }
-    let text = path_text(path)?;
-    let mut extra = Vec::new();
-    let mut command = if let Some(options) = drawing {
-        require_extension(path, format)?;
-        let mut command = Value::Object(options);
-        command["cmd"] = json!("export_drawing");
-        command["path"] = json!(text);
-        command
-    } else if let Some(sketch) = sketch {
-        // A sketch to IGES (mitcad#3540): .igs or .iges.
-        if format == "dxf" || require_extension(path, "igs").is_err() {
-            require_extension(path, format)?;
-        }
-        json!({"cmd": "export_sketch", "path": text, "sketch": sketch,
-               "construction": construction, "points": points})
-    } else if let Some(body) = flat {
-        require_extension(path, "dxf")?;
-        json!({"cmd": "export_flat_pattern_dxf", "path": text, "body": body})
-    } else {
-        if format == "obj" {
-            // OCCT also writes <name>.mtl beside an OBJ.
-            require_extension(path, "obj")?;
-            extra.push(path.with_extension("mtl"));
-        }
-        json!({"cmd": "export", "path": text, "format": format})
-    };
-    if let Some(bodies) = bodies {
-        command["bodies"] = bodies.clone();
-    }
-    for key in given {
-        command[key] = arguments[key].clone();
-    }
-    Ok(ExportPlan { command, extra })
-}
-
-/// The `export` fields of a 3MF that `model_export` passes on
-/// (mitcad#1490): the design's print plates, the slicer whose settings go
-/// with the bodies and the placements picked.
-const THREE_MF_FIELDS: [&str; 5] = ["plates", "plate", "dialect", "occurrences", "whole"];
-
-/// The `export` fields of a URDF package that `model_export` passes on
-/// (mitcad#2100).
-const URDF_FIELDS: [&str; 3] = ["package", "effort", "velocity"];
-
 /// The package folder a URDF export writes beside `path` (mitcad#2100):
 /// an existing one only with `overwrite`; nothing to check for other
 /// formats.
@@ -1708,17 +1519,6 @@ fn urdf_folder(arguments: &Value, path: &Path, overwrite: bool) -> Result<(), St
     }
     Ok(())
 }
-
-/// The `export` fields of the print bed (3MF, STL and OBJ) that
-/// `model_export` passes on (mitcad#1490, mitcad#1491).
-const BED_FIELDS: [&str; 6] = [
-    "on_bed",
-    "center",
-    "drop",
-    "auto_orient",
-    "bed_face",
-    "spacing",
-];
 
 /// The files a 3MF export of the design's print plates writes beside its
 /// path (mitcad#1490): one per plate that prints something with `"plates":
@@ -2060,7 +1860,16 @@ fn geometry_failed(value: &Value) -> bool {
 }
 
 struct Workspace {
+    /// Where a relative path starts: the headless workspace, or the first
+    /// folder for designs as the live application lists it.
     root: PathBuf,
+    /// The folders a path must lie in, with their links resolved: the
+    /// headless workspace alone, or the live application's folders for
+    /// designs that exist (mitcad#4404).
+    roots: Vec<PathBuf>,
+    /// The live application's folders for designs as its refusals name
+    /// them (`app/mcp/AgentFolders.cpp`); `None` headless.
+    listed: Option<String>,
 }
 
 impl Workspace {
@@ -2070,15 +1879,73 @@ impl Workspace {
         if !root.is_dir() {
             return Err("workspace must be an existing directory".to_owned());
         }
-        Ok(Self { root })
+        Ok(Self {
+            roots: vec![root.clone()],
+            root,
+            listed: None,
+        })
+    }
+
+    /// The live application's folders for designs (mitcad#4404,
+    /// `app/mcp/AgentFolders.cpp#agentFolders`) as a workspace, by the rules
+    /// `document_open` reads with: a path is inside one when it is that
+    /// folder or below it with its links resolved, `..` is refused and a
+    /// relative path is relative to the first folder. The refusals are in
+    /// the application's words.
+    fn for_folders(folders: &[String]) -> Result<Self, String> {
+        let Some(first) = folders.first() else {
+            return Err(
+                "No folder for designs is allowed: add one in Preferences › AI Assistants."
+                    .to_owned(),
+            );
+        };
+        // A folder that is not there now allows nothing, as in the
+        // application.
+        let roots = folders
+            .iter()
+            .filter_map(|folder| fs::canonicalize(folder).ok())
+            .filter(|folder| folder.is_dir())
+            .collect();
+        let listed = folders
+            .iter()
+            .map(|folder| shown(Path::new(folder)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok(Self {
+            root: PathBuf::from(first),
+            roots,
+            listed: Some(listed),
+        })
+    }
+
+    /// Whether `path` (links resolved) is a workspace folder or below one.
+    fn contains(&self, path: &Path) -> bool {
+        self.roots.iter().any(|root| path.starts_with(root))
+    }
+
+    /// The live refusal of `path` outside the folders for designs.
+    fn outside(&self, path: &Path) -> String {
+        format!(
+            "{} is not in a folder for designs ({}).",
+            shown(path),
+            self.listed.as_deref().unwrap_or_default()
+        )
     }
 
     fn candidate(&self, path: &str) -> Result<PathBuf, String> {
-        let path = Path::new(path);
+        let path = Path::new(if self.listed.is_some() {
+            path.trim()
+        } else {
+            path
+        });
         if path.as_os_str().is_empty()
             || path.components().any(|c| matches!(c, Component::ParentDir))
         {
-            return Err("paths must be nonempty and cannot contain '..'".to_owned());
+            return Err(if self.listed.is_some() {
+                "Paths must be nonempty and cannot contain '..'.".to_owned()
+            } else {
+                "paths must be nonempty and cannot contain '..'".to_owned()
+            });
         }
         Ok(if path.is_absolute() {
             path.to_owned()
@@ -2089,15 +1956,46 @@ impl Workspace {
 
     fn confined(&self, path: PathBuf) -> Result<PathBuf, String> {
         path_text(&path)?;
-        if path.starts_with(&self.root) {
+        if self.contains(&path) {
             Ok(path)
+        } else if self.listed.is_some() {
+            Err(self.outside(&path))
         } else {
             Err("path leaves the MCP workspace".to_owned())
         }
     }
 
+    /// A file the live application's agent reads (mitcad#4404), checked in
+    /// the order and words of `app/mcp/AgentFolders.cpp#agentPath`: its
+    /// folder must exist and be in a folder for designs, then the file,
+    /// a link followed, must exist there.
+    fn live_read_path(&self, candidate: &Path) -> Result<PathBuf, String> {
+        let parent = candidate.parent().unwrap_or(candidate);
+        match fs::canonicalize(parent) {
+            Ok(folder) if folder.is_dir() => {
+                if !self.contains(&folder) {
+                    return Err(self.outside(candidate));
+                }
+            }
+            _ => return Err(format!("The folder {} does not exist.", shown(parent))),
+        }
+        let resolved = fs::canonicalize(candidate)
+            .map_err(|_| format!("{} does not exist.", shown(candidate)))?;
+        if !self.contains(&resolved) {
+            return Err(self.outside(candidate));
+        }
+        if !resolved.is_file() {
+            return Err(format!("{} is not a file.", shown(candidate)));
+        }
+        path_text(&resolved)?;
+        Ok(resolved)
+    }
+
     fn read_path(&self, path: &str) -> Result<PathBuf, String> {
         let path = self.candidate(path)?;
+        if self.listed.is_some() {
+            return self.live_read_path(&path);
+        }
         let path = self.confined(
             fs::canonicalize(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?,
         )?;
@@ -2262,6 +2160,18 @@ fn save_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(temporary);
     }
     written
+}
+
+/// A path as the live application's refusals show it: with the system's
+/// separators, and without Windows' verbatim prefix of a resolved path.
+fn shown(path: &Path) -> String {
+    let text = path.display().to_string();
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.to_owned()
+    }
 }
 
 fn path_text(path: &Path) -> Result<&str, String> {

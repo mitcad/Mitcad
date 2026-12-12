@@ -14,6 +14,8 @@ mod rederive;
 // Patterns and mirrors of sheet features (mitcad#242).
 pub(crate) mod replay;
 pub(crate) use adapter::planar_joins;
+// Micrometre gaps of a sketch region's loop closed for a Face (mitcad#4267).
+pub(crate) use adapter::close_loop_gaps;
 // Methods of the kernel's sheet types that need the model (mitcad#777).
 pub(crate) use adapter::{BoundedCurve2Ext, MaterialRegionExt, SheetPatchExt};
 pub(crate) use rederive::adapt;

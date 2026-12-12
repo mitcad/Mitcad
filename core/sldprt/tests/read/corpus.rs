@@ -3,6 +3,11 @@
 //! their subfolders); skipped without it. Every container opens, every
 //! XT transmit the parts keep reads to its end, and the counts are
 //! printed by reason (no file names).
+//!
+//! `MITCAD_SLDPRT_SHARD=i/n` (1 <= i <= n) keeps every n-th file from the
+//! i-th on, in the walk's sorted order, so that the ctests
+//! `sldprt.corpus_reads.1` to `.12` read the corpus side by side; without
+//! it the whole corpus is read, as by hand.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -24,8 +29,31 @@ fn files(root: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The shard `MITCAD_SLDPRT_SHARD` names (`i/n`, 1-based), if any.
+pub(crate) fn shard() -> Option<(usize, usize)> {
+    let v = std::env::var("MITCAD_SLDPRT_SHARD").ok()?;
+    let (i, n) = v.split_once('/')?;
+    let (i, n) = (
+        i.trim().parse::<usize>().ok()?,
+        n.trim().parse::<usize>().ok()?,
+    );
+    assert!(
+        n >= 1 && (1..=n).contains(&i),
+        "MITCAD_SLDPRT_SHARD {v}: not i/n with 1 <= i <= n"
+    );
+    Some((i, n))
+}
+
+/// The files of this test's shard: every n-th from the i-th (all without a shard).
+pub(crate) fn of_shard(all: Vec<PathBuf>) -> Vec<PathBuf> {
+    match shard() {
+        Some((i, n)) => all.into_iter().skip(i - 1).step_by(n).collect(),
+        None => all,
+    }
+}
+
 #[test]
-#[ignore = "the whole corpus: ctest sldprt.corpus_reads, in the full check"]
+#[ignore = "the whole corpus: ctests sldprt.corpus_reads.1 to .12, in the full check"]
 fn the_corpus_reads() {
     let Some(roots) = std::env::var_os("MITCAD_SLDPRT_CORPUS") else {
         eprintln!("MITCAD_SLDPRT_CORPUS not set: skipped");
@@ -35,6 +63,7 @@ fn the_corpus_reads() {
     for root in std::env::split_paths(&roots) {
         files(&root, &mut all);
     }
+    let all = of_shard(all);
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut count = |k: String| *counts.entry(k).or_default() += 1;
     let mut xt_errors = Vec::new();

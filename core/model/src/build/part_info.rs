@@ -291,10 +291,18 @@ impl<K: Kernel> Document<K> {
             .filter(|r| r.status.is_ok())
             .and_then(|r| r.output.as_ref());
         let end_tilts = output.map_or([None; 2], |o| o.end_tilts);
-        let mounts = output
+        let mut mounts = output
             .and_then(|o| o.mounts.as_ref())
             .map(|m| (**m).clone())
             .unwrap_or_default();
+        // A part made of no library part (a mounted component, mitcad#4345):
+        // its own mount frames, those of the components it holds too, in
+        // its coordinates.
+        if record.part.is_none() && mounts.is_empty() {
+            for frame in self.frames_under(component) {
+                mounts.entry(frame.frame.spec.name).or_insert(frame.at);
+            }
+        }
         let middles = super::side_middles(&mounts);
         let length = meta.length.as_ref().and_then(|l| {
             let id = *part_def.as_ref()?.parameters.get(&l.parameter)?;
@@ -337,13 +345,17 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// The way a body's wood grain runs when its part sets it (mitcad#2604):
-    /// a Build panel whose Grain is `width` along its design's x, `height`
-    /// along its y, as a unit vector in the body's coordinates (its
-    /// component's, where the panel's design lies). None for every other
-    /// body: its textures take each face's longest side
+    /// The way a body's wood grain runs when it is set: the body's own
+    /// grain direction first (mitcad#4366, `document/body_grain.rs`), else
+    /// its part's (mitcad#2604): a Build panel whose Grain is `width` along
+    /// its design's x, `height` along its y; a unit vector in the body's
+    /// coordinates (its component's, where the panel's design lies). None
+    /// for every other body: its textures take each face's longest side
     /// (`appearance::grain_axes_along`).
     pub fn body_grain(&self, body: crate::ids::BodyUid) -> Option<[f64; 3]> {
+        if let Some(own) = self.body_own_grain(body) {
+            return Some(own);
+        }
         let component = self.body_component(body)?;
         let record = self.state().assembly.component(component)?.build.as_ref()?;
         match record.grain.as_deref().map(str::trim) {
@@ -351,5 +363,14 @@ impl<K: Kernel> Document<K> {
             Some("height") => Some([0.0, 1.0, 0.0]),
             _ => None,
         }
+    }
+
+    /// Whether a body is a Build panel's (mitcad#4366): its Grain is set in
+    /// the panel's own Grain row, which also drives the cut list and Nest
+    /// Parts.
+    pub fn is_build_panel_body(&self, body: crate::ids::BodyUid) -> bool {
+        self.body_component(body)
+            .and_then(|component| self.part_info(component))
+            .is_some_and(|info| info.meta.role == crate::build::BuildRole::Panel)
     }
 }

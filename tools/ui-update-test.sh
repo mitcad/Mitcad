@@ -38,6 +38,12 @@
 #      list of releases; an error carrying markup from the list is shown
 #      as text (mitcad#938); a higher pre-release without this platform's
 #      download is passed over for the release below it (mitcad#3460).
+#   4b. Release Notes (mitcad#4362): 0.82.0 offered 0.86.0 reads the list
+#      of releases on the click (not at the check) and shows the notes of
+#      0.86.0 to 0.83.0, newest first, in a window (a draft, a pre-release,
+#      a tag that is no version left out), from the bar and from the
+#      Updates page of Preferences; a list that cannot be read opens the
+#      release page; 0.85.0 offered 0.86.0 opens its page as before.
 #   5. A per-user AppImage (a script that stands for one, setting APPIMAGE
 #      as the AppImage runtime does): a tampered download is refused and
 #      deleted; Install downloads and verifies the release, asks to save the
@@ -443,6 +449,80 @@ ui_expect_new "Update check: MitCad $VERSION is the newest release to install fo
   "the pre-release without this platform's download is passed over"
 ui_expect_new "Update notice (offer): MitCad $VERSION is available (this is 0.0.0). Download it from its release page." \
   "the release below it is offered"
+ui_stop_app
+
+echo "--- 4b. Release Notes since the installed version (mitcad#4362)"
+release range 0.86.0 "$SEED" "$PLATFORM" "$WORK/new/Mitcad.AppImage"
+# range_release version draft prerelease: a release of GitHub's list with
+# its date, page and notes.
+range_release() {
+  printf '{"tag_name": "v%s", "draft": %s, "prerelease": %s, "published_at": "2026-12-01T08:00:00Z", "html_url": "%s/range/v%s.html", "body": "Notes of %s", "assets": []}' \
+    "$1" "$2" "$3" "$BASE" "$1" "$1"
+}
+{
+  echo "["
+  range_release 0.87.0 true false && echo ","
+  range_release 0.86.0 false false && echo ","
+  range_release 0.86.0-beta.1 false true && echo ","
+  echo '{"tag_name": "nightly", "draft": false, "prerelease": false},'
+  range_release 0.85.0 false false && echo ","
+  range_release 0.84.0 false false && echo ","
+  range_release 0.83.0 false false && echo ","
+  range_release 0.82.0 false false && echo ","
+  range_release 0.81.0 false false
+  echo "]"
+} > "$WWW/releases.json"
+cp "$WWW/releases.json" "$WORK/range-releases.json"
+fresh_settings
+BEFORE=$(requests)
+MITCAD_TEST_VERSION=0.82.0 MITCAD_UPDATE_URL=$BASE/range/update-manifest.json ui_start_app
+ui_expect_log "Update notice (offer): MitCad 0.86.0 is available (this is 0.82.0)." "0.86.0 is offered to 0.82.0"
+grep -qF "GET /releases.json" < <(tail -n +$((BEFORE + 1)) "$WORK/requests.log") &&
+  ui_fail "the check read the list of releases: $(tail -n +$((BEFORE + 1)) "$WORK/requests.log")"
+echo "ok   the check reads the manifest only, not the list"
+ui_mark
+ui_step "release notes (Alt+R)"          ui_key alt+r
+ui_expect_new "Update: reading the release notes since 0.82.0 up to 0.86.0" "Release Notes reads the list"
+ui_expect_new "Release notes window: Release Notes Since 0.82.0: 0.86.0, 0.85.0, 0.84.0, 0.83.0" \
+  "the notes of 0.86.0, 0.85.0, 0.84.0 and 0.83.0, newest first, in a window"
+grep -qF "GET /releases.json?per_page=30 ua=MitCad/0.82.0 ($PLATFORM; stable) lang=* cookie=-" "$WORK/requests.log" ||
+  ui_fail "the list was not read as asked: $(tail -n +$((BEFORE + 1)) "$WORK/requests.log")"
+grep -qF "Open URL (test, not opened)" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "a page was opened besides the window"
+echo "ok   the list read on the click, no page opened"
+ui_focus_dialog '^Release Notes Since 0[.]82[.]0$'
+ui_step "close the notes (Escape)"       ui_key Escape
+ui_focus_main
+ui_mark
+ui_step "preferences, Updates (search)"  ui_command "Preferences: Updates"
+ui_focus_dialog '^Preferences$'
+ui_step "release notes on the page (Alt+R)" ui_key alt+r
+ui_expect_new "Release notes window: Release Notes Since 0.82.0: 0.86.0, 0.85.0, 0.84.0, 0.83.0" \
+  "the same from the Updates page of Preferences"
+ui_focus_dialog '^Release Notes Since 0[.]82[.]0$'
+ui_step "close the notes (Escape)"       ui_key Escape
+ui_focus_dialog '^Preferences$'
+ui_step "cancel Preferences (Escape)"    ui_key Escape
+ui_focus_main
+# A list that cannot be read: the release page, and why in the log.
+echo 'not a list' > "$WWW/releases.json"
+ui_mark
+ui_step "release notes (Alt+R)"          ui_key alt+r
+ui_expect_new "Update: the release notes since 0.82.0 could not be read (" "an unreadable list is logged"
+ui_expect_new "Update: release notes at $BASE/range/notes.html" "the release page instead"
+ui_expect_new "Open URL (test, not opened): $BASE/range/notes.html" "opened in the browser"
+ui_stop_app
+# The next release alone: its page, as before.
+cp "$WORK/range-releases.json" "$WWW/releases.json"
+fresh_settings
+MITCAD_TEST_VERSION=0.85.0 MITCAD_UPDATE_URL=$BASE/range/update-manifest.json ui_start_app
+ui_expect_log "Update notice (offer): MitCad 0.86.0 is available (this is 0.85.0)." "0.86.0 is offered to 0.85.0"
+ui_mark
+ui_step "release notes (Alt+R)"          ui_key alt+r
+ui_expect_new "Update: 1 release(s) since 0.85.0 listed" "one release since 0.85.0"
+ui_expect_new "Open URL (test, not opened): $BASE/range/notes.html" "the next release alone: its page"
+grep -qF "Release notes window:" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a window for one release"
+echo "ok   no window for one release"
 ui_stop_app
 
 echo "--- 5. A per-user AppImage updates itself"

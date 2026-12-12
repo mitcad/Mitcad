@@ -38,6 +38,7 @@
 #include <QtLogging>
 
 #include "../files/FileFormats.hpp"
+#include "../files/LibraryDialogs.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
@@ -856,6 +857,15 @@ void MainWindow::startWebDownloadMove() {
   }
   top->raise();
   top->activateWindow();
+  // Opened from Mount Component (mitcad#4374): Mount Component again, on
+  // the download, which then gets its mount setup in that panel.
+  if (m_webMountNext) {
+    m_webMountNext = false;
+    m_webMoveNote.clear();
+    qInfo().noquote() << QStringLiteral("Component from Web: Mount Component on %1").arg(m_webMoveName);
+    startCommand(QStringLiteral("build.mount"), {item}, nullptr);
+    return;
+  }
   startCommand(QStringLiteral("solid.move"), {item}, nullptr);
   if (m_mode != Mode::Command) {
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1").arg(m_webMoveName);
@@ -867,6 +877,54 @@ void MainWindow::startWebDownloadMove() {
     showHint(m_placementNote);
   }
   m_webMoveNote.clear();
+}
+
+void MainWindow::openComponentWebForMount() {
+  // From the event loop: the panel that asked ends first, so that the
+  // download comes in at once (a running command makes it wait).
+  QTimer::singleShot(0, this, [this] {
+    cancelCommands();
+    m_webMountNext = true;
+    qInfo().noquote() << QStringLiteral("Mount Component: Component from Web opened for a mount");
+    openComponentBrowser();
+  });
+}
+
+QString MainWindow::insertLibraryCopyForMount() {
+  LibraryBrowser browser(this);
+  prepareModal(&browser);
+  if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
+    return QString();
+  }
+  const LibraryChoice choice = *browser.choice();
+  QJsonObject library{{QStringLiteral("id"), choice.library},
+                      {QStringLiteral("url"), choice.url},
+                      {QStringLiteral("rev"), choice.rev},
+                      {QStringLiteral("component"), choice.component}};
+  if (!choice.config.isEmpty()) {
+    library.insert(QStringLiteral("config"), choice.config);
+  }
+  if (!choice.standard.isEmpty()) {
+    library.insert(QStringLiteral("standard"), choice.standard);
+  }
+  // A copy: its mount setup is stored in it.
+  QJsonObject command = cmd("insert_component", {{QStringLiteral("library"), library},
+                                                 {QStringLiteral("link"), false}});
+  if (!choice.parameters.isEmpty()) {
+    command.insert(QStringLiteral("parameters"), choice.parameters);
+  }
+  QJsonObject made;
+  if (!runModelCommand(command, &made)) {
+    qInfo().noquote() << QStringLiteral("Mount Component: the library part %1 was not inserted: %2")
+                             .arg(choice.component, m_lastError);
+    return QString();
+  }
+  const QString path = occurrencePath(
+      queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray(),
+      made.value(QStringLiteral("occurrence")).toString());
+  qInfo().noquote() << QStringLiteral("Mount Component: library part %1 inserted as %2 (%3)")
+                           .arg(choice.component, made.value(QStringLiteral("component")).toString(), path);
+  return path;
 }
 
 } // namespace mitcad

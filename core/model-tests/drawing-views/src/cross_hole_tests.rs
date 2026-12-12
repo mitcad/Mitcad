@@ -312,6 +312,36 @@ fn a_cross_holes_cut_lines_in_a_section_and_its_detail_give_its_diameter() {
     }
 }
 
+/// The Dimension tool's Auto on the two lines a section draws of a bore
+/// cut along its axis (mitcad#4356, GitHub mitcad/Mitcad#1427): its
+/// diameter, written Ø9; the Linear type keeps the distance between them,
+/// 9 without Ø.
+#[test]
+fn both_cut_lines_of_a_hole_give_its_diameter_written_with_a_diameter_sign() {
+    let mut doc = cross_hole();
+    let (section, low) = section(&mut doc);
+    let on = |x: f64, z: f64| [low[0] + x, low[1] + z];
+    let upper = pick_at(&doc, section, on(7.0, 14.5), Some("line"));
+    let lower = pick_at(&doc, section, on(7.0, 5.5), Some("line"));
+    assert_eq!(upper["pick"]["face"], HOLE, "{upper}");
+    assert_eq!(lower["pick"]["face"], HOLE, "{lower}");
+    let placed = on(30.0, 10.0);
+    let both = json!([upper["pick"], lower["pick"]]);
+    let entry = added(&mut doc, section, "dimension", both.clone(), placed);
+    assert_hole_diameter(&entry);
+    assert_eq!(entry["label"], "Ø9", "{entry}");
+    let linear = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": section,
+               "type": "linear", "along": "vertical", "picks": both, "at": placed}),
+    );
+    let entry = annotation(&doc, &linear["annotation"]);
+    assert_eq!(entry["broken"], false, "{entry}");
+    assert_eq!(entry["type"], "linear", "{entry}");
+    assert!(near(entry["value"].as_f64().unwrap(), 9.0), "{entry}");
+    assert_eq!(entry["label"], "9", "{entry}");
+}
+
 #[test]
 fn a_cross_hole_whose_ends_are_no_circles_is_seen_from_the_side() {
     let mut doc = cross_hole();

@@ -25,6 +25,8 @@ fn frame(map: &ViewMap, standard: Standard) -> Frame<'_> {
         text: DIMENSION_TEXT,
         standard,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     }
 }
 
@@ -481,7 +483,7 @@ fn iso_keeps_a_short_vertical_dimension_along_its_line() {
     assert!(
         level_lines(&g)
             .iter()
-            .all(|(_, b)| near(b[0], 100.0 - EXTENSION_GAP))
+            .all(|(_, b)| near(b[0], 100.0 - crate::compose::EXTENSION_GAP))
     );
     assert!(arrows_out(&g, 100.0, 104.0));
 }
@@ -504,7 +506,15 @@ fn a_retrieved_short_vertical_sketch_dimension_takes_an_elbow_under_asme() {
         value: 4.0,
         normal: [0.0, 0.0, 1.0],
     };
-    let asme = sketch_dimension(&dim, &spec, &map, "4", Standard::Asme).unwrap();
+    let asme = sketch_dimension(
+        &dim,
+        &spec,
+        &map,
+        "4",
+        Standard::Asme,
+        crate::compose::EXTENSION_GAP,
+    )
+    .unwrap();
     let shoulders: Vec<(P2, P2)> = level_lines(&asme)
         .into_iter()
         .filter(|(a, b)| near(b[0] - a[0], ASME_SHOULDER))
@@ -526,7 +536,15 @@ fn a_retrieved_short_vertical_sketch_dimension_takes_an_elbow_under_asme() {
     );
     assert_eq!(arrow_points(&asme).len(), 6);
     // ISO: no shoulder, its text along the line.
-    let iso = sketch_dimension(&dim, &spec, &map, "4", Standard::Iso).unwrap();
+    let iso = sketch_dimension(
+        &dim,
+        &spec,
+        &map,
+        "4",
+        Standard::Iso,
+        crate::compose::EXTENSION_GAP,
+    )
+    .unwrap();
     assert!(
         level_lines(&iso)
             .iter()

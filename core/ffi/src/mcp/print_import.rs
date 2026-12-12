@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Headless print imports: snapshot every source through Workspace, then run
+//! MCP print imports: snapshot every source through Workspace, then run
 //! the ordinary design import with no filesystem or installed-library reader.
+//! The headless server's workspace is its `--workspace`; the live
+//! application's is its folders for designs (mitcad#4404).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -11,7 +13,7 @@ use mitcad_model::print_files::installed::{self, ResolvedPreset};
 use mitcad_model::print_files::{self, Imported};
 use mitcad_model::print_keys::Dialect;
 use mitcad_model::{ModelError, RecomputeMonitor};
-use mitcad_model_api::{PrintImportReader, validate_print_import_command};
+use mitcad_model_api::{ApiError, PrintImportReader, validate_print_import_command};
 use serde_json::{Map, Value};
 
 use super::{MAX_DOCUMENT_BYTES, Workspace, path_text, read_bounded, string};
@@ -263,7 +265,15 @@ fn builds_on_another(path: &Path, bytes: &[u8]) -> bool {
 impl Workspace {
     fn preset_folder(&self, path: &str) -> Result<PathBuf, String> {
         let candidate = self.candidate(path)?;
-        let path = self.confined(std::fs::canonicalize(candidate).map_err(|e| e.to_string())?)?;
+        let canonical = std::fs::canonicalize(&candidate).map_err(|e| {
+            // The live application's words (mitcad#4404).
+            if self.listed.is_some() {
+                format!("The folder {} does not exist.", super::shown(&candidate))
+            } else {
+                e.to_string()
+            }
+        })?;
+        let path = self.confined(canonical)?;
         if !path.is_dir() {
             return Err("preset folder must be a directory".to_owned());
         }
@@ -321,11 +331,11 @@ impl Workspace {
             let resolved = if builds_on_another(&path, &bytes) {
                 // Infer only a local slicer layout. Never discover installed
                 // folders, or search ancestors beyond the workspace root.
-                let folder = path.ancestors().skip(1).take_while(|p| p.starts_with(&self.root))
+                let folder = path.ancestors().skip(1).take_while(|p| self.contains(p))
                     .find(|p| matches!(p.file_name().and_then(|n| n.to_str()), Some("user" | "system"))
                         && path.strip_prefix(p).is_ok_and(|r| r.components().count() >= 3))
                     .and_then(Path::parent)
-                    .filter(|p| p.starts_with(&self.root))
+                    .filter(|p| self.contains(p))
                     .ok_or_else(|| "JSON that inherits or includes presets requires a confined slicer folder; use import_slicer_presets with folder".to_owned())?;
                 let files = self.preset_sources(folder, std::slice::from_ref(&path), budget)?;
                 let resolved = files.resolve(folder, &path)?;
@@ -356,5 +366,54 @@ impl Workspace {
             command["folder"] = Value::String(path_text(&folder)?.to_owned());
         }
         Ok((command, prepared))
+    }
+}
+
+/// The field the live application adds to an agent's print import
+/// (mitcad#4404, `app/MainWindowMcp.cpp#MainWindow::mcpCommand`): its
+/// folders for designs, the only places the import reads from. The live
+/// validation refuses it from the agent (the import's fields are closed).
+pub(crate) const FOLDERS_FIELD: &str = "mcp_folders";
+
+/// Whether `command` is a live agent's print import (mitcad#4404): one
+/// the application gave its folders for designs.
+pub(crate) fn is_folder_print_import(command: &Value) -> bool {
+    is_print_import(command) && command.get(FOLDERS_FIELD).is_some()
+}
+
+impl crate::Document {
+    /// A live agent's print import (mitcad#4404) as the headless server
+    /// runs one: every source (the file or the preset folder, each
+    /// selected and inherited preset) is read from the folders for
+    /// designs before the import, under one budget, and the import into
+    /// the design reads nothing else (no installed slicer folders, not the
+    /// application's own file reader).
+    pub(crate) fn folder_print_import(&mut self, mut command: Value) -> Result<String, ApiError> {
+        use mitcad_model_api::PrintImportApi;
+        let folders = command
+            .as_object_mut()
+            .and_then(|map| map.remove(FOLDERS_FIELD))
+            .unwrap_or(Value::Null);
+        let folders: Vec<String> = serde_json::from_value(folders)
+            .map_err(|_| ApiError(format!("{FOLDERS_FIELD} must be a list of folders")))?;
+        let workspace = Workspace::for_folders(&folders).map_err(ApiError)?;
+        // Preparation only reads, under the memory guard of a command.
+        let (command, reader) = self.guarded_model_action(|document| {
+            let mut budget = PreparationBudget::new(document.monitor().cloned());
+            let prepared = workspace
+                .prepare_print_import(&command, &mut budget)
+                .map_err(ApiError)?;
+            budget.check().map_err(ApiError)?;
+            Ok(prepared)
+        })?;
+        self.guarded_model_action(|document| {
+            if let Some(reason) = document
+                .monitor()
+                .and_then(|monitor| monitor.cancel_reason())
+            {
+                return Err(ApiError(reason));
+            }
+            document.command_with_print_reader(&command.to_string(), &reader)
+        })
     }
 }

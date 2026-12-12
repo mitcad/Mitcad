@@ -41,6 +41,13 @@ thread table's Unified threads (`1/4-20 UNC`), the lengths and dimensions
 written in inches as exact expressions (`0.15625 in`, a pitch `1 in /
 13`), so that the model has them exactly in millimetres (25.4 mm per
 inch). --sizes takes them as `1/4`, `5/16`, ...
+
+The blind rivet nuts (mitcad#4346): open end, round body, a flat head
+(rivet-nut-flat) and a reduced head (rivet-nut-reduced), M4 to M10, each
+size's grip ranges in steel and aluminum as rows (`M5 0.5-3 Steel`),
+from the model's rivet nut table (core/model/data/hole_sizes.json), with
+mount frames `seat` (shaft, into the mounting hole) and `screw` (hole, on
+the head's top, for the screw).
 """
 
 import argparse
@@ -64,7 +71,7 @@ import library_keep  # noqa: E402
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
 LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws, nuts and washers, inch hex cap screws, nuts and "
-                       "washers, and slot profiles, connectors, nuts, caps, panels and linear parts for the BUILD "
+                       "washers, blind rivet nuts, and slot profiles, connectors, nuts, caps, panels and linear parts for the BUILD "
                        "tab.")
 # The suppliers whose articles the fasteners' rows list (mitcad#949; the
 # articles: fastener_suppliers.py).
@@ -402,7 +409,8 @@ FINISH = {"iso4762": "black_oxide", "iso10642": "black_oxide", "iso4017": "zinc_
 # face), z along the shank to the tip; a nut's or a washer's `hole` frame
 # on its bearing face, z out of that face.
 MOUNT_NAME = "seat"
-MOUNT_KIND = {"socket": "shaft", "hex": "shaft", "countersunk": "shaft", "nut": "hole", "washer": "hole"}
+MOUNT_KIND = {"socket": "shaft", "hex": "shaft", "countersunk": "shaft", "nut": "hole", "washer": "hole",
+              "rivet_nut": "shaft"}
 
 
 def mount_frame(item):
@@ -413,9 +421,24 @@ def mount_frame(item):
         "mount": {"name": MOUNT_NAME, "kind": MOUNT_KIND[item["profile"]]}}}
 
 
+def mount_frames(item, commands):
+    """The commands that add the part's mount frames: its `seat`, and a
+    rivet nut's `screw` frame (mitcad#4346) on the plane of its head's top,
+    which follows the row's head height."""
+    frames = [mount_frame(item)]
+    if item["profile"] == "rivet_nut":
+        frames.append({"cmd": "add_feature", "name": "Mount screw", "def": {
+            "type": "joint_origin", "geometry": feature_uid(commands, "Head top"),
+            "mount": {"name": RIVET_NUT_SCREW_FRAME, "kind": "hole"}}})
+    return frames
+
+
 def manifest_mounts(item):
-    """The component's `mounts` in the manifest: the design's frame."""
-    return [{"name": MOUNT_NAME, "kind": MOUNT_KIND[item["profile"]], "joint": "rigid"}]
+    """The component's `mounts` in the manifest: the design's frames."""
+    mounts = [{"name": MOUNT_NAME, "kind": MOUNT_KIND[item["profile"]], "joint": "rigid"}]
+    if item["profile"] == "rivet_nut":
+        mounts.append({"name": RIVET_NUT_SCREW_FRAME, "kind": "hole", "joint": "rigid"})
+    return mounts
 
 
 def mm(value):
@@ -800,6 +823,97 @@ def inch_standards(sizes):
     return out
 
 
+# Blind rivet nuts (mitcad#4346): open end, round body, a component for the
+# flat head and one for the reduced head, their rows the sizes, grips and
+# materials of the model's rivet nut table (core/model/data/hole_sizes.json,
+# `rivet_nut`), the one the Hole's Rivet Nut option and Mount Component's
+# rivet-nut holes read, so that the library's rivet nut is the hole's. A
+# row is named as the model's RivetNut::row names it (`M5 0.5-3 Steel`);
+# its grip range is in its parameters (gmin, gmax) beside its body's length
+# L. Steel and aluminum nuts have the same dimensions. Mount frames: `seat`
+# (shaft) on the axis under the head, z along the body, as a screw's, for
+# the nut set in its hole; `screw` (hole) on the head's top, z out of it,
+# as a nut's, for the screw that goes into it.
+RIVET_NUT_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "model", "data",
+                               "hole_sizes.json")
+RIVET_NUT_HEADS = (("rivet-nut-flat", "flat_head", "Blind rivet nut, flat head", "flat head"),
+                   ("rivet-nut-reduced", "reduced_head", "Blind rivet nut, reduced head", "reduced head"))
+RIVET_NUT_MATERIALS = ("Steel", "Aluminum")
+RIVET_NUT_COMMENTS = {
+    "d": "Nominal thread diameter",
+    "dh": "Mounting hole diameter",
+    "d1": "Body diameter",
+    "dk": "Head diameter",
+    "k": "Head height",
+    "L": "Body length under the head",
+    "gmin": "Thinnest wall the grip holds",
+    "gmax": "Thickest wall the grip holds",
+}
+RIVET_NUT_SCREW_FRAME = "screw"
+
+
+def rivet_nut_table():
+    """The model's rivet nut rows (`rivet_nut` of hole_sizes.json)."""
+    with open(RIVET_NUT_TABLE, encoding="utf-8") as f:
+        return json.load(f)["rivet_nut"]["rows"]
+
+
+def grip_text(grip):
+    """`0.5-3`: a grip range as the model's RivetNutGrip::name writes it."""
+    return f"{float(grip['min']):g}-{float(grip['max']):g}"
+
+
+def rivet_nut(first, comments=None):
+    """A blind rivet nut: the head on the XY plane (its underside the
+    bearing face on the wall), the body down into the hole, the thread's
+    bore through both, and the plane of the head's top."""
+    return parameters(first, comments or RIVET_NUT_COMMENTS) + [
+        cylinder("Head", "dk", "k", "new_body"),
+        cylinder("Body", "d1", "-L", "join"),
+        cylinder("Bore", "d", "-L", "cut"),
+        cylinder("Bore through the head", "d", "k", "cut"),
+        {"cmd": "add_feature", "name": "Head top",
+         "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "k"}}},
+    ]
+
+
+def rivet_nut_items(sizes):
+    """The rivet nut components of the sizes asked for (those of the
+    model's table among `sizes`): per head, a row per size, grip and
+    material; the default row M5's thinnest grip in steel."""
+    table = [row for row in rivet_nut_table() if row["size"] in sizes]
+    if not table:
+        return []
+    out = []
+    for sid, head_key, name, head_words in RIVET_NUT_HEADS:
+        rows = []
+        for entry in table:
+            size = entry["size"]
+            head = entry[head_key]
+            for grip in entry["grips"]:
+                for material in RIVET_NUT_MATERIALS:
+                    values = {"d": DIAMETER[size], "dh": entry["hole"], "d1": entry["body"],
+                              "dk": head["diameter"], "k": head["height"], "L": grip["length"],
+                              "gmin": grip["min"], "gmax": grip["max"]}
+                    rows.append({"name": f"{size} {grip_text(grip)} {material}",
+                                 "select": {"Size": size, "Grip": grip_text(grip), "Material": material},
+                                 "values": {key: mm(value) for key, value in values.items()}})
+        default_size = "M5" if any(row["size"] == "M5" for row in table) else table[0]["size"]
+        default_entry = next(row for row in table if row["size"] == default_size)
+        default = f"{default_size} {grip_text(default_entry['grips'][0])} {RIVET_NUT_MATERIALS[0]}"
+        first = next(row for row in rows if row["name"] == default)
+        out.append({
+            "id": sid, "category": "rivet-nuts", "path": f"rivet-nuts/{sid}.mitcad", "name": name,
+            "standard": "", "keywords": ["rivet nut", "blind rivet nut", "blind nut", "insert nut", "tube",
+                                         "sheet metal", head_words],
+            "designation": f"Blind rivet nut {{Size}} {head_words}, grip {{Grip}} mm, {{Material}}",
+            "build": rivet_nut, "selectors": ["Size", "Grip", "Material"], "rows": rows, "default": default,
+            "first": {k: float(v.split()[0]) for k, v in first["values"].items()}, "profile": "rivet_nut",
+            "comments": RIVET_NUT_COMMENTS,
+        })
+    return out
+
+
 # Preview images: rendered in the studio of library_previews.py (mitcad#526);
 # without a render worker, the part's outline from the side, drawn from its
 # dimensions, 256 x 256 pixels.
@@ -829,6 +943,12 @@ def preview(item):
         shapes.append(([(-v["dk"] / 2, 0), (v["dk"] / 2, 0), (v["d"] / 2, -v["k"]), (-v["d"] / 2, -v["k"])], 0.75))
         shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, -v["k"]),
                         (-v["d"] / 2, -v["k"])], 0.6))
+    elif kind == "rivet_nut":
+        # The head over the wall's face (z = 0), the body below, the bore.
+        shapes.append(([(-v["dk"] / 2, 0), (v["dk"] / 2, 0), (v["dk"] / 2, v["k"]), (-v["dk"] / 2, v["k"])], 0.75))
+        shapes.append(([(-v["d1"] / 2, -v["L"]), (v["d1"] / 2, -v["L"]), (v["d1"] / 2, 0), (-v["d1"] / 2, 0)], 0.6))
+        shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, v["k"]), (-v["d"] / 2, v["k"])],
+                       0.45))
     elif kind == "nut":
         across = v["s"] * 2 / math.sqrt(3)
         shapes.append(([(-across / 2, 0), (across / 2, 0), (across / 2, v["mn"]), (-across / 2, v["mn"])], 0.75))
@@ -1026,6 +1146,13 @@ copied):
   and wide series: inside and outside diameter, thickness (basic).
 - ASME B1.1, Unified inch screw threads: the UNC and UNF threads per inch
   of each size (parameter P = 1 in / threads per inch).
+- Blind rivet nuts, open end, round body, M4 to M10, flat and reduced
+  head, steel and aluminum: no ISO or EN standard tabulates them; the
+  mounting hole, body and head diameters, head heights, grip ranges and
+  body lengths are MitCad's own tabulation of the values rivet nut makers'
+  catalogues commonly publish, the table the Hole's Rivet Nut option reads
+  (core/model/data/hole_sizes.json, `rivet_nut`). Check a maker's data
+  sheet for critical work.
 
 The inch fasteners' dimensions are written in inches, exactly (`0.15625
 in`, `1 in / 13`), and are 25.4 mm per inch in the model.
@@ -1107,7 +1234,8 @@ def main():
     parser.add_argument("--sizes", default=",".join(SIZES + INCH_SIZES),
                         help="sizes, e.g. M3,M5,1/4 (default all, metric and inch)")
     parser.add_argument("--standards", default="iso4762,iso4017,iso10642,iso4032,iso7089,"
-                                               f"{INCH_SCREW},{INCH_NUT},{INCH_WASHER}")
+                                               f"{INCH_SCREW},{INCH_NUT},{INCH_WASHER},"
+                                               + ",".join(sid for sid, _, _, _ in RIVET_NUT_HEADS))
     parser.add_argument("--version", default="1.0.0", help="the library's version")
     parser.add_argument("--commit", action="store_true",
                         help="record the folder as a git version and tag it v<version>")
@@ -1130,7 +1258,8 @@ def main():
     if unknown:
         sys.exit(f"unknown sizes {unknown}; known: {SIZES + INCH_SIZES}")
     wanted = [s.strip() for s in args.standards.split(",") if s.strip()]
-    items = [item for item in standards(sizes) if item["id"] in wanted]
+    # The rivet nuts (mitcad#4346) after the standards' fasteners.
+    items = [item for item in standards(sizes) + rivet_nut_items(sizes) if item["id"] in wanted]
     if not items:
         sys.exit("no standards to make")
     out = os.path.abspath(args.out)
@@ -1173,7 +1302,7 @@ def main():
             try:
                 threads = dress_screw(args.cli, item, commands, target, scratch)
                 # The mount frame after the dressing, whose uids stay.
-                failed = previews.apply_checked(args.cli, target, [mount_frame(item)], scratch)
+                failed = previews.apply_checked(args.cli, target, mount_frames(item, commands), scratch)
                 if failed:
                     sys.exit(f"{item['id']}: no mount frame ({failed})")
                 previews.apply_appearance(args.cli, target, look, scratch, item["name"])
@@ -1223,7 +1352,8 @@ def main():
     # Under the main group General fasteners (mitcad#527: the groups' tree).
     categories = [c for c in [{"id": "screws", "name": "General fasteners/Screws"},
                               {"id": "nuts", "name": "General fasteners/Nuts"},
-                              {"id": "washers", "name": "General fasteners/Washers"}]
+                              {"id": "washers", "name": "General fasteners/Washers"},
+                              {"id": "rivet-nuts", "name": "General fasteners/Rivet nuts"}]
                   if any(item["category"] == c["id"] for item in components)]
     sources = ["ISO 4762", "ISO 4017", "ISO 10642", "ISO 4032", "ISO 7089", "ISO 261", "ISO 724",
                "ASME B18.2.1", "ASME B18.2.2", "ASME B18.22.1", "ASME B1.1",
@@ -1248,9 +1378,9 @@ def main():
     write(os.path.join(out, "SOURCES.md"), SOURCES)
     write(os.path.join(out, "README.md"),
           f"# {LIBRARY_NAME}\n\n"
-          "ISO metric screws, nuts and washers, and inch hex cap screws, hex nuts and plain washers\n"
-          "(UNC and UNF), for Mitcad's assemblies: each standard is one design with a table of its\n"
-          "sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
+          "ISO metric screws, nuts and washers, inch hex cap screws, hex nuts and plain washers\n"
+          "(UNC and UNF), and blind rivet nuts, for Mitcad's assemblies: each standard is one design\n"
+          "with a table of its sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
           "Insert Component from Library. Designs record the version they use.\n\n"
           f"Licence: {LIBRARY_LICENSE}, the fasteners {LICENSE} (LICENSE). Sources of the dimensions: "
           "SOURCES.md.\n")

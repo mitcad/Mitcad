@@ -75,6 +75,15 @@ Point3 WorkFrame::toModel(const Point3& p) const {
   return {origin[0] + d[0], origin[1] + d[1], origin[2] + d[2]};
 }
 
+Point3 WorkFrame::toWork(const Point3& p) const {
+  return directionToWork({p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]});
+}
+
+Point3 WorkFrame::directionToWork(const Point3& d) const {
+  const auto dot = [&d](const Point3& a) { return a[0] * d[0] + a[1] * d[1] + a[2] * d[2]; };
+  return {dot(x), dot(y), dot(z)};
+}
+
 Point3 WorkFrame::directionToModel(const Point3& d) const {
   Point3 out{};
   for (std::size_t k = 0; k < 3; ++k) {

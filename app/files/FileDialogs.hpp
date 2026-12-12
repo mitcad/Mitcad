@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QVector>
 
+class QObject;
 class QWidget;
 
 namespace mitcad {
@@ -225,9 +226,16 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
 // With `rowsFor` and a design with rows (Insert Component's Choose Parts…,
 // mitcad#3958), a Preset chooser under the list (Configuration row for a
 // design with Only these rows) offers the design's default row and the
-// rows that change a ticked part: `rowsFor` answers the `link_part_rows`
+// rows that change a ticked part: `rowsFor` asks the `link_part_rows`
 // query for the ticked parts each time they change. A row that takes a
 // ticked part out of the design says so under it and leaves OK off.
+//
+// The rows are read off the UI thread (mitcad#4336): when the dialog opens,
+// one read of every row for all listed parts, which the model keeps; then
+// one read at a time for the ticks as they are, a comparison of what was
+// read. Meanwhile the list stays usable, the chooser shows the busy mark
+// and OK waits until the answer for the ticks as they are has come; Cancel
+// asks the read to stop.
 struct LinkPartsChoice {
   bool whole = false;
   // `parts` of insert_component and set_link_parts: occurrence paths and
@@ -236,7 +244,17 @@ struct LinkPartsChoice {
   // The row chosen (`insert_component`'s `config`); empty: none offered.
   QString row;
 };
-using LinkPartRowsQuery = std::function<QJsonObject(const QJsonObject& parts)>;
+// The rows' reads off the UI thread: `read` starts the `link_part_rows`
+// query for `parts` on the model's worker and calls `done` on the UI thread
+// with its answer (an empty object when it was not read: `cancelled` when a
+// cancel stopped it), dropped when `context` is gone; false when it could
+// not start (the model is busy). `cancel` asks the read running to stop.
+struct LinkPartRowsQuery {
+  using Done = std::function<void(const QJsonObject& answer, bool cancelled)>;
+  std::function<bool(const QJsonObject& parts, QObject* context, Done done)> read;
+  std::function<void()> cancel;
+  explicit operator bool() const { return static_cast<bool>(read); }
+};
 std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& title, const QJsonObject& tree,
                                                bool offerWhole, const LinkPartRowsQuery& rowsFor = {});
 

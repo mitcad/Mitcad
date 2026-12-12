@@ -2406,7 +2406,9 @@ Flat Pattern View's and the Laser tab's Flat DXF *Abwicklung*. The
 Assembly tab's buttons (mitcad#2859) have short labels in every language:
 As-Built Joint *As-built*, Joint Origin *Ursprung*, Rigid Group *Starr*,
 Drive Joint *Antreiben*, Animate Joint *Animieren*, Insert from Library
-*Bibliothek*. The
+*Bibliothek*. Build › Connect's Mount Component (mitcad#4453; *Komponente
+montieren* was elided) has the short label Mount in every language,
+German *Montieren*. The
 Preferences search field is *Suchen* (it is as wide as the page list under
 it). `language-de.mitcad-ui` checks the German layout as Spanish's does
 (marked for both layouts, mitcad#2779) and that no toolbar label of any

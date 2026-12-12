@@ -271,6 +271,8 @@ mod tests {
             text: mitcad_model::internal::drawing::DIMENSION_TEXT,
             standard: crate::Standard::Iso,
             separator: crate::DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let seen = [
             Seen::Line([xa, 0.0], [xa, 20.0]),

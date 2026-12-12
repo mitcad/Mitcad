@@ -8,7 +8,8 @@
 // which the sketch's own geometry wins ties against; onto the sketch's x
 // and y axes (mitcad#948); onto the extensions of the lines the pointer
 // rested on and where they meet (mitcad#2035); to the centres of circular
-// body edges and onto where the sketch plane cuts the bodies (mitcad#2324).
+// body edges and onto where the sketch plane cuts the bodies (mitcad#2324);
+// level or plumb with the points the pointer rested on (mitcad#4282).
 // Tolerances are in screen
 // pixels, so snapping feels the same at any zoom.
 
@@ -39,7 +40,8 @@ struct Snap {
   // where the sketch plane cuts a body, an end of one, the centre of a
   // circle or arc of it (mitcad#2324; `bodyItem` the section curve, with
   // its face as source), projected as the face's section when a point is
-  // placed there.
+  // placed there. Aligned: level or plumb with an acquired point, or both
+  // (mitcad#4282; `level`, `plumb`).
   enum class Kind {
     None,
     Grid,
@@ -57,6 +59,7 @@ struct Snap {
     BodySection,
     BodySectionVertex,
     BodySectionCenter,
+    Aligned,
   };
 
   Kind kind = Kind::None;
@@ -83,6 +86,15 @@ struct Snap {
   // its own held on it by a Coincident, as at a body vertex, so deleting
   // the projected point leaves the curve.
   bool projected = false;
+  // Level or plumb with a point acquired by resting the pointer on it
+  // (mitcad#4282): `level` the point the snapped position is level with (on
+  // its horizontal guide), `plumb` the one it is plumb with (on its
+  // vertical guide); both where one's guide crosses the other's. Kind
+  // Aligned when that is all; OnCurve where a guide crosses a curve near
+  // the cursor (`curve`). originPick() for an acquired origin the sketch
+  // has no point for.
+  QString level;
+  QString plumb;
   // The keys held at a press a tool gets (mitcad#2090: Shift at the click
   // that adds a constraint replaces what blocks it); none otherwise.
   Qt::KeyboardModifiers modifiers = Qt::NoModifier;
@@ -111,6 +123,8 @@ struct Snap {
   bool sharesPoint() const { return atPoint() && !projected; }
   // On a line's extension, or where one meets another curve (mitcad#2035).
   bool onExtension() const { return extended || extended2; }
+  // On an acquired point's horizontal or vertical guide (mitcad#4282).
+  bool aligned() const { return !level.isEmpty() || !plumb.isEmpty(); }
   QString describe() const;
 };
 
@@ -146,6 +160,19 @@ struct SnapSettings {
   // Shift or Alt is held).
   QStringList acquired;
   bool extensions = false;
+  // The points acquired by resting the pointer on them (mitcad#4282), at
+  // most two (the first two that are points of the model, or originPick()
+  // for the origin): each one's horizontal and vertical line through it as
+  // guides to snap onto, with the curves' tolerance; where one's
+  // horizontal guide crosses the other's vertical one, and where a guide
+  // crosses a curve near the cursor, with the special points' tolerance.
+  // The sketch's own points, curves, midpoints and intersections, the
+  // line extensions and the axes win ties. Along a guide the point keeps
+  // to the grid while grid snapping is on, as along an axis. Only with
+  // `alignment` on (the palette's Snap to point alignment; off while
+  // Shift or Alt is held).
+  QStringList alignPoints;
+  bool alignment = false;
 };
 
 // The snapped position for the cursor at `screen`, where `raw` is the
@@ -156,6 +183,11 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen);
 // each extended line of `snap`, from that line's end nearer the snapped
 // point to the point. Empty for any other snap.
 std::vector<std::pair<V2, V2>> extensionGuides(const SketchModel& model, const Snap& snap);
+
+// The dashed guides of a snap level or plumb with an acquired point
+// (mitcad#4282): from each point `snap` is aligned with to the snapped
+// point. Empty for any other snap.
+std::vector<std::pair<V2, V2>> alignmentGuides(const SketchModel& model, const Snap& snap);
 
 // The sketch axes a point placed where `snap` went lies on (mitcad#948):
 // "x" or "y" onto that axis; "xy" at the origin (its snap, or the point the
@@ -170,7 +202,8 @@ QString axesAt(const SketchModel& model, const Snap& snap);
 // point held on it, the origin), "center" and "point" (a point of the
 // sketch, the origin's too), "midpoint", "quadrant", "intersection",
 // "extension" (onto a line's extension, or where one meets a curve),
-// "curve" (along a curve of the sketch), "body_vertex", "body_midpoint",
+// "curve" (along a curve of the sketch), "alignment" (level or plumb
+// with an acquired point, also after "curve" where a guide crosses one), "body_vertex", "body_midpoint",
 // "body_edge", "body_center", "body_section", "grid", and "free" for none.
 QStringList snapPlaces(const SketchModel& model, const Snap& snap);
 
@@ -233,7 +266,7 @@ QString autoConstraintReason(const QString& error);
 // moved to the crossing, where the end is held on the line (Coincident)
 // and the direction is met exactly, so both automatic constraints apply.
 // None for any other snap (a point, the sketch axes, a line's extension, a
-// curve other than a line), when the two run parallel, when the crossing
+// curve other than a line, a guide crossing one), when the two run parallel, when the crossing
 // lies off the segment, behind `from` or farther than `tolerance` mm from
 // the snapped position. The crossing lies exactly on the direction: for a
 // level or plumb one, its y or x is `from`'s.

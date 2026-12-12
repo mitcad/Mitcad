@@ -3,8 +3,10 @@
 tools/libraries with a `designs.json` lists designs, each a JSON command
 script as `mitcad-cli run` takes it, with its entry in the library's
 manifest. This step builds every such design and adds it to a library
-folder; make-parts-library.py runs it for every folder that has a
-`designs.json`, and it runs on its own for a library of one's own:
+folder; make-parts-library.py runs it for the folders that belong to the
+parts library (its PARTS_DESIGN_FOLDERS, mitcad#4435; the others are left
+out of it), and it runs on its own for a library of one's own, such as
+the Gridfinity designs that MitCad Cloud's Community library publishes:
 
     python3 script_designs.py --cli build/dev/tools/cli/mitcad-cli --out <library folder> \\
         [--designs tools/libraries/<folder>]... [--work <folder>] [--render-worker <mitcad-render>] \\

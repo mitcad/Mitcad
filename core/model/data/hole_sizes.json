@@ -234,5 +234,26 @@
         {"size": "1 1/2", "head_diameter": 2.938}
       ]
     }
+  },
+  "rivet_nut": {
+    "title": "Blind rivet nuts, open end, round body: typical catalogue dimensions",
+    "about": "Blind rivet nuts (mitcad#4346) for a thread in sheet metal and tube walls, set from one side: the Hole's Rivet Nut option and the Mount Component option for tube profiles take the mounting hole from here, and MitCad's component library makes its rivet nuts from the same rows (tools/libraries/make-fastener-library.py). No ISO or EN standard tabulates rivet nuts; the values are MitCad's own tabulation (MIT licence) of the dimensions that rivet nut makers' catalogues commonly publish for open-end rivet nuts with a round body, the same for steel and aluminum nuts: hole is the mounting hole's diameter (the drill; the hole may be up to 0.1 mm larger), body the body's outside diameter, flat_head and reduced_head the head's diameter and height of the flat head and of the reduced (small) head, and grips the grip ranges (the sheet or wall thickness the nut holds, min to max, mm) with the body's length under the head for each. Check a maker's data sheet for critical work.",
+    "rows": [
+      {"size": "M4", "hole": 6.0, "body": 6.0,
+       "flat_head": {"diameter": 9.0, "height": 0.8}, "reduced_head": {"diameter": 7.0, "height": 0.5},
+       "grips": [{"min": 0.5, "max": 3.0, "length": 10.0}, {"min": 3.0, "max": 4.5, "length": 11.5}]},
+      {"size": "M5", "hole": 7.0, "body": 7.0,
+       "flat_head": {"diameter": 10.0, "height": 1.0}, "reduced_head": {"diameter": 8.0, "height": 0.6},
+       "grips": [{"min": 0.5, "max": 3.0, "length": 11.5}, {"min": 3.0, "max": 5.5, "length": 14.0}]},
+      {"size": "M6", "hole": 9.0, "body": 9.0,
+       "flat_head": {"diameter": 12.0, "height": 1.5}, "reduced_head": {"diameter": 10.0, "height": 0.6},
+       "grips": [{"min": 0.5, "max": 3.0, "length": 14.5}, {"min": 3.0, "max": 5.5, "length": 17.0}]},
+      {"size": "M8", "hole": 11.0, "body": 11.0,
+       "flat_head": {"diameter": 15.0, "height": 1.5}, "reduced_head": {"diameter": 12.0, "height": 0.6},
+       "grips": [{"min": 0.5, "max": 3.0, "length": 16.0}, {"min": 3.0, "max": 5.5, "length": 18.5}]},
+      {"size": "M10", "hole": 13.0, "body": 13.0,
+       "flat_head": {"diameter": 18.0, "height": 2.0}, "reduced_head": {"diameter": 14.0, "height": 0.8},
+       "grips": [{"min": 1.0, "max": 3.5, "length": 22.0}, {"min": 3.5, "max": 6.0, "length": 24.5}]}
+    ]
   }
 }

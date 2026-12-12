@@ -485,7 +485,11 @@ fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
         FeatureDef::CurveOnFace(c) => c.links.values().chain(c.datum_links.values()).collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
-        _ => Vec::new(),
+        // A primitive on another component's face (mitcad#4306).
+        def => def
+            .primitive_links()
+            .map(|links| links.values().collect())
+            .unwrap_or_default(),
     };
     let mut out: Vec<(LinkKind, &OccurrenceLink)> = references
         .into_iter()

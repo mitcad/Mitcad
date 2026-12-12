@@ -26,6 +26,7 @@
 
 #include "Sketch3dModel.hpp"
 #include "SketchLengthText.hpp"
+#include "SplineDegree.hpp"
 
 namespace mitcad::sketch {
 
@@ -358,9 +359,10 @@ struct ArcRequest {
 QJsonObject arcCommand(const QString& sketch, const ArcRequest& arc);
 // sketch3d.add_spline through (or by) the placed points: a fit-point
 // spline (closed: periodic through the first) or a control-point spline
-// of degree min(3, n - 1).
+// of the chosen degree, lowered to n - 1 for fewer points (mitcad#4358,
+// madeSplineDegree).
 QJsonObject splineCommand(const QString& sketch, const std::vector<PlacedPoint>& points, bool controlPoints,
-                          bool closed, bool construction);
+                          bool closed, bool construction, int degree = kSplineDegreeDefault);
 // The commands that follow a made curve in the same undo step: for each
 // placed point (its id in `ids`, in the same order; an empty id for one
 // that is not stored), an attachment to a linked source when the curve's
@@ -372,10 +374,10 @@ QJsonArray followUps(const QString& sketch, const std::vector<PlacedPoint>& poin
                      const QString& previous, bool attachSources);
 
 // Sample points of curves for the preview: a cubic through the fit
-// points (closed: periodic), or a clamped B-spline of degree min(3, n - 1)
-// by the control points.
+// points (closed: periodic), or a clamped B-spline by the control points
+// of the chosen degree, lowered to n - 1 for fewer points (mitcad#4358).
 std::vector<Xyz> fitSplinePreview(const std::vector<Xyz>& points, bool closed);
-std::vector<Xyz> controlSplinePreview(const std::vector<Xyz>& control);
+std::vector<Xyz> controlSplinePreview(const std::vector<Xyz>& control, int degree = kSplineDegreeDefault);
 
 // The direction a curve of the sketch leaves `point` along when it is
 // continued there: a line's from its other end, an arc's tangent, a

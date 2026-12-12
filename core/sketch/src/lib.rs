@@ -424,6 +424,18 @@ mod followed_steps_4248_tests;
 #[cfg(test)]
 mod remove_own_point_4128_tests;
 
+// Trim and Extend change only the clicked curve of a mirrored pair: a
+// symmetry of the whole curve keeps holding its old extent (mitcad#4239,
+// GitHub mitcad/Mitcad#1469).
+#[cfg(test)]
+mod trim_mirror_4239_tests;
+
+// A sketch text's height, place, angle and spacing as parameters
+// (mitcad#4328).
+pub mod text_numbers;
+#[cfg(test)]
+mod text_numbers_4328_tests;
+
 use std::collections::BTreeMap;
 use std::fmt;
 

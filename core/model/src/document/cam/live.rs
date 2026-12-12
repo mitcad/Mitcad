@@ -166,6 +166,7 @@ impl<K: Kernel> Document<K> {
         op.depths.bottom = self.live_radius(&op.depths.bottom)?;
         op.heights.clearance = self.live_radius(&op.heights.clearance)?;
         op.heights.retract = self.live_radius(&op.heights.retract)?;
+        op.heights.feed = self.live_radius(&op.heights.feed)?;
         Ok(op)
     }
 
@@ -809,6 +810,7 @@ impl<K: Kernel> Document<K> {
         }
         (
             Toolpath {
+                dwells: Vec::new(),
                 moves,
                 cycles: Vec::new(),
             },

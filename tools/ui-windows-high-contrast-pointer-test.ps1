@@ -8,7 +8,9 @@
 # tools/ui-scripts/sketch-halo-face.json, at device pixel ratio 1 and 1.25
 # (QT_SCALE_FACTOR; 2 leaves the 1024 x 768 screen's Docked window no
 # view, see tools/ui-windows-selection-look-test.ps1): the high-contrast
-# arrow drawn at the ratio with its tip the hot spot, the Line tool's
+# arrow drawn at the ratio with its tip the hot spot, also in the Line tool
+# with the defaults (Sketch precision cross off, mitcad#4442); with Sketch
+# pen pointer and Sketch precision cross turned on the Line tool's
 # high-contrast cross with the plain one's hot spot, the sketch editor's
 # idle pen (mitcad#3609) at the ratio, off the plain ones.
 #
@@ -67,6 +69,10 @@ foreach ($scale in @(1, 1.25)) {
   if ($arrows -eq 0) { Ui-Fail 'no high-contrast arrow logged' }
   $crosses = @(Ui-LogLines | Where-Object { $_ -match '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line, high contrast$' })
   if ($crosses.Count -eq 0) { Ui-Fail 'no high-contrast cross in the Line tool' }
+  # Sketch pen pointer and Sketch precision cross off by default
+  # (mitcad#4442): the high-contrast arrow in the Line tool first.
+  $toolArrows = @(Ui-LogLines | Where-Object { $_ -eq 'Sketch cursor: arrow, icon line, high contrast' })
+  if ($toolArrows.Count -eq 0) { Ui-Fail 'no high-contrast arrow in the Line tool with the defaults' }
   # The sketch editor's idle pen (mitcad#3609): its tip the hot spot at
   # 2,21 of 24 logical pixels drawn at this run's ratio, with either
   # contrast; the high-contrast one and the plain one both shown.

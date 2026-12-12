@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy in a design with no body (mitcad#4332, MitCad Cloud report
+# #1644), the input script of tools/ui-move-curve-no-bodies-test.sh, on the
+# design tools/ui-scripts/move-curve-no-bodies.json makes: Sketch1 (F1)
+# with an arc, HelixCurve1 (F2) about Z, nothing else.
+#   1. Move/Copy is enabled: the toolbar's command starts; Esc cancels it.
+#   2. HelixCurve1's Browser row offers Move/Copy; it starts with the helix
+#      in Objects, Z Distance 20 mm previews, and OK moves it (the wrapper
+#      checks the saved design with move-curve-no-bodies-check.json: the
+#      move of F2's curve, its start 20 mm up).
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/HelixCurve1 at ' 30
+wait-idle
+
+# --- 1. Enabled with no body.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled' 20
+wait-idle
+
+# --- 2. From the helix's row: 20 mm up, OK.
+mark
+context-menu-logged '^Browser Root/Construction/HelixCurve1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started'
+wait-log '^Move/Copy Objects: 1 feature'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tz at ' '20 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+expect-no-log '^Panel Move/Copy error: '
+screenshot-view '${MITCAD_TEST_WORK}/move-curve-no-bodies.png'
+mark
+key Return
+wait-log '^Moved 1 bodies [(]' 30
+wait-idle
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

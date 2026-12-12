@@ -42,6 +42,9 @@ struct GltfOptions {
   QHash<QString, QStringList> occurrences;
   // Text glTF: confirm all existing outputs together before writing.
   std::function<bool(const QStringList&)> confirmOverwrite;
+  // Only what the view shows while Isolate is on (mitcad#4280,
+  // PageOptions::followIsolate): File › Export's glTF types.
+  bool followIsolate = false;
 };
 
 struct GltfResult {

@@ -311,7 +311,9 @@ private:
   bool showOffer(const Offer& offer);
   void showEndedNotice(const Offer& offer);
   report::Report crashReport(const report::CrashReport& crash, int earlier) const;
-  QString diagnostics() const;
+  // `crash`: a crash report's, whose Display platform line is the crashed
+  // run's (mitcad#4344); null: this run's.
+  QString diagnostics(const report::CrashReport* crash = nullptr) const;
   QString recentActions() const;
   // The preview, then the delivery; true when sent. `includeDesign`: with
   // the design's zip (mitcad#1795); `includeLogs`: with this session's and

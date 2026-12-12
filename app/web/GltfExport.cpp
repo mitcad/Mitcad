@@ -92,6 +92,7 @@ GltfResult writeGltf(const CommandContext& context, const QString& path, const G
     meshing.linearDeflection = options.linearDeflection;
     meshing.angularDeflection = options.angularDeflection;
     meshing.designFolder = options.designFolder;
+    meshing.followIsolate = options.followIsolate;
     std::vector<PageBody> bodies = pageBodies(context, meshing, result.warnings);
     if (!options.bodies.isEmpty()) {
       const QSet<QString> chosen(options.bodies.cbegin(), options.bodies.cend());

@@ -181,19 +181,15 @@ impl Lengths {
 
 /// Decodes a raw LZMA stream of the literal context bits `lc`, literal
 /// position bits `lp` and position bits `pb` to exactly `size` bytes. The
-/// dictionary size only bounds the distances (the whole output is the
-/// dictionary here). An end marker before `size` bytes is an error;
-/// whatever follows the `size` bytes is not read. `size` is not trusted
+/// whole output is the dictionary: a match may reach back to the first
+/// byte, so the window is the declared size and no dictionary size is
+/// asked for (the mesh containers store none, and their matches reach
+/// farther back than their second encoding byte read as a power of two
+/// would allow, mitcad#4379). An end marker before `size` bytes is an
+/// error; whatever follows the `size` bytes is not read. `size` is not trusted
 /// for the allocation: the caller caps it, and at most `RESERVE_MAX`
 /// bytes are reserved before the stream proves to hold them.
-pub fn decompress(
-    data: &[u8],
-    lc: u32,
-    lp: u32,
-    pb: u32,
-    dictionary: u32,
-    size: usize,
-) -> Result<Vec<u8>, String> {
+pub fn decompress(data: &[u8], lc: u32, lp: u32, pb: u32, size: usize) -> Result<Vec<u8>, String> {
     if lc > 8 || lp > 4 || pb > 4 {
         return Err(format!(
             "LZMA properties out of range: lc {lc}, lp {lp}, pb {pb}"
@@ -226,7 +222,6 @@ pub fn decompress(
     let mut state = 0usize;
     // The four last distances (each one less than the distance back).
     let mut reps = [0usize; 4];
-    let window = (dictionary as usize).max(1 << 12);
     while out.len() < size {
         if rc.corrupt {
             return Err(format!(
@@ -326,7 +321,7 @@ pub fn decompress(
                 ));
             }
             reps[0] = distance as usize;
-            if reps[0] >= out.len() || reps[0] >= window {
+            if reps[0] >= out.len() {
                 return Err(format!(
                     "the LZMA stream refers back {} bytes after {} bytes",
                     reps[0] + 1,
@@ -393,21 +388,17 @@ pub(crate) mod tests {
 
     /// [`sample`] compressed.
     pub(crate) fn sample_packed() -> Vec<u8> {
-        let digits: Vec<u8> = SAMPLE_LZMA.bytes().filter(u8::is_ascii_hexdigit).collect();
-        digits
-            .chunks(2)
-            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
-            .collect()
+        unhex(SAMPLE_LZMA)
     }
 
     #[test]
     fn decodes_a_raw_stream_to_its_size() {
         let expected = sample();
         let packed = sample_packed();
-        let out = decompress(&packed, 3, 0, 2, 1 << 20, expected.len()).unwrap();
+        let out = decompress(&packed, 3, 0, 2, expected.len()).unwrap();
         assert_eq!(out, expected);
         // Its start alone (the stream is read no further than needed).
-        let out = decompress(&packed, 3, 0, 2, 1 << 20, 100).unwrap();
+        let out = decompress(&packed, 3, 0, 2, 100).unwrap();
         assert_eq!(out, expected[..100]);
     }
 
@@ -416,26 +407,95 @@ pub(crate) mod tests {
         let expected = sample();
         let mut packed = sample_packed();
         // More bytes than the stream holds: its end marker comes first.
-        assert!(decompress(&packed, 3, 0, 2, 1 << 20, expected.len() + 10).is_err());
+        assert!(decompress(&packed, 3, 0, 2, expected.len() + 10).is_err());
         // Cut short.
         packed.truncate(packed.len() / 2);
-        assert!(decompress(&packed, 3, 0, 2, 1 << 20, expected.len()).is_err());
-        assert!(decompress(&[1, 0, 0, 0, 0], 3, 0, 2, 1 << 20, 4).is_err());
-        assert!(decompress(&[0, 0], 3, 0, 2, 1 << 20, 4).is_err());
-        assert!(decompress(&[0; 8], 9, 0, 2, 1 << 20, 4).is_err());
-        assert_eq!(
-            decompress(&[], 3, 0, 2, 1 << 20, 0).unwrap(),
-            Vec::<u8>::new()
-        );
+        assert!(decompress(&packed, 3, 0, 2, expected.len()).is_err());
+        assert!(decompress(&[1, 0, 0, 0, 0], 3, 0, 2, 4).is_err());
+        assert!(decompress(&[0, 0], 3, 0, 2, 4).is_err());
+        assert!(decompress(&[0; 8], 9, 0, 2, 4).is_err());
+        assert_eq!(decompress(&[], 3, 0, 2, 0).unwrap(), Vec::<u8>::new());
     }
 
     #[test]
     fn does_not_allocate_a_declared_size_up_front() {
         // mitcad#1604: a huge size over a payload that is no stream, or a
         // bare range coder start, fails without reserving the size.
-        assert!(decompress(&[1, 0, 0, 0, 0], 3, 0, 2, 1 << 20, usize::MAX).is_err());
-        assert!(decompress(&[0, 0], 3, 0, 2, 1 << 20, usize::MAX).is_err());
-        let error = decompress(&[0, 0, 0, 0, 0], 3, 0, 2, 1 << 20, u32::MAX as usize).unwrap_err();
+        assert!(decompress(&[1, 0, 0, 0, 0], 3, 0, 2, usize::MAX).is_err());
+        assert!(decompress(&[0, 0], 3, 0, 2, usize::MAX).is_err());
+        let error = decompress(&[0, 0, 0, 0, 0], 3, 0, 2, u32::MAX as usize).unwrap_err();
         assert!(error.contains("corrupt"), "{error}");
+    }
+
+    /// 64 pseudo-random bytes, `gap` zero bytes and the same 64 bytes
+    /// again: the second run is one match `gap + 64` bytes back.
+    pub(crate) fn far(gap: usize) -> Vec<u8> {
+        let mut x: u32 = 4379;
+        let head: Vec<u8> = (0..64)
+            .map(|_| {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                ((x >> 16) & 0xff) as u8
+            })
+            .collect();
+        let mut out = head.clone();
+        out.resize(64 + gap, 0);
+        out.extend_from_slice(&head);
+        out
+    }
+
+    /// `far(1_100_000)` compressed (lc 3, lp 0, pb 2, a 2 MiB dictionary,
+    /// with an end marker): its last match reaches 1 100 064 bytes back,
+    /// beyond 1 MiB, so a decoder with a 1 MiB window refuses it.
+    const FAR_1M_LZMA: &str = "\
+        000f91d9b1c9d620842d73a9ee7558f332a1b03e04c35bf6abad6038010ed92e\
+        06945a192255e6d9cc2229ba15d35faa3274612487569a9c6912444beea17999\
+        b597a9a44910405bd8d941637a81f12b1729834010b7328fcfb8ad7e51a24813\
+        2d89f163d460d083debb4c6747bc0d3146cedb968eff4f45bd1caa33e79ed599\
+        54cad338974fe24b304481e16e9eaf3019bfd07fbc648ec32cca6e135590585c\
+        97bc1c80a5c63e94286675ceb1e72623a8f8068bd9f57fd60d1b3f7d77ab8314\
+        216ed1d57af33e14536276ac59e4e55b0508f9c7daadfcfb522b74cd1e5b2042\
+        f9dd533df82964093b80cb2a6cdfb53bf0c4bd2e5faa0f3e4b664290130eff10\
+        93f8717859f80bcdff9528460fa9fc7cdefb9a302e56c08f85f38381c065c425\
+        53f8c16406919a17dabce02bffffc6df2860";
+
+    /// `far(70_000)` compressed the same way: a match 70 064 bytes back,
+    /// beyond 64 KiB.
+    const FAR_64K_LZMA: &str = "\
+        000f91d9b1c9d620842d73a9ee7558f332a1b03e04c35bf6abad6038010ed92e\
+        06945a192255e6d9cc2229ba15d35faa3274612487569a9c6912444beea17999\
+        b597a9a44910405bd8d941637a81f12b1729834010b7328fcfb8ad7e51a24813\
+        2d89f163d460d083debb4c6747bc0d3146cedb968eff4f45bd1caa33e79ed599\
+        54cad338974fe24b304481e16e9eae346566dc7fb124b51bfffff01f8600";
+
+    fn unhex(text: &str) -> Vec<u8> {
+        let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();
+        digits
+            .chunks(2)
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+            .collect()
+    }
+
+    /// [`far`]`(1_100_000)` compressed.
+    pub(crate) fn far_1m_packed() -> Vec<u8> {
+        unhex(FAR_1M_LZMA)
+    }
+
+    /// [`far`]`(70_000)` compressed.
+    pub(crate) fn far_64k_packed() -> Vec<u8> {
+        unhex(FAR_64K_LZMA)
+    }
+
+    #[test]
+    fn matches_reach_back_to_the_first_byte() {
+        // mitcad#4379: no dictionary size bounds the distances, only the
+        // bytes decoded so far (at most the declared size).
+        for (expected, packed) in [
+            (far(1_100_000), far_1m_packed()),
+            (far(70_000), far_64k_packed()),
+        ] {
+            let out = decompress(&packed, 3, 0, 2, expected.len()).unwrap();
+            assert_eq!(out.len(), expected.len());
+            assert!(out == expected);
+        }
     }
 }

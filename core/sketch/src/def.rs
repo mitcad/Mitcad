@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use mitcad_vec3::{cross, unit_above, unit_div_above};
 
-use crate::geometry::Curve2;
+use crate::geometry::{Curve2, P2};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::KernelError;
 use crate::kernel::{FontGlyphs, FontRequest, Kernel};
@@ -24,7 +24,7 @@ use crate::parameters::ParamId;
 use crate::pattern::{self, Binding, SketchPattern};
 use crate::placement::SketchPlacement;
 use crate::profile::{ProfileRegion, SketchFrame};
-use crate::regions::{Layout, Region, RegionCurve, best_match, best_matches, regions_and_layout};
+use crate::regions::{Layout, Region, RegionCurve, best_match, regions_and_layout};
 use crate::solve::{
     DimensionInput, Extra, Goal, SketchStatus, SolveError, Solved, drag_extra, solve_extra,
 };
@@ -452,6 +452,10 @@ pub struct SketchDef<P = ParamId> {
     /// `projections`, so that they follow the same source again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unlinked_projections: Vec<Projection>,
+    /// Texts' heights, places, angles and spacings that follow parameters
+    /// (mitcad#4328, `text_numbers.rs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub text_numbers: Vec<crate::text_numbers::TextNumber<P>>,
 }
 
 impl<P> Default for SketchDef<P> {
@@ -476,6 +480,7 @@ impl<P> Default for SketchDef<P> {
             origin: None,
             assembly_projections: Vec::new(),
             unlinked_projections: Vec::new(),
+            text_numbers: Vec::new(),
         }
     }
 }
@@ -534,6 +539,9 @@ struct SketchDefIn<P> {
     /// None in designs saved before mitcad#3836.
     #[serde(default)]
     unlinked_projections: Vec<Projection>,
+    /// None in designs saved before mitcad#4328: the texts' own numbers.
+    #[serde(default = "Vec::new")]
+    text_numbers: Vec<crate::text_numbers::TextNumber<P>>,
 }
 
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
@@ -560,6 +568,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             origin: def.origin,
             assembly_projections: def.assembly_projections,
             unlinked_projections: def.unlinked_projections,
+            text_numbers: def.text_numbers,
         };
         if !def.shapes.is_empty() {
             if !sketch.entities.is_empty() || !sketch.dimensions.is_empty() {
@@ -588,13 +597,15 @@ pub struct FoundRegions<'a> {
 impl FoundRegions<'_> {
     /// The regions as features use them for the reference `key`: the main
     /// one carries it, so that the faces made from it keep their names;
-    /// the other pieces their own keys.
+    /// the other pieces their own keys. A whole text's regions
+    /// (mitcad#4339) each keep their own: they are the letters as the text
+    /// lays out now.
     pub fn profiles(&self, key: &RegionKey) -> Vec<ProfileRegion> {
         self.regions
             .iter()
             .enumerate()
             .map(|(i, region)| ProfileRegion {
-                key: if i == 0 {
+                key: if i == 0 && key.text().is_none() {
                     key.clone()
                 } else {
                     region.profile.key.clone()
@@ -785,9 +796,19 @@ impl SketchOutput {
     /// renamed, or its pieces when the change split it), the one with the
     /// most curves in common first; else, when the key traces no outline,
     /// the region with the most curves in common, with every other region
-    /// as like the key ([`best_matches`], mitcad#1993). None when no region
+    /// as like the key ([`Layout::best_matches`], mitcad#1993; the curves the
+    /// user drew counting before the face's edges, mitcad#4410). None when no region
     /// shares a curve with it.
     pub fn found(&self, key: &RegionKey) -> Option<FoundRegions<'_>> {
+        // A whole text (mitcad#4339): its ink as it lays out now, under the
+        // regions' own keys; none when it has no letters (or is gone).
+        if let Some(text) = key.text() {
+            let regions = self.text_ink(text);
+            return (!regions.is_empty()).then_some(FoundRegions {
+                regions,
+                exact: true,
+            });
+        }
         // A supporting face's edges that a stored curve on them stands for
         // now (projected, or their projection converted) are that curve
         // (mitcad#2051).
@@ -830,6 +851,8 @@ impl SketchOutput {
         }
         // A supporting face that is gone must not fall back to an
         // unrelated sketch region sharing just the drawn half of its key.
+        // A face edge inside an area of the user's curves bounds no region
+        // but is still there (mitcad#4410): the sketch's layout has it.
         let required: Vec<_> = key
             .segments()
             .map(|s| s.curve.clone())
@@ -844,7 +867,10 @@ impl SketchOutput {
                 .flat_map(|s| s.key.curves())
                 .filter(|c| c.is_face_edge())
                 .collect();
-            if required.iter().any(|c| !available.contains(c)) {
+            if required
+                .iter()
+                .any(|c| !available.contains(c) && !self.layout.has_curve(c))
+            {
                 return None;
             }
         }
@@ -857,9 +883,11 @@ impl SketchOutput {
             .collect();
         // A key that traces no outline finds every region as like it as the
         // best: an old region between curves that now bound regions apart
-        // lies in each (mitcad#1993).
+        // lies in each (mitcad#1993). The curves the user drew count first:
+        // a face's edges that a change took off them do not draw the
+        // reference to the face's leftover (mitcad#4410).
         let pieces = if pieces.is_empty() {
-            best_matches(&self.region_info, key)
+            self.layout.best_matches(&self.region_info, key)
         } else {
             pieces
         };
@@ -870,6 +898,104 @@ impl SketchOutput {
             regions,
             exact: false,
         })
+    }
+
+    /// Whether `piece` is a piece the face's edges cut out of an area of the
+    /// user's curves ([`OwnRegions::earlier`]) that lies inside `area`, a
+    /// region of the sketch now (mitcad#4410): a feature that takes both
+    /// (an old key of the piece found exactly, and another found as the
+    /// whole area after the face changed) takes the area alone, as the
+    /// piece is a part of it.
+    pub fn piece_within(&self, piece: &ProfileRegion, area: &ProfileRegion) -> bool {
+        use crate::geometry::polygon_contains;
+        let Some(piece) = self
+            .own
+            .earlier()
+            .iter()
+            .find(|r| r.profile.loops == piece.loops)
+        else {
+            return false;
+        };
+        let Some(area) = self
+            .region_info
+            .iter()
+            .find(|r| r.profile.loops == area.loops)
+        else {
+            return false;
+        };
+        crate::regions::deep_point(&piece.outline, &piece.holes, piece.centroid).is_some_and(|p| {
+            polygon_contains(&area.outline, p) && !area.holes.iter().any(|h| polygon_contains(h, p))
+        })
+    }
+
+    /// The regions of the ink of text `text` (mitcad#4339), in region
+    /// order: those a point deep inside lies within an odd number of the
+    /// text's glyph contours, as the text lays out now. The strokes of its
+    /// letters, never a counter (the inside of an O); for a QR code its
+    /// dark modules. Pieces that other curves of the sketch cut out of a
+    /// stroke are ink too. Empty for a text that is not in the sketch or
+    /// has no contours (an empty text).
+    pub fn text_ink(&self, text: EntityUid) -> Vec<&Region> {
+        use crate::geometry::polygon_contains;
+        // Each contour as a closed polygon of its pieces' samples, with its
+        // bounds.
+        let contours: Vec<(Vec<P2>, [f64; 4])> = self
+            .texts
+            .iter()
+            .filter(|t| t.id == text)
+            .flat_map(|t| &t.contours)
+            .filter_map(|c| {
+                let points: Vec<P2> = c
+                    .parts
+                    .iter()
+                    .flat_map(|part| {
+                        let (lo, hi) = part.domain();
+                        part.sample(lo, hi)
+                    })
+                    .collect();
+                (points.len() >= 3).then(|| {
+                    let bounds = points.iter().fold(
+                        [
+                            f64::INFINITY,
+                            f64::INFINITY,
+                            f64::NEG_INFINITY,
+                            f64::NEG_INFINITY,
+                        ],
+                        |b, p| {
+                            [
+                                b[0].min(p[0]),
+                                b[1].min(p[1]),
+                                b[2].max(p[0]),
+                                b[3].max(p[1]),
+                            ]
+                        },
+                    );
+                    (points, bounds)
+                })
+            })
+            .collect();
+        if contours.is_empty() {
+            return Vec::new();
+        }
+        self.region_info
+            .iter()
+            .filter(|r| {
+                crate::regions::deep_point(&r.outline, &r.holes, r.centroid).is_some_and(|p| {
+                    contours
+                        .iter()
+                        .filter(|(points, b)| {
+                            p[0] >= b[0]
+                                && p[1] >= b[1]
+                                && p[0] <= b[2]
+                                && p[1] <= b[3]
+                                && polygon_contains(points, p)
+                        })
+                        .count()
+                        % 2
+                        == 1
+                })
+            })
+            .collect()
     }
 
     /// The region that holds the region `key` named before the overlapping
@@ -969,6 +1095,11 @@ impl<P> SketchDef<P> {
             origin: self.origin.clone(),
             assembly_projections: self.assembly_projections.clone(),
             unlinked_projections: self.unlinked_projections.clone(),
+            text_numbers: self
+                .text_numbers
+                .iter()
+                .map(|n| n.map_value(f))
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -2080,6 +2211,8 @@ impl<P> SketchDef<P> {
                 return Err(format!("conic_rhos: c{} has two values", r.curve.0));
             }
         }
+        // Texts' numbers from parameters (mitcad#4328): one per number.
+        crate::text_numbers::check(&self.text_numbers, &self.texts)?;
         let point = |what: &str, id: EntityUid| -> Result<(), String> {
             match index.get(id) {
                 Some(e) if e.is_point() => Ok(()),

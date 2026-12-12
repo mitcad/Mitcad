@@ -9628,14 +9628,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1.height on oltava positiivinen ja enintään %2 mm, annettiin %3</translation>
     </message>
     <message>
-        <source>%1: a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %2</source>
-        <translation>%1: materiaali pitää arvon kullekin suutinmuunnelmalle ja projekti yhden filamenttia kohden: kirjoitetaan muunnelman %2 arvona</translation>
-    </message>
-    <message>
-        <source>%1: a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
-        <translation>%1: materiaali pitää arvon, jota projekti ei voi kuljettaa (tyhjä lista tai listojen lista): jätetään pois</translation>
-    </message>
-    <message>
         <source>%1: its materials cannot be taken from its design (%2); its bodies keep theirs</source>
         <translation>%1: sen materiaaleja ei voi ottaa sen mallista (%2); sen kappaleet pitävät omansa</translation>
     </message>
@@ -9646,10 +9638,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: its templates nest more than %2 deep</source>
         <translation>%1: sen mallipohjat ovat sisäkkäin yli %2 tasoa</translation>
-    </message>
-    <message>
-        <source>%1: kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
-        <translation>%1: vain osan filamenttipaikkojen materiaalit pitävät sen; projektissa on yksi lista kaikille filamenteille, joten viipaloijan omat esiasetukset antavat ne kaikille</translation>
     </message>
     <message>
         <source>%1: its share along the curve (the point stays on the curve where it is)</source>
@@ -9682,10 +9670,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: up must not be along the line of sight</source>
         <translation>%1: ylösvektori ei saa olla katselinjan suuntainen</translation>
-    </message>
-    <message>
-        <source>%1: the slicer preset&apos;s own bookkeeping, not a setting of a project: left out</source>
-        <translation>%1: viipaloijan esiasetuksen oma kirjanpito, ei projektin asetus: jätetään pois</translation>
     </message>
     <message>
         <source>%1: the templates it includes include or inherit %2 in a loop</source>
@@ -9736,16 +9720,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: stanssikuva kirjoitetaan DXF- tai PDF-muodossa</translation>
     </message>
     <message>
-        <source>%1: not a text or a list of texts, which the slicer reads: left out</source>
-        <translation>%1: ei teksti eikä tekstien lista, joita viipaloija lukee: jätetään pois</translation>
-    </message>
-    <message>
         <source>%1: the plane or face it is on is missing</source>
         <translation>%1: taso tai tahko, jolla se on, puuttuu</translation>
-    </message>
-    <message>
-        <source>; the design was imported before the preset&apos;s templates (include) were read, so its machine G-code and other template values may be its base preset&apos;s: import the preset from the slicer again</source>
-        <translation>; suunnitelma tuotiin ennen kuin esiasetuksen mallipohjia (include) luettiin, joten sen koneen G-koodi ja muut mallipohjan arvot voivat olla sen pohjaesiasetuksen: tuo esiasetus viipaloijasta uudelleen</translation>
     </message>
     <message>
         <source>A curve: reference curve of %1:</source>
@@ -16022,6 +15998,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1 vasen kisko</translation>
     </message>
     <message>
+        <source>%1 Move it within them, or take it out of the pattern.</source>
+        <translation>%1 Siirrä sitä niiden sisällä, tai ota se pois kuviosta.</translation>
+    </message>
+    <message>
         <source>%1 Right Slide</source>
         <translation>%1 oikea kisko</translation>
     </message>
@@ -16186,6 +16166,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1 etäisyyttä tai pituutta pisteiden välillä luonnostason ulkopuolella pidettiin tiedoston etäisyyksinä avaruudessa</translation>
     </message>
     <message>
+        <source>%1 does not change the work offset within a program.</source>
+        <translation>%1 ei muuta työn siirtymistä ohjelmassa.</translation>
+    </message>
+    <message>
+        <source>%1 does not change the work offset within a program: write the pattern with shifted coordinates (no work offset per copy).</source>
+        <translation>%1 ei muuta työn siirtymää ohjelmassa: kirjoita kuvio siirrettyjen koordinaattien kanssa (ei työn siirtoa kopiota kohti).</translation>
+    </message>
+    <message>
         <source>%1 does not flip: it has no second leg that goes where its first does</source>
         <translation>%1 ei käänny: sillä ei ole toista haaraa, joka menee sinne, minne ensimmäinen</translation>
     </message>
@@ -16202,6 +16190,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1: kenttää %2 ei käytetä</translation>
     </message>
     <message>
+        <source>%1 does not write manual G-code here.</source>
+        <translation>%1 ei kirjoita manuaalia G-code tänne.</translation>
+    </message>
+    <message>
+        <source>%1 does not write manual G-code here: take the manual blocks out, or post for another controller.</source>
+        <translation>%1 ei tue käsin kirjoitettua G-koodia tässä kohdassa. Poista käsin kirjoitetut lohkot tai luo ohjelma toiselle ohjaimelle.</translation>
+    </message>
+    <message>
         <source>%1 faces in the data, %2 names</source>
         <translation>%1 tahkoa tiedoissa, %2 nimeä</translation>
     </message>
@@ -16212,6 +16208,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 fixed curves lying on linked curves follow the same edges (copies of earlier projections whose link the file lost)</source>
         <translation>%1 linkitettyjen käyrien päällä olevaa kiinteää käyrää seuraa samoja särmiä (aiempien projektioiden kopioita, joiden linkin tiedosto menetti)</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern %3: its copies would cut into uncut stock. Add %4 to the pattern, or take %5 out of it.</source>
+        <translation>%1 seuraa %2:tä, joka on työkalureitin kuvion %3 ulkopuolella. Sen kopiot leikkaavat koneistamattomaan materiaaliin. Lisää kuvioon %4 tai poista %5.</translation>
+    </message>
+    <message>
+        <source>%1 follows %2, which is not in the pattern: its copies would cut into uncut stock. Add %3 to the pattern, or take %4 out of it.</source>
+        <translation>%1 seuraa %2:tä, joka on työkalureitin ulkopuolella ja jonka kopiot leikkaavat koneistamattomaan materiaaliin. Lisää kuvioon %3 tai poista %4.</translation>
     </message>
     <message>
         <source>%1 follows the points a profile: change its Geometry first.</source>
@@ -16250,8 +16254,16 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Kohteeseen %1 on tallennettu keskustelu: versio jättää sen pois, mutta projektin tiedostoa ei voitu kirjoittaa ilman sitä (%2)</translation>
     </message>
     <message>
+        <source>%1 has a mount frame %2 already: give the face another name</source>
+        <translation>Kohteella %1 on jo kiinnityskehys %2: anna tahkolle toinen nimi</translation>
+    </message>
+    <message>
         <source>%1 has a saved chat conversation that could not be taken out of the file, so this version cannot be sent to a remote repository</source>
         <translation>Kohteessa %1 on tallennettu keskustelu, jota ei voitu ottaa pois tiedostosta, joten tätä versiota ei voi lähettää etärepositorioon</translation>
+    </message>
+    <message>
+        <source>%1 has an operation the setup does not have.</source>
+        <translation>%1:lla on toiminto, jota asennusohjelmassa ei ole.</translation>
     </message>
     <message>
         <source>%1 has more than one portion to keep</source>
@@ -16260,6 +16272,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 has no bodies, sketches or construction geometry to link</source>
         <translation>Kohteessa %1 ei ole linkitettäviä kappaleita, luonnoksia tai apugeometriaa</translation>
+    </message>
+    <message>
+        <source>%1 has no bodies: %2</source>
+        <translation>Kohteella %1 ei ole kappaleita: %2</translation>
     </message>
     <message>
         <source>%1 has no command for mist coolant; use flood coolant.</source>
@@ -16284,6 +16300,38 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 has no history to discard: no feature of it made its bodies</source>
         <translation>Komponentilla %1 ei ole hylättävää historiaa: yksikään sen piirre ei tehnyt sen kappaleita</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face</source>
+        <translation>Kohteella %1 ei ole kiinnitystahkoa</translation>
+    </message>
+    <message>
+        <source>%1 has no mount face %2</source>
+        <translation>Kohteella %1 ei ole kiinnitystahkoa %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount hole %2</source>
+        <translation>Kohteella %1 ei ole kiinnitysreikää %2</translation>
+    </message>
+    <message>
+        <source>%1 has no mount holes: pick its mount holes in its mount setup</source>
+        <translation>Kohteella %1 ei ole kiinnitysreikiä: poimi sen kiinnitysreiät sen kiinnitysasetuksessa</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup yet: pick the face it lies on and its mount holes, so that its holes are cut again</source>
+        <translation>kohteella %1 ei ole vielä kiinnitysmääritystä: valitse tahko, jolla se on, ja sen kiinnitysreiät, jotta sen reiät leikataan uudelleen</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes first</source>
+        <translation>Kohteella %1 ei ole kiinnitysasetusta: poimi ensin tahko, jolla se on, ja sen kiinnitysreiät</translation>
+    </message>
+    <message>
+        <source>%1 has no mount setup: pick the face it lies on and its mount holes, then replace again</source>
+        <translation>Kohteella %1 ei ole kiinnitysasetusta: poimi tahko, jolla se on, ja sen kiinnitysreiät, korvaa sitten uudelleen</translation>
+    </message>
+    <message>
+        <source>%1 has no operations.</source>
+        <translation>%1:lla ei ole toimintoja.</translation>
     </message>
     <message>
         <source>%1 has no release</source>
@@ -16312,6 +16360,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 holds a circle tangent to %2, which a derived offset computes</source>
         <translation>%1 pitää ympyrän tangenttina kohteelle %2, jonka johdettu siirtymä laskee</translation>
+    </message>
+    <message>
+        <source>%1 holds the component the Build parts go in: mount another component</source>
+        <translation>%1 sisältää komponentin, johon Rakenna-välilehden osat sijoitetaan: kiinnitä jokin toinen komponentti</translation>
     </message>
     <message>
         <source>%1 images (such as a logo) are not kept: add them with Edit Title Block.</source>
@@ -16414,6 +16466,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%2 pitää kohteen %1 sen ohjatussa asemassa kohteella %3, joka ei voi liikkua</translation>
     </message>
     <message>
+        <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
+        <translation>%1 on %2 ja %3: operaatio on vain yhdessä kuviossa.</translation>
+    </message>
+    <message>
         <source>%1 is in a rigid group with %2, a copy that its pattern places</source>
         <translation>%1 on jäykässä ryhmässä kopion %2 kanssa, jonka sen kuvio sijoittaa</translation>
     </message>
@@ -16434,12 +16490,20 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1 on tehty aikajanalla kohteen %2 jälkeen; siirrä se ensin ennen kohdetta %3</translation>
     </message>
     <message>
+        <source>%1 is mounted already: repeat it, or mount a copy</source>
+        <translation>%1 on jo kiinnitetty: toista se tai kiinnitä kopio</translation>
+    </message>
+    <message>
         <source>%1 is neither a face, a body nor a plane</source>
         <translation>%1 ei ole tahko, kappale eikä taso</translation>
     </message>
     <message>
         <source>%1 is neither a plane nor a line</source>
         <translation>%1 ei ole taso eikä viiva</translation>
+    </message>
+    <message>
+        <source>%1 is no ISO metric thread</source>
+        <translation>%1 ei ole ISO-metrinen kierre</translation>
     </message>
     <message>
         <source>%1 is no axis: give x, y, z (-x, ...), a vector or geometry</source>
@@ -16460,6 +16524,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 is no longer on a side</source>
         <translation>%1 ei ole enää kyljellä</translation>
+    </message>
+    <message>
+        <source>%1 is no mounted component</source>
+        <translation>%1 ei ole kiinnitetty komponentti</translation>
     </message>
     <message>
         <source>%1 is no part of the Build tab</source>
@@ -16778,6 +16846,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1: on oltava suurempi kuin nolla</translation>
     </message>
     <message>
+        <source>%1 must be written in one of G54 to G59.</source>
+        <translation>%1 on kirjoitettava käyttäen jotakin työkoordinaatistoista G54–G59.</translation>
+    </message>
+    <message>
+        <source>%1 must be zero or more.</source>
+        <translation>%1: arvon on oltava nolla tai enemmän.</translation>
+    </message>
+    <message>
         <source>%1 needs the sheet&apos;s developed form, but %2 bevels corners through the thickness that the sheet&apos;s flat outline could not take, so they cannot be flattened; Corner Chamfer on the same corners says why</source>
         <translation>%1 tarvitsee levyn levitetyn muodon, mutta %2 viistää paksuuden läpi kulkevia nurkkia, joita levyn levitetty ääriviiva ei voinut ottaa, joten niitä ei voi oikaista tasoon; Nurkan viiste samoissa nurkissa kertoo syyn</translation>
     </message>
@@ -16892,6 +16968,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 points where curves of earlier sketches cross its plane as their linked sections (inferred from where they lie)</source>
         <translation>%1 pistettä, joissa aiempien luonnosten käyrät leikkaavat sen tason, linkitettyinä leikkauksinaan (pääteltynä siitä, missä ne sijaitsevat)</translation>
+    </message>
+    <message>
+        <source>%1 reaches past an end of %2</source>
+        <translation>%1 ulottuu kohteen %2 pään yli</translation>
     </message>
     <message>
         <source>%1 references no other component&apos;s geometry; it is fixed already</source>
@@ -17042,8 +17122,20 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Kohteen %1 mallissa ei ole yhtään kohteen %2 reikäkehyksistä; sen kiinnike sijoitetaan tahkokehykseen</translation>
     </message>
     <message>
+        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
+        <translation>Kohteen %1 suunnittelukäytäntö estää sitä viittaamasta muihin komponentteihin: sen reiät eivät voi seurata kohdetta %2; salli sen viitata muihin</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
+        <translation>Kohteen %1 suunnittelukäytäntö estää muita komponentteja viittaamasta siihen: profiilin reiät eivät voi seurata sitä; salli viittaukset muilta</translation>
+    </message>
+    <message>
         <source>%1&apos;s joint is gone</source>
         <translation>kohteen %1 liitos on poistunut</translation>
+    </message>
+    <message>
+        <source>%1&apos;s operations must stand together in the setup: %2 is between them.</source>
+        <translation>%1: n toimintojen on oltava peräkkäisiä asetuksissa. %2 on niiden välillä.</translation>
     </message>
     <message>
         <source>%1&apos;s source is gone</source>
@@ -17438,6 +17530,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Nimi %1 kuuluu arkistossa usealle tiedostolle</translation>
     </message>
     <message>
+        <source>%1: mount frame %2: diameter %3</source>
+        <translation>%1: kiinnityskehys %2: halkaisija %3</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
+        <translation>%1: kiinnityskehys %2: halkaisija on %3 mm; sen on oltava yli 0</translation>
+    </message>
+    <message>
         <source>%1: mount frame %2: height %3</source>
         <translation>%1: kiinnityskehys %2: korkeus %3</translation>
     </message>
@@ -17642,6 +17742,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>%1: kohteen %2 %3 arvo ei ole äärellinen</translation>
     </message>
     <message>
+        <source>%1: unknown field `%2`; a placement is %3</source>
+        <translation>%1: tuntematon kenttä `%2`; sijoitus on %3</translation>
+    </message>
+    <message>
+        <source>%1: unknown field `%2`; a rotation is %3</source>
+        <translation>%1: tuntematon kenttä `%2`; kierto on %3</translation>
+    </message>
+    <message>
         <source>%1a hollow loft that is closed, along a center line or through rails</source>
         <translation>%1ontto siirtymäpiirre, joka on suljettu tai kulkee keskiviivaa tai kiskoja pitkin</translation>
     </message>
@@ -17652,10 +17760,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>%1a surface loft through sections with holes</source>
         <translation>%1pintasiirtymäpiirre reiällisten poikkileikkausten läpi</translation>
-    </message>
-    <message>
-        <source>%1a taper of profiles on a face that is neither cylindrical nor conical</source>
-        <translation>%1profiilien kavennus tahkolla, joka ei ole lieriö- eikä kartiomainen</translation>
     </message>
     <message>
         <source>%1end conditions of a hollow loft</source>
@@ -17718,6 +17822,22 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>1 osa toistettiin, mutta sen tallennetut kappaleet korvaavat sen, mitä toisto ei saanut vastaamaan</translation>
     </message>
     <message>
+        <source>3 numbers in millimetres</source>
+        <translation>3 lukua millimetreinä</translation>
+    </message>
+    <message>
+        <source>3 numbers, not all zero</source>
+        <translation>3 lukua, ei kaikki nollia</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers</source>
+        <translation>3 tai 4 riviä, joissa on 4 lukua</translation>
+    </message>
+    <message>
+        <source>3 or 4 rows of 4 numbers, or an object with translation and rotation</source>
+        <translation>3 tai 4 riviä, joissa on 4 lukua, tai objekti, jossa on siirto ja kierto</translation>
+    </message>
+    <message>
         <source>3MF color #%1%2%3</source>
         <translation>3MF-väri #%1%2%3</translation>
     </message>
@@ -17760,6 +17880,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>A Diagonal corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Vino nurkka tarvitsee nollaa suuremman nurkan raon; arvolla 0 seinämät koskettaisivat toisiaan viivaa pitkin.</translation>
+    </message>
+    <message>
+        <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
+        <translation>Nurkka Rajaa seinämät taivutukseen on tarkoitettu laipalle, jonka jokaisella särmällä on yksi taivutus; valitse nurkalle toinen muoto.</translation>
     </message>
     <message>
         <source>A Y axis or a B head mills with live tools on a C axis.</source>
@@ -17874,6 +17998,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Lohenpyrstöterän kulman on oltava välillä 0–45 astetta.</translation>
     </message>
     <message>
+        <source>A dwell at the bottom is for drilling in one go, not with pecks.</source>
+        <translation>Viive reiän pohjalla on käytettävissä vain porattaessa kerralla, ei askelporauksessa.</translation>
+    </message>
+    <message>
         <source>A face of the operation goes all round the part: turn it (grooving) instead.</source>
         <translation>Työstövaiheen tahko kiertää koko työkappaleen ympäri: sorvaa se sen sijaan (urasorvaus).</translation>
     </message>
@@ -17912,6 +18040,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>A flipped outline is not one of the contour&apos;s outlines: take it out of Flipped Outlines.</source>
         <translation>Käännetty ääriviiva ei ole ääriviivatyöstön ääriviivoja: poista se kohdasta Käännetyt ääriviivat.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face %1 has no name.</source>
+        <translation>Löydetyn reiän kasvolla %1 ei ole nimeä.</translation>
+    </message>
+    <message>
+        <source>A found hole&apos;s face has no name.</source>
+        <translation>Löydetyn reiän kasvoilla ei ole nimeä.</translation>
     </message>
     <message>
         <source>A glTF resource is outside the model folder.</source>
@@ -18022,6 +18158,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Sijoittelu tarvitsee aihiolevyn tai hukkapalan.</translation>
     </message>
     <message>
+        <source>A nest&apos;s sheet places its parts itself: it has no toolpath patterns.</source>
+        <translation>Levyn osat sijoitellaan automaattisesti. Levyllä ei voi käyttää työstöratakuvioita.</translation>
+    </message>
+    <message>
         <source>A nest&apos;s sheets are machined on a mill, not on a lathe.</source>
         <translation>Sijoittelun levyt koneistetaan jyrsinkoneella, ei sorvilla.</translation>
     </message>
@@ -18036,6 +18176,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>A partial-profile insert&apos;s depth is not known for a trapezoidal thread: give the thread&apos;s depth.</source>
         <translation>Osaprofiiliteräpalan syvyyttä ei tiedetä trapetsikierteelle: anna kierteen syvyys.</translation>
+    </message>
+    <message>
+        <source>A pattern has at most %1 copies.</source>
+        <translation>Kuviossa on enintään %1 kopiota.</translation>
+    </message>
+    <message>
+        <source>A pattern needs a name.</source>
+        <translation>Kuvio tarvitsee nimen.</translation>
     </message>
     <message>
         <source>A plane that limits the contour flange&apos;s width runs along its edge and does not cross it.</source>
@@ -18098,6 +18246,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Oma jälkikäsittelijä tarvitsee nimen, jossa on enintään %1 merkkiä.</translation>
     </message>
     <message>
+        <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
+        <translation>Oma postprosessori kirjoittaa työstöratakuviot vain siirretyillä koordinaateilla. Poista kopiokohtainen työkoordinaatisto käytöstä.</translation>
+    </message>
+    <message>
         <source>A post&apos;s id is 1 to 64 letters, digits, underscores or hyphens.</source>
         <translation>Jälkikäsittelijän tunnus on 1–64 kirjainta, numeroa, alaviivaa tai yhdysmerkkiä.</translation>
     </message>
@@ -18132,6 +18284,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>A setup has at most %1 blocks of manual G-code.</source>
         <translation>Kiinnityksessä voi olla enintään %1 omaa G-koodilohkoa.</translation>
+    </message>
+    <message>
+        <source>A setup has at most %1 patterns.</source>
+        <translation>Asetuksissa on enintään %1 kuviota.</translation>
     </message>
     <message>
         <source>A setup that hands the part over to the sub-spindle is posted whole: post the setup.</source>
@@ -18196,6 +18352,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>A tutorial page reads only the design of its own window (%1), not %2</source>
         <translation>Tutoriaalin sivu lukee vain oman ikkunansa mallia (%1), ei mallia %2</translation>
+    </message>
+    <message>
+        <source>A work offset per copy needs G%1 to G%2 here, past G59: fewer copies, an earlier work offset for the setup, or shifted coordinates.</source>
+        <translation>Kopiokohtainen työkoordinaatisto vaatisi tässä alueen G%1–G%2, joka ylittää G59:n. Vähennä kopioita, valitse asetukselle pienempi työkoordinaatisto tai käytä siirrettyjä koordinaatteja.</translation>
     </message>
     <message>
         <source>A zone that moves with the sub-spindle needs a name and bounds from a minimum up to a maximum.</source>
@@ -18446,6 +18606,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Pohjan huullos</translation>
     </message>
     <message>
+        <source>Bring the holes of %1 along</source>
+        <translation>Vie kohteen %1 reiät mukana</translation>
+    </message>
+    <message>
         <source>C&apos;Bore Depth</source>
         <translation>C&apos;Bore Depth</translation>
     </message>
@@ -18500,6 +18664,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Choose the operations to post: none were chosen.</source>
         <translation>Valitse jälkikäsiteltävät työstövaiheet: yhtään ei valittu.</translation>
+    </message>
+    <message>
+        <source>Clear Grain Direction of</source>
+        <translation>Poista syysuunta kohteesta</translation>
     </message>
     <message>
         <source>Clear Print Orientation of</source>
@@ -18562,6 +18730,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Cosmetic Thread</translation>
     </message>
     <message>
+        <source>Counterboring dwells at the bottom: give it a Dwelling Period.</source>
+        <translation>Tasoupotus vaatii pysähdyksen reiän pohjalla. Anna viiveaika.</translation>
+    </message>
+    <message>
         <source>Crown Drive</source>
         <translation>Kruunupyörävaihde</translation>
     </message>
@@ -18588,6 +18760,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Cut size</source>
         <translation>Leikkuukoko</translation>
+    </message>
+    <message>
+        <source>Cycle Type, the dwell, the pecking depth reduction and Drill Tip Through Bottom are for mills; on a lathe drill with Peck and Chip Break.</source>
+        <translation>Porauksen sykli, viive, porausaskeleen lyhennys ja kärjen vienti pohjan läpi koskevat jyrsintää. Käytä sorvissa askelporausta ja lastunkatkaisua.</translation>
     </message>
     <message>
         <source>D without G96 to use it</source>
@@ -18640,6 +18816,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Diagonal corners with the gap of its own corner settings</source>
         <translation>Vinot nurkat omien nurkka-asetustensa raolla</translation>
+    </message>
+    <message>
+        <source>Diameter Range needs a smallest or a largest diameter.</source>
+        <translation>Halkaisija-alue tarvitsee pienimmän tai suurimman halkaisijan.</translation>
     </message>
     <message>
         <source>Discard History of %1</source>
@@ -18704,6 +18884,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>End Caps x%1</source>
         <translation>Päätykannet x%1</translation>
+    </message>
+    <message>
+        <source>Every copy of the pattern is skipped: keep at least one.</source>
+        <translation>Jokainen mallineuleen kopio jätetään väliin, joten säilytä ainakin yksi.</translation>
     </message>
     <message>
         <source>Every pair of the design&apos;s %1 bodies was checked (%2 pairs, more than %3); such a check can take minutes. Give bodies to check only those that can meet.</source>
@@ -18950,8 +19134,28 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Hole Dia.</translation>
     </message>
     <message>
+        <source>Hole Selection finds holes in a mill setup&apos;s bodies: on a lathe pick the points.</source>
+        <translation>Automaattinen reikien valinta etsii reikiä jyrsintäasetuksissa. Sorvin kohdalla valitse porauspisteet.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Reikävalinta löysi kohdasta X%2 Y%3 reiän, jonka syvyys on %1. Poraus ulottuisi pohjan alapuolelle. Valitse Vain sama reiän syvyys tai muuta pohjan syvyyttä.</translation>
+    </message>
+    <message>
+        <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
+        <translation>Reikävalinnan pienin halkaisija on suurempi kuin suurin.</translation>
+    </message>
+    <message>
         <source>Hole Thread</source>
         <translation>Hole Thread</translation>
+    </message>
+    <message>
+        <source>Holes are found in a mill setup&apos;s bodies: a lathe setup drills on its axis.</source>
+        <translation>Reiät löytyvät myllyn asennuksen rungoista: sorvin asennus poraa sen akselia pitkin.</translation>
+    </message>
+    <message>
+        <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
+        <translation>Kohteen %1 reiät, joita sen kiinnitys ei enää tarvitse, jäävät: muut piirteet käyttävät niitä.</translation>
     </message>
     <message>
         <source>Housing Bore %1</source>
@@ -19066,6 +19270,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Kannen ura</translation>
     </message>
     <message>
+        <source>Lies wholly inside the cut, so it is left as it is.</source>
+        <translation>On kokonaan leikkauksen sisällä, joten se jätetään ennalleen.</translation>
+    </message>
+    <message>
+        <source>Lift Points</source>
+        <translation>Nosta pisteet</translation>
+    </message>
+    <message>
         <source>Link to Assembly works while the design is edited in place in an assembly</source>
         <translation>Linkitä kokoonpanoon toimii, kun mallia muokataan paikallaan kokoonpanossa</translation>
     </message>
@@ -19178,12 +19390,20 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Useampi kuin kaksi laipan särmää kohtaa yhdessä nurkassa; nurkassa kohtaa kaksi seinämää, joten jätä pois särmät, jotka tekisivät kolmannen.</translation>
     </message>
     <message>
+        <source>Mount Setup of %1</source>
+        <translation>Kohteen %1 kiinnitysasetus</translation>
+    </message>
+    <message>
         <source>Move %1 Parameters to Group %2</source>
         <translation>Siirrä %1 parametria ryhmään %2</translation>
     </message>
     <message>
         <source>Move %1 to Group %2</source>
         <translation>Siirrä %1 ryhmään %2</translation>
+    </message>
+    <message>
+        <source>Move the mount of %1</source>
+        <translation>Siirrä kohteen %1 kiinnitys</translation>
     </message>
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
@@ -19296,6 +19516,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>On the diameter a live tool mills the faces round the spindle axis or the sketch geometry wrapped onto it, and drills holes at points.</source>
         <translation>Kehällä pyörivä työkalu jyrsii karan akselin ympäri olevia tahkoja tai sille kiedottua luonnosgeometriaa ja poraa reikiä pisteisiin.</translation>
+    </message>
+    <message>
+        <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Jos haluat sovittaa reiän syvyyden tai yläosan Z-korkeuden, valitse ensin reiän seinä vertailua varten.</translation>
     </message>
     <message>
         <source>Only a Contour ramps down its outlines.</source>
@@ -19642,6 +19866,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Korjaus toimii verkkokappaleille (STL-, OBJ- tai 3MF-tiedoston kolmiot); poimittu kappale ei ole sellainen</translation>
     </message>
     <message>
+        <source>Replace with %1</source>
+        <translation>Korvaa kohteella %1</translation>
+    </message>
+    <message>
         <source>Replayed, but its bodies differ from those stored in the file.</source>
         <translation>Toistettu, mutta sen kappaleet poikkeavat tiedostoon tallennetuista.</translation>
     </message>
@@ -19726,6 +19954,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Reunajyrsintä tarvitsee tahkon särmiä tai polun</translation>
     </message>
     <message>
+        <source>Same Diameter takes the diameter of a picked hole: pick a hole&apos;s wall.</source>
+        <translation>Jos haluat sovittaa reiän halkaisijan, valitse ensin sen seinä.</translation>
+    </message>
+    <message>
+        <source>Same Diameter takes the picked holes&apos; diameter: leave the diameters out.</source>
+        <translation>Halkaisija otetaan valituista rei&apos;istä. Jätä halkaisijakentät tyhjiksi.</translation>
+    </message>
+    <message>
         <source>Save Property Form %1</source>
         <translation>Tallenna ominaisuuslomake %1</translation>
     </message>
@@ -19748,6 +19984,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Set Estlcam to these units before running it.</source>
         <translation>Aseta Estlcam näihin yksiköihin ennen ajoa.</translation>
+    </message>
+    <message>
+        <source>Set Grain Direction of</source>
+        <translation>Aseta syysuunta kohteelle</translation>
     </message>
     <message>
         <source>Set Print Orientation of</source>
@@ -19830,6 +20070,18 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Jotkin kohteen %1 liitokset eivät pysy koossa lepoarvoillaan, joten ne säilyttävät asennot, joissa tiedosto tallennettiin; anna niille lepoarvot, joilla ne pysyvät koossa, niin ne tulevat lepoasentoon</translation>
     </message>
     <message>
+        <source>Sort CAM Operations by Tool</source>
+        <translation>Järjestä CAM-toiminnot työkalun mukaan</translation>
+    </message>
+    <message>
+        <source>Sort by Tool needs the setup&apos;s toolpaths: %1</source>
+        <translation>Työkalu tarvitsee asennuksen työkalupolkuja: %1</translation>
+    </message>
+    <message>
+        <source>Sort by Tool sorts a mill setup&apos;s operations: a lathe setup keeps its order.</source>
+        <translation>Työkalujen lajittelu järjestää jyrsintätoiminnot uudelleen. Sorvaustoiminnot säilyttävät alkuperäisen järjestyksensä.</translation>
+    </message>
+    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Karan nopeus (rpm)</translation>
     </message>
@@ -19902,6 +20154,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Ota %1 pois ryhmästään</translation>
     </message>
     <message>
+        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
+        <translation>Lähempi ja kauempi tangentti määräytyvät toisen valinnan suhteen. Valitse ensin suora reuna tai piste</translation>
+    </message>
+    <message>
         <source>Tap Drill Depth</source>
         <translation>Tap Drill Depth</translation>
     </message>
@@ -19916,6 +20172,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Tensile strength</source>
         <translation>Vetomurtolujuus</translation>
+    </message>
+    <message>
+        <source>That copy of the operation is not in the setup&apos;s program: its pattern skips it or is suppressed.</source>
+        <translation>Tuo kopio operaatiosta ei ole asennusohjelmiston ohjelmassa: sen malli ohittaa sen tai se on tukahdutettu.</translation>
     </message>
     <message>
         <source>The %1 of %2 cannot be read: %3.</source>
@@ -20066,6 +20326,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Kappaleen verkko on avoin (siinä on reikiä tai särmiä, joilla on yli kaksi kolmiota), joten siitä jaettuja paloja ei voi sulkea tulostusta varten; Korjaa verkko voi sulkea sen ensin</translation>
     </message>
     <message>
+        <source>The break-through depth</source>
+        <translation>Läpiporauksen lisäsyvyys</translation>
+    </message>
+    <message>
         <source>The calculator does not work out a %1: give its speeds by hand.</source>
         <translation>Laskuri ei laske lajia %1: anna sen nopeudet käsin.</translation>
     </message>
@@ -20080,6 +20344,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The calculator works for milling: give a lathe&apos;s speeds by hand.</source>
         <translation>Laskuri toimii jyrsinnälle: anna sorvin nopeudet käsin.</translation>
+    </message>
+    <message>
+        <source>The chamfer bit&apos;s tip must be narrower than its cutting diameter.</source>
+        <translation>Viistejyrsimen kärjen halkaisijan on oltava pienempi kuin leikkuuhalkaisija.</translation>
     </message>
     <message>
         <source>The chamfer has no edges.</source>
@@ -20154,6 +20422,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Ohjain on oma jälkikäsittelijä, jota tässä mallissa ei ole: lisää jälkikäsittelijä malliin uudelleen (Tallenna omaksi jälkikäsittelijäksi tai kirjastosta) tai valitse toinen ohjain.</translation>
     </message>
     <message>
+        <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
+        <translation>Kopioiden väli on aihion leveyttä pienempi, joten aihiot ovat päällekkäin. Kasvata väli vähintään aihion mitan suuruiseksi.</translation>
+    </message>
+    <message>
         <source>The cross-section does not start on the edge: its first line must begin on the edge&apos;s corner, on the face&apos;s front or back.</source>
         <translation>Poikkileikkaus ei ala särmältä: sen ensimmäisen viivan on alettava särmän kulmasta tahkon etu- tai takapuolelta.</translation>
     </message>
@@ -20192,6 +20464,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The cut no longer reaches a component it machines in this assembly; that component is left as it is.</source>
         <translation>Leikkaus ei enää ulotu komponenttiin, jota se työstää tässä kokoonpanossa; komponentti jätetään ennalleen.</translation>
+    </message>
+    <message>
+        <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
+        <translation>Leikkaus poistaisi vain muiden komponenttien kokonaisia kappaleita, joten ne jätetään ennalleen eikä mitään leikata.</translation>
+    </message>
+    <message>
+        <source>The cut would take away a whole body of another component, so that body is left as it is.</source>
+        <translation>Leikkaus poistaisi toisen komponentin kokonaisen kappaleen, joten kappale jätetään ennalleen.</translation>
     </message>
     <message>
         <source>The design has no feature</source>
@@ -20244,6 +20524,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The drawing&apos;s revision table becomes MitCad&apos;s own, above the title block.</source>
         <translation>Piirustuksen revisiotaulukosta tulee MitCadin oma, nimiön yläpuolelle.</translation>
+    </message>
+    <message>
+        <source>The dwell must be zero or more seconds.</source>
+        <translation>Viiveajan on oltava vähintään nolla sekuntia.</translation>
+    </message>
+    <message>
+        <source>The dwelling period</source>
+        <translation>Viiveaika</translation>
     </message>
     <message>
         <source>The edge borders no face level with the work plane: pick its edges one by one.</source>
@@ -20332,6 +20620,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The faces around lie on the same surfaces as the deleted faces and close over them, so the body&apos;s shape is unchanged: only the edges around the deleted faces are gone.</source>
         <translation>Ympäröivät tahkot ovat samoilla pinnoilla kuin poistetut tahkot ja peittävät ne, joten kappaleen muoto ei muutu: vain poistettujen tahkojen ympärillä olevat särmät häviävät.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be above the retract height.</source>
+        <translation>Syöttökorkeus saa olla enintään vetäytymiskorkeuden tasolla.</translation>
+    </message>
+    <message>
+        <source>The feed height must not be below the top.</source>
+        <translation>Syöttökorkeuden on oltava yläpinnan tasolla tai sen yläpuolella.</translation>
     </message>
     <message>
         <source>The feed is cut back to stay within the spindle&apos;s %1 kW.</source>
@@ -20460,6 +20756,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The holder&apos;s picture is not valid.</source>
         <translation>Pitimen kuva ei kelpaa.</translation>
+    </message>
+    <message>
+        <source>The holes of %1 are out of date: a later step moved it. Bring them along to cut them where it is now.</source>
+        <translation>Kohteen %1 reiät ovat vanhentuneet: myöhempi vaihe siirsi sitä. Vie ne mukana, niin ne leikataan sinne, missä se nyt on.</translation>
     </message>
     <message>
         <source>The insert code %1 is too short: an insert code looks like CNMG 120408.</source>
@@ -20598,6 +20898,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Omassa G-koodissa %1 ei ole koodia.</translation>
     </message>
     <message>
+        <source>The manual G-code %1 is after the program&apos;s end.</source>
+        <translation>Manuaali G-code %1 on ohjelman päättymisen jälkeen.</translation>
+    </message>
+    <message>
         <source>The manual G-code %1 is inside the hand-over to the sub-spindle, while both spindles hold the part: put it before the parting off or after the first operation on the sub-spindle.</source>
         <translation>Oma G-koodi %1 on siirrossa vastakaralle, kun molemmat karat pitävät kappaletta: sijoita se ennen katkaisua tai vastakaran ensimmäisen työvaiheen jälkeen.</translation>
     </message>
@@ -20624,6 +20928,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The minimum cutting radius must be 0 or more.</source>
         <translation>Pienimmän työstösäteen on oltava 0 tai enemmän.</translation>
+    </message>
+    <message>
+        <source>The minimum pecking depth</source>
+        <translation>Pienin porausaskel</translation>
     </message>
     <message>
         <source>The minimum ramp diameter must be more than 0.</source>
@@ -20782,6 +21090,46 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Osaprofiiliteräpalan kulma ei ole kierteen kulma: anna kierteen syvyys.</translation>
     </message>
     <message>
+        <source>The pattern has no copy %1 to skip: its copies are 1 to %2.</source>
+        <translation>Kuviossa ei ole kopiota %1, joka voitaisiin ohittaa: sen kopioita on 1-%2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at least 1.</source>
+        <translation>Kuvion %1-lukumäärän on oltava vähintään 1.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 count must be at most %2.</source>
+        <translation>Kuvion %1:n täytyy olla korkeintaan %2.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 direction must not be zero.</source>
+        <translation>Kuvion %1 suunta ei saa olla nolla.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be at most 100 m.</source>
+        <translation>Kuvion %1-välin tulee olla enintään 100 m.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s %1 spacing must be more than zero.</source>
+        <translation>Kuvion %1-välin on oltava suurempi kuin nolla.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s two directions must not be along each other.</source>
+        <translation>Kuvion suunnat eivät saa olla yhdensuuntaisia.</translation>
+    </message>
+    <message>
+        <source>The peck depth must be more than zero.</source>
+        <translation>Porausaskeleen on oltava positiivinen.</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction</source>
+        <translation>Porausaskeleen lyhennys</translation>
+    </message>
+    <message>
+        <source>The pecking depth reduction and the minimum pecking depth must be zero or more.</source>
+        <translation>Porausaskeleen lyhennyksen ja pienimmän porausaskeleen on oltava vähintään nolla.</translation>
+    </message>
+    <message>
         <source>The perforation cuts %1 holes.</source>
         <translation>Rei&apos;itys leikkaa reikiä: %1.</translation>
     </message>
@@ -20822,8 +21170,20 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Jälkikäsittelijän tiedostopääte on 1–8 kirjainta tai numeroa ilman pistettä.</translation>
     </message>
     <message>
+        <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
+        <translation>Jälkikäsittelijän ensimmäinen liike ylös on pois käytöstä, mutta sillä on rivejä: tyhjennä sen rivit tai poista Ei käytössä -valinta.</translation>
+    </message>
+    <message>
         <source>The post&apos;s header has more than %1 lines.</source>
         <translation>Jälkikäsittelijän otsikossa on yli %1 riviä.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height is where its tool length offset takes the tool: name %1 in a code line of the tool length offset.</source>
+        <translation>Jälkikäsittelijän pituuskorjauksen korkeus on se, johon sen työkalun pituuskorjaus vie työkalun: nimeä %1 työkalun pituuskorjauksen koodirivillä.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s length offset height must be a number.</source>
+        <translation>Jälkikäsittelijän pituuskorjauksen korkeuden on oltava luku.</translation>
     </message>
     <message>
         <source>The post&apos;s line numbers start at most at 99990 and go up by 1 to 1000.</source>
@@ -20922,6 +21282,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Jyrsinterän leikkuupituuden on oltava nolla tai enemmän.</translation>
     </message>
     <message>
+        <source>The router bit&apos;s tip diameter must be zero or more.</source>
+        <translation>Jyrsinterän kärjen halkaisijan on oltava vähintään nolla.</translation>
+    </message>
+    <message>
         <source>The same machine is given twice.</source>
         <translation>Sama kone on annettu kahdesti.</translation>
     </message>
@@ -20944,6 +21308,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>The setup is not on a lathe.</source>
         <translation>Kiinnitys ei ole sorvilla.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s bodies&apos; faces cannot be listed: %1</source>
+        <translation>Kokoonpanon kehon kasvoja ei voida listata: %1</translation>
     </message>
     <message>
         <source>The spacing between parts must not be negative.</source>
@@ -21644,6 +22012,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>Työkalu %1: vain sorvausterät ja sisäsorvausterät ottavat teräpalan ja pitimen.</translation>
     </message>
     <message>
+        <source>Toolpath patterns are for mill setups: a lathe setup has none.</source>
+        <translation>Työstöratakuviot ovat käytettävissä jyrsintäasetuksissa. Sorvausasetuksissa niitä ei ole.</translation>
+    </message>
+    <message>
         <source>Top Constraint</source>
         <translation>Yläraja</translation>
     </message>
@@ -21786,6 +22158,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>Tree tip diameter</source>
         <translation>Puutuen kärjen halkaisija</translation>
+    </message>
+    <message>
+        <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
+        <translation>Rajaa seinämät taivutukseen tarvitsee nurkan, jonka muodostavat yhden tasaisen tahkon kaksi särmää ja jonka taivutukset lähtevät tahkosta nurkan kummallakin puolella; valitse nurkalle toinen muoto.</translation>
     </message>
     <message>
         <source>Trim in %1</source>
@@ -22390,6 +22766,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>kehyksellä (%1) ei ole soluja (ruudukon kehyksellä on)</translation>
     </message>
     <message>
+        <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
+        <translation>%1-kehyksellä ei ole halkaisijaa (reiän tai akselin)</translation>
+    </message>
+    <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>kehyksellä (%1) ei ole jalanjälkeä (jalan kehyksellä on)</translation>
     </message>
@@ -22456,10 +22836,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 has no tip to slide along its edge: a datum label&apos;s triangle, a feature control frame&apos;s arrow, a surface finish symbol&apos;s tip, a weld symbol&apos;s arrow and a note&apos;s or a balloon&apos;s arrow slide</source>
         <translation>kohteella %1 ei ole kärkeä, jonka voisi liu&apos;uttaa särmää pitkin: liukuvat viitetunnuksen kolmio, toleranssikehyksen nuoli, pinnanlaatusymbolin kärki, hitsaussymbolin nuoli sekä huomautuksen tai pallotunnuksen nuoli</translation>
-    </message>
-    <message>
-        <source>a %1 hem with the parameters %2: not seen</source>
-        <translation>reunataitos (%1) parametrein %2: ei nähty</translation>
     </message>
     <message>
         <source>a %1 hem: a flange&apos;s %2 hem of its gap, radius and length, its bend past 180 degrees</source>
@@ -22656,6 +23032,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a 3D sketch&apos;s point has three coordinates [x, y, z], not %1</source>
         <translation>3D-luonnoksen pisteellä on kolme koordinaattia [x, y, z], ei %1</translation>
+    </message>
+    <message>
+        <source>a 3D sketch: %1 of its points off its plane where the file has them</source>
+        <translation>3D-sketsi: %1 pistettä on tiedostossa sketsitason ulkopuolella</translation>
     </message>
     <message>
         <source>a B-curve that is not in 3D</source>
@@ -23112,6 +23492,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a blend curve joins curves of the sketch or edges of the model</source>
         <translation>liitoskäyrä yhdistää luonnoksen käyriä tai mallin särmiä</translation>
+    </message>
+    <message>
+        <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
+        <translation>liitoskäyrä yhdistää luonnoskäyrien, mallin särmien tai käyräpiirteiden päitä: valitse yksi luonnoksen tai 3D-luonnoksen käyrä, kappaleen särmä tai käyräpiirre</translation>
     </message>
     <message>
         <source>a blend needs a chain of edges at each end</source>
@@ -23810,6 +24194,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>keskiömerkin varsi lyhenee keskiönsä ohi: anna sille pidempi ulottuma</translation>
     </message>
     <message>
+        <source>a center mark&apos;s line is picked whole or by its outer end</source>
+        <translation>keskiömerkin viiva poimitaan kokonaisena tai sen ulkopäästä</translation>
+    </message>
+    <message>
         <source>a center pattern is of circles seen end on</source>
         <translation>keskiökuvio tehdään päästä nähdyille ympyröille</translation>
     </message>
@@ -23824,6 +24212,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a centerline between edges needs parallel edges</source>
         <translation>särmien välinen keskiviiva tarvitsee yhdensuuntaiset särmät</translation>
+    </message>
+    <message>
+        <source>a centerline is picked whole or by its start or its end</source>
+        <translation>keskiviiva poimitaan kokonaisena tai sen alkupäästä tai loppupäästä</translation>
     </message>
     <message>
         <source>a centerline of one pick is a round face&apos;s axis, not a %1</source>
@@ -24064,6 +24456,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a closed loft has no point sections</source>
         <translation>suljetulla siirtymäpiirteellä ei ole pistepoikkileikkauksia</translation>
+    </message>
+    <message>
+        <source>a closed loft has no reverse edge pairing</source>
+        <translation>suljetulla siirtymäpiirteellä ei ole käännettävää särmien pariutusta</translation>
     </message>
     <message>
         <source>a closed loop through %1</source>
@@ -24534,8 +24930,16 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>kopioidulla kappaleella ei ole muototietoja: kopioi kappaleet uudelleen</translation>
     </message>
     <message>
+        <source>a copied body is in no component</source>
+        <translation>kopioitu kappale ei ole missään komponentissa</translation>
+    </message>
+    <message>
         <source>a copied body was not found</source>
         <translation>kopioitua kappaletta ei löytynyt</translation>
+    </message>
+    <message>
+        <source>a copy and paste between components needs each component placed once</source>
+        <translation>kopiointi ja liittäminen komponenttien välillä vaatii, että jokainen komponentti on sijoitettu kerran</translation>
     </message>
     <message>
         <source>a copy has the design&apos;s own parameters: insert it linked to give it options, or change the copy&apos;s parameters</source>
@@ -25240,6 +25644,18 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a decal goes on a face of a body</source>
         <translation>tarra sijoitetaan kappaleen tahkolle</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
+        <translation>tarra sijoitetaan tahkolle, joka avautuu tasoksi; tämä tahko on kaareva kahteen suuntaan</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face that unrolls flat; this face twists along its straight lines</source>
+        <translation>tarra sijoitetaan tahkolle, joka avautuu tasoksi; tämä tahko vääntyy suorien viivojensa suunnassa</translation>
+    </message>
+    <message>
+        <source>a decal goes on a face whose straight lines meet in one point or run side by side; this face&apos;s do neither</source>
+        <translation>tarra sijoitetaan tahkolle, jonka suorat viivat yhtyvät yhdessä pisteessä tai kulkevat rinnakkain; tämän tahkon viivat eivät tee kumpaakaan</translation>
     </message>
     <message>
         <source>a decal goes on a planar, cylindrical or conical face; a face is a %1</source>
@@ -26282,6 +26698,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>filamentinvaihtoaikataulun alusta on alustan tunniste</translation>
     </message>
     <message>
+        <source>a filament is assigned to an extruder the printer does not have</source>
+        <translation>filamentti on määritetty suulakkeelle, jota tulostimessa ei ole</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>tiedosto on</translation>
     </message>
@@ -26832,6 +27252,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a glue flap&apos;s taper is from 0 to 60 degrees and its inset not negative</source>
         <translation>liimaläpän kavennus on 0–60 astetta eikä sen sisennys voi olla negatiivinen</translation>
+    </message>
+    <message>
+        <source>a glyph a text lays out</source>
+        <translation>merkki, jonka teksti asettelee</translation>
     </message>
     <message>
         <source>a glyph contour is not closed</source>
@@ -27974,6 +28398,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>materiaalin nimi on %1</translation>
     </message>
     <message>
+        <source>a material keeps a value for each nozzle variant, and the project one per filament: written as the value of %1</source>
+        <translation>materiaali pitää arvon kullekin suutinmuunnelmalle ja projekti yhden filamenttia kohden: arvoksi kirjoitetaan kohteen %1 arvo</translation>
+    </message>
+    <message>
+        <source>a material keeps a value the project cannot carry (an empty list or one of lists): left out</source>
+        <translation>materiaali pitää arvon, jota projekti ei voi sisältää (tyhjä luettelo tai luetteloiden luettelo): jätetty pois</translation>
+    </message>
+    <message>
         <source>a material note points at a body</source>
         <translation>materiaalihuomautus osoittaa kappaleeseen</translation>
     </message>
@@ -28294,8 +28726,36 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>liiketutkimus %1 on jo olemassa</translation>
     </message>
     <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
+        <translation>kiinnitysreikä on komponentin pyöreä särmä tai reiän pyöreä tahko</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the edge picked is not round</source>
+        <translation>kiinnitysreikä on pyöreä särmä tai reiän pyöreä tahko; poimittu särmä ei ole pyöreä</translation>
+    </message>
+    <message>
+        <source>a mount hole is a round edge or a hole&apos;s round face; the face picked is not round</source>
+        <translation>kiinnitysreikä on pyöreä särmä tai reiän pyöreä tahko; poimittu tahko ei ole pyöreä</translation>
+    </message>
+    <message>
+        <source>a mount hole is picked twice</source>
+        <translation>kiinnitysreikä on poimittu kahdesti</translation>
+    </message>
+    <message>
+        <source>a mount hole&apos;s body has no component</source>
+        <translation>kiinnitysreiän kappaleella ei ole komponenttia</translation>
+    </message>
+    <message>
         <source>a mount preview needs a path or a library part, not both</source>
         <translation>kiinnityksen esikatselu tarvitsee polun tai kirjasto-osan, ei molempia</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from end A, end B or the middle</source>
+        <translation>kiinnitetty komponentti mitataan päästä A, päästä B tai keskeltä</translation>
+    </message>
+    <message>
+        <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
+        <translation>kiinnitetty komponentti kääntyy neljänneskierroksin: 0, 90, 180 tai 270 astetta</translation>
     </message>
     <message>
         <source>a move along some of the axes only</source>
@@ -28450,6 +28910,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>uudella kappaleella ei ole osallistuvia kappaleita</translation>
     </message>
     <message>
+        <source>a new body: it has no body to join</source>
+        <translation>uusi kappale: sillä ei ole kappaletta, johon liittää</translation>
+    </message>
+    <message>
         <source>a new body: it keeps the body it runs to apart and has no other body to join</source>
         <translation>uusi kappale: se pitää kappaleen, johon se ulottuu, erillään, eikä sillä ole muuta kappaletta liitettäväksi</translation>
     </message>
@@ -28558,12 +29022,20 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>huomautus pysyy huomautuksena, mitta pysyy mittana</translation>
     </message>
     <message>
+        <source>a nozzle variant is of an extruder the printer does not have</source>
+        <translation>suutinmuunnelma kuuluu suulakkeelle, jota tulostimessa ei ole</translation>
+    </message>
+    <message>
         <source>a number at %1 in the answer to %2</source>
         <translation>luku kohdassa %1 vastauksessa pyyntöön %2</translation>
     </message>
     <message>
         <source>a number in internal units (%1) without a display unit</source>
         <translation>sisäisissä yksiköissä oleva luku (%1) ilman näyttöyksikköä</translation>
+    </message>
+    <message>
+        <source>a number in radians or an angle with its unit (&quot;90 deg&quot;)</source>
+        <translation>luku radiaaneina tai kulma yksikköineen (&quot;90 deg&quot;)</translation>
     </message>
     <message>
         <source>a number or a percentage</source>
@@ -29070,6 +29542,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>poiminta tarvitsee kappaleen tai komponentin esiintymän</translation>
     </message>
     <message>
+        <source>a pick&apos;s tangent side is asked of one pick, not of a list</source>
+        <translation>tangenttipuoli määritetään yhdelle valinnalle kerrallaan</translation>
+    </message>
+    <message>
         <source>a picked bend has no bend line on the Flat Pattern; pick bends of this sheet</source>
         <translation>poimitulla taivutuksella ei ole taivutusviivaa levityksessä; poimi tämän levyn taivutuksia</translation>
     </message>
@@ -29128,6 +29604,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a piece number after &apos;#&apos;</source>
         <translation>palan numero merkin &apos;#&apos; jälkeen</translation>
+    </message>
+    <message>
+        <source>a piece of a cut is picked by a point on it</source>
+        <translation>leikkauksen pala valitaan sen päällä olevalla pisteellä</translation>
     </message>
     <message>
         <source>a piece of it is neither a line, an arc nor a spline</source>
@@ -30398,6 +30878,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>poistetulla tahkolla ei ole sisäpistettä</translation>
     </message>
     <message>
+        <source>a repeat makes at most 1000 copies</source>
+        <translation>toisto tekee enintään 1000 kopiota</translation>
+    </message>
+    <message>
+        <source>a repeat&apos;s count is a whole number of 1 or more</source>
+        <translation>toiston lukumäärä on kokonaisluku 1 tai suurempi</translation>
+    </message>
+    <message>
         <source>a reply of it has no author or no text</source>
         <translation>sen vastauksesta puuttuu kirjoittaja tai teksti</translation>
     </message>
@@ -30590,6 +31078,18 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>pituudeton nousun viiva</translation>
     </message>
     <message>
+        <source>a rivet nut %1 needs a wall to grip, and none was found under the hole</source>
+        <translation>niittimutteri %1 tarvitsee seinämän, johon tarttua, eikä sellaista löytynyt reiän alta</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole has no thread, clearance size, press fit or insert: leave out `rivet_nut` or those</source>
+        <translation>niittimutterin reiällä ei ole kierrettä, välysreikää, puristussovitetta eikä holkkia: jätä pois `rivet_nut` tai nämä</translation>
+    </message>
+    <message>
+        <source>a rivet nut&apos;s hole is a simple hole: no counterbore, countersink, counterdrill or nut pocket</source>
+        <translation>niittimutterin reikä on yksinkertainen reikä: ei lieriöupotusta, kartioupotusta, porausupotusta eikä mutteritaskua</translation>
+    </message>
+    <message>
         <source>a role such as &apos;side&apos;</source>
         <translation>rooli, kuten &apos;side&apos;</translation>
     </message>
@@ -30680,6 +31180,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a ruled loft has no end conditions or rails</source>
         <translation>suoraviivaisella siirtymäpiirteellä ei ole pääteehtoja eikä kiskoja</translation>
+    </message>
+    <message>
+        <source>a ruled loft through more than two sections has no reverse edge pairing</source>
+        <translation>useamman kuin kahden poikkileikkauksen läpi kulkevalla suoraviivaisella siirtymäpiirteellä ei ole käännettävää särmien pariutusta</translation>
     </message>
     <message>
         <source>a ruled surface along a direction needs the direction</source>
@@ -31256,10 +31760,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
         <translation>kaarevalla tahkolla olevalla luonnoksella ei ole omaa origoa: tahko määrää sen</translation>
-    </message>
-    <message>
-        <source>a sketch on a face that is neither cylindrical nor conical is embossed where it lies: no offset along or about an axis, and no rotation</source>
-        <translation>luonnos tahkolla, joka ei ole lieriö- eikä kartiomainen, kohokuvioidaan paikalleen: ei siirtymää akselin suunnassa tai ympäri eikä kiertoa</translation>
     </message>
     <message>
         <source>a sketch origin is &quot;face_center&quot;, {&quot;vertex&quot;: ..., &quot;body&quot;: ...}, {&quot;edge&quot;: ..., &quot;body&quot;: ...} or {&quot;point&quot;: &quot;F7&quot;}</source>
@@ -34278,6 +34778,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>laajennus etuliitteellä “%1”, jota tiedosto ei esittele</translation>
     </message>
     <message>
+        <source>an extension line&apos;s gap is 0 to %1 mm</source>
+        <translation>apuviivan rako on 0–%1 mm</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>jatke tilassa %1</translation>
     </message>
@@ -34532,6 +35036,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>an object type without a class</source>
         <translation>objektityyppi ilman luokkaa</translation>
+    </message>
+    <message>
+        <source>an object with axis and angle</source>
+        <translation>objekti, jossa on akseli ja kulma</translation>
     </message>
     <message>
         <source>an object without a name</source>
@@ -35436,10 +35944,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>bend position %1 is not known</source>
         <translation>taivutuksen sijaintia %1 ei tunneta</translation>
-    </message>
-    <message>
-        <source>bend position %1: Mitcad&apos;s flange has no such position (inside, outside, bend line, side tangent)</source>
-        <translation>taivutuksen sijainti %1: Mitcadin laipalla ei ole tällaista sijaintia (sisäpuoli, ulkopuoli, taivutusviiva, sivun tangentti)</translation>
     </message>
     <message>
         <source>bend radius</source>
@@ -37226,6 +37730,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>ensimmäinen käsin vaihdettava työkalu</translation>
     </message>
     <message>
+        <source>first move up</source>
+        <translation>ensimmäinen liike ylös</translation>
+    </message>
+    <message>
         <source>flat end</source>
         <translation>tasainen loppu</translation>
     </message>
@@ -37340,6 +37848,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>give either a splitting plane or cut positions, not both</source>
         <translation>anna joko jakotaso tai leikkauskohdat, ei molempia</translation>
+    </message>
+    <message>
+        <source>give hidden or shown, not both: shown lists only what the view shows</source>
+        <translation>anna joko hidden tai shown: shown luettelee vain näkymässä näkyvät kohteet</translation>
     </message>
     <message>
         <source>give target or ray</source>
@@ -37488,6 +38000,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>it could not be built</source>
         <translation>sitä ei voitu rakentaa</translation>
+    </message>
+    <message>
+        <source>it did not become a 3D sketch</source>
+        <translation>siitä ei muodostunut 3D-sketsiä</translation>
     </message>
     <message>
         <source>it does not cut through the material in %1, so its walls cannot be made square to the sheet</source>
@@ -37800,6 +38316,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>its curve was not read</source>
         <translation>sen käyrää ei luettu</translation>
+    </message>
+    <message>
+        <source>its curves that leave its plane flattened into it: it did not solve as a 3D sketch where the file has them</source>
+        <translation>tason ulkopuoliset käyrät projisoitiin tasolle, koska 3D-sketsiä ei voitu ratkaista tiedoston sijainneissa</translation>
     </message>
     <message>
         <source>its curves were not read</source>
@@ -38126,6 +38646,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>sen luonnosta ei luettu</translation>
     </message>
     <message>
+        <source>its solve moved a point %1 mm from the file&apos;s</source>
+        <translation>ratkaisu siirsi pistettä %1 mm sen sijainnista tiedostossa</translation>
+    </message>
+    <message>
         <source>its source curves do not join into one chain</source>
         <translation>sen lähdekäyrät eivät liity yhdeksi ketjuksi</translation>
     </message>
@@ -38228,6 +38752,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>joints and other assembly features (%1)</source>
         <translation>liitokset ja muut kokoonpanopiirteet (%1)</translation>
+    </message>
+    <message>
+        <source>k_factor: not read; the Sheet Rules default %1 is taken</source>
+        <translation>k_factor: arvoa ei voitu lukea. Käytetään levysääntöjen oletusarvoa %1</translation>
     </message>
     <message>
         <source>kerf width</source>
@@ -39840,6 +40368,14 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>the 3D model folders are not an object of names and folders: %1</source>
         <translation>3D-mallien kansiot eivät ole nimien ja kansioiden objekti: %1</translation>
+    </message>
+    <message>
+        <source>the 3D sketch did not solve</source>
+        <translation>3D-sketsiä ei voitu ratkaista</translation>
+    </message>
+    <message>
+        <source>the 3D sketch was not evaluated</source>
+        <translation>3D-sketsiä ei arvioitu</translation>
     </message>
     <message>
         <source>the Coincident partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -42778,6 +43314,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>toisen osan on oltava sijoitettu Rakenna-osa</translation>
     </message>
     <message>
+        <source>the other pick lies at the centre: the circle has no near or far side from it</source>
+        <translation>toinen valinta on keskipisteessä, joten ympyrällä ei ole siihen nähden lähempää tai kauempaa puolta</translation>
+    </message>
+    <message>
         <source>the output holes reach the disc&apos;s centre: their circle must be more than %1 mm across</source>
         <translation>lähtöreiät ulottuvat kiekon keskipisteeseen: niiden ympyrän halkaisijan on oltava yli %1 mm</translation>
     </message>
@@ -44326,6 +44866,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>kuvanto, josta osaleikkauksen syvyys poimittiin, ei enää katso sen poikki: se leikkaa syvyysarvonsa mukaan</translation>
     </message>
     <message>
+        <source>the view sees no tangent point of the circle that way</source>
+        <translation>näkymässä ei ole tästä suunnasta näkyvää ympyrän tangenttipistettä</translation>
+    </message>
+    <message>
         <source>the view the depth is picked on cannot be drawn, so nothing on it can be picked</source>
         <translation>kuvantoa, josta syvyys poimitaan, ei voi piirtää, joten siitä ei voi poimia mitään</translation>
     </message>
@@ -44636,6 +45180,10 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>tip (the ball&apos;s radius)</source>
         <translation>kärki (pallon säde)</translation>
+    </message>
+    <message>
+        <source>tip diameter</source>
+        <translation>kärjen halkaisija</translation>
     </message>
     <message>
         <source>too many nodes</source>
@@ -44966,10 +45514,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>paneloitavat tahkot</translation>
     </message>
     <message>
-        <source>filament_map: a filament is assigned to an extruder the printer does not have</source>
-        <translation>filament_map: filamentti on määrätty suulakkeelle, jota tulostimessa ei ole</translation>
-    </message>
-    <message>
         <source>hanging flex items</source>
         <translation>riippuvat taipuisat osat</translation>
     </message>
@@ -45072,10 +45616,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
         <translation>ei mitään muunnettavaa: yksikään valituista kohteista ei ole projisoitua geometriaa tai siirtymän käyrä</translation>
-    </message>
-    <message>
-        <source>nozzle_diameter: the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
-        <translation>nozzle_diameter: tulostimessa on %1 suulaketta ja suunnitelmassa yksi suuttimen halkaisija, joka kirjoitetaan jokaiselle</translation>
     </message>
     <message>
         <source>offset %1 is no longer linked to its source</source>
@@ -45200,14 +45740,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>the sketch line runs along the sketch&apos;s normal</source>
         <translation>luonnoksen viiva kulkee luonnoksen normaalin suuntaan</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per extruder have different lengths (%1): the slicer may misread its extruders; import the printer from the slicer again</source>
-        <translation>tulostimen suulakekohtaiset listat ovat eripituisia (%1): viipaloija voi lukea suulakkeet väärin; tuo tulostin viipaloijasta uudelleen</translation>
-    </message>
-    <message>
-        <source>the printer&apos;s lists per nozzle variant have different lengths (%1): the slicer may misread its nozzles</source>
-        <translation>tulostimen suutinmuunnelmakohtaiset listat ovat eripituisia (%1): viipaloija voi lukea suuttimet väärin</translation>
     </message>
     <message>
         <source>the parameter `%1`, which this import cannot read</source>
@@ -48404,10 +48936,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>hem bend position %1: not seen</source>
         <translation>reunataitoksen taivutuskohta %1: ei havaittu</translation>
-    </message>
-    <message>
-        <source>hem form %1 is not known</source>
-        <translation>reunataitoksen muotoa %1 ei tunneta</translation>
     </message>
     <message>
         <source>herringbone gear</source>
@@ -53098,10 +53626,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
         <translation>särmäkehyksen kehykset ovat %1</translation>
     </message>
     <message>
-        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals, without a taper</source>
-        <translation>kaarevan tahkon luonnoksen pursotus etenee etäisyyden tahkon normaalien suuntaan ilman kartiokkuutta</translation>
-    </message>
-    <message>
         <source>an extrusion of a sketch on a curved face goes along the face&apos;s normals, not along a direction</source>
         <translation>kaarevan tahkon luonnoksen pursotus etenee tahkon normaalien suuntaan, ei annettuun suuntaan</translation>
     </message>
@@ -55990,10 +56514,6 @@ Lisenssin teksti: https://spdx.org/licenses/%2.html
     <message>
         <source>joints of other components hold occurrences that move: only a recompute solves them</source>
         <translation>muiden komponenttien liitokset pitävät liikkuvia esiintymiä: vain uudelleenlaskenta ratkaisee ne</translation>
-    </message>
-    <message>
-        <source>k_factor: not read</source>
-        <translation>k_factor: ei luettu</translation>
     </message>
     <message>
         <source>k_factor: the unfold rule&apos;s K-factor is not read</source>
@@ -62632,6 +63152,10 @@ ament_package()
         <translation>anna alustan koko sekä X- että Y-suunnassa tai ei kumpaakaan (tulostimen koko)</translation>
     </message>
     <message>
+        <source>give the distance from one mount to the next</source>
+        <translation>anna etäisyys yhdestä kiinnityksestä seuraavaan</translation>
+    </message>
+    <message>
         <source>give the parameters or the subgroups in their order</source>
         <translation>anna parametrit tai aliryhmät järjestyksessään</translation>
     </message>
@@ -63000,6 +63524,10 @@ ament_package()
         <translation>liiketutkimukset ja kosketusjoukot</translation>
     </message>
     <message>
+        <source>mount_setup is &quot;later&quot; or the setup&apos;s face and holes</source>
+        <translation>mount_setup on &quot;later&quot; tai määrityksen tahko ja reiät</translation>
+    </message>
+    <message>
         <source>needs as and path</source>
         <translation>tarvitsee kentät as ja path</translation>
     </message>
@@ -63062,6 +63590,10 @@ ament_package()
     <message>
         <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
         <translation>ei skenaariota %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links tai libraries</translation>
+    </message>
+    <message>
+        <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
+        <translation>profiilin järjestelmän uramutteria ei löydy tämän tietokoneen komponenttikirjastoista kohteessa %1: reikä %2 ei saa uramutteria; nimeä profiilin uramutteri</translation>
     </message>
     <message>
         <source>no spline fits the points: the fit&apos;s equations are singular</source>
@@ -70106,10 +70638,6 @@ ament_package()
         <translation>työkierron lauseet eivät ole ohjelmassa</translation>
     </message>
     <message>
-        <source>printer_extruder_id: a nozzle variant is of an extruder the printer does not have</source>
-        <translation>printer_extruder_id: suutinmuunnelma kuuluu suulakkeelle, jota tulostimessa ei ole</translation>
-    </message>
-    <message>
         <source>&quot;entities&quot; is empty: give the points, curves and texts to scale</source>
         <translation>&quot;entities&quot; on tyhjä: anna skaalattavat pisteet, käyrät ja tekstit</translation>
     </message>
@@ -71476,6 +72004,10 @@ ament_package()
         <translation>%1 ei liitä, leikkaa eikä tee kappaletta</translation>
     </message>
     <message>
+        <source>%1 of its %2 wall-end offsets were found in its edges&apos; wrappers</source>
+        <translation>%1 / %2 seinän päätyjen siirtymästä löytyi sen särmien kääreistä</translation>
+    </message>
+    <message>
         <source>%1 placed blocks do not match the shapes of their block (scaled, mirrored or changed after placing): each came in as a body where the file has it</source>
         <translation>%1 sijoitettua lohkoa ei vastaa lohkonsa muotoja (skaalattu, peilattu tai muutettu sijoittamisen jälkeen): kukin tuotiin kappaleena siihen, missä se tiedostossa on</translation>
     </message>
@@ -71670,6 +72202,14 @@ ament_package()
     <message>
         <source>%1; 1 edge the file no longer has taken as the edges joining the others along their common face</source>
         <translation>%1; 1 särmä, jota tiedostossa ei enää ole, tulkittu särmiksi, jotka yhdistävät muut niiden yhteistä tahkoa pitkin</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2</source>
+        <translation>%1; sen parametrien mukaan se on %2</translation>
+    </message>
+    <message>
+        <source>%1; its parameters make it %2, told apart by the file&apos;s result</source>
+        <translation>%1; sen parametrien mukaan se on %2, erotettu tiedoston tuloksen perusteella</translation>
     </message>
     <message>
         <source>1 body is not valid as the file has it: it came in as it is</source>
@@ -72276,10 +72816,6 @@ ament_package()
         <translation>taivutukseen, jolla ei ole sisäsädettä, ei voi tehdä palkoa</translation>
     </message>
     <message>
-        <source>a blend curve joins ends of sketch curves or model edges: pick one curve of a sketch or a 3D sketch, or one edge of a body</source>
-        <translation>liitoskäyrä liittää luonnoskäyrien tai mallin särmien päät: poimi luonnoksen tai 3D-luonnoksen yksi käyrä tai kappaleen yksi särmä</translation>
-    </message>
-    <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>kappale, jonka tämä viite ottaa kokonaisena, ei tarvitse lisäksi valittuja tahkojaan tai särmiään</translation>
     </message>
@@ -72400,6 +72936,10 @@ ament_package()
         <translation>tahko: sen särmät kohtaavat sen sisällä kaistan poikki kulkevalla viivalla %1/%2 tai sen jälkeen, eivät poikkiviivalla (joka %3. viiva); jaa tahko kohdasta, jossa sen särmät kohtaavat</translation>
     </message>
     <message>
+        <source>a flange with both widths and offsets: not seen</source>
+        <translation>laippa, jolla on sekä leveydet että siirtymät: ei nähty</translation>
+    </message>
+    <message>
         <source>a flat face beside a formed bend touches it along no length</source>
         <translation>muotoillun taivutuksen vieressä oleva tasainen tahko ei kosketa sitä millään pituudella</translation>
     </message>
@@ -72430,6 +72970,14 @@ ament_package()
     <message>
         <source>a gear with lantern teeth needs the number of pins of the lantern gear it drives</source>
         <translation>lyhtyhampainen hammaspyörä tarvitsee käyttämänsä lyhtypyörän tappien lukumäärän</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target selects several objects</source>
+        <translation>sen siirtymien tai kohteen ryhmä valitsee useita kohteita</translation>
+    </message>
+    <message>
+        <source>a group of its offsets or target was not read</source>
+        <translation>sen siirtymien tai kohteen ryhmää ei luettu</translation>
     </message>
     <message>
         <source>a helix without a radius, a pitch or a turn</source>
@@ -72568,6 +73116,18 @@ ament_package()
         <translation>tangenttietäisyys tarvitsee ympyrän tai kaaren ja viivan, ympyrän, kaaren tai pisteen</translation>
     </message>
     <message>
+        <source>a tapered loop on the face has a top curve for each of its curves</source>
+        <translation>tahkon päästöllisellä silmukalla on yläkäyrä jokaista sen käyrää kohden</translation>
+    </message>
+    <message>
+        <source>a tapered region on the face has a top for each of its loops</source>
+        <translation>tahkon päästöllisellä alueella on yläosa jokaista sen silmukkaa kohden</translation>
+    </message>
+    <message>
+        <source>a value of a text is not a finite number</source>
+        <translation>tekstin arvo ei ole äärellinen luku</translation>
+    </message>
+    <message>
         <source>a vertex is listed twice in the setbacks</source>
         <translation>kärkipiste on lueteltu kahdesti takaisinvedoissa</translation>
     </message>
@@ -72578,6 +73138,10 @@ ament_package()
     <message>
         <source>a vertex of the punch is not in the design before it</source>
         <translation>meiston kärkipiste ei ole mallissa ennen sitä</translation>
+    </message>
+    <message>
+        <source>a view label&apos;s letters are %1 to %2 mm high</source>
+        <translation>kuvannon nimikkeen kirjainten korkeus on %1-%2 mm</translation>
     </message>
     <message>
         <source>a zero distance</source>
@@ -72604,8 +73168,16 @@ ament_package()
         <translation>avoimista särmistä tehty akseli on yksi vapaa särmä ilman nimettyjä särmiä sen rinnalla</translation>
     </message>
     <message>
+        <source>an edge of it has no width of its own</source>
+        <translation>sen särmällä ei ole omaa leveyttä</translation>
+    </message>
+    <message>
         <source>an extrusion of a body face has no surface, curves or wrap</source>
         <translation>kappaleen tahkon pursotuksella ei ole pintaa, käyriä eikä käärintää</translation>
+    </message>
+    <message>
+        <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals</source>
+        <translation>luonnoksen pursotus kaarevalla tahkolla etenee tietyn matkan tahkon normaalien suunnassa</translation>
     </message>
     <message>
         <source>an image of the format %1 cannot be traced</source>
@@ -72616,8 +73188,20 @@ ament_package()
         <translation>yhteisen osan leikkaus</translation>
     </message>
     <message>
+        <source>an object its wall&apos;s end is on is not in the replay</source>
+        <translation>kohde, jolla sen seinän pää on, ei ole toistossa</translation>
+    </message>
+    <message>
         <source>an offset curve needs a face of a body to measure along</source>
         <translation>siirretty käyrä tarvitsee kappaleen tahkon, jota pitkin mitataan</translation>
+    </message>
+    <message>
+        <source>an offset of an edge&apos;s wall end has no parameter</source>
+        <translation>särmän seinän pään siirtymällä ei ole parametria</translation>
+    </message>
+    <message>
+        <source>an offset of its wall&apos;s end was not decoded</source>
+        <translation>sen seinän pään siirtymää ei purettu</translation>
     </message>
     <message>
         <source>an origin axis that is not one</source>
@@ -72626,6 +73210,10 @@ ament_package()
     <message>
         <source>another feature changes bodies between them</source>
         <translation>toinen piirre muuttaa kappaleita niiden välissä</translation>
+    </message>
+    <message>
+        <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
+        <translation>taivutuksen sijainti %1: MitCadin laipalla ei ole tällaista sijaintia (sisäpuoli, ulkopuoli, taivutusviiva, särmä, sivun tangentti)</translation>
     </message>
     <message>
         <source>bend_relief.type: the rule&apos;s bend relief shape is not decoded</source>
@@ -72638,6 +73226,14 @@ ament_package()
     <message>
         <source>block %1 cannot be deleted: it has an instance; explode or delete it first</source>
         <translation>lohkoa %1 ei voi poistaa: sillä on ilmentymä; pura tai poista se ensin</translation>
+    </message>
+    <message>
+        <source>bodies of another component copied where they are in the design</source>
+        <translation>toisen komponentin kappaleet kopioitu sinne, missä ne ovat mallissa</translation>
+    </message>
+    <message>
+        <source>bodies[%1]: grain must be a direction with a length</source>
+        <translation>bodies[%1]: syysuunnan on oltava suunta, jolla on pituus</translation>
     </message>
     <message>
         <source>both inputs are planes, which meet in a straight line: cut faces or bodies with the plane, or make a construction axis where two planes meet</source>
@@ -72748,6 +73344,14 @@ ament_package()
         <translation>lyhtyhampainen hammaspyörä</translation>
     </message>
     <message>
+        <source>give the holes&apos; depth: a distance above 0</source>
+        <translation>anna reikien syvyys: etäisyys yli 0</translation>
+    </message>
+    <message>
+        <source>give the offset along the profile, or a point on it</source>
+        <translation>anna siirtymä profiilin suunnassa tai piste sillä</translation>
+    </message>
+    <message>
         <source>glued joins</source>
         <translation>liimatut liitokset</translation>
     </message>
@@ -72784,8 +73388,40 @@ ament_package()
         <translation>sen %1 on korvatusta komponentista johdetussa kappaleessa: se on johdetun korvaajan samanniminen %2</translation>
     </message>
     <message>
+        <source>its center line is not straight</source>
+        <translation>sen keskiviiva ei ole suora</translation>
+    </message>
+    <message>
+        <source>its center mark is no longer on a round face seen from the side</source>
+        <translation>sen keskiömerkki ei ole enää sivulta nähdyllä pyöreällä tahkolla</translation>
+    </message>
+    <message>
+        <source>its edge&apos;s length was not found</source>
+        <translation>sen särmän pituutta ei löytynyt</translation>
+    </message>
+    <message>
+        <source>its flip byte is not known</source>
+        <translation>sen käännön tavu ei ole tunnettu</translation>
+    </message>
+    <message>
         <source>its length is not whole</source>
         <translation>sen pituus ei ole kokonaisluku</translation>
+    </message>
+    <message>
+        <source>its parameters are those of no hem form</source>
+        <translation>sen parametrit eivät ole minkään reunataitoksen muodon parametrit</translation>
+    </message>
+    <message>
+        <source>its round face is no longer seen from the side: no centerline runs along it</source>
+        <translation>sen pyöreää tahkoa ei enää nähdä sivulta: mikään keskiviiva ei kulje sitä pitkin</translation>
+    </message>
+    <message>
+        <source>its stored form (%1) is not the form of its parameters</source>
+        <translation>sen tallennettu muoto (%1) ei ole sen parametrien muoto</translation>
+    </message>
+    <message>
+        <source>its stored form is not known</source>
+        <translation>sen tallennettua muotoa ei tunneta</translation>
     </message>
     <message>
         <source>its top follows %1&apos;s lower surface</source>
@@ -72802,6 +73438,18 @@ ament_package()
     <message>
         <source>its top follows the lower surfaces of %1 where they are over it, elsewhere its own top</source>
         <translation>sen yläpinta seuraa kohteiden %1 alapintoja siellä, missä ne ovat sen yllä, muualla sen omaa yläpintaa</translation>
+    </message>
+    <message>
+        <source>its wall runs to an object with an offset: MitCad&apos;s flange runs to the object itself</source>
+        <translation>sen seinä ulottuu kohteeseen, jolla on siirtymä: MitCadin laippa ulottuu itse kohteeseen</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s ends are offset from picked faces, points or planes: MitCad&apos;s flange runs between picked objects only without an offset</source>
+        <translation>sen seinän päät on siirretty valituista tahkoista, pisteistä tai tasoista: MitCadin laippa ulottuu vain valittujen kohteiden välille ilman siirtymää</translation>
+    </message>
+    <message>
+        <source>kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
+        <translation>vain joidenkin filamenttipaikkojen materiaalit pitävät näitä; projektissa on yksi luettelo kaikille filamenteille, joten viipaloijan omat esiasetukset antavat ne kaikille</translation>
     </message>
     <message>
         <source>lantern gear</source>
@@ -72884,12 +73532,28 @@ ament_package()
         <translation>mitan etäisyydellä ei ole luonnostasoa vastaan kohtisuoraa tasomaista tahkoa tai aputasoa</translation>
     </message>
     <message>
+        <source>no rivet nut for the screw size %1: the sizes are %2</source>
+        <translation>ei niittimutteria ruuvikoolle %1: koot ovat %2</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
+        <translation>mikään ruuvikoko ei sovi reikään %1 (%2 mm): anna niittimutterin koko</translation>
+    </message>
+    <message>
+        <source>no screw size fits the hole %1 of %2 mm: it gets no screw</source>
+        <translation>yksikään ruuvikoko ei sovi reikään %1, jonka koko on %2 mm: se ei saa ruuvia</translation>
+    </message>
+    <message>
         <source>no sketch of a cap came out</source>
         <translation>päätytahkon luonnosta ei syntynyt</translation>
     </message>
     <message>
         <source>no source edit is active</source>
         <translation>lähdemallin muokkaus ei ole käynnissä</translation>
+    </message>
+    <message>
+        <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
+        <translation>yksikään kierrekoko ei sovi reikään %1, jonka koko on %2 mm: anna kierre</translation>
     </message>
     <message>
         <source>no tool feature</source>
@@ -72906,6 +73570,10 @@ ament_package()
     <message>
         <source>not a solid extrusion</source>
         <translation>ei solidipursotus</translation>
+    </message>
+    <message>
+        <source>not a text or a list of texts, which the slicer reads: left out</source>
+        <translation>ei teksti eikä tekstiluettelo, joita viipaloija lukee: jätetty pois</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -72948,6 +73616,14 @@ ament_package()
         <translation>toisen komponentin tahkolla luonnoksen origo voi olla tahkon keskipiste, ei oma piste</translation>
     </message>
     <message>
+        <source>one end of its wall is offset from a picked face, point or plane and the other from its edge&apos;s end: not translated</source>
+        <translation>sen seinän toinen pää on siirretty valitusta tahkosta, pisteestä tai tasosta ja toinen sen särmän päästä: ei muunnettu</translation>
+    </message>
+    <message>
+        <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
+        <translation>yksi laippa kaikilla särmillään, jokainen seinämä päättyy toisen taivutukseen niiden kohdatessa; kulman vapautusleikkaus: %1</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, mitred where they meet; corner relief: %1</source>
         <translation>yksi laippa kaikilla särmillään, jiirattu niiden kohdatessa; kulman vapautusleikkaus: %1</translation>
     </message>
@@ -72970,6 +73646,10 @@ ament_package()
     <message>
         <source>only a compound train has gaps between its stages</source>
         <translation>vain monivaiheisella hammaspyörästöllä on välit vaiheidensa välissä</translation>
+    </message>
+    <message>
+        <source>only a detail view&apos;s circle cuts an edge</source>
+        <translation>vain detaljikuvannon ympyrä leikkaa särmän</translation>
     </message>
     <message>
         <source>only a fillet weld&apos;s size measures its throat or its leg</source>
@@ -73010,6 +73690,10 @@ ament_package()
     <message>
         <source>only a spline through fit points takes tangents</source>
         <translation>vain sovituspisteiden kautta kulkeva splini ottaa tangentteja</translation>
+    </message>
+    <message>
+        <source>only a straight edge, an arc or a circle is cut where the detail&apos;s circle crosses it</source>
+        <translation>detaljikuvannon ympyrän leikkauskohdasta katkaistaan vain suora särmä, kaari tai ympyrä</translation>
     </message>
     <message>
         <source>only a weld symbol has welds</source>
@@ -73108,6 +73792,14 @@ ament_package()
         <translation>kuvioita piirteiden joukossa</translation>
     </message>
     <message>
+        <source>pick a side of a profile placed with the Build tab</source>
+        <translation>poimi Rakenna-välilehdellä sijoitetun profiilin sivu</translation>
+    </message>
+    <message>
+        <source>pick the component&apos;s mount holes: at least one round edge or hole face on the mount face</source>
+        <translation>poimi komponentin kiinnitysreiät: vähintään yksi pyöreä särmä tai reikätahko kiinnitystahkolla</translation>
+    </message>
+    <message>
         <source>pick the ends to cap</source>
         <translation>poimi suljettavat päät</translation>
     </message>
@@ -73172,6 +73864,10 @@ ament_package()
         <translation>sädetila (G8), mutta ohjelma kirjoittaa X:n halkaisijana</translation>
     </message>
     <message>
+        <source>replace face carrying its tangent faces</source>
+        <translation>korvaa tahko siirtäen sen tangenttitahkot mukana</translation>
+    </message>
+    <message>
         <source>replace_component needs one replacement: a path, a library part or another component (with)</source>
         <translation>replace_component tarvitsee yhden korvaajan: polun, kirjasto-osan tai toisen komponentin (with)</translation>
     </message>
@@ -73182,6 +73878,10 @@ ament_package()
     <message>
         <source>retarget: %1 lost its parameter</source>
         <translation>uudelleenkohdistus: %1 menetti parametrinsa</translation>
+    </message>
+    <message>
+        <source>reverse edge pairing turns sections of curves or edges round, and the loft has none</source>
+        <translation>särmien pariutuksen käännös kääntää käyrä- tai särmäpoikkileikkaukset ympäri, eikä siirtymäpiirteessä ole sellaisia</translation>
     </message>
     <message>
         <source>rib %1 of the boss: %2</source>
@@ -73356,6 +74056,14 @@ ament_package()
         <translation>tekstillä t%1 ei ole purettavia ääriviivoja</translation>
     </message>
     <message>
+        <source>text_numbers: text t%1 does not exist</source>
+        <translation>text_numbers: tekstiä t%1 ei ole</translation>
+    </message>
+    <message>
+        <source>text_numbers: the %1 of text t%2 has two values</source>
+        <translation>text_numbers: tekstin t%2 ominaisuudella %1 on kaksi arvoa</translation>
+    </message>
+    <message>
         <source>texts are not block geometry</source>
         <translation>tekstit eivät ole lohkon geometriaa</translation>
     </message>
@@ -73374,6 +74082,10 @@ ament_package()
     <message>
         <source>the %1 condition perpendicular needs the face that the 3D sketch&apos;s curves lie on: give it as the condition&apos;s face</source>
         <translation>ehto %1 perpendicular tarvitsee tahkon, jolla 3D-luonnoksen käyrät ovat: anna se ehdon tahkona</translation>
+    </message>
+    <message>
+        <source>the %1 condition tangent takes a face only at a chain of a body&apos;s edges</source>
+        <translation>ehto %1 tangentti ottaa tahkon vain kappaleen särmäketjussa</translation>
     </message>
     <message>
         <source>the %1 joint of %2 and %3: the members touch along no edge, so no weld can be placed</source>
@@ -73428,8 +74140,16 @@ ament_package()
         <translation>vierintäympyrän (%1) halkaisijan on oltava suurempi kuin nolla, annettiin %2</translation>
     </message>
     <message>
+        <source>the %1 section&apos;s edges bound no one face: give the face to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>poikkileikkauksen %1 särmät eivät rajaa yhtä tahkoa: anna tangentiaalisesti jatkettava tahko ehdon %2 tahkoksi</translation>
+    </message>
+    <message>
         <source>the %1 section&apos;s edges bound no one face: give the face to leave at right angles as the %2 condition&apos;s face</source>
         <translation>poikkileikkauksen %1 särmät eivät rajaa yhtä tahkoa: anna tahko, josta lähdetään kohtisuoraan, ehdon %2 tahkona</translation>
+    </message>
+    <message>
+        <source>the %1 section&apos;s edges lie between the same two faces: give the one to continue tangentially as the %2 condition&apos;s face</source>
+        <translation>poikkileikkauksen %1 särmät ovat samojen kahden tahkon välissä: anna se, jota jatketaan tangentiaalisesti, ehdon %2 tahkoksi</translation>
     </message>
     <message>
         <source>the %1 section&apos;s edges lie between the same two faces: give the one to leave at right angles as the %2 condition&apos;s face</source>
@@ -73518,6 +74238,14 @@ ament_package()
     <message>
         <source>the angle is empty</source>
         <translation>kulma on tyhjä</translation>
+    </message>
+    <message>
+        <source>the arrow cannot slide further along its edge</source>
+        <translation>nuoli ei voi liukua reunaansa pitkin pidemmälle</translation>
+    </message>
+    <message>
+        <source>the arrow is on a point and cannot slide</source>
+        <translation>nuoli on pisteessä eikä voi liukua</translation>
     </message>
     <message>
         <source>the assembly around %1 in %2</source>
@@ -73804,12 +74532,24 @@ ament_package()
         <translation>solujen syvyyden on oltava suurempi kuin nolla, annettiin %1</translation>
     </message>
     <message>
+        <source>the centerline of a round face seen from the side is picked by its face</source>
+        <translation>sivulta nähdyn pyöreän tahkon keskiviiva poimitaan sen tahkolla</translation>
+    </message>
+    <message>
+        <source>the centerline of a round face seen from the side is picked by its start or its end</source>
+        <translation>sivulta nähdyn pyöreän tahkon keskiviiva poimitaan sen alusta tai sen lopusta</translation>
+    </message>
+    <message>
         <source>the chamfer (%1 mm) is less than the corners&apos; round (%2 mm): give at least %3 mm</source>
         <translation>viiste (%1 mm) on pienempi kuin nurkkien pyöristys (%2 mm): anna vähintään %3 mm</translation>
     </message>
     <message>
         <source>the chamfer sets no corner back: listed setbacks need the Blend corner type</source>
         <translation>viiste ei vedä yhtään nurkkaa takaisin: luetellut takaisinvedot tarvitsevat Liitosnurkka-tyypin</translation>
+    </message>
+    <message>
+        <source>the character spacing of a text must be more than -100 %</source>
+        <translation>tekstin merkkijaon on oltava suurempi kuin -100 %</translation>
     </message>
     <message>
         <source>the chord tolerance must be positive, got %1</source>
@@ -73852,6 +74592,10 @@ ament_package()
         <translation>yhdistetyn kappaleen kolmiot: %1</translation>
     </message>
     <message>
+        <source>the component </source>
+        <translation>komponentti </translation>
+    </message>
+    <message>
         <source>the component is gone</source>
         <translation>komponentti on poistunut</translation>
     </message>
@@ -73862,6 +74606,14 @@ ament_package()
     <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>komponentti itse ei ole esiintymä, jota se voi siirtää</translation>
+    </message>
+    <message>
+        <source>the component needs a model with a solid to be mounted: a STEP, IGES or BRep file or a MitCad design; a mesh (STL, OBJ, glTF, 3MF) has no faces and holes to mount by</source>
+        <translation>komponentti tarvitsee kiinnitettäväksi mallin, jossa on solidi: STEP-, IGES- tai BRep-tiedoston tai MitCad-mallin; verkossa (STL, OBJ, glTF, 3MF) ei ole tahkoja eikä reikiä, joilla kiinnittää</translation>
+    </message>
+    <message>
+        <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
+        <translation>komponentin seinämää reiän %1 kohdalla ei löydy: anna ruuvin pituus</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -74000,12 +74752,24 @@ ament_package()
         <translation>käyrä leikkaa tai sivuaa itseään: sitä seuraava pyyhkäisy tai putki tai sen läpi kulkeva siirtymäpiirre leikkaisi siinä itsensä, joten se hylätään</translation>
     </message>
     <message>
+        <source>the curve feature of the blend&apos;s first end has no curve: it was suppressed, removed or failed</source>
+        <translation>liitoksen ensimmäisen pään käyräpiirteellä ei ole käyrää: se on estetty, poistettu tai epäonnistunut</translation>
+    </message>
+    <message>
+        <source>the curve feature of the blend&apos;s second end has no curve: it was suppressed, removed or failed</source>
+        <translation>liitoksen toisen pään käyräpiirteellä ei ole käyrää: se on estetty, poistettu tai epäonnistunut</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>käyrällä ei ole päässään suuntaa, josta liittää</translation>
     </message>
     <message>
         <source>the curve is part of a block instance, which keeps the shape of its block: explode it first (Explode Block) or edit the block (Edit Block)</source>
         <translation>käyrä kuuluu lohkon ilmentymään, joka säilyttää lohkonsa muodon: pura ilmentymä ensin (Pura lohko) tai muokkaa lohkoa (Muokkaa lohkoa)</translation>
+    </message>
+    <message>
+        <source>the curve of %1 (%2)</source>
+        <translation>kohteen %1 käyrä (%2)</translation>
     </message>
     <message>
         <source>the curve on a face links %1, which none of its ends meets</source>
@@ -74084,12 +74848,20 @@ ament_package()
         <translation>tarran %1 on oltava suurempi kuin nolla, annettiin %2</translation>
     </message>
     <message>
+        <source>the decal&apos;s face is too small or runs into its apex where its middle is</source>
+        <translation>tarran tahko on liian pieni tai sen keskikohta osuu kärkeen</translation>
+    </message>
+    <message>
         <source>the decal&apos;s face: %1</source>
         <translation>tarran tahko: %1</translation>
     </message>
     <message>
         <source>the dedendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm for these teeth, got %3</source>
         <translation>tyven vierintäympyrän halkaisijan on oltava näille hampaille yli %1 mm ja alle %2 mm, annettiin %3</translation>
+    </message>
+    <message>
+        <source>the depth is more than the face&apos;s bend allows where the profiles lie: the face moved by it along its normals would fold over</source>
+        <translation>syvyys on suurempi kuin tahkon kaarevuus sallii profiilien kohdalla: tahko siirrettynä sen verran normaaliensa suunnassa taittuisi päällekkäin</translation>
     </message>
     <message>
         <source>the design has no bodies at the timeline marker</source>
@@ -74118,6 +74890,18 @@ ament_package()
     <message>
         <source>the detail must be from %1 to %2 cubes along the longest side, got %3</source>
         <translation>tarkkuuden on oltava %1–%2 kuutiota pisimmällä sivulla, saatiin %3</translation>
+    </message>
+    <message>
+        <source>the detail&apos;s circle does not cut the edge on its end&apos;s side</source>
+        <translation>detaljikuvannon ympyrä ei leikkaa särmää sen loppupään puolella</translation>
+    </message>
+    <message>
+        <source>the detail&apos;s circle does not cut the edge on its start&apos;s side</source>
+        <translation>detaljikuvannon ympyrä ei leikkaa särmää sen alkupään puolella</translation>
+    </message>
+    <message>
+        <source>the diameter is a length above 0</source>
+        <translation>halkaisija on pituus, joka on yli 0</translation>
     </message>
     <message>
         <source>the dimensions kept at their values can&apos;t hold on the scaled geometry: scale them with the geometry instead</source>
@@ -74208,6 +74992,10 @@ ament_package()
         <translation>särmä ei ole siirtymälaipan yhdellä tasaisella fasetilla: laippa tulee tasaisen fasetin suoralle särmälle</translation>
     </message>
     <message>
+        <source>the edge lies outside the detail&apos;s circle</source>
+        <translation>särmä on detaljikuvannon ympyrän ulkopuolella</translation>
+    </message>
+    <message>
         <source>the edge sensitivity must be from 0 to 1</source>
         <translation>reunaherkkyyden on oltava 0–1</translation>
     </message>
@@ -74274,6 +75062,14 @@ ament_package()
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>päädyn reunavara ei saa olla negatiivinen, saatiin %1</translation>
+    </message>
+    <message>
+        <source>the end of a center line is picked by its line alone</source>
+        <translation>keskiviivan pää poimitaan pelkästään sen viivalla</translation>
+    </message>
+    <message>
+        <source>the end of a center mark or a centerline is a point a linear or an ordinate dimension measures from</source>
+        <translation>keskiömerkin tai keskiviivan pää on piste, josta suora mitta tai koordinaattimitta mitataan</translation>
     </message>
     <message>
         <source>the end of manual code that did not begin</source>
@@ -74388,6 +75184,10 @@ ament_package()
         <translation>tahko on leikattu pinnastaan (sen pinta-ala on %1 mm², sen pinnan parametriviivojen välinen %2 mm²): kolmiointi kulkee pinnan parametriviivojen rajaaman tahkon kahden särmän välillä, kuten siirtymäpiirteen tai viivoitetun pinnan tahkossa</translation>
     </message>
     <message>
+        <source>the face is flat along its straight line through the sketch&apos;s origin, so there is no axis to turn the profiles about: leave Around at 0 and move them in the sketch</source>
+        <translation>tahko on tasainen luonnoksen origon kautta kulkevan suoran viivansa suunnassa, joten profiileille ei ole akselia, jonka ympäri kääntää: jätä Ympäri arvoon 0 ja siirrä profiileja luonnoksessa</translation>
+    </message>
+    <message>
         <source>the face is flat, cylindrical or conical and lies flat exactly: it is developed exactly, and the approximate development is not needed</source>
         <translation>tahko on tasomainen, sylinterimäinen tai kartiomainen ja levittyy tarkasti: se levitetään tarkasti, eikä likimääräistä levitystä tarvita</translation>
     </message>
@@ -74438,6 +75238,10 @@ ament_package()
     <message>
         <source>the face is not round: %1</source>
         <translation>tahko ei ole pyöreä: %1</translation>
+    </message>
+    <message>
+        <source>the face it stands on is</source>
+        <translation>tahko, jonka päällä se seisoo, on</translation>
     </message>
     <message>
         <source>the face of %1 has no plane</source>
@@ -75132,6 +75936,14 @@ ament_package()
         <translation>tiedostossa ei ole sille tulosta sen omassa komponentissa (sen muutos on muissa komponenteissa), eikä mitään sen osista löytynyt sieltä</translation>
     </message>
     <message>
+        <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
+        <translation>tiedosto asettaa %1 esiintymää takaisin sinne, missä ne olivat kohdetta edeltävää tallennettua sijaintia ennen: kohteen tallennettu sijainti asettaa ne sinne</translation>
+    </message>
+    <message>
+        <source>the file puts an occurrence back where it was before the captured position before the item: a captured position of the item places it there</source>
+        <translation>tiedosto asettaa esiintymän takaisin sinne, missä se oli kohdetta edeltävää tallennettua sijaintia ennen: kohteen tallennettu sijainti asettaa sen sinne</translation>
+    </message>
+    <message>
         <source>the file records no placement of it</source>
         <translation>tiedostossa ei ole siitä sijoitusta</translation>
     </message>
@@ -75198,6 +76010,10 @@ ament_package()
     <message>
         <source>the file&apos;s placements kept, not the recorded one</source>
         <translation>tiedoston sijoitukset säilytetty, ei tallennettua</translation>
+    </message>
+    <message>
+        <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
+        <translation>tiedoston tila säilyttää jokaisen kappaleen sellaisenaan ja leikkauksen työkalun omina kappaleinaan: uusi kappale</translation>
     </message>
     <message>
         <source>the files were replaced, but temporary backups remain in %1: %2</source>
@@ -75418,6 +76234,14 @@ ament_package()
     <message>
         <source>the flange&apos;s bend or wall runs into the lofted flange beside its edge: shorten it, give it offsets, or fold it the other way</source>
         <translation>laipan taivutus tai seinämä osuu siirtymälaippaan särmänsä vieressä: lyhennä sitä, anna sille siirtymät tai taita se toiseen suuntaan</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its end reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>laipan taivutuksen vapautus sen päässä yltää reunan vieressä olevaan taivutukseen: suurempi siirtymä kyseisessä päässä tai kapeampi vapautus jättää viereisen taivutuksen ehjäksi</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s bend relief at its start reaches into the bend beside its edge: a larger offset at that end, or a narrower relief, leaves the bend beside it whole</source>
+        <translation>laipan taivutuksen vapautus sen alussa yltää reunan vieressä olevaan taivutukseen: suurempi siirtymä kyseisessä päässä tai kapeampi vapautus jättää viereisen taivutuksen ehjäksi</translation>
     </message>
     <message>
         <source>the flange&apos;s bends and walls make %1 solids</source>
@@ -75796,6 +76620,10 @@ ament_package()
         <translation>liimaläpän kavennus ja sisennys eivät jätä läppää: tee siitä lyhyempi tai sen kavennuksesta pienempi</translation>
     </message>
     <message>
+        <source>the grain direction must have a length</source>
+        <translation>syysuunnalla on oltava pituus</translation>
+    </message>
+    <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>leikkauskohdan akselien ruudukkoa ei löytynyt</translation>
     </message>
@@ -75856,6 +76684,10 @@ ament_package()
         <translation>kahvan paikan on oltava äärellinen, annettiin %1</translation>
     </message>
     <message>
+        <source>the hardware of the hole %1 is left out: %2</source>
+        <translation>reiän %1 kiinnitystarvikkeet jätetään pois: %2</translation>
+    </message>
+    <message>
         <source>the header ends early</source>
         <translation>otsake päättyy liian aikaisin</translation>
     </message>
@@ -75886,6 +76718,10 @@ ament_package()
     <message>
         <source>the header&apos;s column %1 is none of a materials file: %2</source>
         <translation>otsakkeen sarake %1 ei ole mikään materiaalitiedoston sarakkeista: %2</translation>
+    </message>
+    <message>
+        <source>the height of a text must be greater than zero</source>
+        <translation>tekstin korkeuden on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the height of annotation texts</source>
@@ -76008,8 +76844,32 @@ ament_package()
         <translation>reikä</translation>
     </message>
     <message>
+        <source>the hole %1 has no hole in the profile: it gets no screw</source>
+        <translation>reiällä %1 ei ole reikää profiilissa: se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over a slot of the profile, and a rivet nut needs a wall to grip: choose Slot nut there</source>
+        <translation>reikä %1 on profiilin uran kohdalla, ja niittimutteri tarvitsee seinämän, johon tarttua: valitse siinä Uramutteri</translation>
+    </message>
+    <message>
+        <source>the hole %1 lies over no slot of the profile: choose Drill or Tapped there</source>
+        <translation>reikä %1 ei ole profiilin uran kohdalla: valitse siinä Porattu tai Kierteitetty</translation>
+    </message>
+    <message>
+        <source>the hole %1 meets no wall of %2 there, and a rivet nut needs a wall to grip</source>
+        <translation>reikä %1 ei osu kohteen %2 seinämään siinä kohdassa, ja niittimutteri tarvitsee seinämän, johon tarttua</translation>
+    </message>
+    <message>
+        <source>the hole cannot be read: %1</source>
+        <translation>reikää ei voi lukea: %1</translation>
+    </message>
+    <message>
         <source>the hole fitted to the thread: %1</source>
         <translation>reikä sovitettu kierteeseen: %1</translation>
+    </message>
+    <message>
+        <source>the hole frame %1 is gone</source>
+        <translation>reikäkehys %1 on poistunut</translation>
     </message>
     <message>
         <source>the hole has no position</source>
@@ -76018,6 +76878,14 @@ ament_package()
     <message>
         <source>the hole has to be changed by hand (%1)</source>
         <translation>reikää on muutettava käsin (%1)</translation>
+    </message>
+    <message>
+        <source>the hole is not square to the mount face: its axis must cross the face at a right angle</source>
+        <translation>reikä ei ole kohtisuorassa kiinnitystahkoon nähden: sen akselin on leikattava tahko suorassa kulmassa</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
+        <translation>reikä ei osu kohteen %1 seinämään tuossa kohdassa: valitse Profiilin läpi tai etäisyys</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -76048,8 +76916,16 @@ ament_package()
         <translation>reiän päästö vie sen tornin seinämän läpi</translation>
     </message>
     <message>
+        <source>the hole&apos;s edge has no axis</source>
+        <translation>reiän särmällä ei ole akselia</translation>
+    </message>
+    <message>
         <source>the hole&apos;s edge offsets must not be negative, got %1</source>
         <translation>reiän särmäetäisyydet eivät saa olla negatiivisia, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s face has no axis</source>
+        <translation>reiän tahkolla ei ole akselia</translation>
     </message>
     <message>
         <source>the hole&apos;s offset must not be negative, got %1</source>
@@ -76086,6 +76962,10 @@ ament_package()
     <message>
         <source>the holes are round</source>
         <translation>reiät ovat pyöreitä</translation>
+    </message>
+    <message>
+        <source>the holes cannot be listed: %1</source>
+        <translation>reikiä ei voi luetella: %1</translation>
     </message>
     <message>
         <source>the holes of %1: %2</source>
@@ -77476,8 +78356,48 @@ ament_package()
         <translation>liiketutkimus tarvitsee nimen</translation>
     </message>
     <message>
+        <source>the mount face cannot be read: %1</source>
+        <translation>kiinnitystahkoa ei voi lukea: %1</translation>
+    </message>
+    <message>
+        <source>the mount face has no normal</source>
+        <translation>kiinnitystahkolla ei ole normaalia</translation>
+    </message>
+    <message>
+        <source>the mount face is a flat face of the component: pick the face it lies on</source>
+        <translation>kiinnitystahko on komponentin tasainen tahko: poimi tahko, jolla se on</translation>
+    </message>
+    <message>
+        <source>the mount face is flat; the face picked is a %1 face</source>
+        <translation>kiinnitystahko on tasainen; poimittu tahko on tyyppiä %1</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no component</source>
+        <translation>kiinnitystahkon kappaleella ei ole komponenttia</translation>
+    </message>
+    <message>
+        <source>the mount face&apos;s body has no result</source>
+        <translation>kiinnitystahkon kappaleella ei ole tulosta</translation>
+    </message>
+    <message>
         <source>the mount frame</source>
         <translation>kiinnityskehys</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s fields: %1</source>
+        <translation>kiinnityksen kentät: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s hole: %1</source>
+        <translation>kiinnityksen reikä: %1</translation>
+    </message>
+    <message>
+        <source>the mount&apos;s linked point: %1</source>
+        <translation>kiinnityksen linkitetty piste: %1</translation>
+    </message>
+    <message>
+        <source>the mounted component has no occurrence to copy</source>
+        <translation>kiinnitetyllä komponentilla ei ole kopioitavaa esiintymää</translation>
     </message>
     <message>
         <source>the move</source>
@@ -77664,6 +78584,10 @@ ament_package()
         <translation>mutterin on oltava ruuvia leveämpi</translation>
     </message>
     <message>
+        <source>the nut of the hole %1 is left out: %2</source>
+        <translation>reiän %1 mutteri jätetään pois: %2</translation>
+    </message>
+    <message>
         <source>the nut pocket must be shallower than the hole</source>
         <translation>mutteritaskun on oltava matalampi kuin reikä</translation>
     </message>
@@ -77704,6 +78628,10 @@ ament_package()
         <translation>objekti &quot;%1&quot;</translation>
     </message>
     <message>
+        <source>the object a group of its offsets or target selects was not decoded</source>
+        <translation>kohdetta, jonka sen siirtymien tai kohteen ryhmä valitsee, ei purettu</translation>
+    </message>
+    <message>
         <source>the object at %1 does not start with its handle</source>
         <translation>kohdassa %1 oleva objekti ei ala kahvallaan</translation>
     </message>
@@ -77726,6 +78654,18 @@ ament_package()
     <message>
         <source>the object is not parallel to the faces to move, so it gives them no place to stop</source>
         <translation>kohde ei ole siirrettävien tahkojen suuntainen, joten se ei anna niille pysähtymiskohtaa</translation>
+    </message>
+    <message>
+        <source>the object it runs to has no group</source>
+        <translation>kohteella, johon se ulottuu, ei ole ryhmää</translation>
+    </message>
+    <message>
+        <source>the object it runs to is not selected</source>
+        <translation>kohdetta, johon se ulottuu, ei ole valittu</translation>
+    </message>
+    <message>
+        <source>the object its wall runs to is not in the replay</source>
+        <translation>kohde, johon sen seinä ulottuu, ei ole toistossa</translation>
     </message>
     <message>
         <source>the object map&apos;s run at %1 ends past its section</source>
@@ -77802,6 +78742,10 @@ ament_package()
     <message>
         <source>the offset distance must not be zero</source>
         <translation>siirtymäetäisyys ei saa olla nolla</translation>
+    </message>
+    <message>
+        <source>the offset faces found by the file&apos;s history</source>
+        <translation>tiedoston historian löytämät siirretyt tahkot</translation>
     </message>
     <message>
         <source>the offset falls into %1 outlines at this distance</source>
@@ -78568,6 +79512,14 @@ ament_package()
         <translation>poiminta ei ole ympyrä eikä pyöreä tahko</translation>
     </message>
     <message>
+        <source>the pick is not on %1: pick its own faces and holes</source>
+        <translation>poiminta ei ole kohteessa %1: poimi sen omia tahkoja ja reikiä</translation>
+    </message>
+    <message>
+        <source>the pick is on no body of the design</source>
+        <translation>poiminta ei osu mihinkään mallin kappaleeseen</translation>
+    </message>
+    <message>
         <source>the picked edge is not in its chain</source>
         <translation>valittu särmä ei kuulu sen ketjuun</translation>
     </message>
@@ -79096,6 +80048,10 @@ ament_package()
         <translation>kohteen %1 tahkon leikkauksesta poimittu piste ei ole millään sen palalla</translation>
     </message>
     <message>
+        <source>the point picked on the cut of the rounded face lies on no piece of it</source>
+        <translation>pyöristetyn tahkon leikkauksesta poimittu piste ei ole millään sen palalla</translation>
+    </message>
+    <message>
         <source>the point was left out</source>
         <translation>piste jätettiin pois</translation>
     </message>
@@ -79316,8 +80272,24 @@ ament_package()
         <translation>alustat nimeävät, mitä tulostetaan: niiden kanssa ei anneta kenttiä bodies, occurrence, occurrences, whole tai bed_face</translation>
     </message>
     <message>
+        <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
+        <translation>tulostusasetukset tuotiin ennen kuin niiden mallipohjat luettiin, joten tulostimen aloitus- ja lopetus-G-koodi ja muut mallipohjien arvot voivat olla perusesiasetuksen: tuo tulostin ja sen materiaalit uudelleen toiminnolla Tuo viipaloijasta… (Lähetä viipaloijaan -kohdan ensimmäinen rivi)</translation>
+    </message>
+    <message>
+        <source>the printer has %1 extruders and the design one nozzle diameter, written for each of them</source>
+        <translation>tulostimessa on %1 suulaketta ja mallissa yksi suuttimen halkaisija, joka kirjoitetaan jokaiselle niistä</translation>
+    </message>
+    <message>
         <source>the printer has no filament change G-code: the filament changes at print heights are written with M600 as its change_filament_gcode (the slicer also writes the tool change T&lt;n&gt;, which a printer of one extruder may report as unknown)</source>
         <translation>tulostimella ei ole filamentinvaihdon G-koodia: tulostuskorkeuksien filamentinvaihdot kirjoitetaan komennolla M600 sen change_filament_gcode-arvoksi (viipaloija kirjoittaa myös työkalunvaihdon T&lt;n&gt;, jonka yhden suulakkeen tulostin voi ilmoittaa tuntemattomaksi)</translation>
+    </message>
+    <message>
+        <source>the printer&apos;s lists per extruder have different lengths: the slicer may misread its extruders; import the printer from the slicer again</source>
+        <translation>tulostimen suulakekohtaiset luettelot ovat eripituisia: viipaloija voi tulkita sen suulakkeet väärin; tuo tulostin uudelleen viipaloijasta</translation>
+    </message>
+    <message>
+        <source>the printer&apos;s lists per nozzle variant have different lengths: the slicer may misread its nozzles</source>
+        <translation>tulostimen suutinmuunnelmakohtaiset luettelot ovat eripituisia: viipaloija voi tulkita sen suuttimet väärin</translation>
     </message>
     <message>
         <source>the printer&apos;s variant (%1), else the first</source>
@@ -79410,6 +80382,10 @@ ament_package()
     <message>
         <source>the profile&apos;s curves</source>
         <translation>profiilin käyrät</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s hole&apos;s diameter is a length above 0</source>
+        <translation>profiilin reiän halkaisija on pituus, joka on yli 0</translation>
     </message>
     <message>
         <source>the profile&apos;s turn about the path follows the path, not the file&apos;s fixed direction</source>
@@ -80104,6 +81080,10 @@ ament_package()
         <translation>poistetun materiaalin kopiot eivät ulotu mihinkään</translation>
     </message>
     <message>
+        <source>the repeat&apos;s distance: %1</source>
+        <translation>toiston etäisyys: %1</translation>
+    </message>
+    <message>
         <source>the repeated component would contain itself</source>
         <translation>toistettu komponentti sisältäisi itsensä</translation>
     </message>
@@ -80294,6 +81274,10 @@ ament_package()
     <message>
         <source>the rip&apos;s point lies off its edge, or so near an end of it that the rip would not fit: pick a point on the edge, away from its ends, or change the offset</source>
         <translation>repäisyn piste on särmänsä ulkopuolella tai niin lähellä sen päätä, ettei repäisy mahdu: valitse piste särmältä etäältä sen päistä tai muuta siirtymää</translation>
+    </message>
+    <message>
+        <source>the rivet nut of the hole %1 is left out: %2</source>
+        <translation>reiän %1 niittimutteri jätetään pois: %2</translation>
     </message>
     <message>
         <source>the root component cannot be filled with a copy</source>
@@ -80700,6 +81684,10 @@ ament_package()
         <translation>leikkauksen taso ei leikkaa kohteen %1 tahkoa</translation>
     </message>
     <message>
+        <source>the section&apos;s plane no longer cuts the rounded face in a circle</source>
+        <translation>leikkaustaso ei enää leikkaa pyöristettyä tahkoa ympyrässä</translation>
+    </message>
+    <message>
         <source>the section&apos;s plane: %1</source>
         <translation>leikkauksen taso: %1</translation>
     </message>
@@ -80814,6 +81802,14 @@ ament_package()
     <message>
         <source>the set screws&apos; tap drills are too large for the hub</source>
         <translation>pidätysruuvien kierreporaukset ovat liian suuria navalle</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount has no offset</source>
+        <translation>sarjan ensimmäisellä kiinnityksellä ei ole siirtymää</translation>
+    </message>
+    <message>
+        <source>the set&apos;s first mount is gone</source>
+        <translation>sarjan ensimmäinen kiinnitys on poistunut</translation>
     </message>
     <message>
         <source>the set&apos;s span must be greater than zero, got %1 mm</source>
@@ -81778,8 +82774,16 @@ ament_package()
         <translation>päästökulman on oltava alle 90 astetta kumpaankin suuntaan, annettiin %1 rad</translation>
     </message>
     <message>
+        <source>the taper angle must lie between -90 and 90 degrees, got %1 deg</source>
+        <translation>päästökulman on oltava välillä -90 ja 90 astetta, saatiin %1 deg</translation>
+    </message>
+    <message>
         <source>the taper closes part of the profile on its way, and the geometry kernel could not build that; make the angle smaller</source>
         <translation>päästö sulkee osan profiilista matkallaan, eikä geometriaydin pystynyt rakentamaan sitä; pienennä kulmaa</translation>
+    </message>
+    <message>
+        <source>the taper closes part of the profiles before their top: use a smaller depth or a taper angle closer to zero</source>
+        <translation>päästö sulkee osan profiileista ennen niiden yläosaa: käytä pienempää syvyyttä tai nollaa lähempää päästökulmaa</translation>
     </message>
     <message>
         <source>the taper closes the hole</source>
@@ -81808,6 +82812,10 @@ ament_package()
     <message>
         <source>the taper&apos;s growth could not be given</source>
         <translation>päästön kasvua ei voitu antaa</translation>
+    </message>
+    <message>
+        <source>the tapered profiles&apos; moved edges do not meet at a corner</source>
+        <translation>päästöllisten profiilien siirretyt särmät eivät kohtaa kulmassa</translation>
     </message>
     <message>
         <source>the tapped %1 sets the bore to its minor diameter, where the file drills the hole&apos;s diameter</source>
@@ -82006,8 +83014,24 @@ ament_package()
         <translation>nimiön SVG-kuvien tekstissä on merkkejä, joita millään tämän tietokoneen fontilla ei ole: tiedosto %1 ei voi piirtää niitä</translation>
     </message>
     <message>
+        <source>the text picked in %1 has no letters</source>
+        <translation>kohteessa %1 poimitussa tekstissä ei ole kirjaimia</translation>
+    </message>
+    <message>
+        <source>the text&apos;s %1 is %2</source>
+        <translation>tekstin %1 on %2</translation>
+    </message>
+    <message>
+        <source>the text&apos;s height is %1 mm</source>
+        <translation>tekstin korkeus on %1 mm</translation>
+    </message>
+    <message>
         <source>the text&apos;s offset is two numbers</source>
         <translation>tekstin siirtymä on kaksi lukua</translation>
+    </message>
+    <message>
+        <source>the text&apos;s spacing is %1 percent</source>
+        <translation>tekstin merkkijako on %1 prosenttia</translation>
     </message>
     <message>
         <source>the texture image %1 cannot be read (%2)</source>
@@ -82550,6 +83574,14 @@ ament_package()
         <translation>kuvanto tarvitsee emokuvannon</translation>
     </message>
     <message>
+        <source>the view no longer draws a centerline along its round face&apos;s axis</source>
+        <translation>kuvanto ei enää piirrä keskiviivaa pyöreän tahkonsa akselin suuntaisesti</translation>
+    </message>
+    <message>
+        <source>the view no longer draws its automatic centerlines</source>
+        <translation>kuvanto ei enää piirrä automaattisia keskiviivojaan</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>kuvanto ei enää näytä kohdetta %1: sen viivatyyli säilytetään</translation>
     </message>
@@ -82608,6 +83640,14 @@ ament_package()
     <message>
         <source>the wall is found at its point in the feature&apos;s component (the file&apos;s occurrence paths to it are not translated)</source>
         <translation>seinämä löytyy pisteestään piirteen komponentissa (tiedoston esiintymäpolkuja siihen ei muunneta)</translation>
+    </message>
+    <message>
+        <source>the wall is too thick for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>seinämä on liian paksu niittimutterille %1: se on %2 mm paksu, ja niittimutteri tarttuu %3–%4 mm paksuihin seinämiin; valitse toinen koko tai porattu tai kierteitetty reikä</translation>
+    </message>
+    <message>
+        <source>the wall is too thin for a rivet nut %1: it is %2 mm thick, and the rivet nut grips walls %3 to %4 mm thick; choose another size or a drilled or tapped hole</source>
+        <translation>seinämä on liian ohut niittimutterille %1: se on %2 mm paksu, ja niittimutteri tarttuu %3–%4 mm paksuihin seinämiin; valitse toinen koko tai porattu tai kierteitetty reikä</translation>
     </message>
     <message>
         <source>the wall lies under none of them</source>
@@ -84658,6 +85698,10 @@ ament_package()
         <translation>kierukkapyörän hammasleveys</translation>
     </message>
     <message>
+        <source>where a detail&apos;s circle cuts an edge is picked by the edge alone</source>
+        <translation>detaljikuvannon ympyrän ja särmän leikkauskohta poimitaan pelkän särmän perusteella</translation>
+    </message>
+    <message>
         <source>where an edge extension&apos;s lines cross is a point: an angle, a radius or a diameter does not measure to it</source>
         <translation>kohta, jossa särmän jatkeen viivat leikkaavat, on piste: kulma, säde tai halkaisija ei mittaa siihen</translation>
     </message>
@@ -84812,6 +85856,10 @@ ament_package()
         <translation>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</translation>
     </message>
     <message>
+        <source>“%1” cannot be read: %2</source>
+        <translation>“%1” ei ole luettavissa: %2</translation>
+    </message>
+    <message>
         <source>“%1” cannot be used as a remote: %2</source>
         <translation>“%1” ei kelpaa etärepositorioksi: %2</translation>
     </message>
@@ -84830,6 +85878,10 @@ ament_package()
     <message>
         <source>“%1” has an empty group name</source>
         <translation>“%1”: tyhjä ryhmän nimi</translation>
+    </message>
+    <message>
+        <source>“%1” has no angle unit</source>
+        <translation>Arvossa “%1” ei ole kulmayksikköä</translation>
     </message>
     <message>
         <source>“%1” has no place in the tree of groups.</source>
@@ -84948,6 +86000,10 @@ ament_package()
         <translation>“%1” ei ole pituuksien näyttötapa, vaan jokin näistä: %2</translation>
     </message>
     <message>
+        <source>“%1” is not a finite angle</source>
+        <translation>Arvo “%1” ei ole äärellinen kulma</translation>
+    </message>
+    <message>
         <source>“%1” is not a length unit</source>
         <translation>“%1” ei ole pituusyksikkö</translation>
     </message>
@@ -85018,6 +86074,10 @@ ament_package()
     <message>
         <source>“%1” is not an Ed25519 key</source>
         <translation>“%1” ei ole Ed25519-avain</translation>
+    </message>
+    <message>
+        <source>“%1” is not an angle</source>
+        <translation>Arvo “%1” ei ole kulma</translation>
     </message>
     <message>
         <source>“%1” is not an answer (released, keep or declined)</source>

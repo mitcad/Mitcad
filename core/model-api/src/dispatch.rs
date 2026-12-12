@@ -791,7 +791,7 @@ mod tests {
             "{error}"
         );
         assert!(
-            error.ends_with("`set_print_orientation`, `set_bend_order`"),
+            error.ends_with("`set_bend_order`, `set_body_grain`"),
             "{error}"
         );
         let error = doc

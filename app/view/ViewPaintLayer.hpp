@@ -16,6 +16,7 @@
 #include <V3d_View.hxx>
 #include <gp_XYZ.hxx>
 
+#include "PictureRows.hpp"
 #include "ReplacedPictures.hpp"
 
 class QEvent;
@@ -200,9 +201,9 @@ private:
   Pose m_pose;
   // The canvas it paints in and the one it painted before (premultiplied,
   // the view's size), kept while it is shown, to find the rows a paint
-  // changed (mitcad#2997, PictureRows.hpp).
-  QImage m_canvas;
-  QImage m_previous;
+  // changed (mitcad#2997, PictureRows.hpp; the one painted before kept
+  // across a new canvas, mitcad#4322).
+  PictureCanvases m_canvases;
   // The whole picture goes up at the next paint.
   bool m_wholeNext = false;
   // Why the texture took no changed rows on their own ("" while it does):

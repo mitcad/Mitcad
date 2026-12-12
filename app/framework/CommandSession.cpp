@@ -47,6 +47,7 @@
 #include "Numbers.hpp"
 #include "ParameterField.hpp"
 #include "PreviewBodies.hpp"
+#include "PanelDefaults.hpp"
 #include "RememberedValues.hpp"
 #include "NoticeLevel.hpp"
 #include "NoticePlaces.hpp"
@@ -489,6 +490,33 @@ void CommandSession::setDefaults(const InputDef& input, const QString& key) {
         initial = input.sameLengthDefault ? sameLengthText(initial, m_host.lengthUnit())
                                           : defaultLengthText(initial, m_host.lengthUnit());
       }
+      // Make Default (D16): a new feature starts at the made default, when
+      // it evaluates in this design, in place of the built-in one.
+      const bool madeDefaults = input.makeDefault && key == input.id && !isEditing() && m_analysis.isEmpty() &&
+                                panelDefaultsUsed();
+      if (madeDefaults && input.type == InputDef::Type::Value) {
+        const QString made = madeDefault(m_def.id, input.id);
+        bool evaluates = false;
+        if (!made.isEmpty()) {
+          try {
+            const QJsonObject answer =
+                m_host.queryObject({{QStringLiteral("query"), QStringLiteral("evaluate")},
+                                    {QStringLiteral("expression"), made},
+                                    {QStringLiteral("kind"), kindKey(input.valueKind)}});
+            evaluates = std::isfinite(
+                answer.value(QStringLiteral("value")).toDouble(std::numeric_limits<double>::quiet_NaN()));
+          } catch (const std::exception&) {
+            evaluates = false;
+          }
+        }
+        if (evaluates) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: made default %3").arg(m_def.name, input.id, made);
+          initial = made;
+        } else if (!made.isEmpty()) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: made default %3 does not evaluate here, %4 instead")
+                                    .arg(m_def.name, input.id, made, initial);
+        }
+      }
       // Preferences › General › Default distance (mitcad#3245): a new
       // feature's independent distance starts at it, ahead of a remembered
       // value; Off, or below what the field takes, keeps the field's start.
@@ -564,6 +592,19 @@ void CommandSession::setDefaults(const InputDef& input, const QString& key) {
   case InputDef::Type::Choice:
     if (!m_state.hasChoice(key)) {
       QString initial = input.defaultChoice;
+      if (input.makeDefault && key == input.id && m_seedingChoices && !isEditing() && m_analysis.isEmpty() &&
+          panelDefaultsUsed()) {
+        // Make Default (D16): the made option, when the choice offers it.
+        const QString made = madeDefault(m_def.id, input.id);
+        bool offered = false;
+        for (const QPair<QString, QString>& option : input.choicesIn(m_state)) {
+          offered = offered || option.first == made;
+        }
+        if (offered) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: made default %3").arg(m_def.name, input.id, made);
+          initial = made;
+        }
+      }
       if (input.remembered && m_seedingChoices && !isEditing() && m_analysis.isEmpty() && panelValuesRemembered()) {
         // A new feature's panel starts with the option chosen on the last
         // OK (mitcad#1868: Flange's Measured and Position), when the choice
@@ -592,6 +633,15 @@ void CommandSession::setDefaults(const InputDef& input, const QString& key) {
       // A default read now (mitcad#3836: a preference's).
       bool initial =
           input.type == InputDef::Type::Check && input.defaultCheckedNow ? input.defaultCheckedNow() : input.defaultChecked;
+      if (input.type == InputDef::Type::Check && input.makeDefault && key == input.id && m_seedingChoices &&
+          !isEditing() && m_analysis.isEmpty() && panelDefaultsUsed()) {
+        // Make Default (D16): "on" or "off" as made.
+        const QString made = madeDefault(m_def.id, input.id);
+        if (made == rememberedCheckText(true) || made == rememberedCheckText(false)) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: made default %3").arg(m_def.name, input.id, made);
+          initial = made == rememberedCheckText(true);
+        }
+      }
       if (input.type == InputDef::Type::Check && input.remembered && m_seedingChoices && !isEditing() &&
           m_analysis.isEmpty() && panelValuesRemembered()) {
         // A new feature's panel starts with the check as it was on the
@@ -1274,9 +1324,18 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
         return;
       }
     }
-    ++m_generation;
+    const double value = m_state.value(key);
     m_state.setText(key, expression);
     evaluate(key);
+    if (m_state.expression(key) == expression && m_state.value(key) == value) {
+      // Leaving "50" writes "50 mm" to the field. Its preview already
+      // uses that expression. Keep the target list enabled so the click
+      // that moved focus to a row can select it for the Space key.
+      if (m_presenter) { m_presenter->refresh(m_state); }
+      updateCursorBox();
+      return;
+    }
+    ++m_generation;
     inputsChanged();
   };
   actions.choiceChanged = [this](const QString& key, const QString& value) {
@@ -1990,6 +2049,9 @@ void CommandSession::activate(const QString& key) {
   // Revolve's, Sweep's and Loft's Profiles: a region before a sketch curve
   // across it (mitcad#3447).
   viewer.setCurvesBehindProfiles(input != nullptr && input->curvesBehindProfiles);
+  // Extrude's and Emboss's Profiles: a letter or counter before the text's
+  // outline around it (mitcad#4339).
+  viewer.setTextOutlinesBehindLetters(input != nullptr && input->textOutlinesBehindLetters);
   // An input that takes sketch profiles: the regions on offer drawn over
   // the bodies and picked before the faces in front of them, also where
   // their plane lies inside a body (mitcad#1222).
@@ -2173,13 +2235,47 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
   if (input == nullptr || m_done) {
     return;
   }
+  // A Ctrl + click (Cmd on macOS) on an item that an input of one item
+  // also holds several of (InputDef::ctrlAddsKinds, mitcad#4419: Measure's
+  // Selection 1, several edges): that input takes the click, whichever
+  // input takes the picks now, and adds the item or takes it out. Not a
+  // window, not Ctrl + Shift; not while it holds items of another kind.
+  bool ctrlAdds = false;
+  if (!window && !items.isEmpty() && modifiers.testFlag(Qt::ControlModifier) &&
+      !modifiers.testFlag(Qt::ShiftModifier)) {
+    const SelectionItem& clicked = items.first();
+    for (const Slot& slot : slotsOf(true)) {
+      const InputDef* target = slot.def;
+      if (!slot.list.isEmpty() || target->type != InputDef::Type::Selection ||
+          !target->ctrlAddsKinds.testFlag(clicked.kind) || !acceptsNow(target, clicked)) {
+        continue;
+      }
+      const Selection& held = m_state.items(slot.key);
+      if (!std::all_of(held.cbegin(), held.cend(),
+                       [&clicked](const SelectionItem& item) { return item.kind == clicked.kind; })) {
+        continue;
+      }
+      if (slot.key != m_active) {
+        activate(slot.key);
+        input = activeInput();
+        if (input == nullptr) {
+          return;
+        }
+      }
+      ctrlAdds = true;
+      qDebug().noquote() << QStringLiteral("%1 %2: Ctrl+click adds or takes out %3")
+                                .arg(m_def.name, input->label, clicked.logDescription());
+      break;
+    }
+  }
   const QString key = m_active;
   // The click takes what the provisional marker showed (mitcad#3467): the
   // pick's own marker stands there now, the next move asks again.
   m_hoverMarker.reset();
   m_hoverMarkerItem = SelectionItem();
-  // One item in an edit where a new feature takes several (mitcad#2670).
-  const int max = input->maxWhen(isEditing());
+  // One item in an edit where a new feature takes several (mitcad#2670);
+  // any number by a Ctrl + click that adds (mitcad#4419).
+  const int max = ctrlAdds ? 0 : input->maxWhen(isEditing());
   Selection accepted;
   Selection raw; // as picked, with where the click hit
   for (const SelectionItem& item : items) {
@@ -3077,6 +3173,15 @@ void CommandSession::updateManipulators() {
       Manipulator point;
       point.kind = Manipulator::Kind::Marker;
       point.origin = marker.point;
+      if (marker.direction) {
+        // An arrow the way it points (mitcad#4350: a joint origin's Z
+        // axis), its caption beside it.
+        point.direction = *marker.direction;
+        point.pointing = true;
+        if (marker.captioned) {
+          point.text = marker.caption.isEmpty() ? marker.label : marker.caption;
+        }
+      }
       ManipulatorOverlay::Handle handle{QStringLiteral("pick_marker"), marker.label, point, 0.0};
       // The input's swatch colour, as the panel shows it beside the input.
       const QColor swatch = m_presenter ? m_presenter->colorOf(marker.input) : commandInputColor(0);
@@ -3357,6 +3462,7 @@ bool CommandSession::typeAtHandle(const QString& key, const QString& text) {
   if (active != nullptr && active != window && QApplication::activePopupWidget() == nullptr &&
       GlassCard::keyboardHost(active) == GlassCard::keyboardHost(window)) {
     window->activateWindow();
+    TestInputTime::activated(window);
     box->setFocus();
   }
   // The key replaces the text, selected whole as it was in the field; as
@@ -7752,6 +7858,7 @@ void CommandSession::finish(bool committed) {
   viewer.setPlanesByDepth(false);
   viewer.setSketchesBehind(false);
   viewer.setCurvesBehindProfiles(false);
+  viewer.setTextOutlinesBehindLetters(false);
   viewer.setOpeningEdges(false);
   viewer.setProfilesFirst(false);
   viewer.setPointPickCue(QString()); // mitcad#3544

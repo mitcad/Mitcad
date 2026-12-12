@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Choose Parts of a design with presets stays usable while the rows are read
+# (mitcad#4336, GitHub mitcad/Mitcad#1501), the input script of
+# tools/ui-link-part-rows-test.sh, on an empty design
+# (link-parts-holder.json) saved beside the design it chooses parts of
+# (link-part-rows-source.json: Post:1, which the preset Tall makes taller,
+# Bracket:1 to Bracket:3, 500 mm3 each, and Board:1; the presets Short, the
+# default, and Tall). The runner puts the absolute path of that design in
+# place of @SOURCE@ in a copy of this script.
+#   1. Insert Component of the design, Linked > Choose parts...: the rows'
+#      read off the UI thread is held (hold-model-query) while three parts
+#      are ticked one after another: each tick is taken at once, the model
+#      busy meanwhile. Let go, the presets for the ticks as they are come:
+#      Short and Tall, as Tall changes the post.
+#   2. The post unticked: only Short changes nothing ticked; OK links
+#      Bracket:1 and Bracket:2 alone: the Bracket's one body (500 mm3)
+#      drawn in both places. No hang line in the log.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-model-bodies 0 0
+
+# --- 1. Three parts ticked while the rows' read is held.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @SOURCE@
+key return
+wait-log '^Insert Component asked: link-part-rows-source[.]mitcad$' 60
+wait-log '^Insert Component rows: Short, Tall \(Short first\)$' 10
+focus-dialog '^Insert Component$' 20
+button '^Choose parts$'
+hold-model-query true
+button '^OK$'
+wait-log '^Insert Component: linked, chosen parts$' 20
+wait-log '^Choose Parts opened: link-part-rows-source[.]mitcad, 5 rows$' 60
+wait-log '^Choose Parts: reading the rows of link-part-rows-source[.]mitcad$' 20
+focus-dialog '^Choose Parts$' 20
+expect-model-busy true
+key-now space
+wait-log '^Choose Parts: ticked Post:1$' 10
+wait-log '^Choose Parts rows: waiting for the read running$' 10
+key-now down
+key-now space
+wait-log '^Choose Parts: ticked Bracket:1$' 10
+key-now down
+key-now space
+wait-log '^Choose Parts: ticked Bracket:2$' 10
+expect-model-busy true
+hold-model-query false
+wait-log '^Choose Parts rows: Short, Tall \(Short chosen\)$' 60
+
+# --- 2. The post unticked: Short alone; OK links the two brackets.
+mark
+key-now up
+key-now up
+key-now space
+wait-log '^Choose Parts: unticked Post:1$' 10
+wait-log '^Choose Parts rows: Short \(Short chosen\)$' 60
+wait-idle 60
+button '^OK$'
+wait-log '^Choose Parts: O2, O3$' 20
+wait-log '^Linked parts of link-part-rows-source: Bracket:1, Bracket:2$' 60
+wait-idle
+# Bracket:1 and Bracket:2 are copies of one component: the model holds its
+# one body (the bodies query lists each body once), drawn in both places.
+expect-model-bodies 1 500
+expect-ever '^View body objects: 2 for 2 bodies' 30
+expect-ever '^Body F2[.]b0 in O1/O2 at ' 30
+expect-ever '^Body F2[.]b0 in O1/O3 at ' 30
+expect-never 'UI not responding|Recompute failed|OCCT view event failed|TestDriver: FAIL'

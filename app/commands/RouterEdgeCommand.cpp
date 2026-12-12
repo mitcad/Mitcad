@@ -127,6 +127,9 @@ void fillFromBit(CommandState& state, const CommandContext& context) {
       state.setText(QLatin1String(key), lengthText(bit.value(QLatin1String(key)).toDouble(), context));
     }
   }
+  state.setText(QStringLiteral("tip_diameter"), bit.contains(QStringLiteral("tip_diameter"))
+                                                   ? lengthText(bit.value(QStringLiteral("tip_diameter")).toDouble(), context)
+                                                   : QString());
   state.setText(QStringLiteral("bearing"), lengthText(bit.value(QStringLiteral("bearing")).toDouble(0.0), context));
   if (bit.contains(QStringLiteral("angle"))) {
     state.setText(profile == QStringLiteral("dovetail") ? QStringLiteral("dovetail_angle")
@@ -216,6 +219,10 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
       valueInput(QStringLiteral("length"), QObject::tr("Cutting Length"), ValueKind::Length, QStringLiteral("25 mm"))
           .withStepMinimum(0.0, true)
           .withVisible(profileIn({QStringLiteral("straight"), QStringLiteral("dovetail")})),
+      valueInput(QStringLiteral("tip_diameter"), QObject::tr("Tip Diameter"), ValueKind::Length, QString())
+          .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
+          .withStepMinimum(0.0)
+          .withVisible(profileIn(kByRadius + QStringList{QStringLiteral("chamfer")})),
       valueInput(QStringLiteral("bearing"), QObject::tr("Bearing Diameter"), ValueKind::Length,
                  QStringLiteral("12.7 mm"))
           .withStepMinimum(0.0)
@@ -302,6 +309,10 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
     } else if (profile == QStringLiteral("chamfer")) {
       result.def.insert(QStringLiteral("angle"), state.expression(QStringLiteral("chamfer_angle")));
     }
+    if ((kByRadius.contains(profile) || profile == QStringLiteral("chamfer")) &&
+        !state.text(QStringLiteral("tip_diameter")).trimmed().isEmpty()) {
+      result.def.insert(QStringLiteral("tip_diameter"), state.expression(QStringLiteral("tip_diameter")));
+    }
     if (profile == QStringLiteral("bead")) {
       result.def.insert(QStringLiteral("quirk"), state.expression(QStringLiteral("quirk")));
     }
@@ -337,7 +348,7 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
     const QString profile = feature.value(kProfile).toString();
     state.setChoice(kProfile, profile);
     // Without a value the inputs' own start, as the model's defaults are.
-    for (const char* key : {"radius", "diameter", "quirk", "length", "bearing", "depth"}) {
+    for (const char* key : {"radius", "diameter", "quirk", "length", "bearing", "tip_diameter", "depth"}) {
       const QString id = QLatin1String(key);
       if (feature.contains(id)) {
         loadValue(state, id, feature.value(id), feature, context);

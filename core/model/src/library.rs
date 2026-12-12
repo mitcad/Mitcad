@@ -405,6 +405,36 @@ pub trait LinkResolver: Send + Sync {
     fn installed_libraries(&self) -> Result<Vec<InstalledLibrary>, String> {
         Ok(Vec::new())
     }
+
+    /// The Build parts of `role` in the component libraries on this
+    /// computer, each library at its newest version and read without
+    /// fetching anything, that are made for the slot `system` (all of that
+    /// role when it is None), best first, each with its configuration
+    /// rows (mitcad#4374: Mount Component's slot nut, chosen as the pickers
+    /// choose: `library_build_candidates`). Resolvers that cannot list
+    /// theirs have none.
+    fn build_parts(
+        &self,
+        role: &str,
+        system: Option<&crate::build::System>,
+    ) -> Result<Vec<LibraryBuildPart>, String> {
+        let _ = (role, system);
+        Ok(Vec::new())
+    }
+}
+
+/// A Build part of an installed library ([`LinkResolver::build_parts`],
+/// mitcad#4374): where to read it (its library, url and version), its id
+/// and name, its `build` block and its configuration rows' names.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LibraryBuildPart {
+    pub library: String,
+    pub url: String,
+    pub rev: String,
+    pub component: String,
+    pub name: String,
+    pub build: Option<serde_json::Value>,
+    pub rows: Vec<String>,
 }
 
 /// A component library on this computer at its newest version

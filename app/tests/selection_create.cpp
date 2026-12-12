@@ -3,7 +3,8 @@
 // buttons (at most four, Extrude first, Loft only with two or more
 // profiles, none for an empty or mixed selection), whether a command can
 // use the whole selection (its first selection input), and the row's
-// buttons, changed in place.
+// buttons, changed in place. The Component row (mitcad#4355): placed
+// components give its commands, a mix of components and faces none.
 #include "UnitTests.hpp"
 #include "framework/SelectionCreate.hpp"
 
@@ -350,6 +351,87 @@ int selectionCreateTests() {
   docked.setSectionTitle(new QLabel(QStringLiteral("CREATE")));
   CHECK(docked.title().isEmpty() && docked.isFlat());
   CHECK(docked.findChild<QLabel*>() != nullptr);
+
+  // The Component row (mitcad#4355): placed components, one or several,
+  // give its commands and no Create row; the root, or a mix of components
+  // and faces, gives neither.
+  const SelectionItem base{SelectKind::Component, QStringLiteral("C1"), QString(), QString(), QStringLiteral("O1")};
+  const SelectionItem lid{SelectKind::Component, QStringLiteral("C2"), QString(), QString(), QStringLiteral("O2")};
+  const SelectionItem nested{SelectKind::Component, QStringLiteral("C3"), QString(), QString(),
+                             QStringLiteral("O2/O5")};
+  const SelectionItem root{SelectKind::Component, QStringLiteral("C0"), QString(), QString(), QString()};
+  CHECK(selectionCreateKind({base}) == SelectionCreateKind::Components);
+  CHECK(selectionCreateKind({base, lid, nested}) == SelectionCreateKind::Components);
+  CHECK(selectionCreateKind({base, top}) == SelectionCreateKind::None);
+  CHECK(selectionCreateKind({base, body}) == SelectionCreateKind::None);
+  CHECK(selectionCreateKind({root}) == SelectionCreateKind::None);
+  CHECK(selectionCreateKind({base, root}) == SelectionCreateKind::None);
+  CHECK(selectionCreateCandidates({base, lid}).isEmpty());
+  CHECK(selectionCreateCommands({base, lid}, every).isEmpty());
+  const QString copyId = QLatin1String(kComponentCopy);
+  const QString moveId = QLatin1String(kComponentMoveCopy);
+  const QString materialId = QLatin1String(kComponentMaterial);
+  const QString groundId = QLatin1String(kComponentGround);
+  const QString ungroundId = QLatin1String(kComponentUnground);
+  const QString selectableId = QLatin1String(kComponentSelectable);
+  CHECK(moveId == QStringLiteral("solid.move")); // the registered Move/Copy
+  const QStringList componentRow = {copyId, moveId, materialId, groundId, selectableId};
+  CHECK(selectionComponentCommands({base, lid}, false) == componentRow);
+  CHECK(selectionComponentCommands({base}, false) == componentRow);
+  CHECK(componentRow.size() == kSelectionComponentButtons);
+  // Every one grounded: Unground in Ground's place; a mix shows Ground.
+  CHECK(selectionComponentCommands({base, lid}, true) ==
+        QStringList({copyId, moveId, materialId, ungroundId, selectableId}));
+  CHECK(selectionComponentCommands({base, top}, false).isEmpty());
+  CHECK(selectionComponentCommands({base, top}, true).isEmpty());
+  CHECK(selectionComponentCommands({top}, false).isEmpty());
+  CHECK(selectionComponentCommands({body, other}, false).isEmpty());
+  CHECK(selectionComponentCommands({root}, false).isEmpty());
+  CHECK(selectionComponentCommands({}, false).isEmpty());
+  // The Create row's lists are as they were: a body's still Extrude first.
+  CHECK(selectionCreateCandidates({body}).first() == extrude);
+
+  // The row: its own title, name and five buttons; Selectable a check
+  // that shows the state the window gives it, not the click's.
+  SelectionCreatePanel componentPanel(QStringLiteral("Component"), QStringLiteral("selectionComponent"),
+                                      kSelectionComponentButtons);
+  CHECK(componentPanel.objectName() == QStringLiteral("selectionComponentPanel"));
+  CHECK(componentPanel.title() == QStringLiteral("Component"));
+  CHECK(componentPanel.buttonCount() == kSelectionComponentButtons);
+  CHECK(componentPanel.findChildren<QToolButton*>().size() == kSelectionComponentButtons);
+  CHECK(componentPanel.button(4) != nullptr && componentPanel.button(5) == nullptr);
+  CHECK(componentPanel.button(0)->objectName() == QStringLiteral("selectionComponent0"));
+  CHECK(panel.buttonCount() == kSelectionCreateButtons); // the Create row's four
+  const Entry copyEntry{copyId, QStringLiteral("Copy"), QStringLiteral("copy"), QString()};
+  const Entry moveEntry{moveId, QStringLiteral("Move/Copy"), QStringLiteral("move"), QString()};
+  const Entry materialEntry{materialId, QStringLiteral("Material"), QStringLiteral("material"), QString()};
+  const Entry groundEntry{groundId, QStringLiteral("Ground"), QStringLiteral("ground"), QString()};
+  Entry selectableEntry{selectableId, QStringLiteral("Selectable"), QStringLiteral("select"), QString()};
+  selectableEntry.checked = 1;
+  CHECK(componentPanel.setEntries({copyEntry, moveEntry, materialEntry, groundEntry, selectableEntry}));
+  CHECK(!componentPanel.isHidden());
+  for (int index = 0; index < kSelectionComponentButtons; ++index) {
+    CHECK(!componentPanel.button(index)->isHidden());
+  }
+  CHECK(!componentPanel.button(0)->isCheckable());
+  CHECK(componentPanel.button(4)->isCheckable() && componentPanel.button(4)->isChecked());
+  CHECK(componentPanel.button(1)->text() == QStringLiteral("Move/Copy"));
+  QStringList chosen;
+  QObject::connect(&componentPanel, &SelectionCreatePanel::commandRequested, &componentPanel,
+                   [&chosen](const QString& id) { chosen << id; });
+  for (int index = 0; index < kSelectionComponentButtons; ++index) {
+    componentPanel.button(index)->click();
+  }
+  CHECK(chosen == componentRow);
+  CHECK(componentPanel.button(4)->isChecked()); // the window's state, until it gives another
+  Entry unchecked = selectableEntry;
+  unchecked.checked = 0;
+  CHECK(componentPanel.setEntries({copyEntry, moveEntry, materialEntry, groundEntry, unchecked}));
+  CHECK(!componentPanel.button(4)->isChecked());
+  CHECK(componentPanel.setEntries({copyEntry}));
+  CHECK(!componentPanel.button(4)->isCheckable() && componentPanel.button(4)->isHidden());
+  CHECK(componentPanel.setEntries({}));
+  CHECK(componentPanel.isHidden());
 
   return failures;
 }

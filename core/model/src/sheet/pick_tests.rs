@@ -639,6 +639,97 @@ fn a_boundary_point_is_saved_only_when_given() {
     assert_eq!(serde_json::from_value::<BoundaryRef>(text).unwrap(), placed);
 }
 
+/// [`beside_partial_flange`] with the partial flange's bend reliefs as
+/// Tears (mitcad#4415, the slots of mitcad#4052): at each end of the flange
+/// a slot [`crate::features::sheet::TEAR_CLEARANCE`] wide reaches that much
+/// behind the flange's port line, beside the bend's end, so each stretch
+/// of the bottom ends the clearance short of the flange.
+fn beside_tear_slots(from: f64, to: f64) -> SheetState {
+    let c = crate::features::sheet::TEAR_CLEARANCE;
+    let bottom = CurvePieceRef {
+        curve: beside_curve(1),
+        piece: 0,
+    };
+    let cut = |slot| CurvePieceRef {
+        curve: SheetCurveId::Generated {
+            feature: uid("F5"),
+            slot,
+        },
+        piece: 0,
+    };
+    let side = |slot| CurvePieceRef {
+        curve: beside_curve(slot),
+        piece: 0,
+    };
+    let (port, back) = (3.0, 3.0 + c);
+    let edges = vec![
+        trimmed(bottom.clone(), [0.0, 0.0], [from - c, 0.0]),
+        trimmed(cut(20), [from - c, 0.0], [from - c, back]),
+        trimmed(cut(23), [from - c, back], [from, back]),
+        trimmed(cut(22), [from, back], [from, port]),
+        trimmed(cut(13), [from, port], [to, port]),
+        trimmed(cut(30), [to, port], [to, back]),
+        trimmed(cut(33), [to, back], [to + c, back]),
+        trimmed(cut(32), [to + c, back], [to + c, 0.0]),
+        trimmed(bottom, [to + c, 0.0], [100.0, 0.0]),
+        trimmed(side(2), [100.0, 0.0], [100.0, 50.0]),
+        trimmed(side(3), [100.0, 50.0], [0.0, 50.0]),
+        trimmed(side(4), [0.0, 50.0], [0.0, 0.0]),
+    ];
+    let mut state = panel_beside_bend();
+    state.joins.clear();
+    state.charts[0].regions = vec![MaterialRegion {
+        loops: vec![MaterialLoop { edges }],
+    }];
+    state
+}
+
+/// A pick on either stretch beside a flange whose bend reliefs are Tears
+/// (mitcad#4415) names that stretch, and the reference resolves to it,
+/// not to the slot's sides the clearance apart beside it; a stretch picked
+/// while the reliefs were Round keeps resolving after the switch to Tear;
+/// the piece number alone is still refused in words.
+#[test]
+fn a_pick_beside_tear_reliefs_names_its_stretch() {
+    let c = crate::features::sheet::TEAR_CLEARANCE;
+    let state = beside_tear_slots(35.0, 75.0);
+    for (at, ends) in [
+        ([10.0, 0.0, 0.5], ([0.0, 0.0], [35.0 - c, 0.0])),
+        ([90.0, 0.0, 0.5], ([75.0 + c, 0.0], [100.0, 0.0])),
+    ] {
+        let answer = reference(&state, 1.0, Some(BOTTOM_WALL), None, Some(at)).unwrap();
+        assert_eq!(answer["pieces"], json!(2), "{answer}");
+        assert_eq!(answer["straight"], json!(true), "{answer}");
+        let picked = named(&answer);
+        assert_eq!(picked.piece, Some(0), "{answer}");
+        assert!(picked.at.is_some(), "{answer}");
+        assert_eq!(resolved(&state, &picked), Ok(ends), "{answer}");
+        // An edit that loads it without a point picked keeps it.
+        let kept =
+            reference_kept(&state, 1.0, Some(BOTTOM_WALL), None, None, Some(&picked)).unwrap();
+        assert_eq!(named(&kept), picked, "{kept}");
+    }
+    // Picked beside the Round reliefs (the stretches 1 mm shorter), then
+    // the reliefs made Tears.
+    for (at, ends) in [
+        ([10.0, 0.0, 0.5], ([0.0, 0.0], [35.0 - c, 0.0])),
+        ([90.0, 0.0, 0.5], ([75.0 + c, 0.0], [100.0, 0.0])),
+    ] {
+        let round = beside_partial_flange(0.0, 34.0, 76.0);
+        let stored = named(&reference(&round, 1.0, Some(BOTTOM_WALL), None, Some(at)).unwrap());
+        assert_eq!(resolved(&state, &stored), Ok(ends));
+    }
+    let bare = BoundaryRef {
+        panel: beside_panel(),
+        curve: beside_curve(1),
+        piece: Some(0),
+        range: None,
+        at: None,
+    };
+    let error = resolved(&state, &bare).unwrap_err();
+    assert!(error.contains("several separate pieces"), "{error}");
+}
+
 /// A panel of F3 beside [`panel_beside_bend`]'s, `slot`, its chart the
 /// square `x0..x0 + 10` by `0..10` on `frame`; its sides `10 slot + 1`
 /// (bottom) to `10 slot + 4` (left) run counter-clockwise.

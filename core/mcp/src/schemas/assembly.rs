@@ -67,10 +67,11 @@ const POLICY_SETTINGS: &str = "sketches, features, components, attach_to_others,
 
 /// A placement (`TransformInput`): rows of a rotation and a translation, or
 /// a translation with an optional rotation about an axis through the
-/// origin (applied first).
-fn transform(description: &str) -> Value {
+/// origin (applied first). Its `angle` is a number in radians or a text
+/// with an angle unit (mitcad#4403). Also `pose_occurrence`'s `by`.
+pub(super) fn transform(description: &str) -> Value {
     json!({
-        "description": format!("{description}: 3 or 4 rows of 4 numbers (a rotation and a translation in mm), or {{\"translation\": [x, y, z] (mm, default 0), \"rotation\": {{\"axis\": [x, y, z], \"angle\": radians, right-handed}}}} (the rotation about an axis through the origin, applied first)"),
+        "description": format!("{description}: 3 or 4 rows of 4 numbers (a rotation and a translation in mm), or {{\"translation\": [x, y, z] (mm, default 0), \"rotation\": {{\"axis\": [x, y, z], \"angle\": a number in radians or a text with an angle unit (\"90 deg\"), right-handed}}}} (the rotation about an axis through the origin, applied first)"),
         "oneOf": [
             {"type": "array", "minItems": 3, "maxItems": 4,
              "items": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}}},
@@ -80,7 +81,8 @@ fn transform(description: &str) -> Value {
                  "rotation": {"type": "object",
                               "properties": {
                                   "axis": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
-                                  "angle": {"type": "number"}
+                                  "angle": {"type": ["number", "string"],
+                                            "description": "Radians, or a text with an angle unit (\"90 deg\", \"1.5 rad\"), read once"}
                               },
                               "required": ["axis", "angle"],
                               "additionalProperties": false}

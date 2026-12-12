@@ -112,7 +112,10 @@ QStringList pickWords(const Selection& items, const std::function<QString(const 
       words << text(item);
       continue;
     }
-    const QString key = QStringLiteral("%1|%2").arg(static_cast<unsigned>(item.kind)).arg(item.owner);
+    // A whole text (mitcad#4339) is named apart from its sketch's regions.
+    const QString key = QStringLiteral("%1|%2%3")
+                            .arg(static_cast<unsigned>(item.kind))
+                            .arg(item.owner, isWholeTextProfile(item) ? QStringLiteral("|text") : QString());
     auto found = byOwner.constFind(key);
     if (found == byOwner.cend()) {
       found = byOwner.insert(key, text(item));

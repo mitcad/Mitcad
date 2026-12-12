@@ -303,6 +303,30 @@ pub trait Sheets<K: ImportKernel> {
     /// `sheet_refold` of the last `sheet_unfold` of its body, every bend
     /// that Unfold still holds open.
     fn sheet_refold_item(&mut self, sheet: &Map<String, Value>) -> Result<Vec<Candidate>, String>;
+
+    /// The `.f3d` wall ends' signed offsets of one edge (mitcad#4378,
+    /// `edge_offsets` of the flange item) as the flange's `offsets` or
+    /// `width` fields: from the edge's own ends `offsets` where both
+    /// narrow the wall, else a `middle` width of half the edge's `length`
+    /// (mm) and each offset; between two picked objects with no offset a
+    /// `between` width. `along`: the file's edge runs along the boundary's
+    /// axial direction.
+    fn sheet_offset_width(
+        &self,
+        offsets: &Map<String, Value>,
+        along: Option<bool>,
+        length: Option<f64>,
+    ) -> Result<Map<String, Value>, String>;
+
+    /// A to-object flange's target (mitcad#4378, `to` of the flange item)
+    /// as the length's `to`: a construction or origin plane, a planar face
+    /// or a point. Refused with an offset from it.
+    fn sheet_flange_target(&self, to: &Value) -> Result<Value, String>;
+
+    /// An object picked for a flange's width or length (a plane, a planar
+    /// face or a point) as a geometry reference; none where it is not in
+    /// the replay.
+    fn sheet_pick(&self, r: &Value) -> Option<Value>;
 }
 
 impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
@@ -691,21 +715,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         if let Some(note) = self.sheet_lost_before(sheet) {
             return Err(note);
         }
-        let position = match sheet.get("position").and_then(Value::as_str) {
-            Some(p @ ("inside" | "outside")) => p,
-            // The bend tangent to the side face: its outer surface touches
-            // the side plane through the edge (mitcad#242) *(verified: the
-            // hems and the 90-degree flanges of both designs give their
-            // states)*.
-            Some("tangent") => "side_tangent",
-            Some(other) => {
-                return Err(format!(
-                    "bend position {other}: Mitcad's flange has no such position (inside, \
-                     outside, bend line, side tangent)"
-                ));
-            }
-            None => return Err("no bend position".to_owned()),
-        };
+        let position = flange_position(sheet.get("position").and_then(Value::as_str))?;
         // Height datum 3: from the plane tangent to the bend's outer
         // surface, normal to the wall (mitcad#242) *(verified as above)*.
         let mode = match sheet.get("length_mode").and_then(Value::as_str) {
@@ -716,7 +726,9 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             Some("straight") => "tangent",
             other => return Err(format!("length datum {other:?} is not known")),
         };
-        let widths: Vec<(String, Value)> = sheet
+        // The width owners with the edge each is for (mitcad#4378: one per
+        // edge where a flange on several edges has one per edge).
+        let widths: Vec<(String, Value, Option<u64>)> = sheet
             .get("widths")
             .and_then(Value::as_array)
             .into_iter()
@@ -725,8 +737,17 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 Some((
                     w.get("role")?.as_str()?.to_owned(),
                     w.get("parameter")?.clone(),
+                    w.get("edge").and_then(Value::as_u64),
                 ))
             })
+            .collect();
+        // The `.f3d` wall ends' signed offsets per edge (mitcad#4378).
+        let edge_offsets: Vec<Map<String, Value>> = sheet
+            .get("edge_offsets")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|o| o.as_object().cloned())
             .collect();
         // Each edge in the replay (an edge may come twice in the inputs):
         // its body, name, boundary and the side its face is on.
@@ -734,6 +755,9 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         // Each found edge's ends in the file (cm), for the corners its
         // walls make (mitcad#3807).
         let mut ends: Vec<Option<([f64; 3], [f64; 3])>> = Vec::new();
+        // Each found edge's length in the replay (mm), for the offsets of
+        // its wall's ends (mitcad#4378).
+        let mut lengths: Vec<Option<f64>> = Vec::new();
         for edge in edges {
             let fp = mitcad_dump::Fingerprint::from_map(edge.clone());
             let Some(mid) = fp.mid_point else {
@@ -743,10 +767,16 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             // straight edge as several (a base face over collinear sketch
             // lines: a wall per line, mitcad#2117), those edges end to end,
             // the flange then along their whole run from the first.
+            // Only among the bodies of the item's own component: a flange
+            // bends its own component's sheet, and another component's
+            // body may have an edge at the same place (mitcad#4267: the
+            // walls of three components of an enclosure).
             use mitcad_import_replay::internal::refs;
-            let (body, name, run) = match refs::resolve_edge(self.doc, &fp) {
+            let component = self.component;
+            let own = |b: mitcad_model::BodyUid| self.doc.body_component(b) == Some(component);
+            let (body, name, run) = match refs::resolve_edge_where(self.doc, &fp, &own) {
                 Some((body, name)) => (body.to_string(), name.to_string(), false),
-                None => match refs::resolve_edge_chain(self.doc, &fp, &|_| true) {
+                None => match refs::resolve_edge_chain(self.doc, &fp, &own) {
                     Some((body, names)) if names.len() > 1 => {
                         (body.to_string(), names[0].to_string(), true)
                     }
@@ -800,6 +830,15 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 }
                 _ => None,
             };
+            lengths.push(
+                match (
+                    vector(&answer["axial"]["start"]),
+                    vector(&answer["axial"]["end"]),
+                ) {
+                    (Some(a), Some(b)) => Some(norm(sub(b, a))),
+                    _ => None,
+                },
+            );
             found.push((body, name, boundary, on_back, along, run));
             ends.push(match (fp.start_point, fp.end_point) {
                 (Some(Some(s)), Some(Some(e))) => Some((s, e)),
@@ -845,14 +884,27 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                     .ok_or_else(|| "a width was not decoded".to_owned()),
             }
         };
-        let role = |name: &str| widths.iter().find(|(r, _)| r == name).map(|(_, p)| p);
-        let mut roles: Vec<&str> = widths.iter().map(|(r, _)| r.as_str()).collect();
+        // A role's owner for the edge `k`: the one for that edge, or the
+        // role's only one, every edge's (mitcad#4378).
+        let role = |name: &str, k: usize| {
+            let of_role: Vec<&(String, Value, Option<u64>)> =
+                widths.iter().filter(|(r, _, _)| r == name).collect();
+            match of_role.as_slice() {
+                [one] => Some(&one.1),
+                many => many
+                    .iter()
+                    .find(|(_, _, e)| *e == Some(k as u64))
+                    .map(|(_, p, _)| p),
+            }
+        };
+        let mut roles: Vec<&str> = widths.iter().map(|(r, _, _)| r.as_str()).collect();
         roles.sort_unstable();
+        roles.dedup();
         // One flange per edge, in the file's order; flipped, a flange turns
         // to the other side.
         let flip = sheet.get("flip") == Some(&json!(true));
         let mut defs = Vec::new();
-        for (body, _, boundary, on_back, along, run) in &found {
+        for (k, (body, _, boundary, on_back, along, run)) in found.iter().enumerate() {
             let back = *on_back != flip;
             let mut def = json!({
                 "type": "sheet_flange",
@@ -890,15 +942,18 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             // its end (`EdgeWidth_1`, `EdgeWidth_2`) *(verified: the partial
             // flanges of both designs, one wider than its edge, give their
             // states)*.
+            let owner = |name: &str| {
+                role(name, k).ok_or_else(|| "an edge of it has no width of its own".to_owned())
+            };
             match roles.as_slice() {
                 [] => {}
                 ["EdgeWidth"] => {
-                    let w = width_value(role("EdgeWidth").expect("listed"))?;
+                    let w = width_value(owner("EdgeWidth")?)?;
                     def["width"] = json!({"type": "middle", "before": w, "after": w});
                 }
                 ["EdgeWidth_1", "EdgeWidth_2"] => {
-                    let first = width_value(role("EdgeWidth_1").expect("listed"))?;
-                    let second = width_value(role("EdgeWidth_2").expect("listed"))?;
+                    let first = width_value(owner("EdgeWidth_1")?)?;
+                    let second = width_value(owner("EdgeWidth_2")?)?;
                     let Some(along) = along else {
                         return Err("its edge's direction was not found".to_owned());
                     };
@@ -915,6 +970,25 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                     ));
                 }
             }
+            // The wall ends' signed offsets (mitcad#4378).
+            if let Some(o) = edge_offsets
+                .iter()
+                .find(|o| o.get("edge").and_then(Value::as_u64) == Some(k as u64))
+            {
+                if def.get("width").is_some() {
+                    return Err("a flange with both widths and offsets: not seen".to_owned());
+                }
+                let length = lengths[k];
+                let width = self.sheet_offset_width(o, *along, length)?;
+                if let Some(m) = def.as_object_mut() {
+                    m.remove("relieve_ends");
+                    m.extend(width);
+                }
+            }
+            // A flange up to an object (mitcad#4378): its wall ends there.
+            if let Some(to) = sheet.get("to") {
+                def["length"]["to"] = self.sheet_flange_target(to)?;
+            }
             defs.push(def);
         }
         // A flange on several edges with the miter option whose edges meet
@@ -928,29 +1002,44 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         // the thickness); the rule's trim to bend is the flange's own
         // `trim_to_bend` corner shape ([`flange_corner_shape`],
         // mitcad#3820). Its ends take no bend relief there (MitCad's
-        // flange on several edges has none). Edges that do not meet, a
-        // flange without the miter option, a hem or partial widths stay
-        // one flange per edge as above.
+        // flange on several edges has none). The round and tear corners
+        // (mitcad#4385) are Trim to Bend with the round Corner Relief and
+        // Diagonal ([`flange_corner_shape`]). Without the miter option
+        // (mitcad#4385) such edges with the rule's trim to bend are one
+        // flange whose corners are Trim Walls to Bend
+        // ([`unmitred_corner_shape`]). Edges that do not meet, a flange
+        // without the miter option and another corner shape, a hem,
+        // partial widths or wall-end offsets (mitcad#4378) stay one flange
+        // per edge as above.
         let mitred = sheet.get("miter") == Some(&json!(true));
+        let unmitred = sheet.get("miter") == Some(&json!(false));
+        let shape = sheet.get("corner_shape").and_then(Value::as_str);
+        let own_shape = if mitred {
+            shape.and_then(flange_corner_shape)
+        } else {
+            shape.and_then(unmitred_corner_shape)
+        };
+        let one_flange = mitred || (unmitred && own_shape.is_some());
         let same_side = found.iter().all(|f| f.3 == found[0].3 && !f.5);
         let corners = mitred_corners(&ends);
-        if let Some(corners) = corners
-            .filter(|_| mitred && same_side && roles.is_empty() && !sheet.contains_key("form"))
-        {
+        if let Some(corners) = corners.filter(|_| {
+            one_flange
+                && same_side
+                && roles.is_empty()
+                && edge_offsets.is_empty()
+                && !sheet.contains_key("form")
+        }) {
             let body = found[0].0.clone();
             let mut first = defs.remove(0);
             if let Some(m) = first.as_object_mut() {
                 m.remove("relieve_ends");
             }
             first["boundaries"] = json!(found[1..].iter().map(|f| f.2.clone()).collect::<Vec<_>>());
-            let shape = sheet.get("corner_shape").and_then(Value::as_str);
-            // The rule's trim to bend corner is the flange's own corner
-            // shape (mitcad#3820).
-            if let Some(own) = shape.and_then(flange_corner_shape) {
+            if let Some(own) = own_shape {
                 first["corner_shape"] = json!(own);
             }
             let mut c = Candidate::new(first);
-            if shape.and_then(corner_relief_kind).is_some() {
+            if mitred && shape.and_then(corner_relief_kind).is_some() {
                 for (a, b) in &corners {
                     c.defs.push(json!({
                         "type": "sheet_corner_relief",
@@ -960,10 +1049,17 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 }
             }
             c.input_provenance = InputProvenance::Read;
-            c.note = Some(format!(
-                "one flange on all its edges, mitred where they meet; corner relief: {}",
-                shape.map_or("not read".to_owned(), |s| s.replace('_', " "))
-            ));
+            let relief = shape.map_or("not read".to_owned(), |s| s.replace('_', " "));
+            c.note = Some(if mitred {
+                format!(
+                    "one flange on all its edges, mitred where they meet; corner relief: {relief}"
+                )
+            } else {
+                format!(
+                    "one flange on all its edges, each wall ending at the other's bend where they \
+                     meet; corner relief: {relief}"
+                )
+            });
             return Ok(vec![c]);
         }
         let mut c = Candidate::new(defs.remove(0));
@@ -2196,24 +2292,79 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 })
             })
         };
-        let (flange, note) = hem_as_flange(sheet, &model)?;
-        let edges: Vec<Map<String, Value>> = match flange.get("edge_list") {
-            Some(Value::Array(list)) => {
-                list.iter().filter_map(|e| e.as_object().cloned()).collect()
-            }
-            _ => flange
-                .get("edge")
-                .and_then(Value::as_object)
-                .cloned()
-                .into_iter()
+        // The forms its parameters leave open (the `.f3d` hem whose stored
+        // form is not its parameters', mitcad#4378): a candidate of each,
+        // the file's result telling them apart; the decoder's note on why.
+        let forms: Vec<String> = match sheet.get("forms").and_then(Value::as_array) {
+            Some(list) => list
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
                 .collect(),
+            None => vec![],
         };
-        if edges.is_empty() {
-            return Err("its edge was not decoded".to_owned());
+        let form_note = sheet.get("form_note").and_then(Value::as_str);
+        let variants: Vec<Map<String, Value>> = if forms.is_empty() {
+            vec![sheet.clone()]
+        } else {
+            forms
+                .iter()
+                .map(|f| {
+                    let mut s = sheet.clone();
+                    s.insert("form".to_owned(), json!(f));
+                    s
+                })
+                .collect()
+        };
+        // (Each form as a flange first: `model` reads the replay's
+        // parameters, which the flanges' translation then extends.)
+        let mut first_error = None;
+        let flanges: Vec<(Map<String, Value>, String)> = variants
+            .iter()
+            .filter_map(|variant| match hem_as_flange(variant, &model) {
+                Ok(x) => Some(x),
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                    None
+                }
+            })
+            .collect();
+        let mut candidates = Vec::new();
+        for (flange, note) in flanges {
+            let edges: Vec<Map<String, Value>> = match flange.get("edge_list") {
+                Some(Value::Array(list)) => {
+                    list.iter().filter_map(|e| e.as_object().cloned()).collect()
+                }
+                _ => flange
+                    .get("edge")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .into_iter()
+                    .collect(),
+            };
+            if edges.is_empty() {
+                return Err("its edge was not decoded".to_owned());
+            }
+            match self.sheet_edge_flange(&flange, &edges, 1) {
+                Ok(made) => {
+                    for mut c in made {
+                        c.note = Some(match form_note {
+                            Some(why) => format!("{note}; {why}"),
+                            None => note.clone(),
+                        });
+                        if form_note.is_some() {
+                            c.input_provenance = InputProvenance::Inferred;
+                        }
+                        candidates.push(c);
+                    }
+                }
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                }
+            }
         }
-        let mut candidates = self.sheet_edge_flange(&flange, &edges, 1)?;
-        for c in &mut candidates {
-            c.note = Some(note.clone());
+        if candidates.is_empty() {
+            return Err(first_error.unwrap_or_else(|| "a hem of no form".to_owned()));
         }
         Ok(candidates)
     }
@@ -2396,6 +2547,170 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             "closes every bend its Unfold ({unfold}) opened, as the file's Refold paired with it"
         ));
         Ok(vec![c])
+    }
+
+    fn sheet_offset_width(
+        &self,
+        offsets: &Map<String, Value>,
+        along: Option<bool>,
+        length: Option<f64>,
+    ) -> Result<Map<String, Value>, String> {
+        // Each offset in the model's terms (its parameter, else mm) and
+        // its signed value (mm); none for no owner (no offset).
+        let side = |key: &str| -> Result<Option<(Value, f64)>, String> {
+            let Some(p) = offsets.get(key).filter(|p| !p.is_null()) else {
+                return Ok(None);
+            };
+            let mm = p
+                .get("value")
+                .and_then(Value::as_f64)
+                .map(|v| v * 10.0)
+                .ok_or("an offset of its wall's end was not decoded")?;
+            Ok(Some((self.value(&reference(p)).unwrap_or(json!(mm)), mm)))
+        };
+        let first = side("first")?;
+        let second = side("second")?;
+        let picked = |key: &str| offsets.get(key).filter(|b| !b.is_null());
+        let picks = match (picked("first_boundary"), picked("second_boundary")) {
+            (None, None) => None,
+            (Some(a), Some(b)) => {
+                let pick = |r: &Value| {
+                    self.sheet_pick(r)
+                        .ok_or("an object its wall's end is on is not in the replay")
+                };
+                Some((pick(a)?, pick(b)?))
+            }
+            _ => {
+                return Err(
+                    "one end of its wall is offset from a picked face, point or plane \
+                            and the other from its edge's end: not translated"
+                        .to_owned(),
+                );
+            }
+        };
+        offset_width(first, second, picks, along, length)
+    }
+
+    fn sheet_flange_target(&self, to: &Value) -> Result<Value, String> {
+        let offset = to["offset"]["value"].as_f64().unwrap_or(0.0);
+        if offset.abs() > 1e-6 {
+            return Err(
+                "its wall runs to an object with an offset: MitCad's flange runs to the \
+                 object itself"
+                    .to_owned(),
+            );
+        }
+        self.sheet_pick(&to["target"])
+            .ok_or_else(|| "the object its wall runs to is not in the replay".to_owned())
+    }
+
+    fn sheet_pick(&self, r: &Value) -> Option<Value> {
+        let r = reference(r)?;
+        match &r {
+            Reference::ConstructionPlane(_) | Reference::Face(_) => self.plane_ref(&r),
+            Reference::Vertex(_) | Reference::ConstructionPoint(_) | Reference::SketchEntity(_) => {
+                self.point_options(Some(&r)).into_iter().next()
+            }
+            _ => None,
+        }
+    }
+}
+
+/// An offset of a wall's end: in the model's terms (its parameter's name,
+/// else mm) and its signed value (mm).
+type WallOffset = (Value, f64);
+
+/// The flange fields of one edge's signed wall-end offsets (the `.f3d`
+/// `EdgeOffset_1`/`EdgeOffset_2`, mitcad#4378; [`Sheets::sheet_offset_width`]):
+/// `first` from the file's edge's start, `second` from its end (as
+/// `EdgeWidth_1` and `EdgeWidth_2` are, mitcad#242), none for no offset.
+/// From the edge's own ends (`picks` none): `offsets` from the boundary's
+/// axial start and end where both narrow the wall (a negative offset
+/// narrows it), else a `middle` width of half the edge's `length` (mm)
+/// and each offset, the wall passing that end. Between two picked objects
+/// (`picks`: their geometry references) a `between` width, refused with
+/// an offset from them: the flange runs between the picks themselves.
+/// `along`: the file's edge runs along the boundary's axial direction.
+fn offset_width(
+    first: Option<WallOffset>,
+    second: Option<WallOffset>,
+    picks: Option<(Value, Value)>,
+    along: Option<bool>,
+    length: Option<f64>,
+) -> Result<Map<String, Value>, String> {
+    let mut out = Map::new();
+    if let Some((from, to)) = picks {
+        if [&first, &second]
+            .iter()
+            .any(|s| s.as_ref().is_some_and(|(_, mm)| mm.abs() > 1e-6))
+        {
+            return Err(
+                "its wall's ends are offset from picked faces, points or planes: MitCad's \
+                 flange runs between picked objects only without an offset"
+                    .to_owned(),
+            );
+        }
+        out.insert(
+            "width".to_owned(),
+            json!({"type": "between", "from": from, "to": to}),
+        );
+        return Ok(out);
+    }
+    let along = along.ok_or("its edge's direction was not found")?;
+    let (start, end) = if along {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    let narrows = |s: &Option<WallOffset>| s.as_ref().is_none_or(|(_, mm)| *mm <= 0.0);
+    if narrows(&start) && narrows(&end) {
+        let inward = |s: Option<WallOffset>| match s {
+            None => json!(0.0),
+            Some((Value::String(name), _)) => json!(format!("-({name})")),
+            Some((v, _)) => json!(-v.as_f64().unwrap_or(0.0)),
+        };
+        out.insert(
+            "offsets".to_owned(),
+            json!({"start": inward(start), "end": inward(end)}),
+        );
+        return Ok(out);
+    }
+    // A wall past an end of its edge: measured from the edge's midpoint.
+    let half = length.ok_or("its edge's length was not found")? / 2.0;
+    let from_middle = |s: Option<WallOffset>| match s {
+        None => json!(half),
+        Some((Value::String(name), _)) => json!(format!("{} mm + ({name})", fmt_mm(half))),
+        Some((v, _)) => json!(half + v.as_f64().unwrap_or(0.0)),
+    };
+    out.insert(
+        "width".to_owned(),
+        json!({"type": "middle", "before": from_middle(start), "after": from_middle(end)}),
+    );
+    Ok(out)
+}
+
+/// The `sheet_flange` position of an `.f3d` flange's bend position
+/// (mitcad#242, mitcad#4378).
+fn flange_position(position: Option<&str>) -> Result<&'static str, String> {
+    match position {
+        Some("inside") => Ok("inside"),
+        Some("outside") => Ok("outside"),
+        // The bend tangent to the side face: its outer surface touches
+        // the side plane through the edge (mitcad#242) *(verified: the
+        // hems and the 90-degree flanges of both designs give their
+        // states)*.
+        Some("tangent") => Ok("side_tangent"),
+        // Adjacent: the bend starts at the edge, outside the panel, which
+        // keeps all its material: the flange's `edge` position
+        // (mitcad#4378) *(verified: the adjacent variant's stored body
+        // reaches r + t past the edge and holds the panel's whole strip,
+        // 1.25 cm³ more than the tangent variant's)*.
+        Some("adjacent") => Ok("edge"),
+        Some(other) => Err(format!(
+            "bend position {other}: MitCad's flange has no such position (inside, outside, \
+             bend line, edge, side tangent)"
+        )),
+        None => Err("no bend position".to_owned()),
     }
 }
 
@@ -2619,32 +2934,62 @@ fn mitred_corners(ends: &[Option<([f64; 3], [f64; 3])>]) -> Option<Vec<(usize, u
 }
 
 /// The Corner Relief type of an `.f3d` rule's corner relief shape
-/// (`corner_shape` of an edge flange, mitcad#3807): its square is a square
-/// of the rule's size centred where the two bends' centre lines cross in
-/// the flat pattern, as `sheet_corner_relief`'s `rectangular` is
-/// *(verified: the square corner's stored body)*. Its round one cuts the
-/// face as such a disc but each bend straight across where the disc meets
-/// the face's tangent line *(seen: the round corner's stored body, its
-/// bends ending square 1.30 mm short of the other's tangent line)*, which
-/// MitCad's round relief (a developed disc through the bends) is not; tear
-/// and trim to bend have none.
+/// (`corner_shape` of an edge flange, mitcad#3807) at the corners of a
+/// mitred flange: its square is a square of the rule's size centred where
+/// the two bends' centre lines cross in the flat pattern, as
+/// `sheet_corner_relief`'s `rectangular` is *(verified: the square corner's
+/// stored body)*. Its round one is a disc of the rule's size about the same
+/// point, developed through the face, both bends and both walls, as
+/// `sheet_corner_relief`'s `round` is, at a corner the flange opens
+/// ([`flange_corner_shape`], mitcad#4385) *(verified: the round corner's
+/// stored body, each bend's end on the disc from 1.30 mm short of the other
+/// bend's tangent line on the face to 2.17 mm short of it at the bend's
+/// centre line)*. Tear and trim to bend have none.
 fn corner_relief_kind(shape: &str) -> Option<&'static str> {
     match shape {
         "square" => Some("rectangular"),
+        "round" => Some("round"),
         _ => None,
     }
 }
 
 /// The `sheet_flange` `corner_shape` of an `.f3d` rule's corner relief
-/// shape at the corners of a mitred flange (mitcad#3820): its trim to bend
-/// opens each corner, each bend running on to the other's tangent line
-/// with the zone where they would cross left open and nothing else cut,
-/// which is the flange's `trim_to_bend` *(verified: the trim to bend
-/// corner's stored body)*. The other shapes keep the default miter (the
-/// square one adds a Corner Relief, [`corner_relief_kind`]).
+/// shape at the corners of a mitred flange:
+///
+/// - trim to bend (mitcad#3820) opens each corner, each bend running on to
+///   the other's tangent line with the zone where they would cross left
+///   open and nothing else cut, which is the flange's `trim_to_bend`
+///   *(verified: the trim to bend corner's stored body)*;
+/// - round (mitcad#4385) opens the corner so too and cuts the rule's disc
+///   about the bends' centre lines' crossing, which reaches past each
+///   bend's mitred end: `trim_to_bend` and the Corner Relief
+///   ([`corner_relief_kind`]) *(verified: the round corner's stored body)*;
+/// - tear (mitcad#4385) mitres the walls a thickness apart and ends each
+///   bend on the straight line, in the flat pattern, from the inner corner
+///   of the two bends' tangent lines on the face to its wall's end, which
+///   is the flange's `diagonal` with the default Corner Gap of the
+///   thickness *(verified: the tear corner's stored body)*.
+///
+/// The square one keeps the default miter (its Corner Relief reaches past
+/// the mitred bends' ends).
 fn flange_corner_shape(shape: &str) -> Option<&'static str> {
     match shape {
-        "trim_to_bend" => Some("trim_to_bend"),
+        "trim_to_bend" | "round" => Some("trim_to_bend"),
+        "tear" => Some("diagonal"),
+        _ => None,
+    }
+}
+
+/// The `sheet_flange` `corner_shape` of an `.f3d` rule's corner relief
+/// shape at the corners of a flange without the miter option (mitcad#4385):
+/// with trim to bend neither wall is mitred, each wall and its bend ending
+/// square at the other bend's tangent line on the face, the corner left
+/// open, which is the flange's `trim_walls_to_bend` *(verified: the
+/// unmitred corner's stored body)*. None for the other shapes, whose
+/// unmitred corners are not seen: one flange per edge.
+fn unmitred_corner_shape(shape: &str) -> Option<&'static str> {
+    match shape {
+        "trim_to_bend" => Some("trim_walls_to_bend"),
         _ => None,
     }
 }
@@ -2718,19 +3063,82 @@ mod tests {
         assert_eq!(mitred_corners(&[e(p0, p1), None]), None);
         assert_eq!(mitred_corners(&[e(p0, p1)]), None);
         assert_eq!(corner_relief_kind("square"), Some("rectangular"));
-        assert_eq!(corner_relief_kind("round"), None);
+        assert_eq!(corner_relief_kind("round"), Some("round"));
         assert_eq!(corner_relief_kind("tear"), None);
         assert_eq!(corner_relief_kind("trim_to_bend"), None);
     }
 
-    /// The rule's trim to bend corner is the mitred flange's own
-    /// `trim_to_bend` corner shape (mitcad#3820); the other shapes leave
-    /// the flange's default miter.
+    /// The `.f3d` bend positions as the flange's (mitcad#4378: Adjacent is
+    /// the flange's `edge`).
+    #[test]
+    fn an_adjacent_bend_is_the_flange_s_edge_position() {
+        assert_eq!(flange_position(Some("adjacent")), Ok("edge"));
+        assert_eq!(flange_position(Some("tangent")), Ok("side_tangent"));
+        assert_eq!(flange_position(Some("inside")), Ok("inside"));
+        assert_eq!(flange_position(Some("outside")), Ok("outside"));
+        assert!(flange_position(Some("other")).is_err());
+        assert!(flange_position(None).is_err());
+    }
+
+    /// An `.f3d` edge's signed wall-end offsets (mitcad#4378): narrowing
+    /// ones are the flange's offsets from the boundary's ends (turned
+    /// round where the file's edge runs against the boundary's axis), an
+    /// extending one makes a width from the edge's midpoint, and offsets
+    /// from two picked objects are a width between them only when zero.
+    #[test]
+    fn wall_end_offsets_narrow_extend_or_run_between_picks() {
+        let p = |name: &str, mm: f64| Some((json!(name), mm));
+        let n = |mm: f64| Some((json!(mm), mm));
+        let w = offset_width(p("d5", -3.0), p("d6", 0.0), None, Some(true), Some(100.0));
+        assert_eq!(
+            w.map(Value::Object),
+            Ok(json!({"offsets": {"start": "-(d5)", "end": "-(d6)"}}))
+        );
+        let w = offset_width(n(-3.0), None, None, Some(false), Some(100.0));
+        assert_eq!(
+            w.map(Value::Object),
+            Ok(json!({"offsets": {"start": 0.0, "end": 3.0}}))
+        );
+        let w = offset_width(p("d5", 5.0), n(-2.0), None, Some(true), Some(100.0));
+        assert_eq!(
+            w.map(Value::Object),
+            Ok(json!({"width": {"type": "middle", "before": "50 mm + (d5)", "after": 48.0}}))
+        );
+        assert!(offset_width(p("d5", 5.0), None, None, Some(true), None).is_err());
+        assert!(offset_width(p("d5", -1.0), None, None, None, Some(10.0)).is_err());
+        let face = json!({"body": "F2.b0", "face": "F2:end"});
+        let picks = Some((json!("xy"), face.clone()));
+        let w = offset_width(p("d5", 0.0), p("d6", 0.0), picks.clone(), None, None);
+        assert_eq!(
+            w.map(Value::Object),
+            Ok(json!({"width": {"type": "between", "from": "xy", "to": face}}))
+        );
+        assert!(offset_width(p("d5", 2.0), None, picks, None, None).is_err());
+    }
+
+    /// The rule's trim to bend and round corners are the mitred flange's
+    /// own `trim_to_bend` corner shape (mitcad#3820, mitcad#4385; the round
+    /// one with its Corner Relief), the tear one its `diagonal`
+    /// (mitcad#4385); the square one leaves the flange's default miter.
     #[test]
     fn a_trim_to_bend_corner_is_the_flange_s_corner_shape() {
         assert_eq!(flange_corner_shape("trim_to_bend"), Some("trim_to_bend"));
+        assert_eq!(flange_corner_shape("round"), Some("trim_to_bend"));
+        assert_eq!(flange_corner_shape("tear"), Some("diagonal"));
+        assert_eq!(flange_corner_shape("square"), None);
+    }
+
+    /// Without the miter option (mitcad#4385) the rule's trim to bend
+    /// corner is the flange's `trim_walls_to_bend`; the other shapes have
+    /// none (one flange per edge).
+    #[test]
+    fn an_unmitred_trim_to_bend_corner_trims_the_walls_too() {
+        assert_eq!(
+            unmitred_corner_shape("trim_to_bend"),
+            Some("trim_walls_to_bend")
+        );
         for shape in ["round", "square", "tear"] {
-            assert_eq!(flange_corner_shape(shape), None);
+            assert_eq!(unmitred_corner_shape(shape), None);
         }
     }
 

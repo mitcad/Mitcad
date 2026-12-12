@@ -68,6 +68,9 @@ protected:
 private:
   void updateDocument(MainWindow* document);
   void updateActiveDocument();
+  // The frame's title and modified mark as the active design's, set only
+  // where they differ (mitcad#4322).
+  void followDocumentTitle(MainWindow* document);
   void updateChrome();
   // The tab bar into `host`'s Floating title row, or back into the frame's
   // own row above the designs (null).
@@ -95,5 +98,19 @@ private:
   QStringList m_loggedTabPlaces; // and every tab's place (mitcad#3411)
   QString m_loggedTabColors; // the tabs' colors last logged (mitcad#3634)
   void logTabColors();
+
+public:
+  // A frame for a new document window (mitcad#4344): where the run keeps
+  // its document windows (keptDocumentWindows, native Wayland with NVIDIA's
+  // EGL, framework/DisplayPlatform.hpp) a kept hidden one of `manager`'s,
+  // at the size a new frame starts with; else a new one.
+  static DocumentFrame* make(WindowManager& manager);
+  // The frames kept hidden now, for the log.
+  static int keptCount();
+  // The end of an emptied frame (its last design closed or moved out, a
+  // tab dragged out of it) and of every frame once the window manager went:
+  // deleted later, or where the run keeps its document windows, hidden and
+  // kept for make() with its native window (mitcad#4344).
+  void retire();
 };
 } // namespace mitcad

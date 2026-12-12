@@ -1,0 +1,1025 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset): a removed face met only tangentially
+that the offsets of faces past its edges cross only between the offsets of
+the faces beside them, or not at all along their edges' whole length
+(mitcad#4372, follow-up of mitcad#4166 and of patch 4166).
+
+The notch of patch 4166 (across a rounded top edge, its back wall within
+the rounding's reach, shelled inside with the top removed, Sharp) on a
+cylinder whose top edge is rounded: the flat top is a disc, and the back
+wall's offset crosses it only between the points where it leaves the
+disc, inside the offsets of the notch's sides, which pass outside the top.
+No vertex was made on the back wall's section with the top, the sides'
+sections with the top and its strip were left whole, and the thick solid
+came out done and invalid (two shells). Further out the offsets of the back
+wall and of the rounding meet past the top only along the middle of their
+edge, and the top was taken out of the caps (patch 2462's strips alone,
+invalid). And on patch 4166's block forty times as large the vertices made
+where the notch sides' offsets cross the strip lay at the very end of their
+images, where the 2D intersections on the rounding's offset did not find
+them within their tolerance in the surface's parameters: not done.
+
+New: the offsets meeting past the cap at one station along the edge are
+enough (OffsetsMeetPastCap). An image of an edge past the cap with
+vertices outside it keeps its pieces outside the cap, ended where they
+cross the strip, as the edge's images (CutImagesPastTangentCaps); every
+vertex made where an image crosses the strip lies on the strip itself
+(CrossingOfCapEdges). The offsets of the faces past the edges cross the
+strips too. A section with no vertex made on it ends where it meets the
+cap's edges round its stretch on the cap when it is the cap's section with
+the offset of a face past the edges (EndsOnCapEdges), and leaves the faces
+otherwise; a section's ends lying on the cap's edges count as its
+crossings with them (SectionCrossings). The vertices made on a strip are
+put on its sections with the tangent faces' offsets after the 2D
+intersections, oriented as those orient them (PutMadeOnStripSections).
+The cylinder (radius 20, rounded 4, the back wall at 17.6 and 17.9), the
+same a fifteenth as large, the block forty times as large and extrusions
+of a closed spline: one valid solid of the expected volume. Tests:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4372.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 4b691649..50f0a23b 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -74,6 +74,7 @@
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Geom_SphericalSurface.hxx>
++#include <Geom_SurfaceOfLinearExtrusion.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <GeomAPI_ExtremaCurveCurve.hxx>
+@@ -536,14 +537,85 @@ static bool PastCapEdges(const gp_Pnt&      theP,
+   return aFC.State() == TopAbs_IN;
+ }
+ 
++//! (mitcad#4372) The parameter on theC where it crosses the strip of the
++//! planar cap theCap (theO, theN its plane): the surface swept from the
++//! cap's edges along its normal, between theIn (a point whose foot lies
++//! outside the cap or on its bounds) and theOut (one whose foot lies past
++//! its edges). Found by halving the range, then taken onto the swept
++//! surface itself where it crosses it within the range: the classification
++//! of the foot settles it only within the classifier's tolerance, and a
++//! vertex made there must lie on the strip's sections for the faces to
++//! close, also on bodies hundreds of millimetres across.
++static double CrossingOfCapEdges(const occ::handle<Geom_Curve>& theC,
++                                 const double                   theIn,
++                                 const double                   theOut,
++                                 const TopoDS_Face&             theCap,
++                                 const gp_Pnt&                  theO,
++                                 const gp_Dir&                  theN)
++{
++  double aA = theIn, aB = theOut;
++  for (int k = 0; k < 60; ++k)
++  {
++    const double aM = 0.5 * (aA + aB);
++    if (PastCapEdges(theC->Value(aM), theCap, theO, theN))
++    {
++      aB = aM;
++    }
++    else
++    {
++      aA = aM;
++    }
++  }
++  const double aT    = 0.5 * (aA + aB);
++  const double aTMin = std::min(theIn, theOut);
++  const double aTMax = std::max(theIn, theOut);
++  const double aTolT = 1.e-3 * (aTMax - aTMin) + Precision::PConfusion();
++  bool         bOn   = false;
++  double       aTOn  = aT;
++  for (TopExp_Explorer aExp(theCap, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    double             aF, aL;
++    occ::handle<Geom_Curve> aEC = BRep_Tool::Curve(aE, aF, aL);
++    if (aEC.IsNull() || BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    const occ::handle<Geom_Surface> aStrip =
++      new Geom_SurfaceOfLinearExtrusion(new Geom_TrimmedCurve(aEC, aF, aL), gp_Vec(theN));
++    GeomAPI_IntCS aInt(theC, aStrip);
++    if (!aInt.IsDone())
++    {
++      continue;
++    }
++    for (int i = 1; i <= aInt.NbPoints(); ++i)
++    {
++      double aU = 0., aV = 0., aW = 0.;
++      aInt.Parameters(i, aU, aV, aW);
++      if (aW < aTMin - aTolT || aW > aTMax + aTolT || aU < aF - Precision::PConfusion()
++          || aU > aL + Precision::PConfusion())
++      {
++        continue;
++      }
++      if (!bOn || std::abs(aW - aT) < std::abs(aTOn - aT))
++      {
++        aTOn = aW;
++        bOn  = true;
++      }
++    }
++  }
++  return aTOn;
++}
++
+ //! Whether the offsets (by theOffset) of theF and theR, sharing the edge
+ //! theE, meet past the edges of the planar cap theCap that theR is tangent
+ //! to (mitcad#4166): at each of five stations along theE, the offsets of
+ //! the planes tangent to them there meet nearest to the point P of the edge
+ //! at P + d (nR + nF) / (1 + nR . nF); where that point lies past the cap's
+-//! edges at every station, theR's offset vanishes between the cap's edge
+-//! and theE (a notch across a rounded edge of a removed top, whose back wall
+-//! lies within the rounding's reach).
++//! edges at one station at least, theR's offset vanishes between the cap's
++//! edge and theE there (a notch across a rounded edge of a removed top,
++//! whose back wall lies within the rounding's reach; where the top is
++//! round, along the middle of the edge only, mitcad#4372).
+ static bool OffsetsMeetPastCap(const TopoDS_Face& theF,
+                                const TopoDS_Edge& theE,
+                                const TopoDS_Face& theR,
+@@ -560,6 +632,7 @@ static bool OffsetsMeetPastCap(const TopoDS_Face& theF,
+   }
+   const TopoDS_Face aCapF       = TopoDS::Face(theCap.Oriented(TopAbs_FORWARD));
+   const int         aNbStations = 5;
++  int               aNbPast     = 0;
+   for (int i = 0; i < aNbStations; ++i)
+   {
+     const double aT = aF + (aL - aF) * (i + 0.5) / aNbStations;
+@@ -574,12 +647,16 @@ static bool OffsetsMeetPastCap(const TopoDS_Face& theF,
+       return false;
+     }
+     const gp_Pnt aMeet = aC->Value(aT).Translated((aNF + aNR) * (theOffset / (1. + aCos)));
+-    if (!PastCapEdges(aMeet, aCapF, theO, theN))
++    if (PastCapEdges(aMeet, aCapF, theO, theN))
+     {
+-      return false;
++      ++aNbPast;
+     }
+   }
+-  return true;
++  // (past the cap at some stations is enough: where the cap is round, the
++  // offsets of a notch's back wall and of the rounding meet past it only
++  // along the middle of the edge, and the images of the edge are cut out
++  // where they lie past it, CutImagesPastTangentCaps, mitcad#4372)
++  return aNbPast > 0;
+ }
+ 
+ //! For a planar cap met only tangentially (FindCapsMetTangentially), the
+@@ -798,7 +875,12 @@ static bool MakeCapStrips(const TopoDS_Face&
+ //! faces' sections, and the edges have no image. Nor are the offsets of
+ //! those edges on the faces' offsets (thePastOffsets, each with its cap,
+ //! where the offsets do not meet): the vertices on them are past the cap's
+-//! edges too.
++//! edges too. (mitcad#4372) An image of an edge in thePast with vertices
++//! outside the cap (the image running on beyond the edge's ends) keeps its
++//! pieces outside the cap, ended where they cross the strip at vertices
++//! made there (theMade), and the edge gets them as its images
++//! (thePartlyKept). Each vertex made lies on the strip itself
++//! (CrossingOfCapEdges).
+ static void CutImagesPastTangentCaps(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theCapOf,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   thePast,
+@@ -806,7 +888,8 @@ static void CutImagesPastTangentCaps(
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&       theBuild,
+   const occ::handle<BRepAlgo_AsDes>&                                              theAsDes,
+   const occ::handle<BRepAlgo_AsDes>&                                              theAsDes2d,
+-  NCollection_List<TopoDS_Shape>&                                                 theMade)
++  NCollection_List<TopoDS_Shape>&                                                 theMade,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                         thePartlyKept)
+ {
+   BRep_Builder aBB;
+   // the vertices past the caps' edges, each with its cap
+@@ -871,6 +954,9 @@ static void CutImagesPastTangentCaps(
+       aImages.Append(aExp.Current());
+       aCrossingImages.Add(aExp.Current());
+     }
++    // (the pieces of the images of an edge past the cap lying outside it,
++    // mitcad#4372)
++    NCollection_List<TopoDS_Shape> aKeptPieces;
+     for (NCollection_List<TopoDS_Shape>::Iterator aItI(aImages); aItI.More(); aItI.Next())
+     {
+       const TopoDS_Edge&             aS = TopoDS::Edge(aItI.Value());
+@@ -883,6 +969,7 @@ static void CutImagesPastTangentCaps(
+       // The vertices by their parameters on the image (those past the cap's
+       // edges removed below, when every image is done: they may be shared).
+       NCollection_List<double>             aTKept, aTPast;
++      NCollection_List<TopoDS_Shape>       aVKept;
+       const NCollection_List<TopoDS_Shape> aLV = theAsDes2d->Descendant(aS);
+       for (NCollection_List<TopoDS_Shape>::Iterator aItV(aLV); aItV.More(); aItV.Next())
+       {
+@@ -905,12 +992,151 @@ static void CutImagesPastTangentCaps(
+         else
+         {
+           aTKept.Append(aT);
++          aVKept.Append(aV);
++        }
++      }
++      if (bPast && aTKept.Extent() >= 2)
++      {
++        // (mitcad#4372) An image of an edge past the cap whose vertices lie
++        // outside it: the offsets meet past the cap's edges along the edge
++        // itself, but the image runs on beyond its ends (the faces' offsets
++        // grown at the sharp corners round it) and leaves the cap's reach
++        // there (a notch across the rounded edge of a round top: the back
++        // wall's offset crosses the round top only between the notch sides'
++        // offsets, and meets the rounding's offset outside the top beside
++        // them). Between two vertices kept the image is cut out where it
++        // lies past the cap's edges: the pieces left end where they cross
++        // the strip, at vertices made there, and stay the edge's images.
++        NCollection_Sequence<double>       aSK;
++        NCollection_Sequence<TopoDS_Shape> aSV;
++        {
++          NCollection_List<TopoDS_Shape>::Iterator aItKV(aVKept);
++          for (NCollection_List<double>::Iterator aItK(aTKept); aItK.More(); aItK.Next(), aItKV.Next())
++          {
++            int k = aSK.Length() + 1;
++            while (k > 1 && aSK(k - 1) > aItK.Value())
++            {
++              --k;
++            }
++            aSK.InsertBefore(k, aItK.Value());
++            aSV.InsertBefore(k, aItKV.Value());
++          }
++        }
++        // the stretches past the cap's edges, each by the crossings into and
++        // out of it
++        NCollection_Sequence<double> aCut;
++        const int                    aNbS = 64;
++        for (int i = 1; i < aSK.Length(); ++i)
++        {
++          const double aTA = aSK(i), aTB = aSK(i + 1);
++          int          kFirst = 0, kLast = 0;
++          for (int k = 1; k < aNbS; ++k)
++          {
++            if (PastCapEdges(aC->Value(aTA + (aTB - aTA) * k / aNbS), aCapF, aO, aN))
++            {
++              if (kFirst == 0)
++              {
++                kFirst = k;
++              }
++              kLast = k;
++            }
++          }
++          if (kFirst == 0)
++          {
++            continue;
++          }
++          aCut.Append(CrossingOfCapEdges(aC,
++                                         aTA + (aTB - aTA) * (kFirst - 1) / aNbS,
++                                         aTA + (aTB - aTA) * kFirst / aNbS,
++                                         aCapF,
++                                         aO,
++                                         aN));
++          aCut.Append(CrossingOfCapEdges(aC,
++                                         aTA + (aTB - aTA) * (kLast + 1) / aNbS,
++                                         aTA + (aTB - aTA) * kLast / aNbS,
++                                         aCapF,
++                                         aO,
++                                         aN));
++        }
++        if (aCut.IsEmpty())
++        {
++          continue;
++        }
++        // The pieces: from the first vertex kept to the first crossing, from
++        // each crossing out of the cap to the next one into it, and from the
++        // last crossing to the last vertex kept.
++        const double                   aTolV = std::max(BRep_Tool::Tolerance(aS), Precision::Confusion());
++        NCollection_List<TopoDS_Shape> aPieces;
++        for (int iP = 0; iP <= aCut.Length() / 2; ++iP)
++        {
++          const double aT1 = iP == 0 ? aSK.First() : aCut(2 * iP);
++          const double aT2 = iP == aCut.Length() / 2 ? aSK.Last() : aCut(2 * iP + 1);
++          TopoDS_Edge  aPiece = TopoDS::Edge(aS.EmptyCopied().Oriented(TopAbs_FORWARD));
++          for (int k = 1; k <= aSK.Length(); ++k)
++          {
++            if (aSK(k) >= aT1 - Precision::PConfusion() && aSK(k) <= aT2 + Precision::PConfusion())
++            {
++              const TopoDS_Vertex& aV = TopoDS::Vertex(aSV(k));
++              aBB.UpdateVertex(aV, aSK(k), aPiece, BRep_Tool::Tolerance(aV));
++              theAsDes2d->Add(aPiece, aV);
++            }
++          }
++          for (int iE = 0; iE < 2; ++iE)
++          {
++            if ((iE == 0 && iP == 0) || (iE == 1 && iP == aCut.Length() / 2))
++            {
++              continue;
++            }
++            const double  aT = iE == 0 ? aT1 : aT2;
++            TopoDS_Vertex aV;
++            aBB.MakeVertex(aV, aC->Value(aT), aTolV);
++            aBB.UpdateVertex(aV, aT, aPiece, aTolV);
++            theAsDes2d->Add(aPiece, aV);
++            theMade.Append(aV);
++          }
++          aPieces.Append(aPiece);
++          aCrossingImages.Add(aPiece);
++          aKeptPieces.Append(aPiece);
++        }
++        // in the image's place on its faces
++        if (theAsDes->HasAscendant(aS))
++        {
++          const NCollection_List<TopoDS_Shape> aLF = theAsDes->Ascendant(aS);
++          for (NCollection_List<TopoDS_Shape>::Iterator aItF(aLF); aItF.More(); aItF.Next())
++          {
++            NCollection_List<TopoDS_Shape>&          aLE = theAsDes->ChangeDescendant(aItF.Value());
++            NCollection_List<TopoDS_Shape>::Iterator aItE(aLE);
++            bool                                     bIn  = false;
++            TopAbs_Orientation                       anOr = TopAbs_FORWARD;
++            while (aItE.More())
++            {
++              if (aItE.Value().IsSame(aS))
++              {
++                bIn  = true;
++                anOr = aItE.Value().Orientation();
++                aLE.Remove(aItE);
++              }
++              else
++              {
++                aItE.Next();
++              }
++            }
++            if (bIn)
++            {
++              for (NCollection_List<TopoDS_Shape>::Iterator aItP(aPieces); aItP.More(); aItP.Next())
++              {
++                theAsDes->Add(aItF.Value(), aItP.Value().Oriented(anOr));
++              }
++            }
++          }
+         }
++        continue;
+       }
+       if (bPast || aTKept.IsEmpty())
+       {
+         continue;
+       }
++      NCollection_List<double> aTMade;
+       // Each vertex past the strip replaced by the crossing of the strip
+       // between it and the nearest vertex kept.
+       for (NCollection_List<double>::Iterator aItP(aTPast); aItP.More(); aItP.Next())
+@@ -952,21 +1178,21 @@ static void CutImagesPastTangentCaps(
+             continue;
+           }
+         }
+-        for (int k = 0; k < 60; ++k)
+-        {
+-          const double aM = 0.5 * (aA + aB);
+-          if (PastCapEdges(aC->Value(aM), aCapF, aO, aN))
+-          {
+-            aB = aM;
+-          }
+-          else
+-          {
+-            aA = aM;
+-          }
+-        }
+-        const double  aT = 0.5 * (aA + aB);
++        const double  aT = CrossingOfCapEdges(aC, aA, aB, aCapF, aO, aN);
+         TopoDS_Vertex aV;
+         const double  aTolV = std::max(BRep_Tool::Tolerance(aS), Precision::Confusion());
++        // (once at each crossing: two vertices past the strip on one side
++        // of the kept ones cross it at one point, mitcad#4372)
++        bool bMade = false;
++        for (NCollection_List<double>::Iterator aItM(aTMade); aItM.More() && !bMade; aItM.Next())
++        {
++          bMade = aC->Value(aItM.Value()).Distance(aC->Value(aT)) <= 2. * aTolV;
++        }
++        if (bMade)
++        {
++          continue;
++        }
++        aTMade.Append(aT);
+         aBB.MakeVertex(aV, aC->Value(aT), aTolV);
+         aBB.UpdateVertex(aV, aT, aS, aTolV);
+         theAsDes2d->Add(aS, aV);
+@@ -1005,7 +1231,24 @@ static void CutImagesPastTangentCaps(
+           }
+         }
+       }
+-      theBuild.UnBind(aE);
++      if (aKeptPieces.IsEmpty())
++      {
++        theBuild.UnBind(aE);
++      }
++      else
++      {
++        // (the pieces of the images outside the cap stay the edge's images,
++        // mitcad#4372)
++        TopoDS_Compound aCP;
++        aBB.MakeCompound(aCP);
++        for (NCollection_List<TopoDS_Shape>::Iterator aItP(aKeptPieces); aItP.More(); aItP.Next())
++        {
++          aBB.Add(aCP, aItP.Value());
++        }
++        theBuild.UnBind(aE);
++        theBuild.Bind(aE, aCP);
++        thePartlyKept.Add(aE);
++      }
+     }
+   }
+   // The other edges holding a vertex past a cap's edges (the section of two
+@@ -1140,6 +1383,219 @@ static bool ParameterOnEdge(const gp_Pnt& theP, const TopoDS_Edge& theE, const d
+   return true;
+ }
+ 
++//! (mitcad#4372) Where the section theXC (theXF to theXL, tolerance
++//! theTolX) meets the edges theEdges: the parameters on it (theU, rising),
++//! the points on the edges (theP) and the edges (theE). Its ends lying on an
++//! edge count too: a section of a cap is bounded by the cap, and the extrema
++//! between curves leave out the ends of their ranges (a closed spline's
++//! edge).
++static void SectionCrossings(const occ::handle<Geom_Curve>&                   theXC,
++                             const double                                     theXF,
++                             const double                                     theXL,
++                             const double                                     theTolX,
++                             const NCollection_List<TopoDS_Shape>&            theEdges,
++                             NCollection_Sequence<double>&                    theU,
++                             NCollection_Sequence<gp_Pnt>&                    theP,
++                             NCollection_Sequence<TopoDS_Shape>&              theE)
++{
++  for (NCollection_List<TopoDS_Shape>::Iterator aItE(theEdges); aItE.More(); aItE.Next())
++  {
++    const TopoDS_Edge&            aE = TopoDS::Edge(aItE.Value());
++    double                        aEF, aEL;
++    const occ::handle<Geom_Curve> aEC = BRep_Tool::Curve(aE, aEF, aEL);
++    if (aEC.IsNull())
++    {
++      continue;
++    }
++    const double             aTolXE = theTolX + std::max(BRep_Tool::Tolerance(aE), Precision::Confusion());
++    NCollection_List<double> aLU, aLW;
++    for (int iEnd = 0; iEnd < 2; ++iEnd)
++    {
++      const double aU = iEnd == 0 ? theXF : theXL;
++      double       aW = 0.;
++      if (ParameterOnEdge(theXC->Value(aU), aE, aTolXE, aW))
++      {
++        aLU.Append(aU);
++        aLW.Append(aW);
++      }
++    }
++    GeomAPI_ExtremaCurveCurve aExt(theXC, aEC, theXF, theXL, aEF, aEL);
++    if (!aExt.Extrema().IsParallel())
++    {
++      for (int i = 1; i <= aExt.NbExtrema(); ++i)
++      {
++        double aU = 0., aW = 0.;
++        aExt.Parameters(i, aU, aW);
++        bool bNear = aExt.Distance(i) > aTolXE;
++        for (NCollection_List<double>::Iterator aItU(aLU); aItU.More() && !bNear; aItU.Next())
++        {
++          bNear = std::abs(aItU.Value() - aU) <= Precision::PConfusion();
++        }
++        if (!bNear)
++        {
++          aLU.Append(aU);
++          aLW.Append(aW);
++        }
++      }
++    }
++    NCollection_List<double>::Iterator aItW(aLW);
++    for (NCollection_List<double>::Iterator aItU(aLU); aItU.More(); aItU.Next(), aItW.Next())
++    {
++      const double aU = aItU.Value();
++      int          k  = theU.Length() + 1;
++      while (k > 1 && theU(k - 1) > aU)
++      {
++        --k;
++      }
++      theU.InsertBefore(k, aU);
++      theP.InsertBefore(k, aEC->Value(aItW.Value()));
++      theE.InsertBefore(k, aE);
++    }
++  }
++}
++
++//! (mitcad#4372) The vertex on the cap's edge theE at theP: the one an
++//! earlier section made there, or a new one (theOnEdge keeps them by edge).
++//! Null where theP does not lie on the edge.
++static TopoDS_Vertex VertexOnCapEdge(
++  const TopoDS_Edge&                                                                          theE,
++  const gp_Pnt&                                                                               theP,
++  const double                                                                                theTol,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theOnEdge)
++{
++  NCollection_List<TopoDS_Shape>* pLV = theOnEdge.ChangeSeek(theE);
++  if (pLV == nullptr)
++  {
++    pLV = theOnEdge.Bound(theE, NCollection_List<TopoDS_Shape>());
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator aItV(*pLV); aItV.More(); aItV.Next())
++  {
++    const TopoDS_Vertex& aV = TopoDS::Vertex(aItV.Value());
++    if (BRep_Tool::Pnt(aV).Distance(theP) <= theTol + BRep_Tool::Tolerance(aV))
++    {
++      return aV;
++    }
++  }
++  double aW = 0.;
++  if (!ParameterOnEdge(theP, theE, theTol + BRep_Tool::Tolerance(theE), aW))
++  {
++    return TopoDS_Vertex();
++  }
++  BRep_Builder  aBB;
++  TopoDS_Vertex aV;
++  aBB.MakeVertex(aV, theP, theTol);
++  aBB.UpdateVertex(aV, aW, theE, theTol);
++  pLV->Append(aV);
++  return aV;
++}
++
++//! (mitcad#4372) The ends of a section of a cap met only tangentially with
++//! the offset of a face past the cap's edges (thePastFaces) where no
++//! offset of a face beside ends it: where it meets the cap's edges round
++//! the longest stretch of it lying on the cap (theV1 at theT1 before theV2
++//! at theT2 on theX). False for a section on a strip, of a face beside, or
++//! with no stretch on the cap.
++static bool EndsOnCapEdges(
++  const TopoDS_Edge&                                                                          theX,
++  const occ::handle<Geom_Curve>&                                                              theXC,
++  const double                                                                                theXF,
++  const double                                                                                theXL,
++  const double                                                                                theTolX,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                               theTangentEdges,
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&                        theStrips,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                               thePastFaces,
++  const occ::handle<BRepAlgo_AsDes>&                                                          theAsDes,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theOnEdge,
++  TopoDS_Vertex&                                                                              theV1,
++  double&                                                                                     theT1,
++  TopoDS_Vertex&                                                                              theV2,
++  double&                                                                                     theT2)
++{
++  if (!theAsDes->HasAscendant(theX))
++  {
++    return false;
++  }
++  // the cap it lies on, and whether it is a section of a face past the
++  // cap's edges
++  TopoDS_Shape aCap;
++  bool         bPast = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAsDes->Ascendant(theX)); aItF.More(); aItF.Next())
++  {
++    const TopoDS_Shape& aF = aItF.Value();
++    if (thePastFaces.Contains(aF))
++    {
++      bPast = true;
++      continue;
++    }
++    if (theStrips.Contains(aF))
++    {
++      return false;
++    }
++    if (!theAsDes->HasDescendant(aF))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAsDes->Descendant(aF)); aItE.More(); aItE.Next())
++    {
++      if (theTangentEdges.Contains(aItE.Value()))
++      {
++        aCap = aF;
++        break;
++      }
++    }
++  }
++  if (!bPast || aCap.IsNull() || aCap.ShapeType() != TopAbs_FACE)
++  {
++    return false;
++  }
++  const TopoDS_Face aCapF = TopoDS::Face(aCap.Oriented(TopAbs_FORWARD));
++  gp_Pnt            aO;
++  gp_Dir            aN;
++  if (!CapPlane(aCapF, aO, aN))
++  {
++    return false;
++  }
++  // its crossings with the cap's edges, by their parameters on it
++  NCollection_Sequence<double>       aSU;
++  NCollection_Sequence<gp_Pnt>       aSP;
++  NCollection_Sequence<TopoDS_Shape> aSE;
++  NCollection_List<TopoDS_Shape>     aCapEdges;
++  for (TopExp_Explorer aExp(aCapF, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    if (theTangentEdges.Contains(aExp.Current()))
++    {
++      aCapEdges.Append(aExp.Current());
++    }
++  }
++  SectionCrossings(theXC, theXF, theXL, theTolX, aCapEdges, aSU, aSP, aSE);
++  int iBest = 0;
++  for (int i = 1; i < aSU.Length(); ++i)
++  {
++    if (aSU(i + 1) - aSU(i) <= Precision::PConfusion()
++        || !PastCapEdges(theXC->Value(0.5 * (aSU(i) + aSU(i + 1))), aCapF, aO, aN))
++    {
++      continue;
++    }
++    if (iBest == 0 || aSU(i + 1) - aSU(i) > aSU(iBest + 1) - aSU(iBest))
++    {
++      iBest = i;
++    }
++  }
++  if (iBest == 0)
++  {
++    return false;
++  }
++  theV1 = VertexOnCapEdge(TopoDS::Edge(aSE(iBest)), aSP(iBest), theTolX, theOnEdge);
++  theV2 = VertexOnCapEdge(TopoDS::Edge(aSE(iBest + 1)), aSP(iBest + 1), theTolX, theOnEdge);
++  if (theV1.IsNull() || theV2.IsNull() || theV1.IsSame(theV2))
++  {
++    return false;
++  }
++  theT1 = aSU(iBest);
++  theT2 = aSU(iBest + 1);
++  return true;
++}
++
+ //! (mitcad#4166) The sections of the caps met only tangentially and of
+ //! their strips with the offsets crossing them (theSections), each trimmed
+ //! where the wall's end on the cap or strip lies: between the vertices
+@@ -1150,6 +1606,10 @@ static bool ParameterOnEdge(const gp_Pnt& theP, const TopoDS_Edge& theE, const d
+ //! place on the caps and strips (each bounds one of them; theImage gets
+ //! them as the edge's images). theApart gets the sections and the pieces:
+ //! their vertices are known and the caps' own intersections leave them.
++//! (mitcad#4372) A section with no such vertex ends where it meets the
++//! cap's edges round its stretch on the cap when it is the cap's section
++//! with the offset of a face past the edges (thePastFaces, EndsOnCapEdges),
++//! and leaves the faces otherwise: it bounds no part of the wall's end.
+ static void TrimSectionsOnTangentCaps(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theSections,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theTangentEdges,
+@@ -1157,7 +1617,8 @@ static void TrimSectionsOnTangentCaps(
+   const NCollection_List<TopoDS_Shape>&                                theMade,
+   const occ::handle<BRepAlgo_AsDes>&                                   theAsDes,
+   BRepAlgo_Image&                                                      theImage,
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&              theApart)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&              theApart,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        thePastFaces)
+ {
+   BRep_Builder aBB;
+   // the vertices the sections end at
+@@ -1187,12 +1648,46 @@ static void TrimSectionsOnTangentCaps(
+         aLT.Append(aT);
+       }
+     }
++    TopoDS_Vertex aV1, aV2;
++    double        aT1 = 0., aT2 = 0.;
+     if (aLV.IsEmpty())
+     {
+-      continue;
++      // (mitcad#4372) No end made on it: no offset of a face beside ends
++      // it on the cap. A section of the cap with the offset of a face past
++      // its edges then crosses the cap from edge to edge (the back wall of a
++      // notch across the rounded edge of a round top, whose offset crosses
++      // the top only between the offsets of the notch's sides): it ends
++      // where it meets the cap's edges round the stretch lying on the cap.
++      // Any other such section (of a face beside, whose offset passes
++      // outside the cap, or one on a strip) bounds no part of the wall's
++      // end and leaves the faces.
++      if (!EndsOnCapEdges(aX, aXC, aXF, aXL, aTolX, theTangentEdges, theStrips, thePastFaces, theAsDes,
++                          aOnEdge, aV1, aT1, aV2, aT2))
++      {
++        if (theAsDes->HasAscendant(aX))
++        {
++          const NCollection_List<TopoDS_Shape> aLF = theAsDes->Ascendant(aX);
++          for (NCollection_List<TopoDS_Shape>::Iterator aItF(aLF); aItF.More(); aItF.Next())
++          {
++            NCollection_List<TopoDS_Shape>&          aLE = theAsDes->ChangeDescendant(aItF.Value());
++            NCollection_List<TopoDS_Shape>::Iterator aItL(aLE);
++            while (aItL.More())
++            {
++              if (aItL.Value().IsSame(aX))
++              {
++                aLE.Remove(aItL);
++              }
++              else
++              {
++                aItL.Next();
++              }
++            }
++          }
++        }
++        continue;
++      }
+     }
+-    TopoDS_Vertex aV1, aV2;
+-    double        aT1 = 0., aT2 = 0.;
++    if (!aLV.IsEmpty())
+     {
+       NCollection_List<double>::Iterator aItT(aLT);
+       for (NCollection_List<TopoDS_Shape>::Iterator aItV(aLV); aItV.More(); aItV.Next(), aItT.Next())
+@@ -1218,41 +1713,30 @@ static void TrimSectionsOnTangentCaps(
+       double       aTN     = 0.;
+       gp_Pnt       aPN;
+       TopoDS_Shape aEN;
++      // (its ends lying on an edge too, mitcad#4372)
++      NCollection_List<TopoDS_Shape> aLTE;
+       for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItE(theTangentEdges); aItE.More();
+            aItE.Next())
+       {
+-        const TopoDS_Edge&            aE = TopoDS::Edge(aItE.Value());
+-        double                        aEF, aEL;
+-        const occ::handle<Geom_Curve> aEC = BRep_Tool::Curve(aE, aEF, aEL);
+-        if (aEC.IsNull())
++        aLTE.Append(aItE.Value());
++      }
++      NCollection_Sequence<double>       aSU;
++      NCollection_Sequence<gp_Pnt>       aSP;
++      NCollection_Sequence<TopoDS_Shape> aSE;
++      SectionCrossings(aXC, aXF, aXL, aTolX, aLTE, aSU, aSP, aSE);
++      for (int i = 1; i <= aSU.Length(); ++i)
++      {
++        const double aU = aSU(i);
++        if (std::abs(aU - aT0) <= Precision::PConfusion())
+         {
+           continue;
+         }
+-        GeomAPI_ExtremaCurveCurve aExt(aXC, aEC, aXF, aXL, aEF, aEL);
+-        if (aExt.Extrema().IsParallel())
++        if (!bFound || std::abs(aU - aT0) < std::abs(aTN - aT0))
+         {
+-          continue;
+-        }
+-        const double aTolXE = aTolX + std::max(BRep_Tool::Tolerance(aE), Precision::Confusion());
+-        for (int i = 1; i <= aExt.NbExtrema(); ++i)
+-        {
+-          if (aExt.Distance(i) > aTolXE)
+-          {
+-            continue;
+-          }
+-          double aU = 0., aW = 0.;
+-          aExt.Parameters(i, aU, aW);
+-          if (std::abs(aU - aT0) <= Precision::PConfusion())
+-          {
+-            continue;
+-          }
+-          if (!bFound || std::abs(aU - aT0) < std::abs(aTN - aT0))
+-          {
+-            bFound = true;
+-            aTN    = aU;
+-            aPN    = aEC->Value(aW);
+-            aEN    = aE;
+-          }
++          bFound = true;
++          aTN    = aU;
++          aPN    = aSP(i);
++          aEN    = aSE(i);
+         }
+       }
+       if (!bFound)
+@@ -1451,6 +1935,137 @@ static void TrimSectionsOnTangentCaps(
+   }
+ }
+ 
++//! (mitcad#4372) The vertices made where the offsets of the faces tangent
++//! to a cap met only tangentially cross its strips (theMade) lie on the
++//! strips' sections with those offsets too. The 2D intersections put them
++//! there only where they find the crossing within their tolerance in the
++//! surface's parameters, at the very end of the image (on a body hundreds
++//! of millimetres across, the rounding's offset some tens of millimetres
++//! round, they missed it): each such vertex not on the section after them
++//! is put on it, oriented as the 2D intersection on the tangent face's
++//! offset orients it (the section's piece kept runs from a forward vertex
++//! to a reversed one).
++static void PutMadeOnStripSections(
++  const NCollection_List<TopoDS_Shape>&                                theMade,
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theStrips,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        theTangentEdges,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        theSections,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        theApart,
++  const occ::handle<BRepAlgo_AsDes>&                                   theAsDes)
++{
++  BRep_Builder aBB;
++  for (int iS = 1; iS <= theStrips.Extent(); ++iS)
++  {
++    const TopoDS_Shape& aStrip = theStrips(iS);
++    if (!theAsDes->HasDescendant(aStrip))
++    {
++      continue;
++    }
++    const NCollection_List<TopoDS_Shape> aLE = theAsDes->Descendant(aStrip);
++    for (NCollection_List<TopoDS_Shape>::Iterator aItE(aLE); aItE.More(); aItE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aItE.Value());
++      if (theSections.Contains(aE) || theTangentEdges.Contains(aE) || theApart.Contains(aE)
++          || !theAsDes->HasAscendant(aE))
++      {
++        continue;
++      }
++      const double aTolE = std::max(BRep_Tool::Tolerance(aE), Precision::Confusion());
++      for (NCollection_List<TopoDS_Shape>::Iterator aItV(theMade); aItV.More(); aItV.Next())
++      {
++        const TopoDS_Vertex& aV = TopoDS::Vertex(aItV.Value());
++        const gp_Pnt         aP = BRep_Tool::Pnt(aV);
++        double               aT = 0.;
++        if (!ParameterOnEdge(aP, aE, aTolE + BRep_Tool::Tolerance(aV), aT))
++        {
++          continue;
++        }
++        bool bHas = false;
++        if (theAsDes->HasDescendant(aE))
++        {
++          for (NCollection_List<TopoDS_Shape>::Iterator aItW(theAsDes->Descendant(aE)); aItW.More() && !bHas;
++               aItW.Next())
++          {
++            const TopoDS_Vertex& aW = TopoDS::Vertex(aItW.Value());
++            bHas = aW.IsSame(aV)
++                   || BRep_Tool::Pnt(aW).Distance(aP) <= BRep_Tool::Tolerance(aW) + BRep_Tool::Tolerance(aV);
++          }
++        }
++        if (bHas)
++        {
++          continue;
++        }
++        // The tangent face's offset holding the section and the image the
++        // vertex ends, each as the face holds it.
++        TopoDS_Face aF;
++        TopoDS_Edge aE1, aE2;
++        for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAsDes->Ascendant(aE)); aItF.More() && aF.IsNull();
++             aItF.Next())
++        {
++          const TopoDS_Shape& aFS = aItF.Value();
++          if (theStrips.Contains(aFS) || !theAsDes->HasDescendant(aFS))
++          {
++            continue;
++          }
++          TopoDS_Edge aS1, aS2;
++          for (NCollection_List<TopoDS_Shape>::Iterator aItS(theAsDes->Descendant(aFS)); aItS.More(); aItS.Next())
++          {
++            const TopoDS_Shape& aS = aItS.Value();
++            if (aS.IsSame(aE))
++            {
++              aS1 = TopoDS::Edge(aS);
++              continue;
++            }
++            if (!aS2.IsNull() || !theAsDes->HasDescendant(aS))
++            {
++              continue;
++            }
++            for (NCollection_List<TopoDS_Shape>::Iterator aItW(theAsDes->Descendant(aS)); aItW.More(); aItW.Next())
++            {
++              if (aItW.Value().IsSame(aV))
++              {
++                aS2 = TopoDS::Edge(aS);
++                break;
++              }
++            }
++          }
++          if (!aS1.IsNull() && !aS2.IsNull())
++          {
++            aF  = TopoDS::Face(aFS);
++            aE1 = aS1;
++            aE2 = aS2;
++          }
++        }
++        if (aF.IsNull())
++        {
++          continue;
++        }
++        double                          aF1, aL1, aF2, aL2;
++        const occ::handle<Geom2d_Curve> aPC1 = BRep_Tool::CurveOnSurface(aE1, aF, aF1, aL1);
++        const occ::handle<Geom2d_Curve> aPC2 = BRep_Tool::CurveOnSurface(aE2, aF, aF2, aL2);
++        double                          aT2  = 0.;
++        if (aPC1.IsNull() || aPC2.IsNull()
++            || !ParameterOnEdge(aP, aE2, std::max(BRep_Tool::Tolerance(aE2), Precision::Confusion())
++                                           + BRep_Tool::Tolerance(aV), aT2))
++        {
++          continue;
++        }
++        gp_Pnt2d aP2d;
++        gp_Vec2d aV1, aV2;
++        aPC1->D1(aT, aP2d, aV1);
++        aPC2->D1(aT2, aP2d, aV2);
++        if (aE2.Orientation() == TopAbs_REVERSED)
++        {
++          aV2.Reverse();
++        }
++        const TopAbs_Orientation anOr = (aV2 ^ aV1) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++        aBB.UpdateVertex(TopoDS::Vertex(aV.Oriented(TopAbs_INTERNAL)), aT, aE, BRep_Tool::Tolerance(aV));
++        theAsDes->Add(aE, aV.Oriented(anOr));
++      }
++    }
++  }
++}
++
+ static BRepOffset_Error checkSinglePoint(const double                            theUParam,
+                                          const double                            theVParam,
+                                          const occ::handle<Geom_Surface>&        theSurf,
+@@ -2231,8 +2846,9 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+               myCapOfCrossingEdge.Bind(aE, aCap);
+               if (iL == 0)
+               {
++                // (the offset of a face past the edges crosses the strips
++                // too where it leaves the cap beside its edge, mitcad#4372)
+                 myEdgesPastCap.Add(aE);
+-                continue;
+               }
+               NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aStripsOfR;
+               for (TopExp_Explorer aExpR(aR, TopAbs_EDGE); aExpR.More(); aExpR.Next())
+@@ -2248,7 +2864,10 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+                   pL = aStripCross.Bound(*pS, NCollection_List<TopoDS_Shape>());
+                 }
+                 pL->Append(aF);
+-                pL->Append(aE);
++                // (a face past the edges with no edge: all its sections with
++                // the strip are kept, one each side of the cap's stretch it
++                // crosses, mitcad#4372)
++                pL->Append(iL == 0 ? TopoDS_Shape() : aE);
+               }
+             }
+           }
+@@ -4315,6 +4934,7 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   // its strips where the offsets of faces past its edges cross it,
+   // mitcad#4166)
+   NCollection_List<TopoDS_Shape> aMadeOnTangentCaps;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aPastFaceOffsets;
+   if (!myCapOfCrossingEdge.IsEmpty())
+   {
+     // (the offsets of the edges whose faces' offsets meet past the cap on
+@@ -4348,13 +4968,51 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+         }
+       }
+     }
++    // (the offsets of the faces past the caps' edges, as the caps' sections
++    // know them, mitcad#4372)
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItP(myEdgesPastCap); aItP.More();
++         aItP.Next())
++    {
++      if (!myAnalyse.HasAncestor(aItP.Value()))
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator aItA(myAnalyse.Ancestors(aItP.Value())); aItA.More();
++           aItA.Next())
++      {
++        bool bTangent = false;
++        for (TopExp_Explorer aExpT(aItA.Value(), TopAbs_EDGE); aExpT.More() && !bTangent; aExpT.Next())
++        {
++          bTangent = myTangentCapEdges.Contains(aExpT.Current());
++        }
++        if (bTangent || !MapSF.IsBound(aItA.Value()))
++        {
++          continue;
++        }
++        const TopoDS_Shape& aOF = MapSF(aItA.Value()).Face();
++        aPastFaceOffsets.Add(aOF);
++        if (MES.IsBound(aOF))
++        {
++          aPastFaceOffsets.Add(MES(aOF));
++        }
++      }
++    }
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aPartlyKept;
+     CutImagesPastTangentCaps(myCapOfCrossingEdge,
+                              myEdgesPastCap,
+                              aPastOffsets,
+                              Build,
+                              AsDes,
+                              AsDes2d,
+-                             aMadeOnTangentCaps);
++                             aMadeOnTangentCaps,
++                             aPartlyKept);
++    // (the edges past the cap whose images keep pieces outside it have
++    // images, mitcad#4372)
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItK(aPartlyKept); aItK.More();
++         aItK.Next())
++    {
++      myEdgesPastCap.Remove(aItK.Value());
++    }
+   }
+   //-----------------------------------------------------------
+   // Great restriction of new edges and update of AsDes.
+@@ -4398,7 +5056,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                               aMadeOnTangentCaps,
+                               AsDes,
+                               myImageOffset,
+-                              aApartOnCaps);
++                              aApartOnCaps,
++                              aPastFaceOffsets);
+   }
+   //
+   //---------------------------------
+@@ -4499,6 +5158,17 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   }
+   //
+   BRepOffset_Inter2d::FuseVertices(aDMVV, AsDes, myImageVV);
++  // (the vertices made where the tangent faces' offsets cross the strips on the
++  // strips' sections with those offsets, mitcad#4372)
++  if (!aMadeOnTangentCaps.IsEmpty())
++  {
++    PutMadeOnStripSections(aMadeOnTangentCaps,
++                           myCapStrips,
++                           myTangentCapEdges,
++                           Inter3.CrossingSections(),
++                           aApartOnCaps,
++                           AsDes);
++  }
+   //-------------------------------
+   // The sections crossing a step of a cap (mitcad#2968): split where they
+   // cross it, both pieces kept (the wall's end on the cap on one side, past

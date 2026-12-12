@@ -35,6 +35,8 @@ mod point_patterns;
 mod views;
 // The Origin folder, Isolate and favourite parameters (P9).
 mod display;
+// What the view shows with Isolate on (mitcad#4280): the Visible bodies export.
+pub(crate) use display::instance_shown;
 // Timeline groups (P9).
 mod groups;
 // Analyses kept in the document (mitcad#41).
@@ -3277,9 +3279,12 @@ impl<K: Kernel> Document<K> {
                     .collect()
             })
             .unwrap_or_default();
+        // A posed occurrence where it is built, as the cut reads it
+        // (mitcad#4340).
         let placement = |o: OccurrenceUid| {
             read.get(&o)
                 .copied()
+                .or_else(|| self.result.unposed.built(o))
                 .or_else(|| self.placement(o))
                 .unwrap_or(crate::transform::Transform::IDENTITY)
         };
@@ -3337,18 +3342,30 @@ impl<K: Kernel> Document<K> {
 
     /// Profile regions of the evaluated sketches before the marker.
     pub fn profiles(&self) -> Vec<ProfileView> {
-        let consumed: BTreeSet<(FeatureUid, &RegionKey)> = self
-            .state
-            .features
-            .iter()
-            .flat_map(|f| {
-                f.def
-                    .info()
-                    .profiles()
-                    .iter()
-                    .map(|p| (p.sketch, &p.region))
-            })
-            .collect();
+        let mut consumed: BTreeSet<(FeatureUid, RegionKey)> = BTreeSet::new();
+        for f in &self.state.features {
+            let info = f.def.info();
+            for p in info.profiles() {
+                // A whole text (mitcad#4339): the letters it means now.
+                if p.region.text().is_some() {
+                    if let Some(found) = self
+                        .result
+                        .sketches
+                        .get(&p.sketch)
+                        .and_then(|o| o.value.found(&p.region))
+                    {
+                        consumed.extend(
+                            found
+                                .regions
+                                .iter()
+                                .map(|r| (p.sketch, r.profile.key.clone())),
+                        );
+                    }
+                } else {
+                    consumed.insert((p.sketch, p.region.clone()));
+                }
+            }
+        }
         let mut profiles = Vec::new();
         for entry in &self.state.features {
             let Some(output) = self.result.sketches.get(&entry.uid) else {
@@ -3358,7 +3375,7 @@ impl<K: Kernel> Document<K> {
                 profiles.push(ProfileView {
                     sketch: entry.uid,
                     region: region.key.clone(),
-                    consumed: consumed.contains(&(entry.uid, &region.key)),
+                    consumed: consumed.contains(&(entry.uid, region.key.clone())),
                     face_bounded: region.face_bounded(),
                 });
             }
@@ -3875,7 +3892,9 @@ impl<K: Kernel> Document<K> {
                     .state
                     .entry(p.sketch)
                     .map_or_else(|| p.sketch.to_string(), |f| f.name.clone());
-                return Err(invalid(format!("{name} has no profile {}", p.region)));
+                return Err(invalid(crate::features::extrude::no_profile(
+                    &name, &p.region,
+                )));
             }
         }
         Ok(())
@@ -6840,7 +6859,9 @@ mod occurrence_folders;
 mod occurrence_order;
 // Linked parts of a design (mitcad#2130).
 mod link_parts;
-pub use link_parts::{LinkPartNode, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree};
+pub use link_parts::{
+    LinkPartNode, LinkPartReads, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree,
+};
 // Explode Text: a text as plain sketch curves, later features' names of its
 // pieces rewritten to them (mitcad#2163).
 mod sketch_explode_text;
@@ -7213,3 +7234,15 @@ mod library_textures;
 mod body_paste;
 pub use body_paste::{CopiedBodies, CopiedBody, PastedBodies};
 mod copy_parts;
+
+// Mount setup of any component: its mount face and holes as mount frames
+// (mitcad#4345).
+mod mount_setup;
+pub use mount_setup::{
+    MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
+    NEEDS_SOLID, same_hole_diameter,
+};
+
+// A body's own grain direction, set by picking an edge or an axis
+// (mitcad#4366).
+mod body_grain;

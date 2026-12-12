@@ -605,6 +605,16 @@ bool snapsToPoints(const DrawingToolDef* tool) {
                              tool->pick == SheetPick::Line);
 }
 
+// The Dimension tool with its Type Radius or Diameter (mitcad#4324): its
+// clicks take only circles, arcs and rounded faces, which its hint names.
+bool dimensionWantsRound(const DrawingToolDef* tool, const QHash<QString, QString>& options) {
+  if (tool == nullptr || tool->id != QStringLiteral("drawing.dimension")) {
+    return false;
+  }
+  const QString type = options.value(QStringLiteral("type"));
+  return type == QStringLiteral("radius") || type == QStringLiteral("diameter");
+}
+
 QString millimetres(double value) { return QString::number(value, 'f', 2); }
 
 // A `drawing_snap` answer's hint beside the snapped place: "12 mm × 2";
@@ -639,11 +649,30 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   if (answer.value(QStringLiteral("extension_crossing")).toBool()) {
     return DrawingWorkspace::tr("Intersection of Edge Extension");
   }
+  // The outer end of a Center Mark's line or an end of a Centerline
+  // (mitcad#4289): a point of the annotation, not of the body.
+  const QString centerEnd = answer.value(QStringLiteral("center_end")).toString();
+  if (centerEnd == QStringLiteral("center_mark")) {
+    return DrawingWorkspace::tr("End of Center Mark");
+  }
+  if (centerEnd == QStringLiteral("centerline")) {
+    return DrawingWorkspace::tr("End of Centerline");
+  }
   // A seam, which the view never draws, and a circle's rim point
   // (mitcad#3175): only a held press's list offers them.
   if (answer.value(QStringLiteral("seam")).toBool()) {
     return seen == QStringLiteral("line") ? DrawingWorkspace::tr("Seam of %1").arg(roundOf)
                                           : DrawingWorkspace::tr("Seam point of %1").arg(roundOf);
+  }
+  // A circle's, an arc's or a round face's near or far tangent point from a
+  // dimension's first pick (mitcad#4285), as the right-click menu's Tangent
+  // Near and Tangent Far take it.
+  const QString tangent = answer.value(QStringLiteral("tangent")).toString();
+  if (tangent == QStringLiteral("near")) {
+    return DrawingWorkspace::tr("Tangent near point of %1").arg(roundOf);
+  }
+  if (tangent == QStringLiteral("far")) {
+    return DrawingWorkspace::tr("Tangent far point of %1").arg(roundOf);
   }
   if (answer.value(QStringLiteral("rim")).toBool()) {
     return DrawingWorkspace::tr("Rim point of %1").arg(roundOf);
@@ -672,6 +701,11 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   }
   if (pick.contains(QStringLiteral("outline"))) {
     return DrawingWorkspace::tr("Outline of %1").arg(of);
+  }
+  // Where a detail view's circle cuts an edge (mitcad#4411).
+  const QString pointKind = pick.value(QStringLiteral("point")).toString();
+  if (pointKind == QStringLiteral("detail_start") || pointKind == QStringLiteral("detail_end")) {
+    return DrawingWorkspace::tr("Detail boundary point of %1").arg(of);
   }
   if (seen == QStringLiteral("point") || seen == QStringLiteral("center line")) {
     return pick.value(QStringLiteral("point")).toString() == QStringLiteral("center")
@@ -1298,6 +1332,10 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   // A press held still lists the references under it (mitcad#3190).
   m_sheetView->setPickHold(
       [this](int view, const QPointF& at, const QPoint& pointer) { return openPickList(view, at, pointer); });
+  // The Dimension tool's right-click menu over a circle or an arc
+  // (mitcad#4285); elsewhere the right click is the tool's Esc.
+  m_sheetView->setToolMenu(
+      [this](int view, const QPointF& at, const QPoint& global) { return openTangentMenu(view, at, global); });
   // mitcad#725: hover, several selected, the sheet's menu, a note's text.
   connect(m_sheetView, &DrawingSheetView::hoverRequested, this, &DrawingWorkspace::hoverRequested);
   connect(m_sheetView, &DrawingSheetView::selectionChanged, this, [this] { selectionFollowed(); });
@@ -2050,14 +2088,24 @@ void DrawingWorkspace::showHint() {
     m_sheetView->setHint(tr("Click a point to dimension from the origin (Esc: pick another origin)"));
     return;
   }
+  // Dimension with the Type Radius or Diameter (mitcad#4324): what its
+  // click takes.
+  if (m_tool != nullptr && dimensionWantsRound(m_tool, m_options.value(m_tool->id))) {
+    m_sheetView->setHint(tr("Click a circle, an arc or a rounded face"));
+    return;
+  }
   m_sheetView->setHint(m_tool != nullptr ? m_tool->hint : QString());
 }
 
 void DrawingWorkspace::escape() {
-  // The title block editor's first click, tool or selection; it stays on
-  // until Done or Cancel (mitcad#1625).
+  // The title block editor's move under way (mitcad#4402), first click,
+  // tool or selection; it stays on until Done or Cancel (mitcad#1625).
   if (m_blockEditor) {
+    const bool moving = m_blockEditor->moving();
     if (m_blockEditor->escape()) {
+      if (moving) {
+        qDebug().noquote() << QStringLiteral("Title block Esc: move cancelled");
+      }
       qDebug().noquote() << QStringLiteral("Title block Esc: tool %1")
                                 .arg(titleBlockToolName(m_blockEditor->tool()));
       m_sheetView->titleBlockChanged();
@@ -2366,6 +2414,19 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
       }
       // Its Exploded View: the component's explode views (mitcad#2113); one
       // no longer there, assembled.
+      // Its Orientation (mitcad#4361): the fixed directions, Current View,
+      // then the design's named views; a named view no longer there, Front.
+      if (toolId == QStringLiteral("drawing.base_view") && id == QStringLiteral("direction")) {
+        choices.append(namedViewChoices(namedViews()));
+        const bool listed = std::any_of(choices.cbegin(), choices.cend(),
+                                        [&chosen](const QPair<QString, QString>& c) { return c.first == chosen; });
+        if (!listed) {
+          chosen = QStringLiteral("front");
+          m_options[toolId].insert(id, chosen);
+        }
+        qDebug().noquote() << QStringLiteral("Drawing Base View Orientation: %1 named view(s)")
+                                  .arg(choices.size() - option.choices.size());
+      }
       if (toolId == QStringLiteral("drawing.base_view") && id == QStringLiteral("explode")) {
         choices = explodeChoices();
         const bool listed = std::any_of(choices.cbegin(), choices.cend(),
@@ -2442,6 +2503,12 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
         if (id == QStringLiteral("cut") && m_tool != nullptr && m_tool->id == toolId &&
             !localSectionOn(m_options.value(toolId))) {
           m_sheetView->setLineCorners(sectionLineCorners(m_options.value(toolId)));
+          showHint();
+        }
+        // Dimension's Type (mitcad#4324): Radius and Diameter name what
+        // their click takes; the hint follows the Type.
+        if (id == QStringLiteral("type") && toolId == QStringLiteral("drawing.dimension") && m_tool != nullptr &&
+            m_tool->id == toolId && m_toolPicks.isEmpty() && !m_sheetView->isPlacing()) {
           showHint();
         }
         if ((id == QStringLiteral("local_boundary") || id == QStringLiteral("local_depth_from")) &&
@@ -2735,10 +2802,21 @@ void DrawingWorkspace::fillDrawingSettings() {
          tr("How much further every end of the center marks and centerlines added by hand reaches, mm"),
          tr("A center line's extra reach is from -100 to 100 mm."), tr("Center Line Reach (mm)"),
          "drawingDefaultCenterReach");
+  // Extension Line Gap (mitcad#4359): every extension line of the drawing.
+  length(QStringLiteral("extension_gap"), QStringLiteral("1"),
+         tr("How far every extension line stands off the edge, corner or center mark it starts from, mm"),
+         tr("An extension line's gap is from 0 to 10 mm."), tr("Extension Line Gap (mm)"),
+         "drawingDefaultExtensionGap");
   length(QStringLiteral("letter_gap"), QStringLiteral("1.5"),
          tr("How far a section's letter stands behind its arrow on the cutting line, mm"),
          tr("A section letter's gap is from 0 to 100 mm."), tr("Section Letter Gap (mm)"),
          "drawingDefaultLetterGap");
+  // The letters' height of every view's label and of its section and
+  // detail letters (mitcad#4360).
+  length(QStringLiteral("label_height"), QStringLiteral("5"),
+         tr("The letters' height of the views' labels and of the section and detail letters, mm"),
+         tr("A view label's height is from 1.8 to 20 mm."), tr("View Label Height (mm)"),
+         "drawingDefaultLabelHeight");
   // Two switches: new sections cut only along their line; a dimension
   // dragged shows its whole box.
   const auto check = [this, send](const QString& field, const QString& tip, const QString& label, const char* object) {
@@ -3002,8 +3080,12 @@ void DrawingWorkspace::fillViewPanel(int id) {
         directions = option.choices;
       }
     }
-    // A given direction (Current View when it was placed) is not one of
-    // the list's: shown as Given; Current View takes the 3D view's again.
+    // The design's named views after Current View (mitcad#4361): one
+    // chosen sends its direction, copied as Current View's.
+    directions.append(namedViewChoices(namedViews()));
+    // A given direction (Current View or a named view when it was placed)
+    // is not one of the list's: shown as Given; Current View takes the 3D
+    // view's again.
     QComboBox* orientation = comboOf(directions, direction.isString() ? direction.toString() : QString());
     if (!direction.isString()) {
       orientation->addItem(tr("Given"), QString());
@@ -3480,6 +3562,33 @@ QList<QPair<QString, QString>> DrawingWorkspace::explodeChoices() const {
   return choices;
 }
 
+QJsonArray DrawingWorkspace::namedViews() const {
+  try {
+    return m_host.model().queryArray(QStringLiteral("named_views"));
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Named views not listed: %1").arg(QString::fromUtf8(e.what()));
+  }
+  return {};
+}
+
+QJsonObject DrawingWorkspace::namedViewDirection(const QString& name) {
+  const QJsonArray views = namedViews();
+  const bool listed = std::any_of(views.cbegin(), views.cend(), [&name](const QJsonValue& v) {
+    return v.toObject().value(QStringLiteral("name")).toString() == name;
+  });
+  const QJsonObject camera = namedViewCamera(views, name);
+  if (!listed) {
+    setStatus(tr("The named view is no longer in the design."), true);
+  } else if (camera.isEmpty()) {
+    setStatus(tr("The named view has no direction to take."), true);
+  }
+  qDebug().noquote() << QStringLiteral("Drawing named view %1: %2")
+                            .arg(name, camera.isEmpty() ? QStringLiteral("none")
+                                                        : QString::fromUtf8(QJsonDocument(camera).toJson(
+                                                              QJsonDocument::Compact)));
+  return camera;
+}
+
 void DrawingWorkspace::addShows(int view, const QJsonObject& subject) {
   const QString component = m_answer.value(QStringLiteral("component")).toString();
   QJsonObject components;
@@ -3740,6 +3849,14 @@ void DrawingWorkspace::setDirection(int view, const QString& direction) {
     }
     // In the view's frame (mitcad#3661): the model turns the camera.
     command.insert(QStringLiteral("camera"), camera);
+  } else if (const QString name = namedViewOf(direction); !name.isEmpty()) {
+    // A named view's direction and up (mitcad#4361), copied as Current
+    // View's: a later change of the named view leaves the view as it is.
+    const QJsonObject camera = namedViewDirection(name);
+    if (camera.isEmpty()) {
+      return;
+    }
+    command.insert(QStringLiteral("camera"), camera);
   } else {
     command.insert(QStringLiteral("direction"), direction);
   }
@@ -3757,6 +3874,16 @@ void DrawingWorkspace::picked(ToolPicks picks) {
     picks.camera = cameraDirection();
     if (picks.camera.isEmpty()) {
       return;
+    }
+  }
+  // Along a named view (mitcad#4361): its direction and up, no 3D view's.
+  if (m_tool->id == QStringLiteral("drawing.base_view")) {
+    if (const QString name = namedViewOf(optionValue(*m_tool, options, QStringLiteral("direction")));
+        !name.isEmpty()) {
+      picks.camera = namedViewDirection(name);
+      if (picks.camera.isEmpty()) {
+        return;
+      }
     }
   }
   // An annotation's tool: the model's picks the workspace found, on their
@@ -4326,6 +4453,12 @@ void DrawingWorkspace::addWanted(QJsonObject& query, const QHash<QString, QStrin
   // round faces, and those along the line from its first (mitcad#1909).
   if ((type == QStringLiteral("dimension") || type == QStringLiteral("linear")) && m_pickPoints.size() == 1) {
     query.insert(QStringLiteral("from"), QJsonArray{m_pickPoints.first().x(), m_pickPoints.first().y()});
+    // From a straight edge, the near and far tangent points of circles,
+    // arcs and round faces along its normal too (mitcad#4285).
+    if (m_firstPickEdge) {
+      const auto [a, b] = *m_firstPickEdge;
+      query.insert(QStringLiteral("from_edge"), QJsonArray{QJsonArray{a.x(), a.y()}, QJsonArray{b.x(), b.y()}});
+    }
   }
 }
 
@@ -4377,6 +4510,18 @@ void DrawingWorkspace::addPick(const QJsonObject& answer, int view, QPointF at) 
   }
   if (m_toolPicks.size() == 1) {
     m_firstPickItems = m_pickItems.size();
+    // A straight edge's line, for the second pick's tangent points
+    // (mitcad#4285); a centre picked on its mark's line is a point.
+    m_firstPickEdge.reset();
+    const QJsonArray line =
+        answer.value(QStringLiteral("items")).toArray().at(0).toObject().value(QStringLiteral("line")).toArray();
+    if (answer.value(QStringLiteral("seen")).toString() == QStringLiteral("line") &&
+        !answer.value(QStringLiteral("center_line")).toBool() && line.size() == 2) {
+      const QJsonArray a = line.at(0).toArray();
+      const QJsonArray b = line.at(1).toArray();
+      m_firstPickEdge = qMakePair(QPointF(a.at(0).toDouble(), a.at(1).toDouble()),
+                                  QPointF(b.at(0).toDouble(), b.at(1).toDouble()));
+    }
   }
   // Where it is on the sheet, for the preview while it is placed.
   const QJsonArray point = answer.value(QStringLiteral("at")).toArray();
@@ -4510,8 +4655,11 @@ void DrawingWorkspace::takePick(const QJsonObject& answer, int on, QPointF at) {
       return;
     }
     qDebug().noquote() << QStringLiteral("Drawing pick: nothing at %1,%2").arg(at.x(), 0, 'f', 1).arg(at.y(), 0, 'f', 1);
-    // A hint that fades, not an error (mitcad#1174).
-    m_host.showStatus(tr("Nothing to pick there: click an edge, a circle or a corner of the view."),
+    // A hint that fades, not an error (mitcad#1174). Dimension's Radius and
+    // Diameter take only what is round (mitcad#4324).
+    m_host.showStatus(dimensionWantsRound(m_tool, options)
+                          ? tr("Nothing round there: click a circle, an arc or a rounded face.")
+                          : tr("Nothing to pick there: click an edge, a circle or a corner of the view."),
                       NoticeLevel::Hint);
     return;
   }
@@ -4653,10 +4801,21 @@ void DrawingWorkspace::annotationTipMoved(int annotation, QPointF delta) {
   m_snapTimer->stop();
   m_snapPending = false;
   m_loggedSnap.clear();
-  run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
-       {QStringLiteral("drawing"), m_drawing},
-       {QStringLiteral("annotation"), annotation},
-       {QStringLiteral("slide"), QJsonArray{delta.x(), delta.y()}}});
+  QJsonObject result;
+  if (!run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+            {QStringLiteral("drawing"), m_drawing},
+            {QStringLiteral("annotation"), annotation},
+            {QStringLiteral("slide"), QJsonArray{delta.x(), delta.y()}}},
+           &result)) {
+    return;
+  }
+  // A drag that could not move the tip says why as the sheet's hint
+  // (mitcad#4333: a point pick, or the end of its edge reached).
+  const QString warning = result.value(QStringLiteral("warning")).toString();
+  if (!warning.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Drawing annotation %1 tip not moved: %2").arg(annotation).arg(warning);
+    m_sheetView->setHint(mitcad::modelMessage(userText(warning)));
+  }
 }
 
 void DrawingWorkspace::deleteAnnotation(int annotation) {
@@ -4956,6 +5115,35 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
   }
   if (dimension) {
     const QJsonObject format = json.value(QStringLiteral("format")).toObject();
+    // Prefix (mitcad#4356, GitHub mitcad/Mitcad#1427): Auto (the kind's
+    // own: Ø for a diameter, R for a radius, none for a length), Ø (a
+    // length across a round face seen from the side), None, or another
+    // typed; sent when chosen or when the typed text is left changed.
+    if (type == QStringLiteral("linear") || type == QStringLiteral("radius") ||
+        type == QStringLiteral("diameter")) {
+      const QList<QPair<QString, QString>> prefixes = annotationPrefixChoices();
+      const QString ownPrefix = annotationPrefixShown(format);
+      QComboBox* prefix = comboOf(prefixes, ownPrefix);
+      prefix->setEditable(true);
+      prefix->setInsertPolicy(QComboBox::NoInsert);
+      auto sent = std::make_shared<QString>(ownPrefix);
+      const auto send = [field, prefixes, sent](const QString& text) {
+        const QString value = annotationPrefixValue(text, prefixes);
+        if (value == *sent) {
+          return;
+        }
+        *sent = value;
+        qDebug().noquote() << QStringLiteral("Drawing panel Prefix: %1")
+                                  .arg(value == QStringLiteral("auto") ? value
+                                       : value.isEmpty()               ? QStringLiteral("none")
+                                                                       : value);
+        field(QStringLiteral("prefix"), value, QJsonObject());
+      };
+      connect(prefix, &QComboBox::textActivated, this, send);
+      QLineEdit* typed = prefix->lineEdit();
+      connect(typed, &QLineEdit::editingFinished, this, [send, typed] { send(typed->text()); });
+      m_form->addRow(tr("Prefix"), named(prefix, "drawingAnnotationPrefix"));
+    }
     // #702's tolerance and decimals, in its dialogs.
     const QJsonValue current = json.value(QStringLiteral("tolerance"));
     auto* tolerance = new QPushButton(current.isObject() ? tr("Tolerance…") : tr("Add Tolerance…"));
@@ -6384,6 +6572,59 @@ void DrawingWorkspace::logLines(const QJsonObject& sheet) {
   if (written != m_loggedDimensions) {
     m_loggedDimensions = written;
     qDebug().noquote() << written;
+  }
+  // Each view's label: its height and its box's lower left corner, sheet
+  // mm (mitcad#4360: the drawing's View Label Height).
+  QStringList labels;
+  for (const QJsonValue& value : sheet.value(QStringLiteral("views")).toArray()) {
+    const QJsonObject view = value.toObject();
+    const QJsonArray box = view.value(QStringLiteral("label_box")).toArray();
+    if (box.size() != 2) {
+      continue;
+    }
+    const QJsonArray lo = box.at(0).toArray();
+    const QJsonArray hi = box.at(1).toArray();
+    labels << QStringLiteral("view %1 %2 high at %3,%4")
+                  .arg(view.value(QStringLiteral("id")).toInt())
+                  .arg(hi.at(1).toDouble() - lo.at(1).toDouble(), 0, 'f', 1)
+                  .arg(lo.at(0).toDouble(), 0, 'f', 1)
+                  .arg(lo.at(1).toDouble(), 0, 'f', 1);
+  }
+  const QString boxes = QStringLiteral("Drawing view label boxes: %1")
+                            .arg(labels.isEmpty() ? QStringLiteral("none") : labels.join(QStringLiteral(", ")));
+  if (boxes != m_loggedLabels) {
+    m_loggedLabels = boxes;
+    qDebug().noquote() << boxes;
+  }
+  // Each dimension's lines, its extension lines among them (mitcad#4359:
+  // the drawing's Extension Line Gap), start>end in sheet mm.
+  QStringList lineGroups;
+  for (const QJsonValue& value : sheet.value(QStringLiteral("groups")).toArray()) {
+    const QJsonObject group = value.toObject();
+    if (group.value(QStringLiteral("class")).toString() != QStringLiteral("dimension")) {
+      continue;
+    }
+    QStringList lines;
+    for (const QJsonValue& item : group.value(QStringLiteral("items")).toArray()) {
+      const QJsonArray line = item.toObject().value(QStringLiteral("line")).toArray();
+      if (line.size() != 2) {
+        continue;
+      }
+      const QJsonArray from = line.at(0).toArray();
+      const QJsonArray to = line.at(1).toArray();
+      lines << QStringLiteral("%1,%2>%3,%4")
+                   .arg(from.at(0).toDouble(), 0, 'f', 2)
+                   .arg(from.at(1).toDouble(), 0, 'f', 2)
+                   .arg(to.at(0).toDouble(), 0, 'f', 2)
+                   .arg(to.at(1).toDouble(), 0, 'f', 2);
+    }
+    lineGroups << QStringLiteral("%1 %2").arg(group.value(QStringLiteral("id")).toString(), lines.join(QLatin1Char(' ')));
+  }
+  const QString drawnLines = QStringLiteral("Drawing dimension lines: %1")
+                                 .arg(lineGroups.isEmpty() ? QStringLiteral("none") : lineGroups.join(QStringLiteral("; ")));
+  if (drawnLines != m_loggedDimensionLines) {
+    m_loggedDimensionLines = drawnLines;
+    qDebug().noquote() << drawnLines;
   }
 }
 

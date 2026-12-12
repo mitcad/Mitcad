@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# A side lid made round an inserted design's corner piece (22 items;
+# mitcad#4306, the eighteenth link of the other fallback chain). Its four
+# first cylinders (#2 to #5) stand on faces of a part of the inserted
+# design, which the replay holds as another component's body: they come in
+# with `links` to that body, at the occurrence the file's reference names
+# (#4's reference names the face in two places, its face found by the
+# plane its frame gives: inferred). The 1 mm extrusion of a face of that
+# part (#14) comes in by mitcad#4212's face route.
+# Shell1 (#13) removes the split face of the split's corner piece; since
+# mitcad#4383 it is given that piece (the other piece's split face lies on
+# it, facing the other way). The kernel's rounded offset of the piece still
+# fails: a tiny blend face's extension to the removed face's plane misses
+# its neighbour's by 1.09 mm (mitcad#4431). Combine2 (#15)
+# intersects the slab with the corner's copy (the original application's
+# own record of the item), and Combine3 (#21) joins the shell with two
+# bodies; both follow from Shell1: while it falls back, its stored body
+# takes the copy's place, the two copies being alike.
+# Out of the test while those three items fall back (mitcad#2739: a design
+# known to fall back tests nothing); the row stays for its return, when
+# they come in parametric too and are named here.
+parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#14,#16,#17,#18,#19,#20
+inferred: #4,#16,#18,#20
+out of the test: three of its items fall back until mitcad#4431 is done

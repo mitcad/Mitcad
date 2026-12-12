@@ -207,6 +207,7 @@ pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Too
                 travel(&mut b, start, op.heights.clearance);
             }
             travel(&mut b, start, op.heights.retract);
+            b.rapid([start[0], start[1], op.heights.approach()]);
             b.line([start[0], start[1], z], op.cutting.plunge_feed);
             for p in &piece.points[1..] {
                 b.line([p[0], p[1], z], op.cutting.feed);
@@ -265,6 +266,7 @@ mod tests {
             heights: Heights {
                 clearance: 15.0,
                 retract: 5.0,
+                feed: None,
             },
             min_slope: None,
             stock_to_leave: 0.0,

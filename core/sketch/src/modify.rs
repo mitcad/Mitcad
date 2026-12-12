@@ -400,6 +400,8 @@ impl SketchEdit<'_> {
         self.def.texts.retain(|t| !texts.contains(&t.id));
         // Their text parameters' links go with them (mitcad#664).
         self.def.text_values.retain(|v| !texts.contains(&v.text));
+        // And their numbers' (mitcad#4328).
+        self.def.text_numbers.retain(|n| !texts.contains(&n.text));
         self.drop_constraints(&constraints);
         for t in texts {
             self.report.removed.push(format!("t{}", t.0));
@@ -2311,19 +2313,7 @@ impl SketchEdit<'_> {
     /// already imply it) and none more conflicts; otherwise it is taken out
     /// again. Returns whether it stays.
     fn add_tangent_if_safe(&mut self, a: EntityUid, b: EntityUid) -> bool {
-        let Ok(before) = self.solved() else {
-            return false;
-        };
-        let id = self.add_constraint(ConstraintKind::tangent(a, b));
-        let safe = self.solved().is_ok_and(|after| {
-            after.status.conflicts.len() <= before.status.conflicts.len()
-                && after.status.redundant.len() <= before.status.redundant.len()
-        });
-        if !safe {
-            self.def.constraints.retain(|c| c.id != id);
-            self.report.constraints.retain(|k| *k != id);
-        }
-        safe
+        self.add_if_nothing_repeats(ConstraintKind::tangent(a, b))
     }
 
     /// After a trim cut off the end `old` of the curve `id` and a new
@@ -2539,6 +2529,9 @@ impl SketchEdit<'_> {
             }
             let joined: Vec<EntityUid> = joined_start.into_iter().chain(joined_end).collect();
             self.drop_extent_constraints(id);
+            if let EntityKind::Circle { center, .. } = kind {
+                self.circle_symmetries_to_centers(id, center);
+            }
             if matches!(
                 kind,
                 EntityKind::Spline { .. } | EntityKind::FittedSpline { .. }
@@ -2577,6 +2570,14 @@ impl SketchEdit<'_> {
         let above = cuts.iter().find(|c| c.t > t_at);
         let (old_start, old_end) = kind.ends().expect("an open curve");
         self.drop_extent_constraints(id);
+        // A symmetry of the whole line or arc, as Mirror's, keeps holding
+        // its old extent (mitcad#4239).
+        let side = if below.is_some() || above.is_some() {
+            self.whole_full_side(id, kind.clone())
+        } else {
+            None
+        };
+        let is_line = matches!(kind, EntityKind::Line { .. });
         match (below, above) {
             (None, None) => return self.remove(&[Item::Entity(Ref::Curve(id))]),
             (None, Some(cut)) => {
@@ -2584,18 +2585,30 @@ impl SketchEdit<'_> {
                 let (p, joined) = self.cut_end(id, &curve, cut, &solved);
                 self.reshape(id, &curve, cut.t, hi, Some(p), None)?;
                 self.drop_if_unused(old_start);
+                if let Some(side) = side {
+                    self.move_joint_tangents(id, side, old_start);
+                }
                 self.drop_idle_after_trim(joined.as_slice(), &[id]);
                 if self.tangent_at_join(id, &curve, cut, p, joined, &solved) {
                     self.drop_replaced_tangents(id, old_start);
+                }
+                if side.is_some() && is_line {
+                    self.hold_on_line(old_start, id);
                 }
             }
             (Some(cut), None) => {
                 let (p, joined) = self.cut_end(id, &curve, cut, &solved);
                 self.reshape(id, &curve, lo, cut.t, None, Some(p))?;
                 self.drop_if_unused(old_end);
+                if let Some(side) = side {
+                    self.move_joint_tangents(id, side, old_end);
+                }
                 self.drop_idle_after_trim(joined.as_slice(), &[id]);
                 if self.tangent_at_join(id, &curve, cut, p, joined, &solved) {
                     self.drop_replaced_tangents(id, old_end);
+                }
+                if side.is_some() && is_line {
+                    self.hold_on_line(old_end, id);
                 }
             }
             (Some(cut0), Some(cut1)) => {
@@ -2608,13 +2621,20 @@ impl SketchEdit<'_> {
                 self.push(second);
                 self.reshape(copy, &curve, cut1.t, hi, Some(p1), None)?;
                 self.reshape(id, &curve, lo, cut0.t, None, Some(p0))?;
+                if side.is_some() {
+                    // The second piece keeps the old end and its joint.
+                    self.move_joint_tangents(id, copy, old_end);
+                }
                 match kind {
                     EntityKind::Line { .. } => {
                         self.add_constraint(ConstraintKind::Collinear { a: id, b: copy });
                     }
                     // The pieces share the centre (and an ellipse's major
                     // point); Equal keeps them on one curve, their radius or
-                    // minor radius as one (mitcad#1314).
+                    // minor radius as one (mitcad#1314). An arc's full side
+                    // (mitcad#4239) has an end of each piece on its circle
+                    // already.
+                    EntityKind::Arc { .. } if side.is_some() => {}
                     EntityKind::Arc { .. } | EntityKind::EllipticalArc { .. } => {
                         self.add_constraint(ConstraintKind::Equal { a: id, b: copy });
                     }
@@ -2905,6 +2925,7 @@ impl SketchEdit<'_> {
             _ => None,
         };
         self.drop_extent_constraints(id);
+        let is_line = matches!(kind, EntityKind::Line { .. });
         // A full turn closes the arc.
         if let (EntityKind::Arc { center, .. }, true) = (
             &kind,
@@ -2912,11 +2933,19 @@ impl SketchEdit<'_> {
         ) {
             let radius = dist(self.at(*center)?, point);
             let center = *center;
+            // A symmetry of the whole arc keeps holding the arc as it was
+            // (mitcad#4239), the circle on its circle.
+            let side = self.whole_full_side(id, kind.clone());
             self.def.entity_mut(id).expect("a curve").kind = EntityKind::Circle {
                 center,
                 radius,
                 start: 0.0,
             };
+            if let Some(side) = side {
+                self.add_constraint(ConstraintKind::Equal { a: id, b: side });
+                self.move_joint_tangents(id, side, old_start);
+                self.move_joint_tangents(id, side, old_end);
+            }
             self.drop_if_unused(old_start);
             self.drop_if_unused(old_end);
             return Ok(None);
@@ -2930,6 +2959,23 @@ impl SketchEdit<'_> {
             && self.mergeable_point(moved)
             && self.def.entity(moved).is_some_and(|e| !e.fixed);
         if keeps {
+            // A symmetry of the whole line or arc keeps holding it as it was
+            // (mitcad#4239): its full side ends at a new point where the
+            // moved end was.
+            let full_side = if self.whole_symmetries(id).is_empty() {
+                None
+            } else {
+                let mut side = kind.clone();
+                let q = self.add_point(if at_end { end } else { start });
+                side.replace_point(moved, q);
+                match self.whole_full_side(id, side) {
+                    Some(_) => Some(q),
+                    None => {
+                        self.drop_if_unused(q);
+                        None
+                    }
+                }
+            };
             if let Some(e) = self.def.entity_mut(moved) {
                 e.kind = EntityKind::Point { at: point };
             }
@@ -2954,6 +3000,9 @@ impl SketchEdit<'_> {
                 *(if at_end { b } else { a }) = point;
             }
             self.remeasure_dimensions_on(moved, &after);
+            if let Some(q) = full_side.filter(|_| is_line) {
+                self.hold_on_line(q, id);
+            }
             return Ok(reached.map(|(q, _)| q));
         }
         let p = match reached {
@@ -2976,8 +3025,17 @@ impl SketchEdit<'_> {
             (Some(p), None)
         };
         let (lo, hi) = conic_range.unwrap_or_else(|| curve.domain());
+        // A symmetry of the whole line or arc keeps holding it as it was
+        // (mitcad#4239).
+        let side = self.whole_full_side(id, kind.clone());
         self.reshape(id, &curve, lo, hi, s, e)?;
         self.drop_if_unused(moved);
+        if let Some(side) = side {
+            self.move_joint_tangents(id, side, moved);
+        }
+        if side.is_some() && is_line {
+            self.hold_on_line(moved, id);
+        }
         Ok(reached.map(|(q, _)| q))
     }
 
@@ -3186,6 +3244,156 @@ impl SketchEdit<'_> {
     fn move_end(&mut self, line: EntityUid, old: EntityUid, new: EntityUid) {
         let e = self.def.entity_mut(line).expect("a line");
         e.kind.replace_point(old, new);
+    }
+
+    /// The symmetries that hold the curve `id` whole: a Symmetric with the
+    /// curve itself on one side, as Mirror holds a copied line, circle or
+    /// arc (mitcad#3491). Their places in the constraints.
+    fn whole_symmetries(&self, id: EntityUid) -> Vec<usize> {
+        (0..self.def.constraints.len())
+            .filter(|&i| {
+                matches!(self.def.constraints[i].kind,
+                    ConstraintKind::Symmetric { a, b, .. }
+                        if a == Ref::Curve(id) || b == Ref::Curve(id))
+            })
+            .collect()
+    }
+
+    /// Keeps what a symmetry of the whole line or arc `id` holds when Trim
+    /// or Extend changes its extent (mitcad#4239, GitHub
+    /// mitcad/Mitcad#1469): the symmetry moves to a new construction curve
+    /// `kind`, the line or arc as it was (its full side, as Sketch Fillet's
+    /// of a line, mitcad#4086). So the mirrored copy stays where it was and
+    /// stays held, and only the clicked curve changes. Made only when such
+    /// a symmetry holds the curve; returns it.
+    fn whole_full_side(&mut self, id: EntityUid, mut kind: EntityKind) -> Option<EntityUid> {
+        match &mut kind {
+            EntityKind::Line { centerline, .. } => *centerline = false,
+            EntityKind::Arc { .. } => {}
+            _ => return None,
+        }
+        let held = self.whole_symmetries(id);
+        if held.is_empty() {
+            return None;
+        }
+        let side = self.id();
+        let mut entity = Entity::new(side, kind);
+        entity.construction = true;
+        self.push(entity);
+        for i in held {
+            if let ConstraintKind::Symmetric { a, b, .. } = &mut self.def.constraints[i].kind {
+                for r in [a, b] {
+                    if *r == Ref::Curve(id) {
+                        *r = Ref::Curve(side);
+                    }
+                }
+            }
+        }
+        Some(side)
+    }
+
+    /// A circle that Trim makes an arc keeps what a symmetry of the whole
+    /// circle held (mitcad#4239): its center's symmetry with the other
+    /// curve's center, and an Equal of their radii where the symmetry held
+    /// the radii. A symmetry of an arc and a circle holds nothing in the
+    /// solve, which refuses it.
+    fn circle_symmetries_to_centers(&mut self, id: EntityUid, center: EntityUid) {
+        for i in self.whole_symmetries(id) {
+            let ConstraintKind::Symmetric {
+                a, b, axis, radii, ..
+            } = self.def.constraints[i].kind
+            else {
+                continue;
+            };
+            let other = if a == Ref::Curve(id) {
+                b.uid()
+            } else {
+                a.uid()
+            };
+            let other_center = match self.def.entity(other).map(|e| &e.kind) {
+                Some(EntityKind::Circle { center, .. } | EntityKind::Arc { center, .. }) => *center,
+                _ => continue,
+            };
+            let (a, b) = if a == Ref::Curve(id) {
+                (center, other_center)
+            } else {
+                (other_center, center)
+            };
+            self.def.constraints[i].kind = ConstraintKind::Symmetric {
+                a: Ref::Point(a),
+                b: Ref::Point(b),
+                axis,
+                radii: true,
+                centres: true,
+            };
+            if radii {
+                self.add_constraint(ConstraintKind::Equal { a: id, b: other });
+            }
+        }
+    }
+
+    /// Moves a tangent or smooth between `id` and a curve that ends at
+    /// `point`, an old end that `id` no longer has, to `to`, the curve that
+    /// keeps that end (a full side or the second piece of a split,
+    /// mitcad#4239): it held the joint there, which `to` still has. Left on
+    /// `id`, it would hold the other curve tangent to a circle or line that
+    /// passes through its end anyway, an equation the solve finds
+    /// redundant.
+    fn move_joint_tangents(&mut self, id: EntityUid, to: EntityUid, point: EntityUid) {
+        let ends_at = |this: &Self, c: EntityUid| {
+            this.def
+                .entity(c)
+                .is_some_and(|e| e.kind.points().contains(&point))
+        };
+        if ends_at(self, id) || !ends_at(self, to) {
+            return;
+        }
+        let moved: Vec<usize> = (0..self.def.constraints.len())
+            .filter(|&i| match self.def.constraints[i].kind {
+                ConstraintKind::Tangent { a, b, .. } | ConstraintKind::Smooth { a, b, .. } => {
+                    (a == id && ends_at(self, b)) || (b == id && ends_at(self, a))
+                }
+                _ => false,
+            })
+            .collect();
+        for i in moved {
+            if let ConstraintKind::Tangent { a, b, .. } | ConstraintKind::Smooth { a, b, .. } =
+                &mut self.def.constraints[i].kind
+            {
+                for c in [a, b] {
+                    if *c == id {
+                        *c = to;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Holds the old end `point` of a line whose full side Trim or Extend
+    /// made ([`SketchEdit::whole_full_side`]) on the line, so that the
+    /// line runs along its full side as before (the end at the other side
+    /// is shared), unless the sketch holds it there already (a collinear
+    /// curve ending at it).
+    fn hold_on_line(&mut self, point: EntityUid, line: EntityUid) {
+        self.add_if_nothing_repeats(ConstraintKind::coincident(point, Ref::Curve(line)));
+    }
+
+    /// Adds a constraint unless the sketch then has more conflicts or
+    /// redundant items than before; whether it was added.
+    fn add_if_nothing_repeats(&mut self, kind: ConstraintKind) -> bool {
+        let Ok(before) = self.solved() else {
+            return false;
+        };
+        let id = self.add_constraint(kind);
+        let safe = self.solved().is_ok_and(|after| {
+            after.status.conflicts.len() <= before.status.conflicts.len()
+                && after.status.redundant.len() <= before.status.redundant.len()
+        });
+        if !safe {
+            self.def.constraints.retain(|c| c.id != id);
+            self.report.constraints.retain(|k| *k != id);
+        }
+        safe
     }
 
     /// The value (mm or rad) a command value has now.

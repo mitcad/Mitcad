@@ -15,6 +15,7 @@
 #include <QSslSocket>
 #include <QStringList>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QtLogging>
 
 #include "framework/Json.hpp"
@@ -30,6 +31,9 @@ constexpr int kMaxRedirects = 5;
 constexpr int kTimeoutMs = 30000;
 // Why a request was ended here (the reply's property).
 const char* const kWhy = "mitcadWhy";
+// The release notes' page of GitHub's list (mitcad#4362): with each
+// release's assets and notes, a page of 30 stays well within kMaxListBytes.
+constexpr int kNotesPerPage = 30;
 
 rust::Slice<const std::uint8_t> bytesOf(const QByteArray& data) {
   return rust::Slice<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(data.constData()),
@@ -98,6 +102,16 @@ struct UpdateWalk {
   QString firstError;
 };
 
+// The release notes being read (mitcad#4362): core/update's range, fed the
+// pages of the list in order.
+struct UpdateNotesWalk {
+  explicit UpdateNotesWalk(rust::Box<updates::UpdateNotesRange> notes) : range(std::move(notes)) {}
+
+  rust::Box<updates::UpdateNotesRange> range;
+  // The list's host: a next page elsewhere is not followed.
+  QString host;
+};
+
 UpdateClient::UpdateClient(UpdateSource source, QObject* parent) : QObject(parent), m_source(std::move(source)) {
   if (!m_source.testCertificates.isEmpty()) {
     m_testCertificates = QSslCertificate::fromPath(m_source.testCertificates, QSsl::Pem);
@@ -107,7 +121,16 @@ UpdateClient::UpdateClient(UpdateSource source, QObject* parent) : QObject(paren
   }
 }
 
-UpdateClient::~UpdateClient() { cancel(); }
+UpdateClient::~UpdateClient() {
+  cancel();
+  m_notes.reset();
+  if (m_notesReply) {
+    QNetworkReply* reply = m_notesReply;
+    m_notesReply = nullptr;
+    reply->disconnect(this);
+    reply->abort();
+  }
+}
 
 QNetworkAccessManager* UpdateClient::network() {
   // Made on the first request: with checks off, there is none.
@@ -416,6 +439,89 @@ void UpdateClient::finishWalk() {
                              .arg(offer.version, m_source.platform, newest);
   }
   emit checked(offer);
+}
+
+void UpdateClient::readReleaseNotes(const QString& offered) {
+  if (m_notesReply) {
+    return; // read already
+  }
+  try {
+    m_notes = std::make_unique<UpdateNotesWalk>(
+        updates::update_notes_new(rustStr(m_source.currentVersion.toUtf8()), rustStr(offered.toUtf8()),
+                                  m_channel == UpdateSettings::Channel::Prerelease));
+  } catch (const std::exception& e) {
+    notesFailed(QStringLiteral("the versions could not be compared: %1").arg(errorText(e)));
+    return;
+  }
+  // The check's address with a page of its own size: per_page replaced.
+  QUrl url(m_source.releasesUrl);
+  QUrlQuery query(url);
+  query.removeAllQueryItems(QStringLiteral("per_page"));
+  query.removeAllQueryItems(QStringLiteral("page"));
+  query.addQueryItem(QStringLiteral("per_page"), QString::number(kNotesPerPage));
+  url.setQuery(query);
+  m_notes->host = url.host();
+  fetchNotes(url);
+}
+
+void UpdateClient::fetchNotes(const QUrl& url) {
+  if (!url.isValid() || url.scheme() != QStringLiteral("https")) {
+    notesFailed(QStringLiteral("not an HTTPS address: %1").arg(url.toString()));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Update release notes: releases at %1").arg(url.toString());
+  QNetworkReply* reply = get(url, QByteArray("application/vnd.github+json"));
+  if (reply == nullptr) {
+    return;
+  }
+  m_notesReply = reply;
+  connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
+    if (received > kMaxListBytes) {
+      reply->setProperty(kWhy, QStringLiteral("the release server sent more than a list of releases"));
+      reply->abort();
+    }
+  });
+  connect(reply, &QNetworkReply::finished, this, [this, reply] { onNotesFinished(reply); });
+}
+
+void UpdateClient::onNotesFinished(QNetworkReply* reply) {
+  reply->deleteLater();
+  if (reply != m_notesReply || !m_notes) {
+    return;
+  }
+  m_notesReply = nullptr;
+  const QString why = reply->property(kWhy).toString();
+  if (reply->error() != QNetworkReply::NoError || !why.isEmpty()) {
+    notesFailed(!why.isEmpty() ? why
+                                : QStringLiteral("the release server could not be reached (%1)").arg(reply->errorString()));
+    return;
+  }
+  bool more = false;
+  try {
+    more = m_notes->range->read_page(bytesOf(reply->readAll()));
+  } catch (const std::exception& e) {
+    notesFailed(QStringLiteral("the list of releases could not be read: %1").arg(errorText(e)));
+    return;
+  }
+  if (more) {
+    const QString link = qString(updates::update_next_page_url(rustStr(reply->rawHeader("Link"))));
+    const QUrl next(link);
+    if (!link.isEmpty() && next.host() == m_notes->host) {
+      fetchNotes(next);
+      return;
+    }
+    if (!link.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Update release notes: the next page is on another host, not read");
+    }
+  }
+  const std::unique_ptr<UpdateNotesWalk> walk = std::move(m_notes);
+  emit releaseNotesRead(qString(walk->range->notes()));
+}
+
+void UpdateClient::notesFailed(const QString& message) {
+  m_notes.reset();
+  qInfo().noquote() << "Update release notes not read:" << message;
+  emit releaseNotesFailed(message);
 }
 
 } // namespace mitcad

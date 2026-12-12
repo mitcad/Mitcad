@@ -358,6 +358,18 @@ fn is_normal_fit(fit: &ClearanceFit) -> bool {
     *fit == ClearanceFit::Normal
 }
 
+/// A blind rivet nut's mounting hole (mitcad#4346): `{"size": "M5"}`, a
+/// size of the `hole_sizes` query's rivet nuts (M4 to M10). As an insert's
+/// size, it names where the hole's diameter came from (the rivet nut's
+/// mounting hole, 7 mm for M5), so that the Hole panel shows it again; the
+/// hole is cut at its own `diameter` and `extent`, plain values as any
+/// hole's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoleRivetNut {
+    pub size: String,
+}
+
 /// The shape of a press-fit hole (mitcad#1517).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -711,6 +723,11 @@ pub struct HoleDef<P = ParamId> {
     /// meaning lost where they are not square to the material.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet_walls: Option<super::extrude::SheetWalls>,
+    /// A blind rivet nut's mounting hole: the rivet nut size its diameter
+    /// came from (mitcad#4346); a simple hole with no thread, clearance
+    /// size, press fit or insert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rivet_nut: Option<HoleRivetNut>,
 }
 
 type Mapper<'a, P, Q, E> = dyn FnMut(&str, &P) -> Result<Q, E> + 'a;
@@ -921,6 +938,7 @@ impl<P> HoleDef<P> {
             print_bridging: self.print_bridging,
             cut_scope: self.cut_scope.clone(),
             sheet_walls: self.sheet_walls,
+            rivet_nut: self.rivet_nut.clone(),
         })
     }
 
@@ -1326,6 +1344,28 @@ impl FeatureInfo for HoleDef {
                 );
             }
             super::hole_sizes::insert(&insert.size)?;
+        }
+        // A rivet nut's mounting hole names a rivet nut size (mitcad#4346).
+        if let Some(rivet_nut) = &self.rivet_nut {
+            if self.thread.is_some()
+                || self.clearance.is_some()
+                || self.press_fit.is_some()
+                || self.insert.is_some()
+            {
+                return Err(
+                    "a rivet nut's hole has no thread, clearance size, press fit or insert: \
+                     leave out `rivet_nut` or those"
+                        .to_owned(),
+                );
+            }
+            if !self.kind.is_simple() {
+                return Err(
+                    "a rivet nut's hole is a simple hole: no counterbore, countersink, \
+                     counterdrill or nut pocket"
+                        .to_owned(),
+                );
+            }
+            super::hole_sizes::rivet_nut(&rivet_nut.size)?;
         }
         // Holes across components (mitcad#2131), as an extrusion's cut.
         if let Some(scope) = &self.cut_scope {

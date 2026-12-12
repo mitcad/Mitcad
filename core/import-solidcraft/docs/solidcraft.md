@@ -35,10 +35,10 @@ goes on. Command, options and report: [commands.md](../../model-api/src/commands
 
 | SolidCraft | MitCad |
 |---|---|
-| parameters, sketch dimensions' and feature inputs' parameters | parameters of the same names and expressions; a dimension's or input's is its slot's (`params.rs`) |
-| sketch (`sketch.rs`): lines, circles, arcs, ellipses, splines (control or fit points; a control spline's own knots and weights, format 49), conics; constraints and dimensions | `sketch`: the same curves (a conic as a rational quadratic spline, a control spline with its knots and weights), constraints and dimensions; an angle as the sector between the rays; a point placed by expressions by signed distances from the origin. Left out: pattern relations, line angles and arc sweeps (other than level or upright lines), slot overall lengths, the distances to a circle's edge from a line, a point or another circle (formats 28 and 36), constraints of a kind a later format brings; projected and linked curves fixed where they are. Offsets (mitcad#3980, `sketch_offsets.rs`): an offset of lines and arcs, or of one circle, is the sketch's offset record with its distance the file's parameter (see [Sketch offsets](#sketch-offsets-mitcad3980)); a driven distance (format 80) is read by a driven dimension; offsets of splines, ellipses and conics and those whose outline lost a corner arc at its distance are left out with the reason; an outline's corner roles (none retired) and profiles of an offset's outline are read (mitcad#3985). Equation curves (format 44) keep their formulas as the sketch's equation curves (mitcad#2237): explicit without `x`, parametric with it, closed on a periodic spline, their points fixed and placed by the formulas; a curve whose variable takes the unit of its range (format 46, `variable_unit` `range`) keeps its formulas as they are, with MitCad's `variable_unit` the range's unit (`length` or `angle`, mitcad#2264): MitCad's variable carries the unit rather than the import rewriting the formulas for a plain number (`t^2 / 10 mm` stays as written). An explicit curve over an angle range stays the spline it placed, with the reason |
+| parameters, sketch dimensions' and feature inputs' parameters | parameters of the same names and expressions; a dimension's or input's is its slot's (`params.rs`). The formula marker, one `=` at the start of an expression (`=width / 2`), is dropped as SolidCraft drops it (mitcad#4365); a `=` anywhere else is an error |
+| sketch (`sketch.rs`): lines, circles, arcs, ellipses, splines (control or fit points; a control spline's own knots and weights, format 49), conics; constraints and dimensions | `sketch`: the same curves (a conic as a rational quadratic spline, a control spline with its knots and weights), constraints and dimensions; an angle as the sector between the rays; a line's angle from the x axis as a horizontal or vertical relation for a level or upright line of a fixed value, else as the angle between the line and the sketch's own x axis (see [Line angles and profiles by curves](#line-angles-and-profiles-by-curves-mitcad4447)); a point placed by expressions by signed distances from the origin. Left out: pattern relations, arc sweeps, a line's angle of a formula that lies along the x axis now, slot overall lengths, the distances to a circle's edge from a line, a point or another circle (formats 28 and 36), constraints of a kind a later format brings; projected and linked curves fixed where they are. Offsets (mitcad#3980, `sketch_offsets.rs`): an offset of lines and arcs, or of one circle, is the sketch's offset record with its distance the file's parameter (see [Sketch offsets](#sketch-offsets-mitcad3980)); a driven distance (format 80) is read by a driven dimension; offsets of splines, ellipses and conics and those whose outline lost a corner arc at its distance are left out with the reason; an outline's corner roles (none retired) and profiles of an offset's outline are read (mitcad#3985). Equation curves (format 44) keep their formulas as the sketch's equation curves (mitcad#2237): explicit without `x`, parametric with it, closed on a periodic spline, their points fixed and placed by the formulas; a curve whose variable takes the unit of its range (format 46, `variable_unit` `range`) keeps its formulas as they are, with MitCad's `variable_unit` the range's unit (`length` or `angle`, mitcad#2264): MitCad's variable carries the unit rather than the import rewriting the formulas for a plain number (`t^2 / 10 mm` stays as written). An explicit curve over an angle range stays the spline it placed, with the reason |
 | origin, explicit, placed, offset, angled (about a line, or an edge or round face of the model: format 39), construction (by feature id, format 40), flipped, face, midplane, two-edge, axis and point (format 47), through a point (format 36), three-point, tangent, along-path and perpendicular planes (`planes.rs`) | origin planes, construction planes (fixed for an explicit plane, a placed one and a turn about a line outside the plane; a perpendicular one an `angle` plane a quarter turn about its line from the plane, so it follows both, mitcad#3969; `offset_through_point`, `edge_and_point`, an angle plane's line the edge or face), a face; a sketch's own frame in the plane. A tangent plane turned from a reference plane (format 48) is not mapped |
-| extrude (distance, two sides, symmetric per side or in total, through all, to and from an object, start offset, taper and its corner rule, format 49; a Join To Object that keeps the body it runs to apart, format 49 and every design before format 40); thin extrude along open chains and closed loops of sketch curves (centre, inside, outside, two sides; mitcad#463) | `extrude`; a thin one with `thin.curves` and no profiles: inside is side 2 (the area a closed chain encloses, the side an open one bends toward), outside side 1, two sides `both` (the outside thickness on side 1); a join keeping the body it runs to apart joins its targets (none: its component's bodies) but that one, and is a new body with a note when that leaves none (mitcad#1603); the taper's corner rule is MitCad's own, with a note |
+| extrude (distance, two sides, symmetric per side or in total, through all, to and from an object, start offset, taper and its corner rule, format 49; a Join To Object that keeps the body it runs to apart, format 49 and every design before format 40); thin extrude along open chains and closed loops of sketch curves (centre, inside, outside, two sides; mitcad#463) | `extrude`; through all with a second distance (any direction, every format) MitCad's signed `two_sides`, side 1 through all the way Direction gives, side 2 the second distance the other way (a negative one turned over), the taper on both (GitHub mitcad/Mitcad#1533); a negative saved distance turns a through-all side over (`flip`), the second side then going the other way from it, except in a design that takes the side from Direction alone (`through_all_by_direction`, which designs before format 52 get as they are read, as SolidCraft's format 76 gives it them; mitcad#4458); a symmetric through all goes both ways whatever the sign; a thin one with `thin.curves` and no profiles: inside is side 2 (the area a closed chain encloses, the side an open one bends toward), outside side 1, two sides `both` (the outside thickness on side 1); a join keeping the body it runs to apart joins its targets (none: its component's bodies) but that one, and is a new body with a note when that leaves none (mitcad#1603); the taper's corner rule is MitCad's own, with a note |
 | revolve (angle, two angles, symmetric, full, to an object; the newer convention's turn towards the sketch normal; about a construction axis, format 31, or an edge or round face of the model, format 39) | `revolve`, its axis the construction axis or the edge or face where MitCad finds it |
 | fillet (constant, chord, curvature, variable, spline radius; only the picked edges, format 49), chamfer (equal, two distances, distance and angle, the first face the one facing up; only the picked edges) | `fillet`, `chamfer` (one per body; `tangent_chain` as the file's); a spline radius (mitcad#464) one `fillet` per edge, as the file rounds them one at a time, its `spline` size from the edge's end nearest the file's start point. A fillet whose corners are set back by distances of their own is not mapped |
 | box, cylinder, sphere, torus; cone (format 40) | `box`, `cylinder`, `sphere`, `torus` and `cone` (mitcad#2239: its `radius`, `top_radius` and `height` the file's, a negative height the other way with the base kept) on the plane across their axis through their point; a join, cut or intersection changes the bodies the feature's `participants` name (mitcad#2875; none or `*`: every body). A cylinder placed by distances from edges (format 41) is not mapped |
@@ -132,7 +132,12 @@ since mitcad#2239, frame end caps are end caps since mitcad#2243).
 | Display only | `canvas-lock`, `cpu-output-presentation`, `embedded-surface-textures`, `glass-material-models` (51), `opus-quality`, `render-indirect-clamp`, `render-quality-controls` (52) | read and ignored | Options MitCad has not are named in each row
 (such a feature is a placeholder with the reason). What a join makes of
 pieces that touch only along an edge or at a point (`touching`, format 49)
-is MitCad's own.
+is MitCad's own. A join with no body to join (no targets or participants,
+or only `*`, and no body in its component yet: an extrude, revolve, loft,
+sweep, pipe, coil or primitive) is a new body, as SolidCraft makes it,
+with the note "a new body: it has no body to join" (mitcad#4408); a join
+with bodies there, or with targets it names, joins them, and a cut or an
+intersection with no body fails as before.
 Body transfers between components are `body_transfer`
 features in their destinations (mitcad#465; the file's recorded
 conversion kept as the feature's `transform` only where the components'
@@ -460,3 +465,52 @@ The test designs (`core/solidcraft/tests/designs`) are written by hand;
 their expected values are worked out from SolidCraft's definitions
 (`core/solidcraft/tests/designs/README.md`). SolidCraft itself is not built
 or run for them.
+
+## Line angles and profiles by curves (mitcad#4447)
+
+**A line's angle from the x axis** (`line_angle`, the signed angle of the
+line's direction from the sketch's +X). A level or upright line of a
+fixed value stays a horizontal or vertical relation. Any other is an
+angle dimension between the line (from its start to its end) and the
+sketch's own x axis, which the import adds as MitCad's sketches have it
+(mitcad#500: a fixed construction line from a fixed point at the origin
+along x, its far end fixed, both marked as the x axis; the file's origin
+point when it is fixed, else one made; one per sketch). The dimension
+measures the sector between the two rays, the size of the signed angle:
+a parameter of -45 deg is `abs(d11)`, 45 deg; a driven one is a driven
+dimension. A line whose angle is a formula and lies along the axis now
+has no sector and is left out with its reason.
+
+**A profile picked by its curves** (`{"type": "curves", "loops": …}`)
+whose loop no longer bounds one profile exactly (`curve_loops.rs`): other
+curves cut the region it was picked as (a line across a rectangle), or a
+curve of it is gone. SolidCraft then picks by its `fallback_loop`
+(`crates/doc/src/profile_refs.rs`), and so does the import:
+
+1. Every curve of the loop is still drawn and they close a loop on their
+   own: every profile of the sketch inside that loop that one of its
+   curves bounds, whose union is the region that was picked; an island
+   inside stays a hole.
+2. Otherwise the profile whose outer loop shares the most of the loop's
+   curves, at least half of them; a tie goes to the one with the fewest
+   curves the loop does not have, and a tie left after that is not
+   guessed: the feature fails, as before.
+
+A loop of lines, arcs and circles may name a curve more than once (the
+pieces a circle was cut into): the repeats are one curve. A loop with an
+offset's curves of lines, arcs and circles takes step 1 only; one with
+the curve of an offset of a spline, an ellipse or a conic, or another
+loop that names a curve twice, keeps its exact meaning. Picks by index,
+by points, by whole boundaries and every profile are unchanged.
+
+The reported design (GitHub mitcad/Mitcad#1531, SolidCraft's fixture
+`cradle-trough-fill-union.sc`, format 35) fills a cradle's trough with an
+extrude picked by a rectangle's four lines that two upright lines cross:
+step 1 takes the three pieces between them. Its sketch's seven line
+angles at 45 and 135 degrees come in as angles from the x axis. With
+mitcad#4414's order of profiles by index it is one body of SolidCraft's
+310877.49 mm3, every extrude parametric: the ctest
+`cli.solidcraft_cradle_trough_reported` (the file under
+`MITCAD_MITCAD_REPORTED`, skipped without it). Tests:
+`tests::a_curve_loop_cut_by_other_curves_picks_the_pieces_inside_it` and
+`tests::a_line_angle_is_an_angle_from_the_x_axis`.

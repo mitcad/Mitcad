@@ -181,4 +181,23 @@ ShapePtr replace_faces(const std::string& feature, const Shape& body,
 // whose faces do not close up are errors. The body is left as it is.
 ShapePtr offset_solid(const std::string& feature, const Shape& body, double distance);
 
+// Replace face whose tangent chain is carried along (mitcad#4429): the
+// faces replaced (flat, in one plane parallel to the target: a plane, a
+// flat face or a body whose faces are all in one plane) move onto the
+// target, and the faces joined to them through smooth edges (the tangent
+// chain of replace_faces) move with them by the same translation instead
+// of being replaced by the target: a block's top with its long edges
+// rounded, replaced by a plane above it, comes out with its rounds raised
+// with the top and the sides tangent to the rounds extended up to them
+// (a side parallel to the motion moved along itself is the same side,
+// longer). The neighbours outside the chain extend or shorten as Move
+// Face's do (move_faces_rigidly). The faces replaced are named
+// <feature>:replace(<face>) as replace_faces names them; the chain's other
+// faces and the neighbours keep their names. Where the chain adds no face,
+// the result is replace_faces' without the chain. Faces replaced that are
+// not flat, not parallel to the target or not in one plane are refused in
+// words.
+ShapePtr replace_faces_carrying_tangent(const std::string& feature, const Shape& body,
+                                        const std::vector<std::string>& faces, const Tool& target);
+
 } // namespace mitcad::geometry

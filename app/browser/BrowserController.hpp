@@ -46,6 +46,17 @@ class ParametersDialog;
 class TimelineWidget;
 struct MaterialTargets;
 
+// Material ▸ of several components chosen together (the selection card's
+// Component row, mitcad#4398): the local ones (uids) whose bodies a pick
+// assigns, and the linked ones (uids) left out because the Assembly policy
+// sets their materials in their linked designs (mitcad#3365). Empty: the
+// menu of one component or of some bodies.
+struct ComponentsMaterial {
+  QStringList components;
+  QStringList linked;
+  bool isEmpty() const { return components.isEmpty() && linked.isEmpty(); }
+};
+
 // What the browser, the timeline, the parameters dialog and the status
 // bar's list of failed features do (U3): their menus and the model commands
 // behind them, the history marker's drags as one undo step, and keeping
@@ -193,9 +204,12 @@ public:
   // Material tool with them, and Default Material… sets the component's
   // default. Under the Assembly policy a linked design's materials are
   // shown as its source gives them and edited there (Edit in Place, Open
-  // Linked Design).
+  // Linked Design). `several` (mitcad#4398): the components the bodies
+  // belong to when several are chosen together; a pick asks first as one
+  // component's does, once for all of them, and the menu says that the
+  // linked ones left out are set in their linked designs.
   QMenu* materialMenu(QWidget* owner, const QStringList& bodies, const QString& component = QString(),
-                      bool bound = false);
+                      bool bound = false, const ComponentsMaterial& several = ComponentsMaterial());
   // Color ▸ of a component's Browser menu (mitcad#3134, BrowserColorMenu.cpp):
   // a submenu of `owner` with the component palette's eight colors as
   // swatches (the one chosen checked) and Reset (back to the automatic
@@ -359,6 +373,17 @@ public:
   static bool offersSelectable(const Selection& items) { return offersTransparent(items); }
   bool allSelectable(const Selection& items) const;
   void setSelectable(const Selection& items, bool selectable);
+  // The selection card's Component row (mitcad#4355) for the selected
+  // placed components, as their rows' entries: allGrounded while every one
+  // is grounded; groundOccurrences grounds (or ungrounds) those that differ,
+  // one undo step, logged "Ground Base:1, Lid:1"; componentMaterialMenu is
+  // Material ▸ of their bodies (one component's, placed once or more, as its
+  // row's Material ▸), a menu of `owner`. Several components (mitcad#4398):
+  // a pick asks first once for all of them, and a linked one whose
+  // material the Assembly policy sets in its linked design is left out.
+  bool allGrounded(const Selection& items) const;
+  void groundOccurrences(const Selection& items, bool grounded);
+  QMenu* componentMaterialMenu(QWidget* owner, const Selection& items);
   // The view's context menu Delete submenu (mitcad#494), each one undo
   // step: Delete Body takes the bodies out (a remove_body feature in each
   // body's component), Delete Component deletes the occurrences, and a
@@ -811,10 +836,15 @@ private:
   // row's component, `targetName` its text; the copy goes into the active
   // component, so another row is refused with guidance (mitcad#3658).
   void paste(bool asNew, const QString& target, const QString& targetName);
+  // Paste and Paste New of several copied occurrences (mitcad#4355): each
+  // placed again (or as a new component) where its original is, Move/Copy
+  // on all of them, one undo step.
+  void pasteOccurrences(bool asNew);
   // What Paste takes (mitcad#4094): the occurrence copied in this design
-  // (m_clipboard, Paste and Paste New as before) while the clipboard holds
-  // this window's own copy of it, or nothing of ours (text copied since);
-  // copied bodies of this or another design otherwise.
+  // (m_clipboard, Paste and Paste New as before; several, mitcad#4355:
+  // m_clipboardOccurrences) while the clipboard holds this window's own
+  // copy of them, or nothing of ours (text copied since); copied bodies of
+  // this or another design otherwise.
   enum class PasteKind { None, Occurrence, Bodies };
   PasteKind pasteKind() const;
   // The bodies on the system clipboard (`copy_bodies`' answer with the
@@ -837,7 +867,22 @@ private:
   void updateFailures();
   bool canChange(bool visibilityOnly = false);
   // Material ▸ (mitcad#1046): its entries when it opens, and a pick.
-  void fillMaterialMenu(QMenu* submenu, QAction* more, const QStringList& bodies, const QString& component);
+  void fillMaterialMenu(QMenu* submenu, QAction* more, const QStringList& bodies, const QString& component,
+                        const ComponentsMaterial& several);
+  // The linked components left out of a pick of several (mitcad#4398):
+  // a line saying that their materials are set in their linked designs,
+  // with Edit in Place and Open Linked Design for one; the entries' texts
+  // added to `entries`.
+  void addLinkedLeftOut(QMenu* submenu, const QStringList& linked, QStringList& entries);
+  // A linked design's Edit in Place and Open Linked Design (or why it
+  // cannot be opened) for a material change (mitcad#3365).
+  void addSourceActions(QMenu* submenu, const QString& link, QStringList& entries);
+  // A Material ▸ entry's pick (mitcad#4398): at once, or, in a menu that
+  // queueMaterialPicks marked (one deleted as it hides, as the selection
+  // card's), from the main loop after the menu has closed, so that a
+  // question's event loop never runs inside the menu's own slot.
+  void queueMaterialPicks(QMenu* menu);
+  void runMaterialPick(const QMenu* menu, const std::function<void()>& pick);
   // What a Material pick on the component (a uid; else the bodies) changes
   // (mitcad#3365, the `material_targets` query); an invalid answer when it
   // cannot be read. Under the Assembly policy, the entries of a linked
@@ -848,7 +893,8 @@ private:
   // `appearance`: one of the material's appearances (Material ▸ PLA ▸
   // Black, mitcad#1055); empty: as the Materials window's Assign.
   void assignMaterialFromMenu(const LibraryItem& item, const QStringList& bodies, const QString& component,
-                              const QString& appearance = QString());
+                              const QString& appearance = QString(),
+                              const ComponentsMaterial& several = ComponentsMaterial());
   const DocumentSnapshot::Occurrence* occurrence(const QString& path) const;
   // Whether a component has joints or constraint sets of its own, which a
   // flexible occurrence of it moves in its parent (mitcad#1793).
@@ -884,6 +930,9 @@ private:
   // component's row it went to.
   ActivationFollow m_activationFollow;
   QString m_clipboard;        // a copied occurrence's path
+  // The copied occurrences' paths when only occurrences were copied (one:
+  // m_clipboard's; several, mitcad#4355); m_clipboardName their names.
+  QStringList m_clipboardOccurrences;
   QString m_clipboardName;
   QString m_sketchClipboard; // a copied sketch's uid (mitcad#2904)
   QString m_sketchClipboardName;

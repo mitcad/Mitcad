@@ -230,6 +230,20 @@ SelectKind preferredKind(const Selection& items);
 // edit split the region, mitcad#407), empty when it cannot tell.
 using ItemResolver = std::function<QStringList(const SelectionItem&)>;
 
+// Whether `item` is a whole sketch text as one profile (mitcad#4339): the
+// region key `r{t<n>}`, every letter of the text as it lays out at each
+// evaluation. Such an entry is one entry by its name alone, never the
+// same as the letters it means now; a letter clicked while it is held is
+// a piece of it (removeEntry keeps the other letters, each its own).
+bool isWholeTextProfile(const SelectionItem& item);
+// Whether `item` is a sketch text's outline as the view picks it, the
+// text's curve pick `t<n>` (mitcad#4339).
+bool isTextOutline(const SelectionItem& item);
+// Whether `item` is a region bounded by a sketch text's glyph curves alone,
+// a letter or a counter (its key starts with them: `r{t<n>.g…`), which a
+// text's outline gives way to (OcctViewer::setTextOutlinesBehindLetters).
+bool isTextRegion(const SelectionItem& item);
+
 // Whether two items are one entry of a selection input: equal, or profiles
 // of the same sketch with the same key or keys the resolver resolves to
 // the same regions.

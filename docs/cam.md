@@ -365,9 +365,14 @@ the operation kind `router_edge`, commands.md *Router Edge milling*) runs
 a Router Edge feature's cut with the same router bit, so that nothing is
 chosen twice: the operation names the Router Edge, and its edges or path,
 its depth and its bit come from it. The tool must be a router bit of the
-setup's machine with the same profile, bearing and sizes (a new operation
-without a tool takes the first such bit). The Router Edge's last build
-gives the bit's centre lines: along edges the edges moved out by the
+setup's machine with the same cutting profile and sizes (a new operation
+without a tool takes the first such bit). A bearingless CNC bit can
+follow the same cut.
+For chamfer, roundover, cove, ogee and bead bits, enter the cutting **Tip
+Diameter** at the bottom of the profile. A matching tip follows the
+modelled centre lines, including inside corners. A narrower cutting
+profile or a guide bearing wider than the modelled one cannot run the cut.
+The Router Edge's last build gives the bit's centre lines: along edges the edges moved out by the
 bearing's radius, rolling on the bearing round outside corners and
 stopping where the bearing touches the next side at inside corners; along
 a path the path itself. Free ends that run out run on until the bit is
@@ -1338,7 +1343,10 @@ comment lines, written even when comments are off; the owner's order of
 simulator, run it first without stock, at a low feed, with a hand on the
 emergency stop; plain ASCII without grbl's realtime characters `?`, `~`,
 `!`, without parentheses and without a word LinuxCNC reads as a command);
-the comments (the program's name, its tools), the dialect's header, a rapid to the safe height; per
+the comments (the program's name, its tools), the dialect's header, a rapid to the safe height (LinuxCNC,
+Mach3 and Mach4: to machine zero, `G53 G0 Z0`, as no tool's length offset is on yet, so the
+machine must be homed with its Z0 at the top, as for the tool change itself; grbl-type posts keep
+their `G0 Z` start, as many of those machines have no homing, GitHub mitcad/Mitcad#1480); per
 operation its name as a comment, at a new tool the spindle and coolant
 off, up to the safe height, the tool change (by the changer's kind) and
 the length offset, up to the safe height again; the spindle (with the
@@ -1346,9 +1354,13 @@ spin-up dwell), the coolant and the moves; at the end the spindle and
 coolant off, the safe height, the park position and the dialect's
 footer.
 
+For the program-start and CAM changes in reports #1480 and #1481,
+the contributor checked the generated Mach3, Mach4, Haas and grbl programs
+by reading the posted text. They ran no controller tests on these systems.
+
 | | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam | Haas pre-NGC |
 |---|---|---|---|---|---|---|---|---|---|
-| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54` | `%`, `G17 G90 G94 G40 G49 G80`, `G21`, `G64 P<tol>`, `G54` | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` |
+| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54`, then `G53 G0 Z0` | `%`, `G17 G90 G94 G40 G80`, `G21`, `G64 P<tol>`, `G54`, then `G53 G0 Z0` (no `G49`; before the first `T M6` when the tool length offset is off) | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` |
 | Tool change | M0 pause (manual), `T M6` (controller) | `T M6` | `M291` box (manual), `T` | `T` | `T M6` | `T M6`; by the controller's changer then the next tool's `T` alone | `M6 T` (1 to 6 on the Carvera; the Air: a comment, then `M6 T`) | a comment, then `M06` (the first manual tool: a comment) | `T M6` (the carousel; Z up by itself) |
 | Length offset | `G43.1 Z` when asked | `G43.1 Z` when asked | with the tool | with the tool | `G43 H` | `G43 H` | measured by `M6` | measured by `M06` (length sensor) | `G43 H` |
 | Spindle | `S M3` | `S M3` | `M3 S` | `M3.9 S` (waits), `M5.9` | `S M3` | `S M3` | `M3 S` (no `M4`) | `M03 S` (no `M04`), `M05` | `S M3` |
@@ -1688,10 +1700,64 @@ repeat post that comes out different says so before it writes.
   spindle's limit), the coolant codes (off, flood, mist, air blast; empty:
   none), and on a mill the dwell, the tool number range (from, to; *No
   limit*), the tool table, the probing, the notices by the units and one
-  work zero (mitcad#2880), and the next tool (mitcad#3014). Save as My Post is in Post Process and beside
+  work zero (mitcad#2880), the next tool (mitcad#3014), and the first move up
+  (`first_retract`: `G53 G0 Z0` in a new copy of LinuxCNC, Mach3 or Mach4; empty, as in
+  copies saved before: the safe height) with its *Disabled* box, the tool
+  length offset and the length offset height (mitcad#4319, below). Save as My Post is in Post Process and beside
   Edit Machine's Controller, where the post kept is chosen as the
   machine's controller (a machine library's window writes it to that
   library too).
+
+**The start of a milling post of your own** (mitcad#4319, follow-up of
+mitcad#4261, GitHub mitcad/Mitcad#1480). Three settings decide what a
+program writes before its first cut:
+
+| | Before the first tool change | After the first tool's length offset |
+|---|---|---|
+| `first_retract` empty, not disabled (copies saved before mitcad#4261, the copies of grbl and the others) | `G0 Z<safe height>` | `G0 Z<safe height>`, then across, then down |
+| `first_retract` lines (`G53 G0 Z0` in a new copy of LinuxCNC, Mach3 or Mach4) | the lines | `G0 Z<safe height>`, then across, then down |
+| `first_retract_disabled` (*Disabled*) | nothing | `G0 Z<safe height>`, then across, then down |
+| `offset_clearance` set, with any of the above | as above | nothing: across at the clearance, then down to the entry height |
+
+- `first_retract_disabled` (`true`, left out of the file when off) is
+  kept apart from empty lines: empty lines go up to the safe height. A
+  post with both is refused in words ("The post's first move up is
+  disabled but has lines: …"); the editor's *Disabled* box makes the
+  lines unavailable and saves none.
+- `offset_clearance` (mm, in the work offset; left out when none) is the
+  height the tool length offset block takes the tool to, written in its
+  lines as `{clearance}` in the program's units (`G43 H{tool}
+  Z{clearance}`: `Z50.8` in millimeters, `Z2` in inches for 50.8 mm). The
+  post is refused in words when its length offset names `{clearance}`
+  without a height, or has a height but no code line naming it, and
+  every other part refuses `{clearance}`. The program believes the tool
+  is at that height after the first tool's length offset, so the first
+  operation's first rapid goes across first and then down to the
+  operation's entry height (a rapid rises before it goes across, as
+  always, when the entry is above the clearance).
+- Only the program's first tool change: at every later one (also the first
+  change after a manual G-code block, mitcad#4262) the program goes up to
+  the safe height after the length offset as before, whatever the
+  block's Z. Without a length offset (the setup's or the post's Tool
+  Length Offset off) nothing moves Z to the clearance, so the first tool
+  goes up to the safe height after its change.
+- The built-in dialects write no length offset height
+  (`PostProcessor::length_offset_height`: `None`), so their programs and
+  the copies saved before are unchanged.
+
+Code: `core/cam/src/my_post/mill.rs` (`MillTemplate::first_retract_disabled`,
+`offset_clearance`, `validate`), `core/cam/src/post/mod.rs`
+(`PostProcessor::length_offset_height`, `Output::assume_z`, `write`),
+`app/cam/MainWindowCam.cpp` (`editMyPost`). Tests:
+`core/cam/src/my_post/tests.rs`
+(`a_disabled_first_move_up_keeps_the_first_tool_s_clearance_to_its_entry`:
+the reporter's metric start line by line, the two `G0 Z15` of before
+gone, later changes, inches, no length offset, each setting alone;
+`the_first_move_up_choices_are_kept_and_refused_when_they_do_not_hold_together`;
+`no_built_in_dialect_keeps_a_length_offset_height`) and
+`core/model-tests/cam/src/my_post_4319_tests.rs` (through the JSON api,
+kept in a reopened design). The controller itself was not run: the
+order of the lines is checked as text.
 
 **The program last posted.** Post Process keeps the program it wrote to
 a file for each setup in the design (`cam.posted`): its text (up to
@@ -1886,7 +1952,9 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
 - **Session.** The model keeps one per document (a side cache) for the
   document's revision, the setup and the grid asked. Its first answer
   (`full: true`) is whole: grid, `initial`, `part`, `remaining` at the
-  end, `rapid_cuts`, `operations` (`first` move index, `moves`),
+  end, `leftover` (S6, below), `material` (the setup's Stock Material,
+  null when not set: the player draws the stock in its colour, S6-4),
+  `rapid_cuts`, `operations` (`first` move index, `moves`),
   `keyframes` and `heights` at the place. Then, with `session`, only the
   nodes changed since its last answer (`runs`, as `cam_simulate`'s
   frames). Any change to the design makes a new session (a whole answer
@@ -1921,6 +1989,48 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   takes the cutter into the uncut stock when its operation runs on its
   own ("Run alone" under the machine check), except one already a
   `rapid` problem. A lathe setup's answer has none yet.
+- **Compare with the part** (S6; milling setups; `core/cam/src/stock/compare.rs`).
+  With `compare` (`leftover`, `tolerance`, `point`, all optional) an
+  answer has `compare`: the class of every node at the place, whole
+  (`classes`, runs of `class` and `count`) or, within the session with
+  the same leftover and tolerance, only the classes changed since those it
+  last gave (`runs`, `0` and `-count` for the unchanged); and `report`.
+  The reading of a node is the **shortest distance** from the stock's top
+  there to the part's surface (its mesh, binned over X and Y), below zero
+  into the part, so stock left on a wall or a slope reads its true
+  thickness, not the wall's height or one over the slope's cosine more
+  (`remaining`, which stays as it is, reads up and down). A gouge reads as
+  deep as the stock's top or the middle of the part cut away above it,
+  whichever is deeper (a column cut through the part is no "within" on
+  its underside; a wall's foot is no gouge). Readings farther than the
+  reach (10 mm, or twice the leftover and more) are the reach. Classes:
+  `0` no material (cut to the stock's bottom beside the part), `1` left
+  (more than the leftover plus the tolerance), `2` within, `3` over (more
+  removed than the leftover, not into the part), `4` gouge (into the part
+  beyond the tolerance), `5` not judged: the part has an undercut there (a
+  face looking down above the part's lowest point: under an overhang, a
+  hole inside it, a recess in its underside), which cannot be seen from
+  above, so its stock is neither left nor clean. `leftover` defaults to
+  the first answer's `leftover.value`: the simulated operations' Stock to
+  Leave when they all leave the same on walls and floors (`agreed`;
+  drilling and chamfering not asked; Facing and the 3D operations leave
+  theirs all round), else 0; `tolerance` to 0.05 mm. `report`:
+  `worst_left`, `worst_gouge` (a depth), `worst_over`, each with `at`
+  (work), `model` and `value`, or null; `left_beyond_reach`, `reach`, and
+  the `area` of each class (mm²). `accuracy` is half the grid's step: the
+  stock is its nodes (and the part its mesh, within the mesh's
+  deviation). Only the nodes whose stock changed since the last answer
+  are measured again. `point` (a work point on the stock's top, the
+  player's mouse) adds `stock_to_model`: `distance` there, exactly (not
+  the nodes'), null where there is no material, `judged`, `beyond_reach`.
+  `sim_bench` times it: on a million nodes the whole comparison takes
+  0.1-0.6 s, a frame of play 6-13 ms.
+  In the player: **Display ▸ Stock Color ▸ Comparison** (the default;
+  Thickness is the material left at the end as before, Plain one colour)
+  colours the stock by these classes at every place, live while it
+  plays (a wall in the class of the column it is the side of), with
+  **Leftover Stock** and **Tolerance** in the dock, the legend and the
+  report in words (app/COMMANDS.md).
 - **Places** are `done` (moves of the program cut, in operation order)
   and `fraction` of the next; the answer's `tip` is the tool's tip there
   (work coordinates). The app turns a time into a place with
@@ -2923,6 +3033,16 @@ codes, a pause. The programmer writes it once into the setup, and the
 program is posted again without editing the file. The API in
 [commands.md](../core/model-api/src/commands.md), "CAM: manual G-code in
 a lathe setup".
+
+On a mill (PT4) the same blocks are the setup's own `manual_code`: a stop
+to move a clamp or turn the part over, a probing macro, a pallet or
+air-blast code. The post writes each before its place with the spindle
+and the coolant off and the tool up at the safe height, fenced by the
+same comments; after it the header's modes and the work offset again,
+and the next operation from its tool change. The LinuxCNC, Haas, Mach,
+grbl, grblHAL, Carvera and RepRapFirmware posts write them; Estlcam,
+MillenniumOS and posts of your own refuse a program with blocks in
+words. A setup without blocks posts byte-identical.
 
 - **Kept with the setup:** `lathe.manual_code`, blocks of `name`, `after`
   (the operation's id; the program's start when left out) and `text`. A

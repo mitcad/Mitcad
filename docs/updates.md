@@ -24,6 +24,35 @@ the toolbar. The bar does not block your work. It has the buttons
 skip a version, MitCad does not announce that version again
 automatically.
 
+**Release Notes since the installed version (mitcad#4362):** when the
+offered version is more than one release above the installed one,
+*Release Notes* shows the notes of every release above the installed
+version up to and including the offered one, newest first, in a window
+of MitCad titled *Release Notes Since <installed version>*
+(`app/update/ReleaseNotesWindow.cpp`): each release under its version,
+with its date and a link to its release page, and its notes as written
+on the release (Markdown; HTML in them is shown as text, and no image or
+other resource they name is loaded). The window is read-only; a link
+opens in the browser. It shows at most 100 releases, then a link to
+`https://github.com/mitcad/Mitcad/releases` for the older ones. With only
+the next release offered, *Release Notes* opens its release page as
+before. The list is read when the button is clicked, never at a check
+(`UpdateClient::readReleaseNotes`): GitHub's list of releases
+(`releasesUrl`, below) with `per_page=30` and then the next page from
+each reply's `Link` header, under the same rules as the check's requests
+(HTTPS only, the redirects, at most 2 MiB a reply), until the installed
+version's release (or one below it) is listed, more than 100 releases
+are found, or 5 pages are read. A page of 30 keeps a reply, which holds
+every release's assets and notes, within that size. Drafts are left out,
+pre-releases (marked so or with a pre-release version) except on the
+pre-release channel of the last check, and tags that are not versions
+(`core/update/src/notes.rs`, `NotesRange`). If the list cannot be read
+(offline, GitHub's rate limit, a reply that is not GitHub's list), the
+release page opens instead and the log says why ("Update: the release
+notes since <version> could not be read (...)"). The same button on the
+Updates page of Preferences does the same. The tests' fake offer
+(mitcad#1890) makes no request: its page opens.
+
 **One update for the application (mitcad#1890):** the update's state
 (an offer, a check or a download under way with its progress, verified
 and waiting to install, a message) belongs to MitCad, not to a window
@@ -302,7 +331,9 @@ the manifest. When the newest release has nothing to install for this
 platform, the check also reads GitHub's list (on the stable channel) and
 the manifests of the earlier releases, up to the first with a download
 for this platform and at most 10 (mitcad#3460). An installation adds the
-download. The requests carry the
+download. *Release Notes* of an offer more than one release ahead reads
+GitHub's list of releases, one to five pages, when it is clicked
+(mitcad#4362, [Behaviour](#behaviour)); a check never does. The requests carry the
 User-Agent `MitCad/<version> (<platform>; <channel>)`, for example
 `MitCad/0.2.0 (windows-x64; stable)`. The requests carry nothing that
 identifies you or the machine:
@@ -667,7 +698,13 @@ repository. Its public half is built into MitCad.
 
    Never give the key on the command line.
 4. **Publish** the installers and `update-manifest.json` as the assets
-   of the GitHub release.
+   of the GitHub release. The release's text is its notes, which
+   *Release Notes* shows as written (mitcad#4362): they name the place of
+   each new or changed setting by its menu path, a preference, an option
+   of a preference or a check box of a command panel alike, for example
+   *Tools › Preferences › Sketch › …* or *the Fillet command panel's …
+   check box*, so that a user who reads the notes of several releases at
+   once finds each setting.
 5. **Renew** the latest release's manifest before it expires
    (`mitcad-release renew`, [Manifest expiry](#manifest-expiry)) and
    replace its asset. The tests of the release tool and of the expiry
@@ -737,6 +774,14 @@ MitCad at their own server only in a test build
   covers the wrong key, no release key, older and equal versions and
   pre-releases on the stable channel. It also covers skipped versions,
   invalid manifests, GitHub's list of releases and the release tool.
+  `core/update/src/notes_tests.rs` covers the release notes since the
+  installed version (mitcad#4362): the range up to the offered version,
+  drafts, pre-releases per channel, tags that are not versions, the stop
+  at the installed version across pages, the cap of 100 and of 5 pages,
+  a code fence left open, and the `Link` header's next page;
+  `app/tests/update_release_notes.cpp` (`app.unit`) the window: its
+  title, the order, dates and links, Markdown without HTML, nothing
+  loaded, and which links open.
   `core/update/src/selection_tests.rs` covers the choice among releases
   (mitcad#3460): a macOS download added to N+1 after N+2 (out for other
   platforms only) or before it is offered, and N+2 once it has its own;
@@ -770,7 +815,11 @@ MitCad at their own server only in a test build
   release than the newest (mitcad#3460: offered at start-up and by
   *Check for Updates*, then the newest once it has its download) and the
   pre-release channel, also with a higher pre-release that has no Linux
-  download. It checks a per-user
+  download. It checks *Release Notes* (mitcad#4362, step 4b): 0.82.0
+  offered 0.86.0 reads the list on the click and shows the notes of
+  0.86.0 to 0.83.0 in the window, from the bar and from the Updates page
+  of Preferences; an unreadable list opens the release page; 0.85.0
+  offered 0.86.0 opens its page. It checks a per-user
   AppImage (a script stands for one) that refuses a tampered download
   and then updates itself after it saves the changed design. It checks a
   read-only AppImage that only announces.

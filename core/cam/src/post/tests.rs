@@ -8,9 +8,10 @@ use crate::toolpath::Toolpath;
 
 /// Two operations: a circle cut with tool 1 and a hole with tool 2 under
 /// flood coolant.
-fn program() -> Program {
+pub(super) fn program() -> Program {
     let mut p = Program::new("Bracket", 15.0);
     p.operations.push(ProgramOp {
+        copy: None,
         name: "Contour 1".into(),
         tool: Tool::flat_end_mill(1, 6.0),
         spindle_rpm: 18000.0,
@@ -49,6 +50,7 @@ fn program() -> Program {
         },
     });
     p.operations.push(ProgramOp {
+        copy: None,
         name: "Drill".into(),
         tool: Tool::flat_end_mill(2, 3.0),
         spindle_rpm: 10000.0,
@@ -282,7 +284,7 @@ fn mach_like(header: &str, footer: &str) -> String {
     format!(
         "\
 {header}
-G0 Z15
+G53 G0 Z0
 (Contour 1)
 T1 M6
 G43 H1
@@ -330,11 +332,12 @@ fn linuxcnc_is_between_percent_signs_and_blends_paths() {
 (Bracket)
 (T1 6 mm flat end mill, D6 mm)
 (T2 3 mm flat end mill, D3 mm)
-G17 G90 G94 G40 G49 G80
+G17 G90 G94 G40 G80
 G21
 G64 P0.01
 G54"
     );
+    // Up in machine coordinates, which no tool length offset changes.
     assert_eq!(run("linuxcnc"), mach_like(&header, "M2\n%"));
     assert_eq!(dialect("linuxcnc").unwrap().extension(), "ngc");
 }
@@ -517,6 +520,58 @@ fn arcs_become_lines_within_the_tolerance_when_turned_off() {
 }
 
 #[test]
+fn a_long_tool_only_moves_in_machine_coordinates_before_the_first_length_offset() {
+    let mut job = program();
+    job.operations[0].tool.length = 100.0;
+    for id in ["linuxcnc", "mach3", "mach4"] {
+        let postprocessor = dialect(id).unwrap();
+        let g = post(&job, postprocessor.as_ref(), &PostSettings::default(), None).unwrap();
+        let (start, _) = g.split_once("G43 H1").expect("first tool length offset");
+        let moves: Vec<_> = start
+            .lines()
+            .filter(|line| !line.starts_with('('))
+            .filter(|line| {
+                line.split_whitespace()
+                    .any(|word| word.starts_with(['X', 'Y', 'Z']))
+            })
+            .collect();
+        assert_eq!(moves, ["G53 G0 Z0"], "{id}: {g}");
+    }
+}
+
+#[test]
+fn linuxcnc_never_moves_z_in_the_work_offset_before_the_first_tool_offset() {
+    for units in [Units::Millimetres, Units::Inches] {
+        for tool_length_offset in [None, Some(true), Some(false)] {
+            let settings = PostSettings {
+                units,
+                tool_length_offset,
+                ..PostSettings::default()
+            };
+            let g = post(&program(), &LinuxCnc, &settings, None).unwrap();
+            let before: Vec<&str> = g.lines().take_while(|l| !l.ends_with("M6")).collect();
+            let moves: Vec<&&str> = before.iter().filter(|l| l.contains("G0")).collect();
+            assert_eq!(moves, [&"G53 G0 Z0"], "{g}");
+            // Written without offsets: the one left over is cancelled, once
+            // the spindle is up and before the change.
+            let cancels = tool_length_offset == Some(false);
+            assert_eq!(before.last() == Some(&"G49"), cancels, "{g}");
+            assert_eq!(g.matches("G49").count(), usize::from(cancels), "{g}");
+        }
+    }
+}
+
+#[test]
+fn mach_never_moves_z_in_the_work_offset_before_the_first_tool_offset() {
+    for id in ["mach3", "mach4"] {
+        let g = run(id);
+        let start: Vec<&str> = g.lines().take_while(|l| !l.starts_with("G43")).collect();
+        let moves: Vec<&&str> = start.iter().filter(|l| l.contains("G0")).collect();
+        assert_eq!(moves, [&"G53 G0 Z0"], "{g}");
+    }
+}
+
+#[test]
 fn line_numbers_skip_the_tape_marks_and_comments_can_be_left_out() {
     let settings = PostSettings {
         line_numbers: true,
@@ -529,7 +584,7 @@ fn line_numbers_skip_the_tape_marks_and_comments_can_be_left_out() {
     // The notice stays, unnumbered; every other comment is left out.
     let notice: Vec<&str> = NOTICE.lines().collect();
     assert_eq!(lines[1..=notice.len()], notice[..]);
-    assert_eq!(lines[notice.len() + 1], "N10 G17 G90 G94 G40 G49 G80");
+    assert_eq!(lines[notice.len() + 1], "N10 G17 G90 G94 G40 G80");
     assert_eq!(*lines.last().unwrap(), "%");
     assert_eq!(g.matches('(').count(), notice.len());
 }
@@ -888,6 +943,9 @@ fn drill_tool() -> Tool {
 /// chips), between a 10 mm clearance and a 2 mm retract height.
 fn holes(peck: bool, chip_break: bool) -> Program {
     let op = crate::ops::DrillOp {
+        dwell: 0.0,
+        min_peck: 0.0,
+        peck_reduction: 0.0,
         points: vec![[30.0, 10.0], [10.0, 10.0]],
         depths: crate::ops::Depths {
             top: 0.0,
@@ -897,6 +955,7 @@ fn holes(peck: bool, chip_break: bool) -> Program {
         heights: crate::ops::Heights {
             clearance: 10.0,
             retract: 2.0,
+            feed: None,
         },
         peck,
         chip_break,
@@ -909,6 +968,7 @@ fn holes(peck: bool, chip_break: bool) -> Program {
     };
     let mut p = Program::new("Holes", 15.0);
     p.operations.push(ProgramOp {
+        copy: None,
         name: "Drill".into(),
         tool: drill_tool(),
         spindle_rpm: 3000.0,
@@ -1087,6 +1147,7 @@ fn short_arcs() -> Program {
     };
     let mut p = Program::new("Short arcs", 15.0);
     p.operations.push(ProgramOp {
+        copy: None,
         name: "Contour 1".into(),
         tool: Tool::flat_end_mill(1, 6.0),
         spindle_rpm: 18000.0,
@@ -1396,6 +1457,9 @@ fn estlcam_cuts_a_whole_turn_as_two_half_turns() {
 /// deep.
 fn drilling(name: &str, points: Vec<[f64; 2]>, peck: bool, chip_break: bool) -> ProgramOp {
     let op = crate::ops::DrillOp {
+        dwell: 0.0,
+        min_peck: 0.0,
+        peck_reduction: 0.0,
         points,
         depths: crate::ops::Depths {
             top: 0.0,
@@ -1405,6 +1469,7 @@ fn drilling(name: &str, points: Vec<[f64; 2]>, peck: bool, chip_break: bool) -> 
         heights: crate::ops::Heights {
             clearance: 15.0,
             retract: 2.0,
+            feed: None,
         },
         peck,
         chip_break,
@@ -1416,6 +1481,7 @@ fn drilling(name: &str, points: Vec<[f64; 2]>, peck: bool, chip_break: bool) -> 
         },
     };
     ProgramOp {
+        copy: None,
         name: name.into(),
         tool: drill_tool(),
         spindle_rpm: 3000.0,

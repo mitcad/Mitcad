@@ -147,6 +147,16 @@ public:
   // Items picked in the browser or the timeline: the selection outside
   // commands, or a pick for the running command's active input.
   virtual void pickItems(const Selection& items) = 0;
+  // Mount Component's sources (mitcad#4374): a library part chosen in Insert
+  // from Library's component browser, inserted as a copy (so that its
+  // mount setup can be stored in it): its occurrence's path from the root,
+  // empty when none was chosen or the model refused it.
+  virtual QString insertLibraryCopyForMount() { return {}; }
+  // Component from Web for Mount Component: the running command ends, the
+  // browser opens, and the next download comes in and opens Mount
+  // Component on it instead of Move. Without the web browser component it
+  // says why, as Component from Web does.
+  virtual void openComponentWebForMount() {}
   // Whether the running command's active input takes timeline features
   // (patterns and mirrors of features): a timeline click then picks the
   // feature itself.
@@ -394,6 +404,12 @@ public:
   // the raw stock (`raw`).
   virtual void simulateCamOperations(int /*setup*/, const QList<int>& /*operations*/, bool /*raw*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
+  // Toolpath patterns (PT2, cam/MainWindowCamPattern.cpp): Pattern on some
+  // of a mill setup's operations (their Browser rows, in the setup's
+  // order), a new pattern; a pattern (its place from 0 in the setup's
+  // `patterns`) edited in its panel.
+  virtual void patternCamOperations(int /*setup*/, const QList<int>& /*operations*/) {}
+  virtual void editCamPattern(int /*setup*/, int /*pattern*/) {}
 
   // Forms (mitcad#1757, MainWindowForm.cpp): whether a body carries a
   // control cage kept from an import (an `.f3d` Form body's), and that cage

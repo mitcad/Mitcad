@@ -46,14 +46,13 @@ section_y() {
 # reveal name button: the palette scrolled by the wheel (button 5 down, 4
 # up) over its scroll bar, at the right of its view (over the view the
 # wheel could turn the Dimension text drop-down), until "<name> at x,y" is
-# the newest place logged for it (the palette logs its places again as it
-# scrolls; a short Floating card shows only part of it).
+# the newest place logged for it and that point is inside the view. A family
+# button can be partly visible while its menu corner is below the view.
 reveal() {
-  local last view vxy vsize vx vy vw vh
+  local last point px py view vxy vsize vx vy vw vh
   for _ in $(seq 1 30); do
     ui_sync
     last=$(grep -F -e "$1 at " -e "$1 out of sight" "$UI_LOG" | tail -1)
-    [[ $last == *" at "* ]] && return 0
     view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
     [ -n "$view" ] || ui_fail "no Palette view line in the log"
     read -r _ _ _ vxy _ vsize <<< "$view"
@@ -61,6 +60,12 @@ reveal() {
     vy=${vxy#*,}
     vw=${vsize%x*}
     vh=${vsize#*x}
+    if [[ $last == *" at "* ]]; then
+      point=${last##* }
+      px=${point%,*}
+      py=${point#*,}
+      ((px >= vx && px < vx + vw && py >= vy && py < vy + vh)) && return 0
+    fi
     xdotool mousemove $((X + (vx + vw + 4) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$2"
     sleep 0.3
   done
@@ -85,6 +90,7 @@ menu_down() {
 # button's corner, the entry chosen with the keys.
 family_choose() {
   local before menu
+  reveal "Palette paletteFamily_$1 corner" 5
   before=$(grep -c "^Palette family menu $1 (click): " "$UI_LOG")
   ui_click_logged "Palette paletteFamily_$1 corner"
   for _ in $(seq 1 25); do
@@ -158,7 +164,7 @@ for layout in floating docked; do
   ui_expect_new "Palette family Lines: line" "the Lines button shows Line, the layout's default"
   ui_expect_new "Palette Modify: 4 buttons in 1 rows of 4" "Modify on one row"
   ui_expect_new "Palette buttons clipped: none" "no button is clipped"
-  ui_expect_new "Palette paletteFamily_Lines corner at" "the Lines button's corner is placed"
+  ui_expect_new "Palette view at " "the palette's scroll area is placed"
   # The sections' tops in the palette, whether the card's view shows them
   # or they lie below it, to be scrolled to.
   ui_expect_new "Palette section places: Create " "the sections' places are logged"
@@ -175,9 +181,7 @@ for layout in floating docked; do
   echo "ok   Modify sits between Create and Constraints, the options below the groups"
 
   echo "--- 2. The menu opens when the pointer rests on the corner"
-  # The corner where it is now: the palette logs it again whenever the button
-  # moves (mitcad#3403), and the sync waits for that log.
-  ui_sync
+  reveal "Palette paletteFamily_Lines corner" 5
   ui_mark
   ui_step "pointer on the Lines corner"    xdotool mousemove $(ui_logged_at "Palette paletteFamily_Lines corner")
   ui_expect_new "Palette family menu Lines (hover): Line | Midpoint Line" "the menu opened on the rest"

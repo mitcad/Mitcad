@@ -121,3 +121,11 @@ mod isolated_new_content_4050_tests;
 // Copy and Paste of bodies between designs, and Insert as a Copy of
 // chosen parts (mitcad#4094).
 mod body_paste_4094_tests;
+
+// A posed component keeps its as-built shape: a cut from another component
+// travels with it (mitcad#4340).
+mod posed_cut_4340_tests;
+
+// A placement's rotation angle with its unit, and its refusals naming
+// the field (mitcad#4403).
+mod transform_input_4403_tests;

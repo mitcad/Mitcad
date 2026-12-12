@@ -222,6 +222,13 @@ const Allowed kAllowed[] = {
     {"faceops.cpp", "\", through removed face \"",
      "own_thickness_shell(): the faces, depth and point of a wall reaching through an opening, for the detail of "
      "placed_error() below (mitcad#2914)"},
+    {"faceops.cpp", "offset_trace(\"face \" + std::to_string(f)",
+     "trace_offset(): the offset of faces' developer trace on stderr with MITCAD_IMPORT_TRACE (mitcad#4443), not a "
+     "user text"},
+    {"faceops.cpp", "beyond = \"face \" + std::to_string(g)",
+     "trace_offset(): the face beyond an edge in the offset's developer trace (mitcad#4443), not a user text"},
+    {"faceops.cpp", "offset_trace(\"  edge \"",
+     "trace_offset(): an edge of a moved face in the offset's developer trace (mitcad#4443), not a user text"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

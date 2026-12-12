@@ -352,6 +352,9 @@ QString Sketch3dController::fieldLabel(const QString& id) {
   if (id == QStringLiteral("sides")) {
     return tr("Sides");
   }
+  if (id == QStringLiteral("degree")) {
+    return tr("Degree");
+  }
   if (id == QStringLiteral("text")) {
     return tr("Text");
   }
@@ -376,6 +379,7 @@ void Sketch3dController::startTool(Sketch3dTool tool) {
   m_chainPoint.clear();
   m_chainCurve.clear();
   resetInput();
+  m_splineDegreeNote.clear();
   if (tool != Sketch3dTool::Line) {
     m_input.mode = SegmentInput::Mode::Offsets; // Axis and Length is the Line's
   }
@@ -1154,10 +1158,11 @@ QStringList Sketch3dController::fieldIds() const {
       return {}; // a curve's end is clicked
     }
     return offsets + QStringList{QStringLiteral("radius"), QStringLiteral("arc_length")};
+  case Sketch3dTool::SplineControl:
+    return offsets + QStringList{QStringLiteral("degree")}; // mitcad#4358
   case Sketch3dTool::Point:
   case Sketch3dTool::ArcThreePoint:
   case Sketch3dTool::SplineFit:
-  case Sketch3dTool::SplineControl:
     return offsets;
   case Sketch3dTool::Fillet:
     return {QStringLiteral("radius")};
@@ -1207,6 +1212,9 @@ const TypedValue& Sketch3dController::field(const QString& id) const {
   if (id == QStringLiteral("sides")) {
     return m_sidesField;
   }
+  if (id == QStringLiteral("degree")) {
+    return m_degreeField;
+  }
   if (id == QStringLiteral("text")) {
     return m_textField;
   }
@@ -1240,6 +1248,17 @@ void Sketch3dController::setField(const QString& id, const QString& text) {
     value.expression = QString::number(count);
     value.valid = number && count >= 3 && count <= 256;
     value.problem = value.valid ? QString() : tr("a polygon has 3 to 256 sides");
+  } else if (id == QStringLiteral("degree")) {
+    // Control Point Spline's degree (mitcad#4358): a whole number from 1
+    // to 5.
+    bool number = false;
+    const int degree = text.trimmed().toInt(&number);
+    value.edited = true;
+    value.text = text;
+    value.value = degree;
+    value.expression = QString::number(degree);
+    value.valid = number && splineDegreeOf(degree).has_value();
+    value.problem = value.valid ? QString() : tr("the degree is a whole number from 1 to 5");
   } else {
     value.edited = true;
     value.text = text;
@@ -1274,7 +1293,19 @@ void Sketch3dController::setField(const QString& id, const QString& text) {
   emit toolStateChanged();
 }
 
+int Sketch3dController::splineDegree() const {
+  if (m_degreeField.edited && m_degreeField.valid) {
+    if (const auto degree = splineDegreeOf(m_degreeField.value)) {
+      return *degree;
+    }
+  }
+  return kSplineDegreeDefault;
+}
+
 QString Sketch3dController::measured(const QString& id) const {
+  if (id == QStringLiteral("degree")) {
+    return QString::number(splineDegree()); // mitcad#4358
+  }
   if (m_tool == Sketch3dTool::Fillet) {
     // The radius the pointer drags at the picked corner.
     return id == QStringLiteral("radius") && m_filletCorner && m_filletDragged
@@ -1672,9 +1703,23 @@ QString Sketch3dController::toolHint() const {
     hint = tr("Fit Point Spline: click its points; Enter or a double-click ends it, a click on its first point "
               "closes it.");
     break;
-  case Sketch3dTool::SplineControl:
-    hint = tr("Control Point Spline: click its control points; Enter or a double-click ends it.");
+  case Sketch3dTool::SplineControl: {
+    hint = tr("Control Point Spline: click its control points; Enter or a double-click ends it. Degree sets its "
+              "degree.");
+    // Fewer points than the degree needs make a lower degree (mitcad#4358):
+    // said while they are placed, and after a spline made so.
+    const int chosen = splineDegree();
+    if (placed >= 2 && splineDegreeLowered(chosen, placed)) {
+      hint += QLatin1Char(' ') + tr("With %1 points the spline is of degree %2: degree %3 needs at least %4 points.")
+                                     .arg(placed)
+                                     .arg(madeSplineDegree(chosen, placed))
+                                     .arg(chosen)
+                                     .arg(chosen + 1);
+    } else if (placed == 0 && !m_splineDegreeNote.isEmpty()) {
+      hint += QLatin1Char(' ') + m_splineDegreeNote;
+    }
     break;
+  }
   case Sketch3dTool::Fillet:
     // Fillet places no point: no plane keys, no unstable place.
     return filletHint() + QLatin1Char(' ') + escHint();
@@ -1851,6 +1896,7 @@ void Sketch3dController::place() {
       return;
     }
     m_pending.push_back(point);
+    m_splineDegreeNote.clear(); // a new spline (mitcad#4358)
     pendingLog(point);
     resetInput();
     break;
@@ -2118,8 +2164,11 @@ void Sketch3dController::commitSpline(bool closed) {
   const std::vector<PlacedPoint> points = m_pending;
   const QString previous = m_anchorPoint;
   QJsonObject result;
+  // The degree chosen, lowered for fewer points (mitcad#4358).
+  const int chosen = splineDegree();
+  const int degree = madeSplineDegree(chosen, points.size());
   if (!commitSteps(
-          splineCommand(m_uid, points, control, closed, m_construction),
+          splineCommand(m_uid, points, control, closed, m_construction, chosen),
           [&](const QJsonObject& made) {
             QStringList ids;
             for (const QJsonValue& id : made.value(QStringLiteral("spline_points")).toArray()) {
@@ -2131,10 +2180,17 @@ void Sketch3dController::commitSpline(bool closed) {
     return;
   }
   const QJsonArray ids = result.value(QStringLiteral("spline_points")).toArray();
-  toolLog(QStringLiteral("3D sketch %1: made %2%3 through %4 points")
+  toolLog(QStringLiteral("3D sketch %1: made %2%3 through %4 points%5")
               .arg(logName(m_tool), madeId(result),
                    closed ? QStringLiteral(" (closed)") : QString())
-              .arg(ids.size()));
+              .arg(ids.size())
+              .arg(control ? QStringLiteral(", degree %1").arg(degree) : QString()));
+  m_splineDegreeNote = control && degree < chosen
+                           ? tr("The last spline is of degree %1, as degree %2 needs at least %3 points.")
+                                 .arg(degree)
+                                 .arg(chosen)
+                                 .arg(chosen + 1)
+                           : QString();
   m_pending.clear();
   afterCommit(ids.isEmpty() ? QString() : ids.last().toString());
 }
@@ -2398,7 +2454,7 @@ Sketch3dPreview Sketch3dController::preview() const {
     if (points.size() >= 2) {
       if (m_tool == Sketch3dTool::SplineControl) {
         path(points, Style::Guide);
-        path(controlSplinePreview(points), draw);
+        path(controlSplinePreview(points, splineDegree()), draw);
       } else {
         path(fitSplinePreview(points, false), draw);
       }

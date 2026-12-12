@@ -37,6 +37,12 @@ pub enum WorkMaterial {
     Aluminium6061,
     #[serde(rename = "aluminium_7075")]
     Aluminium7075,
+    /// Free-cutting brass (C360).
+    #[serde(rename = "brass_c360")]
+    BrassC360,
+    /// Pure copper (C110): gummy.
+    #[serde(rename = "copper_c110")]
+    CopperC110,
     Plastic,
     Softwood,
     Hardwood,
@@ -45,13 +51,15 @@ pub enum WorkMaterial {
 }
 
 impl WorkMaterial {
-    pub const ALL: [WorkMaterial; 11] = [
+    pub const ALL: [WorkMaterial; 13] = [
         WorkMaterial::Steel1040,
         WorkMaterial::Steel4140,
         WorkMaterial::Stainless304,
         WorkMaterial::Stainless316,
         WorkMaterial::Aluminium6061,
         WorkMaterial::Aluminium7075,
+        WorkMaterial::BrassC360,
+        WorkMaterial::CopperC110,
         WorkMaterial::Plastic,
         WorkMaterial::Softwood,
         WorkMaterial::Hardwood,
@@ -68,6 +76,8 @@ impl WorkMaterial {
             WorkMaterial::Stainless316 => "stainless_316",
             WorkMaterial::Aluminium6061 => "aluminium_6061",
             WorkMaterial::Aluminium7075 => "aluminium_7075",
+            WorkMaterial::BrassC360 => "brass_c360",
+            WorkMaterial::CopperC110 => "copper_c110",
             WorkMaterial::Plastic => "plastic",
             WorkMaterial::Softwood => "softwood",
             WorkMaterial::Hardwood => "hardwood",
@@ -89,6 +99,8 @@ impl WorkMaterial {
             WorkMaterial::Stainless316 => "Stainless 316",
             WorkMaterial::Aluminium6061 => "Aluminum 6061",
             WorkMaterial::Aluminium7075 => "Aluminum 7075",
+            WorkMaterial::BrassC360 => "Brass C360",
+            WorkMaterial::CopperC110 => "Copper C110",
             WorkMaterial::Plastic => "Plastic (POM, nylon, PE)",
             WorkMaterial::Softwood => "Softwood",
             WorkMaterial::Hardwood => "Hardwood",
@@ -213,7 +225,7 @@ const fn row(
 
 /// The table: MitCad's own conservative numbers for wet cutting. With
 /// carbide the steels sit at the low end of 90-180 m/min.
-pub const TABLE: [MaterialRow; 11] = [
+pub const TABLE: [MaterialRow; 13] = [
     row(
         WorkMaterial::Steel1040,
         (120.0, 0.05),
@@ -267,6 +279,26 @@ pub const TABLE: [MaterialRow; 11] = [
         Some((0.25, 0.20)),
         1.5,
         15.0,
+    ),
+    // Brass and copper (user OK'd 2026-12-10): free-cutting brass breaks
+    // its chips; copper is gummy (shorter pecks, slower tap).
+    row(
+        WorkMaterial::BrassC360,
+        (200.0, 0.06),
+        (60.0, 0.05),
+        780.0,
+        Some((0.20, 0.15)),
+        1.5,
+        15.0,
+    ),
+    row(
+        WorkMaterial::CopperC110,
+        (150.0, 0.04),
+        (45.0, 0.035),
+        1100.0,
+        Some((0.15, 0.10)),
+        0.75,
+        8.0,
     ),
     row(
         WorkMaterial::Plastic,

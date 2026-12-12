@@ -24,6 +24,9 @@ pub(super) const COMMANDS: &[&str] = &[
     "build_end_cap",
     // Panel joints (mitcad#2604).
     "build_panel_joint",
+    // Mount Component (mitcad#4345): the setup and the holes brought along.
+    "build_mount_setup",
+    "build_mount_refresh",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -258,6 +261,28 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "build_panel_joint", "panel": "C4", "into": "C3", "kind": "dado", "depth": 6},
                 {"cmd": "build_panel_joint", "panel": "C5", "into": "C3", "kind": "tongue_and_groove", "depth": 8, "thickness": 6}
             ]
+        }),
+        // Mount Component (mitcad#4345).
+        "build_mount_setup" => json!({
+            "description": "Gives a component of the design its mount setup for Mount Component: the flat face it lies on and its mount holes, picked on its bodies, stored as mount:<name> joint origins of the component (a face frame, and hole frames with their diameters). One undo step. Result: component, face (feature, name), holes (feature, name, diameter). Refusals in words: no bodies or only meshes, a face that is not flat, a hole not square to the face, a hole picked twice, a face name in use. The build_mount_holes query lists the face's holes. model_reference {\"section\": \"Mount Component\"}.",
+            "properties": {
+                "component": id("The component (uid or name)"),
+                "face": {"type": "object", "description": "The flat face it lies on: {\"body\", \"face\"} of one of its bodies"},
+                "holes": {"type": "array", "minItems": 1, "description": "Its mount holes on that face: each a round edge (its rim, {\"body\", \"edge\"}) or a hole's face ({\"body\", \"face\"})", "items": {"type": "object"}},
+                "name": text("The face frame's name; left out: base (the holes are hole_1, hole_2, ...)")
+            },
+            "required": ["component", "face", "holes"],
+            "examples": [
+                {"cmd": "build_mount_setup", "component": "Bracket", "face": {"body": "F2.b0", "face": "F2:bottom"}, "holes": [{"body": "F2.b0", "face": "F3:side1"}]}
+            ]
+        }),
+        "build_mount_refresh" => json!({
+            "description": "Brings a mounted component's holes along after a later timeline step moved it: its linked points and holes move to the marker, so that they are cut where it is now. One undo step. Result: component. The build_mounts query says which mounts are out of date. model_reference {\"section\": \"Mount Component\"}.",
+            "properties": {
+                "component": id("The mounted component (uid or name)")
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "build_mount_refresh", "component": "Bracket"}]
         }),
         _ => return None,
     };

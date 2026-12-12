@@ -86,6 +86,67 @@ fn count_ref(value: u32) -> Reference {
     })
 }
 
+/// A factor that is no parameter (a scale's stored factor), as a unitless
+/// value.
+fn factor_ref(value: f64) -> Reference {
+    Reference::Parameter(ParameterRef {
+        expression: Some(value.to_string()),
+        value: Some(value),
+        unit: Some(String::new()),
+        ..ParameterRef::default()
+    })
+}
+
+/// The factors along X, Y and Z a scale ([`classes::SCALE`]) stores in its
+/// own record (mitcad#4376), for a scale whose factors are no parameters
+/// *(cadmpeg's format description)*: the matrix form's
+/// ([`scale_matrix_factors`]), else the positive `f64` uniform factor right
+/// after the root part (the legacy forms', the counted-group form's and the
+/// modern uniform form's; the root part's attribute flag and empty count
+/// are the modern form's factor kind word). `None` where neither reads.
+fn scale_stored_factors(seg: &Segment, id: u64) -> Option<[f64; 3]> {
+    let d = seg.data_of(id);
+    let root = seg.root_part(d)?;
+    scale_matrix_factors(seg, d, root.end).or_else(|| {
+        // (A matrix form that does not read leaves a subnormal here.)
+        let f = f64_at(d, root.end)?;
+        (f.is_normal() && f > 0.0).then_some([f; 3])
+    })
+}
+
+/// A matrix scale's factors, from `start` (after the root part): `u32
+/// word | u32 n` (n > 0) `| n refs` (the body groups) `| ref` (the
+/// centre) `|` four optional slots (uniform, X, Y, Z: `u8 0` or a
+/// reference) `| u8 0 | f64[16]` (row-major) and a null GUID (`u32 36`).
+/// The matrix's diagonal holds the factors, each positive and finite; its
+/// other basis entries are zero and its last row `(0, 0, 0, 1)`.
+fn scale_matrix_factors(seg: &Segment, d: &[u8], start: usize) -> Option<[f64; 3]> {
+    let n = u32_at(d, start + 4).filter(|&n| (1..=1000).contains(&n))?;
+    let mut p = start + 8;
+    for _ in 0..=n {
+        p = seg.ref_at(d, p)?.end;
+    }
+    for _ in 0..4 {
+        p = match *d.get(p)? {
+            0 => p + 1,
+            _ => seg.ref_at(d, p)?.end,
+        };
+    }
+    if *d.get(p)? != 0 {
+        return None;
+    }
+    let m = f64s_at(d, p + 1, 16)?;
+    if u32_at(d, p + 1 + 128) != Some(36) {
+        return None;
+    }
+    let diagonal = [m[0], m[5], m[10]];
+    let basis = [m[1], m[2], m[4], m[6], m[8], m[9]];
+    let ok = diagonal.iter().all(|s| s.is_finite() && *s > 0.0)
+        && basis.iter().all(|x| *x == 0.0)
+        && m[12..16] == [0.0, 0.0, 0.0, 1.0];
+    ok.then_some(diagonal)
+}
+
 /// `(slot, value)` of a feature's integer inputs ([`INT_HOLDER`]), by slot.
 /// Like the parameter holders, their root part is only the list
 /// `[feature]` (no attribute flag): `u8 1, u32 1, ref`, then `u32 slot,
@@ -294,6 +355,61 @@ fn extrude_extent_kinds(ex: &decode::ExtrudeFields, x: &mut ExtrudeDetail) {
             side.is_symmetric = Some(false);
         }
     }
+}
+
+/// The prologue of a replace face (mitcad#4376, [`classes::REPLACE_FACE`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReplaceFacePrologue {
+    /// The faces tangent to those replaced are replaced too.
+    chain: bool,
+    /// The input slots of the replacement, in order.
+    replacement: Vec<u64>,
+    /// The input slots of the faces replaced, in order.
+    replaced: Vec<u64>,
+}
+
+/// Reads a replace face's prologue *(cadmpeg's format description; the
+/// reference models)*: after the header `u8 0` (no root references), a
+/// flag (`0`, or `1` and a `u32` word), `u8 tangent chain`, `u32 n | n
+/// refs` (the replacement's slots), `u32 m | m refs` (the replaced faces'
+/// slots) and a null GUID (`u32 36 | 36 UTF-16 units`). `None` where any
+/// of it does not read so.
+fn replace_face_prologue(seg: &Segment, id: u64) -> Option<ReplaceFacePrologue> {
+    let d = seg.data_of(id);
+    let he = header_end(d)?;
+    if *d.get(he)? != 0 {
+        return None;
+    }
+    let mut p = match *d.get(he + 1)? {
+        0 => he + 2,
+        1 => he + 6,
+        _ => return None,
+    };
+    let chain = match *d.get(p)? {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    p += 1;
+    let mut runs = [Vec::new(), Vec::new()];
+    for run in &mut runs {
+        let n = u32_at(d, p).filter(|&n| n <= 1000)?;
+        p += 4;
+        for _ in 0..n {
+            let r = seg.ref_at(d, p)?;
+            run.push(r.id);
+            p = r.end;
+        }
+    }
+    if u32_at(d, p) != Some(36) {
+        return None;
+    }
+    let [replacement, replaced] = runs;
+    Some(ReplaceFacePrologue {
+        chain,
+        replacement,
+        replaced,
+    })
 }
 
 /// A face input as a reference: a face fingerprint with the face's names
@@ -2166,6 +2282,46 @@ impl Builder<'_> {
         })))
     }
 
+    /// A replace face's detail (mitcad#4376, [`classes::REPLACE_FACE`]):
+    /// `isTangentChain` from the byte after the root part, the replacement
+    /// (`targetFaces`: faces, a body or a construction plane) from the
+    /// members of the slots of its first counted run, and the faces it
+    /// replaces (`sourceFaces`) from those of its second. A slot whose role
+    /// is not its run's (9 or 33 for the replacement, 16 for the faces
+    /// replaced), or a member that does not decode, leaves that list out.
+    fn replace_face(&self, it: &TimelineEntry) -> Detail {
+        let mut map = serde_json::Map::new();
+        let Some(prologue) = replace_face_prologue(self.seg, it.id) else {
+            return Detail::Other(map);
+        };
+        map.insert("isTangentChain".to_owned(), prologue.chain.into());
+        let slots = decode::extent_slots(self.seg, it.id);
+        let members = |run: &[u64], roles: &[u32]| -> Option<Vec<Reference>> {
+            let mut out = Vec::new();
+            for id in run {
+                let slot = slots
+                    .iter()
+                    .find(|s| s.id == *id && roles.contains(&s.role))?;
+                for &m in &slot.inputs {
+                    out.push(match self.seg.guid_of(m) {
+                        Some(FACE_REF) => face_input(self.seg, m)?,
+                        Some(BODY_REF) => self.body_input(m)?,
+                        Some(ENTITY_REF) => self.entity_target(m)?,
+                        _ => return None,
+                    });
+                }
+            }
+            (!out.is_empty()).then_some(out)
+        };
+        if let Some(r) = members(&prologue.replacement, &[9, 33]) {
+            map.insert("targetFaces".to_owned(), json_value(&r));
+        }
+        if let Some(f) = members(&prologue.replaced, &[16]) {
+            map.insert("sourceFaces".to_owned(), json_value(&f));
+        }
+        Detail::Other(map)
+    }
+
     /// A construction point's detail (mitcad#186): its position from the
     /// key point input (cm) and, by the definition code and the entities
     /// it is made from, the point at a vertex or point (code 0), at the
@@ -3711,10 +3867,27 @@ impl Builder<'_> {
                         map.insert("yScale".to_owned(), json_value(&y));
                         map.insert("zScale".to_owned(), json_value(&z));
                     }
+                    // No parameters: the factors the item stores
+                    // (mitcad#4376), as fixed values.
+                    (None, [None, None, None]) => match scale_stored_factors(seg, fid) {
+                        Some([x, y, z]) if x == y && y == z => {
+                            map.insert("isUniform".to_owned(), true.into());
+                            map.insert("scaleFactor".to_owned(), json_value(&factor_ref(x)));
+                        }
+                        Some([x, y, z]) => {
+                            map.insert("isUniform".to_owned(), false.into());
+                            map.insert("xScale".to_owned(), json_value(&factor_ref(x)));
+                            map.insert("yScale".to_owned(), json_value(&factor_ref(y)));
+                            map.insert("zScale".to_owned(), json_value(&factor_ref(z)));
+                        }
+                        None => {}
+                    },
                     _ => {}
                 }
                 Detail::Other(map)
             }
+            // Replaced faces (mitcad#4376).
+            _ if it.class == REPLACE_FACE => self.replace_face(it),
             _ => Detail::empty(),
         }
     }

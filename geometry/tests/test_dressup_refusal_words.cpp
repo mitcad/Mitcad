@@ -4,7 +4,8 @@
 // narrow face's words stand first and the geometry kernel's own text goes
 // into the detail only, whether the kernel's text is placed (in words of
 // its own, mitcad#1819) or raw ("ChFi3d_Builder:only 2 faces" stood before
-// the narrow face's words in GitHub #1431's refusal). The refusal of a
+// the narrow face's words in GitHub #1431's refusal) or a bare exception's
+// class name (mitcad#4337). The refusal of a
 // convex and a concave dressup meeting in a sharp corner stands as it is
 // (mitcad#3776, mitcad#3385), and a result the kernel left open is the
 // narrow face's words alone.
@@ -55,6 +56,19 @@ void test_placed_kernel_text_goes_to_the_detail() {
   CHECK(said.find("the geometry kernel: no ball of the radius touches both faces") != std::string::npos);
 }
 
+// The kernel's bare exception, a class's name and nothing else (mitcad#4337:
+// "TopOpeBRepDS_DataStructure::Point; the fillet is wider than ..." stood
+// on the reporter's screen in 0.86.0): the narrow face's words first, the
+// class's name in the detail only.
+void test_bare_kernel_exception_goes_to_the_detail() {
+  const std::string said = detail::worded_failure("TopOpeBRepDS_DataStructure::Point", where());
+  const std::string message = error_message(said);
+  CHECK(starts_with(message, kNarrow));
+  CHECK(message.find("::") == std::string::npos);
+  CHECK(message.find("TopOpeBRepDS") == std::string::npos);
+  CHECK(said.find("the geometry kernel: TopOpeBRepDS_DataStructure::Point") != std::string::npos);
+}
+
 void test_other_refusals_stand() {
   const std::string open = "the fillet would leave the body open: the geometry kernel's result is not a closed solid";
   CHECK(starts_with(error_message(detail::worded_failure(open, where())), kNarrow));
@@ -71,6 +85,8 @@ void test_other_refusals_stand() {
 MITCAD_BUNDLED_TEST(dressup_refusal_words) {
   test::guarded("test_raw_kernel_text_goes_to_the_detail", test::test_raw_kernel_text_goes_to_the_detail);
   test::guarded("test_placed_kernel_text_goes_to_the_detail", test::test_placed_kernel_text_goes_to_the_detail);
+  test::guarded("test_bare_kernel_exception_goes_to_the_detail",
+                test::test_bare_kernel_exception_goes_to_the_detail);
   test::guarded("test_other_refusals_stand", test::test_other_refusals_stand);
   if (test::failures == 0) {
     std::puts("test_dressup_refusal_words: all checks passed");

@@ -139,14 +139,14 @@ ui_expect_new "Activated Board" "Board active"
 ui_mark
 ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Command Extrude started" "Extrude started with Board's square"
-# The square lies on Board's body: Extrude chooses Join (mitcad#289); this
-# test wants the new body, so New Body is chosen by hand (one up from Join).
-# A new Extrude starts at 0 mm and chooses nothing until a distance is
-# typed (mitcad#2481).
+# The square is on XY. In +Z the tool starts inside Board's 2 mm shown
+# body, so the 5 mm extrusion suggests Cut. Choose New Body for the
+# separate body whose placement this preview checks.
 ui_step "type the distance"              ui_type_in "Panel Extrude input distance" "5"
-ui_expect_new "Extrude: automatic Operation = Join" "Join suggested: the square lies on Board's body (5 typed)"
+ui_expect_new "Extrude: automatic Operation = Cut" "Cut suggested into Board's shown body"
+ui_expect_new "Extrude Local Bodies: 1 body [body F2.b0 in O1]" "the shown Board body is the cut target"
 ui_mark
-ui_step "New Body (one up from Join)"    ui_choose "Panel Extrude input operation" -1
+ui_step "choose New Body"                ui_choose_text "Panel Extrude input operation" "New Body"
 ui_expect_new "Extrude: Operation = New Body" "New Body chosen by hand"
 ui_expect_new "Preview Extrude: ok" "previewed"
 ui_expect_new "Preview bodies: " "the preview's bodies logged"

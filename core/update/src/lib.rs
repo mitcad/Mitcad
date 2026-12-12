@@ -1023,5 +1023,8 @@ pub fn prerelease_manifest_url(releases: &[u8]) -> Result<String> {
 mod selection;
 pub use selection::{MAX_CANDIDATES, ReleaseSelection, release_candidates};
 
+mod notes;
+pub use notes::{MAX_NOTES, MAX_NOTES_PAGES, NotesRange, ReleaseNotes, next_page_url};
+
 #[cfg(test)]
 mod tests;

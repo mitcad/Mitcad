@@ -3857,6 +3857,8 @@ pub(crate) fn make_part(
         connector_slot: None,
         // A panel's edge banding is set by build_edit (mitcad#2604).
         edge_banding: None,
+        // A mounted component's mount (mitcad#4345): none here.
+        mount: None,
     };
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok(Placed {

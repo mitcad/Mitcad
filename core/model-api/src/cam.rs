@@ -69,6 +69,10 @@ named_enum! {
         "cam_operation_duplicate" => OperationDuplicate {
             operation: u32,
         },
+        // A mill setup's operations sorted by tool (PT3).
+        "cam_setup_sort_by_tool" => SetupSortByTool {
+            setup: SetupRef,
+        },
         "cam_machine_put" => MachinePut {
             machine: Box<CamMachine>,
         },
@@ -376,6 +380,19 @@ pub(super) struct ToolpathsQuery {
     operations: Option<Vec<u32>>,
 }
 
+/// The `cam_holes` query (H1a).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct HolesQuery {
+    setup: SetupRef,
+    /// A drilling whose holes to tell (H1b): the operation edited, with
+    /// `changes` (its panel's fields); a new one's `changes` alone.
+    #[serde(default)]
+    operation: Option<u32>,
+    #[serde(default)]
+    changes: Option<Box<mitcad_model::cam::CamOperationInput>>,
+}
+
 /// The `cam_points_path` query.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -500,6 +517,7 @@ pub(super) fn run_cam_command<K: Kernel>(
         CamCommand::OperationDuplicate { operation } => {
             json!({"operation": doc.duplicate_cam_operation(operation)?})
         }
+        CamCommand::SetupSortByTool { setup } => doc.sort_cam_setup_by_tool(&setup)?,
         CamCommand::MachinePut { machine } => {
             let id = machine.id.clone();
             doc.put_cam_machine(*machine)?;
@@ -1027,6 +1045,16 @@ pub(super) fn toolpaths<K: Kernel>(
     query: &ToolpathsQuery,
 ) -> Result<Value, ApiError> {
     Ok(doc.cam_toolpaths_json(&query.setup, query.operations.as_deref())?)
+}
+
+/// The `cam_holes` query (H1a): the holes and bosses of a mill setup's
+/// bodies along its Z.
+pub(super) fn holes<K: Kernel>(doc: &Document<K>, query: &HolesQuery) -> Result<Value, ApiError> {
+    Ok(doc.cam_holes_json(
+        &query.setup,
+        query.operation,
+        query.changes.as_deref().cloned(),
+    )?)
 }
 
 /// The `cam_points_path` query.

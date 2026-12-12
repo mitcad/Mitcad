@@ -175,4 +175,18 @@ void manualProfilesChanged(CommandState& state, const CommandContext& context);
 // held and Profiles are empty: to click its areas; empty otherwise.
 QString manualProfilesNote(const CommandState& state);
 
+// A whole sketch text as one profile (mitcad#4339, GitHub
+// mitcad/Mitcad#1506): in Extrude's (Type Extrude) and Emboss's Profiles a
+// click on a text's outline, the text's curve pick (`t5`, as Edit Text
+// takes it), is the profile `r{t5}`: every letter of the text as it lays
+// out at each evaluation, the letters' strokes and never their counters,
+// following a text parameter or a configuration that changes the text. A
+// click inside a letter still picks that region alone.
+//
+// Whether `item` is a text's outline pick (a sketch curve `t<n>`).
+bool isTextOutlinePick(const SelectionItem& item);
+// The whole-text profile of a text's outline pick, at its occurrence and
+// where it was clicked; any other item as it is.
+SelectionItem wholeTextProfile(const SelectionItem& item);
+
 } // namespace mitcad::cmd

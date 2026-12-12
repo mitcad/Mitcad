@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The stock in Simulate: the height grid's runs, its surface and shades,
 // the snapshots' places (mitcad#1013; CamStock.hpp).
+#include "../framework/Theme.hpp"
 #include "CamStock.hpp"
 
 #include <algorithm>
@@ -9,6 +10,8 @@
 #include <thread>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <utility>
 
 #include <QJsonValue>
@@ -104,6 +107,91 @@ bool applyRuns(const QJsonArray& runs, std::vector<float>& heights) {
   return at == heights.size();
 }
 
+StockLook stockLookOf(const QJsonValue& material) {
+  const QString name = material.toString();
+  if (name.startsWith(QStringLiteral("stainless"))) {
+    return StockLook::Stainless;
+  }
+  if (name.startsWith(QStringLiteral("steel"))) {
+    return StockLook::Steel;
+  }
+  if (name.startsWith(QStringLiteral("brass"))) {
+    return StockLook::Brass;
+  }
+  if (name.startsWith(QStringLiteral("copper"))) {
+    return StockLook::Copper;
+  }
+  if (name == QStringLiteral("plastic")) {
+    return StockLook::Plastic;
+  }
+  if (name == QStringLiteral("softwood") || name == QStringLiteral("hardwood") || name == QStringLiteral("mdf") ||
+      name == QStringLiteral("plywood")) {
+    return StockLook::Wood;
+  }
+  return StockLook::Aluminium;
+}
+
+ColorRole stockLookRole(StockLook look) {
+  switch (look) {
+  case StockLook::Steel:
+    return ColorRole::CamStockSteel;
+  case StockLook::Stainless:
+    return ColorRole::CamStockStainless;
+  case StockLook::Plastic:
+    return ColorRole::CamStockPlastic;
+  case StockLook::Wood:
+    return ColorRole::CamStockWood;
+  case StockLook::Brass:
+    return ColorRole::CamStockBrass;
+  case StockLook::Copper:
+    return ColorRole::CamStockCopper;
+  case StockLook::Aluminium:
+    break;
+  }
+  return ColorRole::CamStockAluminium;
+}
+
+QString stockLookName(StockLook look) {
+  switch (look) {
+  case StockLook::Steel:
+    return QStringLiteral("steel");
+  case StockLook::Stainless:
+    return QStringLiteral("stainless");
+  case StockLook::Plastic:
+    return QStringLiteral("plastic");
+  case StockLook::Wood:
+    return QStringLiteral("wood");
+  case StockLook::Brass:
+    return QStringLiteral("brass");
+  case StockLook::Copper:
+    return QStringLiteral("copper");
+  case StockLook::Aluminium:
+    break;
+  }
+  return QStringLiteral("aluminium");
+}
+
+bool applyClassRuns(const QJsonArray& runs, std::vector<unsigned char>& classes) {
+  if (runs.size() % 2 != 0) {
+    return false;
+  }
+  std::size_t at = 0;
+  for (qsizetype k = 0; k + 1 < runs.size(); k += 2) {
+    const int value = runs.at(k).toInt();
+    const double count = runs.at(k + 1).toDouble();
+    const std::size_t n = static_cast<std::size_t>(std::llround(std::abs(count)));
+    if (at + n > classes.size() || (count > 0.0 && (value < 0 || value >= kStockClasses))) {
+      return false;
+    }
+    if (count > 0.0) {
+      std::fill(classes.begin() + static_cast<std::ptrdiff_t>(at), classes.begin() + static_cast<std::ptrdiff_t>(at + n),
+                static_cast<unsigned char>(value));
+    }
+    at += n;
+  }
+  return at == classes.size();
+}
+
 QString StockMesh::log() const {
   if (empty()) {
     return QStringLiteral("CAM stock overlay: none");
@@ -111,7 +199,9 @@ QString StockMesh::log() const {
   return QStringLiteral("CAM stock overlay: %1 vertices, %2 triangles, %3")
       .arg(vertices())
       .arg(triangleCount())
-      .arg(remaining ? QStringLiteral("by the material left") : QStringLiteral("plain"));
+      .arg(compared    ? QStringLiteral("compared with the part")
+           : remaining ? QStringLiteral("by the material left")
+                       : QStringLiteral("plain"));
 }
 
 namespace {
@@ -120,14 +210,16 @@ namespace {
 // the whole grid): the nodes' top vertices in node order, the walls'
 // vertices after them, the sides where the cells reach the grid's edges.
 StockMesh stockCells(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
-                     const std::vector<float>* part, double tolerance, double thickest, int ci0, int ci1, int cj0,
-                     int cj1) {
+                     const std::vector<float>* part, double tolerance, double thickest,
+                     const std::vector<unsigned char>* classes, int ci0, int ci1, int cj0, int cj1) {
   StockMesh mesh;
   if (!grid.valid() || heights.size() != grid.nodes() || grid.nx < 2 || grid.ny < 2) {
     return mesh;
   }
-  const bool shaded = part != nullptr && part->size() == heights.size();
+  const bool compared = classes != nullptr && classes->size() == heights.size();
+  const bool shaded = !compared && part != nullptr && part->size() == heights.size();
   mesh.remaining = shaded;
+  mesh.compared = compared;
   const int nx = grid.nx;
   const int ny = grid.ny;
   ci0 = std::clamp(ci0, 0, nx - 1);
@@ -147,6 +239,9 @@ StockMesh stockCells(const StockGrid& grid, const std::vector<float>& heights, c
   const double span = std::max(thickest - tolerance, 1e-9);
   // The shade of a node (CamStock.hpp).
   const auto shadeOf = [&](int i, int j) -> float {
+    if (compared) {
+      return static_cast<float>((*classes)[index(i, j)]);
+    }
     if (!shaded) {
       return 0.0f;
     }
@@ -405,6 +500,21 @@ StockMesh stockCells(const StockGrid& grid, const std::vector<float>& heights, c
     }
   }
   const auto topVertex = [&](int i, int j) { return top[static_cast<std::size_t>(local(i, j))]; };
+  // Compared (S6): a wall is the side of the column above its foot, so
+  // its vertices take the class of the highest node round them.
+  const auto wallClass = [&](int i, int j) -> float {
+    int hi = i;
+    int hj = j;
+    for (int jj = std::max(0, j - 1); jj <= std::min(ny - 1, j + 1); ++jj) {
+      for (int ii = std::max(0, i - 1); ii <= std::min(nx - 1, i + 1); ++ii) {
+        if (height(ii, jj) > height(hi, hj)) {
+          hi = ii;
+          hj = jj;
+        }
+      }
+    }
+    return shadeOf(hi, hj);
+  };
   // A wall's vertex of a node, made the first time a wall needs it and
   // shared by the wall's triangles beside it.
   std::vector<int> walls(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), -1);
@@ -414,7 +524,7 @@ StockMesh stockCells(const StockGrid& grid, const std::vector<float>& heights, c
       v = mesh.vertices();
       push3(mesh.points, frame.toModel(work(i, j, height(i, j))));
       push3(mesh.normals, wallNormal(i, j));
-      mesh.shades.push_back(nodeShade[static_cast<std::size_t>(local(i, j))]);
+      mesh.shades.push_back(compared ? wallClass(i, j) : nodeShade[static_cast<std::size_t>(local(i, j))]);
     }
     return v;
   };
@@ -520,8 +630,89 @@ StockMesh stockCells(const StockGrid& grid, const std::vector<float>& heights, c
 } // namespace
 
 StockMesh stockMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
-                    const std::vector<float>* part, double tolerance, double thickest) {
-  return stockCells(grid, heights, frame, part, tolerance, thickest, 0, grid.nx - 1, 0, grid.ny - 1);
+                    const std::vector<float>* part, double tolerance, double thickest,
+                    const std::vector<unsigned char>* classes) {
+  return stockCells(grid, heights, frame, part, tolerance, thickest, classes, 0, grid.nx - 1, 0, grid.ny - 1);
+}
+
+std::optional<Point3> stockHit(const StockGrid& grid, const std::vector<float>& heights, const Point3& origin,
+                               const Point3& direction) {
+  if (!grid.valid() || heights.size() != grid.nodes() || grid.nx < 2 || grid.ny < 2) {
+    return std::nullopt;
+  }
+  const double length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
+  if (!(length > 0.0)) {
+    return std::nullopt;
+  }
+  const Point3 d{direction[0] / length, direction[1] / length, direction[2] / length};
+  double top = grid.bottom;
+  for (const float h : heights) {
+    top = std::max(top, static_cast<double>(h));
+  }
+  // The ray within the stock's box (slabs).
+  const Point3 lo{grid.originX, grid.originY, grid.bottom};
+  const Point3 hi{grid.originX + grid.stepX * (grid.nx - 1), grid.originY + grid.stepY * (grid.ny - 1), top};
+  double enter = 0.0;
+  double leave = std::numeric_limits<double>::infinity();
+  for (std::size_t k = 0; k < 3; ++k) {
+    if (std::abs(d[k]) < 1e-12) {
+      if (origin[k] < lo[k] || origin[k] > hi[k]) {
+        return std::nullopt;
+      }
+      continue;
+    }
+    double a = (lo[k] - origin[k]) / d[k];
+    double b = (hi[k] - origin[k]) / d[k];
+    if (a > b) {
+      std::swap(a, b);
+    }
+    enter = std::max(enter, a);
+    leave = std::min(leave, b);
+  }
+  if (!(enter <= leave)) {
+    return std::nullopt;
+  }
+  const auto at = [&](double t) -> Point3 { return {origin[0] + d[0] * t, origin[1] + d[1] * t, origin[2] + d[2] * t}; };
+  // The stock's top between the nodes, bilinear.
+  const auto surface = [&](const Point3& p) {
+    const double fx = std::clamp((p[0] - grid.originX) / grid.stepX, 0.0, static_cast<double>(grid.nx - 1));
+    const double fy = std::clamp((p[1] - grid.originY) / grid.stepY, 0.0, static_cast<double>(grid.ny - 1));
+    const int i = std::min(static_cast<int>(fx), grid.nx - 2);
+    const int j = std::min(static_cast<int>(fy), grid.ny - 2);
+    const double u = fx - i;
+    const double v = fy - j;
+    const auto h = [&](int ii, int jj) {
+      return static_cast<double>(heights[static_cast<std::size_t>(jj) * static_cast<std::size_t>(grid.nx) +
+                                         static_cast<std::size_t>(ii)]);
+    };
+    return (1 - u) * (1 - v) * h(i, j) + u * (1 - v) * h(i + 1, j) + (1 - u) * v * h(i, j + 1) + u * v * h(i + 1, j + 1);
+  };
+  const auto below = [&](double t) {
+    const Point3 p = at(t);
+    return p[2] <= surface(p);
+  };
+  if (below(enter)) {
+    // Into a side of the stock (or from inside it).
+    return at(enter);
+  }
+  const double step = 0.5 * std::min(grid.stepX, grid.stepY);
+  double before = enter;
+  for (double t = enter + step;; t += step) {
+    const double now = std::min(t, leave);
+    if (below(now)) {
+      double a = before;
+      double b = now;
+      for (int k = 0; k < 40 && b - a > 0.01 * step; ++k) {
+        const double m = 0.5 * (a + b);
+        (below(m) ? b : a) = m;
+      }
+      return at(b);
+    }
+    if (now >= leave) {
+      return std::nullopt;
+    }
+    before = now;
+  }
 }
 
 StockTiling StockTiling::of(const StockGrid& grid, int size) {
@@ -582,20 +773,22 @@ std::vector<int> changedTiles(const QJsonArray& runs, const StockTiling& tiling)
 
 StockMesh stockTileMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
                         const StockTiling& tiling, int tile, const std::vector<float>* part, double tolerance,
-                        double thickest) {
+                        double thickest, const std::vector<unsigned char>* classes) {
   if (tile < 0 || tile >= tiling.count()) {
     return {};
   }
   const int ci0 = (tile % tiling.across) * tiling.size;
   const int cj0 = (tile / tiling.across) * tiling.size;
-  return stockCells(grid, heights, frame, part, tolerance, thickest, ci0, std::min(ci0 + tiling.size, grid.nx - 1),
+  return stockCells(grid, heights, frame, part, tolerance, thickest, classes, ci0,
+                    std::min(ci0 + tiling.size, grid.nx - 1),
                     cj0, std::min(cj0 + tiling.size, grid.ny - 1));
 }
 
 std::vector<StockMesh> stockTileMeshes(const StockGrid& grid, const std::vector<float>& heights,
                                        const WorkFrame& frame, const StockTiling& tiling,
                                        const std::vector<int>& tiles, const std::vector<float>* part,
-                                       double tolerance, double thickest) {
+                                       double tolerance, double thickest,
+                                       const std::vector<unsigned char>* classes) {
   std::vector<int> wanted = tiles;
   if (wanted.empty()) {
     wanted.resize(static_cast<std::size_t>(std::max(0, tiling.count())));
@@ -607,7 +800,7 @@ std::vector<StockMesh> stockTileMeshes(const StockGrid& grid, const std::vector<
   std::atomic<std::size_t> next{0};
   const auto work = [&] {
     for (std::size_t k = next++; k < wanted.size(); k = next++) {
-      out[k] = stockTileMesh(grid, heights, frame, tiling, wanted[k], part, tolerance, thickest);
+      out[k] = stockTileMesh(grid, heights, frame, tiling, wanted[k], part, tolerance, thickest, classes);
     }
   };
   const std::size_t cores = std::max(1u, std::thread::hardware_concurrency());
@@ -835,6 +1028,22 @@ QString remainingLog(const QString& setup, const QJsonObject& remaining) {
   return QStringLiteral("CAM remaining material: %1: max %2, mean %3, gouge %4, beside %5, %6 place(s)")
       .arg(setup, value("max"), value("mean"), value("gouge"), value("beside"))
       .arg(remaining.value(QStringLiteral("thickest")).toArray().size());
+}
+
+QString compareLog(const QString& setup, const QJsonObject& compare) {
+  const QJsonObject report = compare.value(QStringLiteral("report")).toObject();
+  const auto worst = [&report](const char* key) {
+    const QJsonValue place = report.value(QLatin1String(key));
+    return place.isObject() ? shortNumber(place.toObject().value(QStringLiteral("value")).toDouble())
+                            : QStringLiteral("none");
+  };
+  return QStringLiteral(
+             "CAM stock compare: %1: leftover %2, tolerance %3, left %4, gouge %5, over %6, not judged %7 mm2, accuracy %8")
+      .arg(setup, shortNumber(compare.value(QStringLiteral("leftover")).toDouble()),
+           shortNumber(compare.value(QStringLiteral("tolerance")).toDouble()), worst("worst_left"), worst("worst_gouge"),
+           worst("worst_over"),
+           shortNumber(report.value(QStringLiteral("area")).toObject().value(QStringLiteral("not_judged")).toDouble()),
+           shortNumber(compare.value(QStringLiteral("accuracy")).toDouble()));
 }
 
 UncutStock uncutStock(const QJsonObject& work, int segments) {

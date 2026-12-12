@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # The port patches' tests with and without each patch
 
-Made 2026-12-10 by `tools/occt-port-proof.py` (mitcad#1986): OCCT 8.0.1 with every
+Made 2026-12-11 by `tools/occt-port-proof.py` (mitcad#1986): OCCT 8.0.1 with every
 port patch (*with*), then with one patch reverted at the port's tip
 (*without*). A patch that does not revert alone is reverted together
 with the later patches that change the same lines, named in the second
@@ -44,11 +44,11 @@ there, so the patch's ctest is still to be run with and without it. A
 run of this tool on the patch replaces such a row's columns (at the tip
 the tip's, in the chain the chain's).
 
-Verdicts: Test: none: 41; fails with several later patches reverted too: 21; fails without the patch: 146; fails without the patch (the test does not build): 7; not shown: 57; not shown at the tip: 4; passes without the patch: 1.
+Verdicts: Test: none: 41; fails with several later patches reverted too: 21; fails without the patch: 147; fails without the patch (the test does not build): 7; not shown: 57; not shown at the tip: 4; passes without the patch: 1.
 
 In-chain verdicts: fails without the patch at its place: 69; fails without the patch at its place (OCCT lab): 1; fails without the patch at its place (the test does not build without it): 2; fails without the patch at its place (the test needs the API it adds): 1; not shown: 11.
 
-Shown to fail without the patch at the tip or at its place in the chain: 225 of the 236 patches with a test (the others: 0058, 0071, 0072, 0170, 0171, 0180, 2418, 2582, 2713, 2715, 2768).
+Shown to fail without the patch at the tip or at its place in the chain: 226 of the 237 patches with a test (the others: 0058, 0071, 0072, 0170, 0171, 0180, 2418, 2582, 2713, 2715, 2768).
 
 | Patch | Reverted | Test | With | Without | Verdict | In chain | Before / with it | In-chain verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -381,3 +381,4 @@ Shown to fail without the patch at the tip or at its place in the chain: 225 of 
 |  |  | `geometry.fillet_full_round_closed_chain` | passed | timeout (timeout) |  |  | - |  |
 | 3798 | alone | `geometry.port.3798` | passed | does not build (src/dressup.cpp) | fails without the patch (the test does not build) | - | - | - |
 |  |  | `geometry.fillet_variable_zero_end` | passed | does not build (src/dressup.cpp) |  |  | - |  |
+| 4265 | alone | `geometry.fillet_keyhole_junction_end` | passed | failed (geometry/tests/test_fillet_keyhole_junction_end.cpp:313: check failed: lowest_z(result) > -1e-6) | fails without the patch | - | - | - |

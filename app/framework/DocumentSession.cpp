@@ -24,6 +24,7 @@
 #include "ShutdownSteps.hpp"
 #include "DisplayMeshes.hpp"
 #include "Json.hpp"
+#include "SavedState.hpp"
 #include "ResultCache.hpp"
 #include "platform/MacChrome.hpp"
 
@@ -1046,7 +1047,8 @@ void DocumentSession::markSaved() {
   if (busy() && !yieldRuntimeJob()) {
     throw ModelBusy();
   }
-  m_state.document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
+  // A refusal is logged, never thrown (mitcad#4281).
+  markSavedState(*m_state.document, QStringLiteral("The design"));
 }
 
 void DocumentSession::cancelJob() {

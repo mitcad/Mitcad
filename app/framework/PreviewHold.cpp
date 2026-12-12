@@ -9,15 +9,21 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLatin1String>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QTextEdit>
+#include <QVariant>
 #include <QWidget>
 #include <QtLogging>
 
 namespace mitcad {
 namespace {
+
+// Hold Ctrl to hide the preview (mitcad#4357), on unless saved off.
+constexpr const char* kCtrlHidesPreviewKey = "panels/ctrlHidesPreview";
 
 // Keys that only change what a click or another key means: held with Ctrl
 // while the preview is hidden, they leave it hidden (Ctrl+Shift+click adds
@@ -117,6 +123,12 @@ void PreviewHold::ctrlPressed(Qt::KeyboardModifiers modifiers) {
     // modifier toggled). None of them changes anything.
     return;
   }
+  // Turned off in Preferences (mitcad#4357): nothing until its release,
+  // logged once for the press, whatever else it comes with.
+  if (m_actions.turnedOn && !m_actions.turnedOn()) {
+    refuse(QStringLiteral("turned off in Preferences"));
+    return;
+  }
   // Not alone, or not here: nothing until its release. Ctrl's own
   // modifier is left out, whichever way the platform reports it.
   const Qt::KeyboardModifiers others = Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier;
@@ -182,6 +194,16 @@ bool PreviewHold::editsText(const QWidget* widget) {
     return combo->isEditable();
   }
   return false;
+}
+
+bool ctrlHidesPreview() { return QSettings().value(QLatin1String(kCtrlHidesPreviewKey), true).toBool(); }
+
+bool saveCtrlHidesPreview(bool on) {
+  if (on == ctrlHidesPreview()) {
+    return false;
+  }
+  QSettings().setValue(QLatin1String(kCtrlHidesPreviewKey), on);
+  return true;
 }
 
 } // namespace mitcad

@@ -6334,6 +6334,59 @@ fn a_slot_carries_the_placement_of_its_entitys_occurrence() {
     assert!(!contexts.contains_key(&521));
 }
 
+/// A sketch's frame input holds the face the sketch is drawn on and a key
+/// of the input slots' kind, which carries the placement of the occurrence
+/// the face is in (mitcad#4313: a switch's top face in a board document
+/// placing the switch several times). A frame input of two faces gives
+/// neither of them one.
+#[test]
+fn a_sketch_s_frame_carries_the_placement_of_its_face_s_occurrence() {
+    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let mut d = sample();
+    for (g, v) in [(FRAME_INPUT, 1), (FACE_REF, 1), (SLOT_KEY, 1)] {
+        d.class(g, ROOT, v);
+    }
+    let matrix = [
+        -1.0, 0.0, 0.0, -0.538, //
+        0.0, -1.0, 0.0, 0.181, //
+        0.0, 0.0, 1.0, 0.61, //
+        0.0, 0.0, 0.0, 1.0,
+    ];
+    d.obj(611, FACE_REF, vec![0, 0]);
+    d.obj(
+        610,
+        FRAME_INPUT,
+        cat(&[&[0, 0], &r(611), &[0; 6], &r(641), &[0; 4]]),
+    );
+    d.obj(
+        641,
+        SLOT_KEY,
+        cat(&[&[0, 0], &[0], &f64s(&matrix), &[1, 0]]),
+    );
+    // Two faces in one frame: no placement for either.
+    d.obj(621, FACE_REF, vec![0, 0]);
+    d.obj(622, FACE_REF, vec![0, 0]);
+    d.obj(
+        620,
+        FRAME_INPUT,
+        cat(&[&[0, 0], &r(621), &r(622), &[0; 6], &r(642), &[0; 4]]),
+    );
+    d.obj(
+        642,
+        SLOT_KEY,
+        cat(&[&[0, 0], &[0], &f64s(&matrix), &[1, 0]]),
+    );
+    let (mb, b) = d.streams();
+    let seg = Segment::parse(&mb, b).unwrap();
+    let contexts = decode::slot_contexts(&seg);
+    let found = contexts.get(&611).expect("the face's placement");
+    assert_eq!(found[0], [-1.0, 0.0, 0.0, -0.538]);
+    assert_eq!(found[1], [0.0, -1.0, 0.0, 0.181]);
+    assert_eq!(found[3], [0.0, 0.0, 0.0, 1.0]);
+    assert!(!contexts.contains_key(&621));
+    assert!(!contexts.contains_key(&622));
+}
+
 /// Occurrence light bulbs: one [`HIDDEN_OCCURRENCE`] object per hidden
 /// occurrence path, its last reference list the path from the root down;
 /// one whose path list is empty hides the one occurrence it refers to (a
@@ -7990,4 +8043,219 @@ fn a_mid_plane_keeps_the_profile_of_a_deleted_sketch() {
     let kept = &def["planarEntityTwo"];
     assert_eq!(kept["kind"], "profile", "{def}");
     assert!(kept["sketch_timeline_index"].is_number(), "{def}");
+}
+
+/// Replaced faces (mitcad#4376), laid out as the reference models' replace
+/// faces: after the root part a flag (`0`, or `1` and a `u32` word), the
+/// tangent chain, the counted runs of the replacement's slots and of the
+/// replaced faces' slots, a null GUID, and the item's inputs (each slot and
+/// its members). Item 700 replaces face tag 2 by face tag 9 with the
+/// tangent chain; item 710 (flag 1) replaces face tag 3 by the XY plane
+/// without it; item 720's replacement slot has the role of replaced faces,
+/// so its replacement is left out.
+#[test]
+fn replace_faces_by_their_runs_and_slot_roles() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let mut d = sample();
+    for (g, v) in [
+        (REPLACE_FACE, 1),
+        (RECIPE, 1),
+        (FACE_REF, 3),
+        (BODY_INPUT, 1),
+        (SLOT_KEY, 1),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[
+            &[0, 0],
+            &r(1),
+            &u32b(5),
+            &r(10),
+            &r(20),
+            &r(700),
+            &r(710),
+            &r(720),
+        ]),
+    );
+    for (input, recipe_id, tag) in [(750, 760, "9"), (751, 761, "2"), (752, 762, "3")] {
+        d.obj(input, FACE_REF, cat(&[&[0, 0], &r(recipe_id)]));
+        d.obj(recipe_id, RECIPE, recipe("face", &[(tag, 301)], &[]));
+    }
+    let mut key = 800;
+    let mut slot = |d: &mut Doc, id: u64, inputs: &[u64], role: u32| {
+        let mut b = cat(&[&[0, 0], &u32b(inputs.len() as u32)]);
+        b.extend(inputs.iter().flat_map(|&i| r(i)));
+        b.extend(cat(&[&[0; 6], &r(key), &u32b(0), &u32b(role), &[0; 4]]));
+        d.obj(id, BODY_INPUT, b);
+        d.obj(key, SLOT_KEY, vec![0, 0]);
+        key += 1;
+    };
+    slot(&mut d, 740, &[750], 9);
+    slot(&mut d, 741, &[751], 16);
+    slot(&mut d, 742, &[60], 33);
+    slot(&mut d, 743, &[752], 16);
+    slot(&mut d, 744, &[750], 16);
+    let null = s16("00000000-0000-0000-0000-000000000000");
+    let item = |flag: &[u8], chain: u8, (a, ma): (u64, u64), (b, mb): (u64, u64), n: u32| {
+        cat(&[
+            &[0],
+            flag,
+            &[chain],
+            &u32b(1),
+            &r(a),
+            &u32b(1),
+            &r(b),
+            &null,
+            &[0, 0, 0],
+            &u32b(4),
+            &r(a),
+            &r(ma),
+            &r(b),
+            &r(mb),
+            &tail(6, "ReplaceFace", n, "", [0, 0, 0], 701),
+        ])
+    };
+    d.obj(700, REPLACE_FACE, item(&[0], 1, (740, 750), (741, 751), 1));
+    d.obj(
+        710,
+        REPLACE_FACE,
+        item(&[1, 0, 0, 0, 0], 0, (742, 60), (743, 752), 2),
+    );
+    d.obj(720, REPLACE_FACE, item(&[0], 0, (744, 750), (741, 751), 3));
+    d.obj(701, HEALTH, vec![0, 0]);
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    let tag = |x: &Value| x["_f3d"]["entities"][0][0]["tag"].clone();
+    for item in &items[2..5] {
+        assert_eq!(item["objectType"], "ReplaceFaceFeature", "{item}");
+    }
+    let by_face = &items[2]["detail"];
+    assert_eq!(by_face["isTangentChain"], true, "{by_face}");
+    let target = by_face["targetFaces"].as_array().unwrap();
+    assert_eq!(target.len(), 1, "{by_face}");
+    assert_eq!(target[0]["kind"], "face", "{by_face}");
+    assert_eq!(tag(&target[0]), "9", "{by_face}");
+    let source = by_face["sourceFaces"].as_array().unwrap();
+    assert_eq!(source.len(), 1, "{by_face}");
+    assert_eq!(tag(&source[0]), "2", "{by_face}");
+    let by_plane = &items[3]["detail"];
+    assert_eq!(by_plane["isTangentChain"], false, "{by_plane}");
+    assert_eq!(
+        by_plane["targetFaces"][0]["kind"], "construction_plane",
+        "{by_plane}"
+    );
+    assert_eq!(by_plane["targetFaces"][0]["origin"], "XY", "{by_plane}");
+    assert_eq!(tag(&by_plane["sourceFaces"][0]), "3", "{by_plane}");
+    let mismatched = &items[4]["detail"];
+    assert!(mismatched.get("targetFaces").is_none(), "{mismatched}");
+    assert_eq!(tag(&mismatched["sourceFaces"][0]), "2", "{mismatched}");
+}
+
+/// Scales whose factors are no parameters (mitcad#4376): the uniform
+/// factor stored right after the root part (the legacy and counted-group
+/// forms), and the diagonal of the matrix form's matrix (`u32 word | u32 n
+/// | n body groups | centre | four empty slots | u8 0 | f64[16]` and a null
+/// GUID), along the axes or alike along all of them. A matrix whose basis
+/// is not diagonal leaves the kind undecoded.
+#[test]
+fn scales_by_their_stored_factors() {
+    let mut d = sample();
+    for (g, v) in [(SCALE, 3), (KEY_POINT, 3), (BODY_INPUT, 1)] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    let ids = [10, 20, 200, 300, 400, 500];
+    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
+    for id in ids {
+        timeline.extend(r(id));
+    }
+    d.obj(3, TIMELINE, timeline);
+    d.obj(
+        210,
+        KEY_POINT,
+        cat(&[&[0, 0], &[0; 21], &f64s(&[1.0, 2.0, 0.5]), &u32b(9)]),
+    );
+    d.obj(211, BODY_INPUT, cat(&[&[0, 0], &u32b(0)]));
+    d.obj(201, HEALTH, vec![0, 0]);
+    let null = s16("00000000-0000-0000-0000-000000000000");
+    // By 2.5, the factor after the root part.
+    d.obj(
+        200,
+        SCALE,
+        cat(&[
+            &[0, 0],
+            &f64s(&[2.5]),
+            &r(210),
+            &r(211),
+            &u32b(2),
+            &r(211),
+            &r(210),
+            &tail(5, "Scale", 1, "", [0, 0, 0], 201),
+        ]),
+    );
+    let matrix = |id: u64, m: [f64; 16], n: u32| {
+        cat(&[
+            &[0, 0],
+            &u32b(0),
+            &u32b(1),
+            &r(211),
+            &r(210),
+            &[0, 0, 0, 0],
+            &[0],
+            &f64s(&m),
+            &null,
+            &[0, 0, 0],
+            &u32b(2),
+            &r(211),
+            &r(210),
+            &tail(6 + id as i32, "Scale", n, "", [0, 0, 0], 201),
+        ])
+    };
+    // By 2, 1 and 0.5 along the axes about (1, 2, 0.5) cm.
+    let axes = [
+        2.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.25, 0.0, 0.0, 0.0, 1.0,
+    ];
+    d.obj(300, SCALE, matrix(1, axes, 2));
+    // By 1.5 alike along every axis.
+    let alike = [
+        1.5, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    d.obj(400, SCALE, matrix(2, alike, 3));
+    // A sheared basis: no factors.
+    let mut sheared = alike;
+    sheared[1] = 0.5;
+    d.obj(500, SCALE, matrix(3, sheared, 4));
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    for item in &items[2..6] {
+        assert_eq!(item["objectType"], "ScaleFeature", "{item}");
+    }
+    let stored = &items[2]["detail"];
+    assert_eq!(stored["isUniform"], true, "{stored}");
+    assert_eq!(stored["scaleFactor"]["value"], 2.5, "{stored}");
+    assert!(stored["scaleFactor"].get("name").is_none(), "{stored}");
+    let along = &items[3]["detail"];
+    assert_eq!(along["isUniform"], false, "{along}");
+    for (key, value) in [("xScale", 2.0), ("yScale", 1.0), ("zScale", 0.5)] {
+        assert_eq!(along[key]["value"], value, "{along}");
+    }
+    assert_eq!(
+        along["point"]["geometry"]["origin"],
+        json!([1.0, 2.0, 0.5]),
+        "{along}"
+    );
+    let alike = &items[4]["detail"];
+    assert_eq!(alike["isUniform"], true, "{alike}");
+    assert_eq!(alike["scaleFactor"]["value"], 1.5, "{alike}");
+    let sheared = &items[5]["detail"];
+    assert!(sheared.get("isUniform").is_none(), "{sheared}");
 }

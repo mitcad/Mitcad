@@ -132,6 +132,7 @@ namespace cam {
 struct ToolpathScene;
 struct ToolSolid;
 struct StockMesh;
+enum class StockLook; // CamStock.hpp
 struct UncutStock;
 struct WorkZero;
 }
@@ -668,6 +669,10 @@ public:
   // of the player draws again only what its cut touched. Logged as one
   // stock ("CAM stock overlay: …", the tiles' sums).
   void setCamStockTiles(const std::vector<cam::StockMesh>& tiles);
+  // How Simulate's stock looks (S6-4): its material's colour and finish,
+  // for the tiles shown after it.
+  void setCamStockLook(cam::StockLook look);
+  cam::StockLook camStockLook() const { return m_camStockLook; }
   void updateCamStockTiles(const std::vector<std::pair<int, cam::StockMesh>>& changed);
   // Simulate's tool as solids (simulation S4a, view/CamToolSolidOverlay.cpp,
   // cam::toolSolid): its parts lit in their colours (the flutes in the
@@ -1271,6 +1276,14 @@ public:
   // such as a tip at the path's end, and the vertices, construction points
   // and the origin keep their place.
   void setCurvesBehindProfiles(bool on) { m_curvesBehindProfiles = on; }
+  // While an input takes a sketch text's outline as the whole text
+  // (InputDef::textOutlinesBehindLetters, mitcad#4339: Extrude's and
+  // Emboss's Profiles): a text's outline under the cursor gives way to a
+  // letter or counter there (isTextRegion), so that a click inside a
+  // letter, also in a stroke thinner than the outline's pick width, picks
+  // that letter; the outline is picked from outside the letters, also over
+  // a region around the text.
+  void setTextOutlinesBehindLetters(bool on) { m_textOutlinesBehindLetters = on; }
 
   // The rendered view (docs/rendering.md): the image fills the view
   // (stretched; a frame that refines is smaller) over the bodies, which
@@ -1608,6 +1621,21 @@ public:
   // high-contrast arrow's line).
   void setSketchPenPointer(bool on);
   bool sketchPenPointer() const { return m_sketchPenPointer; }
+  // Preferences › Display › Sketch precision cross (mitcad#4442,
+  // view/PointerPreference.hpp; off by default): on, a running sketch tool
+  // (setSketchInput) shows the precision cross; off, the idle arrow (of
+  // the chosen contrast), and the sketch overlays draw the tool's badges
+  // beside it (sketchBadgesAtArrow, paintPointerBadges). Changed while a
+  // tool runs: the cursor at once, logged ("Sketch cursor: bitmap ..." or
+  // "Sketch cursor: arrow, icon <name>...").
+  void setSketchPrecisionCross(bool on);
+  bool sketchPrecisionCross() const { return m_sketchPrecisionCross; }
+  // A sketch tool runs with the cross off (mitcad#4442): its badges go
+  // beside the arrow, drawn by the sketch overlay; the tool's icon and
+  // whether its next pick makes construction geometry.
+  bool sketchBadgesAtArrow() const { return m_sketchInput && !m_sketchPrecisionCross; }
+  const QString& sketchToolIcon() const { return m_sketchToolIcon; }
+  bool sketchConstructionBadge() const { return m_sketchInput && m_sketchConstruction; }
   // Preferences › Display › Hidden edge style (mitcad#3313,
   // view/HiddenEdgeStylePreference.hpp; Normal Dashes by default): how
   // Shaded with Hidden Edges and Wireframe with Hidden Edges draw the edges
@@ -1728,9 +1756,12 @@ public:
   // While a sketch tool draws, the left button is the tool's (sketch mode
   // handles it), not the view's: no picking or window selection. The
   // pointer is then the precision cursor (framework/Cursors.hpp) with the
-  // tool's icon `toolIcon`; a changed device pixel ratio rebuilds it.
+  // tool's icon `toolIcon` while Sketch precision cross is on, else the
+  // idle arrow with the badges drawn by the sketch overlay beside it
+  // (mitcad#4442); a changed device pixel ratio rebuilds it.
   // `construction`: the tool's next pick makes construction geometry
-  // (Construction (X), mitcad#3652): the cursor shows the construction badge.
+  // (Construction (X), mitcad#3652): the cursor (or the overlay) shows the
+  // construction badge.
   void setSketchInput(bool enabled, const QString& toolIcon = QString(), bool construction = false);
   // Construction (X) turned on or off while a sketch tool runs (mitcad#3652):
   // the badge shown or taken away at once, logged ("Sketch cursor: ...,
@@ -2941,6 +2972,7 @@ private:
   QString m_sketchKept;              // its sketch that keeps its place
   bool m_profilesFirst = false;      // setProfilesFirst()
   bool m_curvesBehindProfiles = false; // setCurvesBehindProfiles()
+  bool m_textOutlinesBehindLetters = false; // setTextOutlinesBehindLetters()
   std::set<const AIS_InteractiveObject*> m_inactiveObjects;
   QString m_loggedInactiveGhosts = QStringLiteral("none");
   // Transparent bodies (mitcad#1093): "<uid>@<occurrence>" of each shown
@@ -3142,7 +3174,8 @@ private:
   QString m_sketchToolIcon;
   bool m_sketchSnapping = false;
   bool m_sketchEditing = false; // the idle sketch pen (mitcad#3609)
-  bool m_sketchPenPointer = true; // its preference (mitcad#3911)
+  bool m_sketchPenPointer = false; // its preference (mitcad#3911, off since mitcad#4442)
+  bool m_sketchPrecisionCross = false; // the tools' cross's preference (mitcad#4442)
   bool m_sketchConstruction = false; // its construction badge (mitcad#3652)
   bool m_fitPending = false;
   // mitcad#1000: the pending fit is a new design's framing (frameNewDesign);
@@ -3170,6 +3203,10 @@ private:
   // size rests, and its summary until the frame after it is drawn.
   LiveResize m_liveResize;
   int m_configuredSamples = 4; // NbMsaaSamples outside a live resize
+  // The view's samples (view/ViewportSamples.hpp): MITCAD_VIEWPORT_AA, else
+  // four, or none on Windows with Intel's driver (mitcad#2874), whose
+  // GL_VENDOR and GL_RENDERER `driverKnown` gives; logged once with it.
+  void applyViewportSamples(const QString& vendor, const QString& renderer, bool driverKnown);
   QTimer* m_liveResizeTimer = nullptr;
   std::optional<LiveResize::Summary> m_liveResizeDone;
   void endLiveResize();
@@ -3611,6 +3648,7 @@ private:
   occ::handle<AIS_InteractiveObject> m_camToolpathTool;
   QString m_loggedCamToolpaths = QStringLiteral("CAM toolpath overlay: none");
   // Simulate's stock (setCamStock, mitcad#1013).
+  cam::StockLook m_camStockLook{}; // Aluminium
   // One object per tile (setCamStockTiles); null for an empty tile.
   std::vector<occ::handle<AIS_InteractiveObject>> m_camStockTiles;
   // Each tile's vertices and triangles, and whether it is shaded by the
@@ -3619,6 +3657,7 @@ private:
     int vertices = 0;
     int triangles = 0;
     bool remaining = false;
+    bool compared = false; // S6
   };
   std::vector<CamStockTileSize> m_camStockTileSizes;
   bool camStockShown() const;

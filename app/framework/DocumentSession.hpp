@@ -107,6 +107,9 @@ public:
     int sketchEnterDepth = 0;
     int sketchRestoreMarker = -1;
     QString sketchOccurrence; // where sketch mode shows the sketch's component (mitcad#505)
+    // By sketch uid: the occurrence sketch mode showed it at when its edit
+    // ended (mitcad#4455), where the finished sketch stays drawn.
+    QHash<QString, QString> sketchMadeAt;
     // The document's revision as the sketch was entered (mitcad#1623): the
     // same revision means nothing changed in it, so Esc leaves it; and
     // whether Esc already said how to leave a changed one.

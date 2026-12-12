@@ -1086,6 +1086,10 @@ fn follow_references(
             }
             // An Envelope of chosen bodies (mitcad#1276).
             FeatureDef::Envelope(e) => !e.bodies.is_empty(),
+            // A primitive on another component's face (mitcad#4306).
+            def if def.primitive_links().is_some() => {
+                def.primitive_links().is_some_and(|l| !l.is_empty())
+            }
             def => has_origins(def),
         };
         // Sketch profiles of other components (mitcad#3553, mitcad#3585).
@@ -1283,7 +1287,14 @@ fn follow_references(
                     follow(link, &BTreeSet::from([*datum]), own);
                 }
             }
-            _ => {}
+            // A primitive on another component's face (mitcad#4306).
+            def => {
+                if let Some(links) = def.primitive_links_mut() {
+                    for (body, link) in links {
+                        follow(link, &BTreeSet::from([body.feature]), own);
+                    }
+                }
+            }
         }
         // Sketch profiles of other components (mitcad#3553, mitcad#3585):
         // a moved sketch is seen through the new occurrence, and a moved

@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503) on
+# sketch-show-axes.json (Sketch1: free points at (-40, -30) and (40, 30)
+# that frame the view's fit, and p3 at (-12, 9)):
+#   1. Sketch1 opens with Show axes checked and its x and y lines drawn
+#      across the view ("Sketch axes drawn: ... x axis a,b to c,d").
+#   2. Unchecked: the lines are hidden ("x axis hidden; y axis hidden"), the
+#      origin still in the view.
+#   3. The pointer over the hidden x axis with no tool running draws it
+#      while it is there ("Sketch hidden axes drawn: x"), and off it, none.
+#   4. The Line tool still snaps onto the hidden x axis, which it draws
+#      while it snaps: a line started at (10, 0) makes the x axis and holds
+#      its start on it with a Coincident.
+#   5. Sketch Dimension still picks the hidden x axis: p3, then the axis,
+#      offer p3's distance from it (9.00); 15 typed adds the dimension.
+#   6. Finished, a new sketch (Sketch2, Create Sketch on XY) opens with
+#      Show axes unchecked and its lines hidden, the session's choice;
+#      checked again, its lines are drawn.
+# The next start shows the axes again (sketch-show-axes-restart.mitcad-ui).
+# Run by tools/ui-sketch-show-axes-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. Sketch1 with its axes drawn.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show axes on$'
+command view.fit
+wait-idle
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ in the view; x axis -?[0-9]+,-?[0-9]+ to -?[0-9]+,-?[0-9]+; y axis -?[0-9]+,-?[0-9]+ to '
+expect-widget-property paletteAxes checked true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-on.png'
+
+# 2. Unchecked: no lines, the origin stays.
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes off$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ in the view; x axis hidden; y axis hidden$'
+wait-idle
+expect-widget-property paletteAxes checked false
+expect-widget-property paletteDimensions checked true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-off.png'
+
+# 3. The pointer over the hidden x axis draws it while it is there.
+mark
+sketch-move 25 0
+wait-log '^Sketch hidden axes drawn: x$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-hover.png'
+mark
+sketch-move 25 15
+wait-log '^Sketch hidden axes drawn: none$' 10
+wait-idle
+
+# 4. The Line tool snaps onto the hidden x axis: the line's start held on it.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+wait-idle
+sketch-move 10 0
+wait-log '^Sketch hidden axes drawn: x$' 10
+mark
+sketch-click 10 0
+sketch-click 20 8
+wait-log '^Added line c[0-9]+ from ' 20
+wait-log '^Made the sketch x axis for a pick: c[0-9]+$' 20
+wait-log '^Coincident p[0-9]+ on the sketch x axis c[0-9]+$' 20
+wait-idle
+
+# 5. Sketch Dimension picks the hidden x axis (now the line the model made
+#    for it): p3's distance from it offered, 15 typed.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+wait-idle
+sketch-click -12 9
+sketch-click -25 0
+wait-log '^Sketch overlay picks: p3, c[0-9]+ in ' 10
+sketch-click -18 4
+wait-log '^Sketch value editor at -?[0-9]+,-?[0-9]+ with (d[0-9]+ = )?9[.]0+( |$)' 10
+key ctrl+a
+type 15
+key Return
+wait-log '^Added dimension k[0-9]+ point_line_distance ' 20
+wait-idle
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. A new sketch follows the session's choice; checked again, drawn.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy'
+wait-log '^Sketch Sketch2 opens with Show axes off$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis hidden; y axis hidden$'
+wait-idle
+expect-widget-property paletteAxes checked false
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes on$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis -?[0-9]+,-?[0-9]+ to '
+wait-idle
+expect-widget-property paletteAxes checked true
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes off$'
+wait-idle
+mark
+command sketch.finish
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

@@ -352,6 +352,14 @@ impl Rewrite<'_> {
                 changed |= self.link(link)?;
             }
         }
+        // A primitive on another component's face (mitcad#4306): its links
+        // are all it refers to other components by.
+        if let Some(links) = def.primitive_links_mut() {
+            for link in links.values_mut() {
+                changed |= self.link(link)?;
+            }
+            return Ok(changed);
+        }
         match def {
             FeatureDef::Sketch(s) => {
                 for link in s

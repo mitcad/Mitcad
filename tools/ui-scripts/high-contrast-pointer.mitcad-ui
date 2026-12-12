@@ -9,11 +9,14 @@
 #      tip the hot spot at 2,2 of a 24 x 24 picture drawn at the screen's
 #      ratio. A click on a face of the block selects it, as the hover's
 #      pick place says (the pick reads the pointer's position as before).
-#   3. Sketch1 edited: the idle sketch pen (mitcad#3609) with the
-#      high-contrast halo, its tip the hot spot at 2,21 of a 24 x 24
-#      picture; the Line tool: the precision cross in its high-contrast
-#      form, the same 32 x 32 picture and hot spot 10,10; Esc ends the
-#      tool and the high-contrast pen is back.
+#   3. Sketch1 edited with Sketch pen pointer and Sketch precision cross
+#      off (their defaults since mitcad#4442): the high-contrast arrow,
+#      also in the Line tool; Esc ends the tool. Both turned on: the idle
+#      sketch pen (mitcad#3609) with the high-contrast halo at once, its
+#      tip the hot spot at 2,21 of a 24 x 24 picture; the Line tool: the
+#      precision cross in its high-contrast form, the same 32 x 32 picture
+#      and hot spot 10,10; Esc ends the tool and the high-contrast pen is
+#      back.
 #   4. Off in sketch mode: saved, the plain pen at once; the Line tool
 #      shows the plain precision cross again; Esc gives the pen; Finish
 #      Sketch the system's arrow.
@@ -35,6 +38,8 @@ focus-dialog '^(Preferences|Settings)$'
 wait-idle
 focus-widget highContrastPointer
 expect-widget-property highContrastPointer checked false
+expect-widget-property sketchPenPointer checked false
+expect-widget-property sketchPrecisionCross checked false
 key Escape
 focus-main
 wait-idle
@@ -66,12 +71,43 @@ key Escape
 expect-selection 0 0
 wait-idle
 
-# 3. The idle pen, then a sketch tool: the high-contrast cross, the same
-# hot spot.
+# 3. With the defaults the high-contrast arrow in the sketch and in a
+# tool; the pen and the cross turned on: the idle pen, then in a sketch
+# tool the high-contrast cross, the same hot spot.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F2 \(Sketch1\)' 30
+wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
+wait-idle
+expect-no-log '^Sketch cursor: pen'
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-log '^Sketch cursor: arrow, icon line, high contrast$'
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, '
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget sketchPenPointer
+key space
+expect-widget-property sketchPenPointer checked true
+focus-widget sketchPrecisionCross
+key space
+expect-widget-property sketchPrecisionCross checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: sketch pen pointer on$'
+wait-log '^Preferences: sketch precision cross on$'
 wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels, high contrast$'
+expect-setting view/sketchPenPointer true
+expect-setting view/sketchPrecisionCross true
 wait-idle
 mark
 command sketch.line

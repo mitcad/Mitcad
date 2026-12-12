@@ -1351,7 +1351,11 @@ Run in the isolated environments:
   tools/ui-sketch-pattern-speed-test.sh` times a window selection and
   drags of that sketch in the application (`UI_SCALE=2` for a device
   pixel ratio of 2) and checks that each drag step reads the sketch from
-  the model once (the "sketch query" lines, mitcad#679). The regions of
+  the model once (the "sketch query" lines, mitcad#679).
+  `UI_APP=build/rel/app/mitcad tools/sketch-drag-timing.sh --platform
+  both --check` times a sketch curve's drag on xcb and on native Wayland
+  (a headless Weston) and fails on a title update above 1 ms or a drag
+  step above 5 ms (mitcad#4367, app/COMMANDS.md). The regions of
   400 disjoint circles are guarded in the model's tests (`sketch::regions_tests`, mitcad#678); `cargo test
   --release -p mitcad-model regions_timings -- --ignored --nocapture`
   prints the times of 25, 100 and 400 circles.
@@ -1770,7 +1774,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 
 | Variable | Effect |
 |---|---|
-| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). With `MITCAD_LOG_TIMING` the 3D view logs each presented frame that drew pointer moves (`Timing pointer to frame: 21.40 ms, drawn after 4.10 ms, 3 move(s)`, mitcad#2997, `app/COMMANDS.md`) and, in sketch mode, each time the places the UI tests read are worked out after a frame (`Timing sketch view places: 0.40 ms`; none for a tool preview's frames). |
+| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). With `MITCAD_LOG_TIMING` the 3D view logs each presented frame that drew pointer moves (`Timing pointer to frame: 21.40 ms, drawn after 4.10 ms, 3 move(s)`, mitcad#2997, `app/COMMANDS.md`) and, in sketch mode, each time the places the UI tests read are worked out after a frame (`Timing sketch view places: 0.40 ms`; none for a tool preview's frames). The window title's update at each refresh says what went to the window system (`Timing title: 0.08 ms, unchanged`, or `…, title, modified mark`; mitcad#4322, `app/COMMANDS.md`). |
 | `MITCAD_VIEWPORT_LAYER_UPLOAD=whole` | Diagnostic override (mitcad#2997, `app/view/ViewPaintLayer.hpp`): the view's paint layers (sketch mode's overlay, the dimensions shown) upload their whole picture at every paint instead of the changed rows alone, to compare the two with `MITCAD_LOG_TIMING`'s `Timing pointer to frame` on one build and setup. |
 | `MITCAD_MESH_TRACE=1` | Log the view's display meshings (faces kept, reused, meshed, BRepMesh's phases, the slowest faces, planes the final tier triangulated again after Delabella, mitcad#644) and, on standard error, any meshing a presentation does on the UI thread (mitcad#635; also `test_app_view preview_meshing --bench`). |
 | `MITCAD_SETTINGS_DIR` | Settings as an INI file in this folder. |
@@ -1828,12 +1832,13 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_PAINT_LAYER_FAILURE=gl-error\|slow-frame` | The 3D view's overlay layer fails (mitcad#2406, `app/view/ViewPaintLayer.hpp`): `gl-error` reports `GL_OUT_OF_MEMORY` after every texture upload of a paint layer (the BGRA one, then the RGBA one), `slow-frame` counts every upload and draw as taking 5 s; the paint layers (sketch mode's overlay, the dimensions shown outside sketch mode) are then widgets over the view for the session, and every widget paint whose drawing changed logs the pixels it drew (`tools/ui-paint-layer-fallback-test.sh`, `app.ui-windows-paint-layer-fallback`, `app.ui-macos-paint-layer-fallback`). |
 | `MITCAD_TEST_GL_FAILURE=init\|reconnect\|throw\|framebuffer\|lost-context` | The 3D view's attach to the graphics card fails (mitcad#2125, `OcctViewer::initializeGL`): `init` its first attach sees a driver that answers no GL version, as after a driver reset; `reconnect` the attaches after it; `throw` makes those throw `Standard_NullObject` where OCCT's `OpenGl_Context::Init` did. While it is set, a move of the view to another window, or a screen change of its window (the TestDriver's `screen-change`, which tells every shown window that its screen changed), counts as Qt making its surface again on every platform; `throw` also makes Component from Web's screen change (`CefView::screenChanged`) throw, which it catches and logs once. It is read at every attach: the TestDriver's `unset-env MITCAD_TEST_GL_FAILURE` (or `set-env NAME VALUE`, for `MITCAD_TEST_*` variables only) ends the failure while the app runs (`tools/ui-gl-failure-test.sh`, `app.ui-windows-gl-failure`). On Linux through EGL, `start` makes the first start's graphics check fail for every EGL context of Qt's (mitcad#2292, `framework/GraphicsStart.hpp`): MitCad then starts again in the same process on X11 with GLX, where the window draws and the 3D view draws in its own EGL context, read back into the window; `start-view` does the same and makes the 3D view's own EGL context fail in every start, so that the window draws and the 3D view says it cannot start (`tools/ui-gl-start-failure-test.sh`). On Windows (mitcad#3418) `framebuffer` unbinds Qt's framebuffer before each frame's check of it (`OcctViewer::qtFramebufferProblem`), so that the frame fails as one that would not reach the window; `lost-context` releases the thread's context after every attach, as a failing `wglMakeCurrent` inside OCCT does, and Qt's is made current again (`OcctViewer::restoreQtGlContext`; both runs of `app.ui-windows-gl-failure`). |
 | `MITCAD_TEST_GL_RESET=<value>` | A graphics driver reset (mitcad#3319, `OcctViewer::paintView`): each new value, also one set while the app runs with the TestDriver's `set-env MITCAD_TEST_GL_RESET <value>`, makes the 3D view's next frame find its context reset, with the context left working. The view lets go of OCCT's resources (`OpenGl_GraphicDriver::ReleaseContext`), attaches again through `initializeGL`'s reconnect path and logs `Graphics reset detected: simulated by MITCAD_TEST_GL_RESET=<value>; view rebuilt` (`tools/ui-gl-reset-test.sh`, `app.ui-windows-gl-reset`). |
-| `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. Since mitcad#3628 also the body's face count and the time of each step (`geometry/src/faceops.cpp`, `shell trace: step <what>: <s> s`, or `failed after`): the outward and inward offsets, the inward offset's checks that its faces do not cross and that it meets no face of the body, the hollow body, the thick solid, the result's check, the walls' notes, the cavity and the whole shell, for a shell that takes long (a modelled thread's body). Since mitcad#4046, where the wall follows a modelled thread (`threaded_shell` in `geometry/src/thread.cpp`), the grooves', the plain inside's, the solid's reach and the cut spans' extents along the thread's axis, and the step that failed (`shell trace: the wall along the thread failed: <step>`) before "the shell's wall could not be made to follow the thread", which does not tell the steps apart. |
+| `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. Since mitcad#3628 also the body's face count and the time of each step (`geometry/src/faceops.cpp`, `shell trace: step <what>: <s> s`, or `failed after`): the outward and inward offsets, the inward offset's checks that its faces do not cross and that it meets no face of the body, the hollow body, the thick solid, the result's check, the walls' notes, the cavity and the whole shell, for a shell that takes long (a modelled thread's body). Since mitcad#4046, where the wall follows a modelled thread (`threaded_shell` in `geometry/src/thread.cpp`), the grooves', the plain inside's, the solid's reach and the cut spans' extents along the thread's axis, and the step that failed (`shell trace: the wall along the thread failed: <step>`) before "the shell's wall could not be made to follow the thread", which does not tell the steps apart. Since mitcad#4422, where the cavity fills the cuts along cylinders (`shell_by_filled_cuts`), each cut it found (the cylinder's radius, its walls and the angle they span, its extent along the axis and the floors that close it); whether a cut fills exactly is traced by mitcad#4370's line. |
 | `MITCAD_SHELL_DUMP=<folder>` | Shell writes the geometry kernel's thick-solid input and result as `shell-<stamp>-<n>-thick-input.brep` and `shell-<stamp>-<n>-thick-result.brep` (the stamp per process) into the folder (mitcad#2462, `geometry/src/shell_cavity.cpp`), and where it falls back on the cavity, that route's input and its result before the result's check as `…-cavity-input.brep` and `…-cavity-result.brep` (mitcad#2494, `geometry/src/faceops.cpp`), the input of each of the cavity's offsets as `…-cavity-offset-input.brep` and, with `MITCAD_SHELL_TRACE`, an offset that comes out invalid as `…-cavity-offset.brep` (mitcad#2968), so that a failing or invalid result can be taken apart in DRAW or the OCCT lab; with `MITCAD_SHELL_TRACE` the trace names the files. |
 | `MITCAD_TEST_3DXWARE=1` | Windows: the 3DxWare runtime's stand-in (mitcad#2152, `app/platform/windows/SpaceMouse3DxWare.cpp`) loads in place of the installed `siappdll.dll` and reports one device, `Test 3D mouse`, so the 3D mouse's backend asks for MitCad's window at the moment a real driver start does; it opens the device only for a window and sends no events (`app.ui-windows-space-mouse-3dxware`). |
 | `MITCAD_TEST_LINK_SCHEME=<name or folder>` | In a run of a UI test script (`MITCAD_TEST_INPUT`): where the `mitcad://` scheme is checked and registered (mitcad#2450, `app/cloud/LinkScheme.hpp`) instead of the system: on Windows the key `HKEY_CURRENT_USER\Software\MitcadTest\<name>\Classes` (a name of letters, digits, `-` and `_`), on Linux the folders `<folder>/data`, `config`, `data-dirs` and `config-dirs` as the XDG folders, on macOS the file `<folder>/handler` in place of NSWorkspace. It also lets the start ask about the links in a test run (`tools/ui-link-scheme-test.sh`, `app.ui-windows-link-scheme`, `app.ui-macos-link-scheme`). |
 | `MITCAD_TEST_TIME_SCALE=<n>` | A slower machine (mitcad#2683): every ctest timeout (when the build is configured), the corpus children's and the `.f3d` designs' limits, the check script's UI test limit and the tests' own speed checks `n` times as long (a whole number from 1 to 100, default 1); see [A slower machine](#a-slower-machine). |
 | `MITCAD_BOOLEAN_DUMP=<folder>` | Every join, cut and intersection (`boolean` in `geometry/src/boolean.cpp`) writes its operands and its result as `boolean-<stamp>-<n>-<operation>-target<i>.brep`, `…-tool.brep` and `…-result.brep` (the stamp per process, the result the pieces as one compound; none when the operation fails) into the folder (mitcad#4015), so that a wrong result of an import's replay can be made again in DRAW or the OCCT lab; with `MITCAD_BOOLEAN_TRACE` the trace names the files. |
+| `MITCAD_TEST_KEEP_DOCUMENT_WINDOWS=1\|0` | `1`: emptied document windows are kept hidden and used again for the next window, and the run ends without destroying them, as on native Wayland with NVIDIA's EGL (mitcad#4344, `keepsDocumentWindows` in `app/framework/DisplayPlatform.hpp`), on Linux's X11 too (`tools/ui-kept-document-windows-test.sh`); `0`: never, there too. Read at start on Linux only. |
 
 App options for tests: `--demo` (a ready block), `--screenshot <png>`,
 `--no-recovery`, `--no-native-dialogs` (Qt's file dialogs, so paths can
@@ -1863,6 +1868,20 @@ visibly on a desktop in use.
   typed text for the field (`MITCAD_LOG_TYPED_TEXT`), and type once more
   if a character was lost or the field had not taken the keyboard
   (mitcad#102).
+- **The in-process driver's input has the X server's time.** A script's
+  key or click (`MITCAD_TEST_INPUT`) is Qt's own event, without the
+  server's time that real input brings, and Xvfb has no window manager:
+  a window the app activates after a focus change it did not make
+  (`xdotool windowfocus`, a closed window's focus reverting) would ask
+  with an older time, which the server ignores. After each focus change
+  the driver therefore has the app fetch the server's time and its next
+  input waits for it (mitcad#4381, `TestInputTime` in
+  `app/framework/TestSync.hpp`). Where the app activates a window of its
+  own for the keys (a value field's, the value editor's, the 3D view's
+  back), the driver's run also asks the server to focus that window at
+  the server's current time (`TestInputTime::activated`).
+  `MITCAD_LOG_X_FOCUS=1` logs the server's focus and time beside the
+  app's at each focus change and activation (`X focus` lines).
 - `ui_step` waits until no job runs (`ui_wait_idle`), since the window
   takes no input while the progress dialog shows; a test that cancels a
   job sends Esc without a step.
@@ -1928,6 +1947,13 @@ visibly on a desktop in use.
   xdotool does not reach a Wayland client. Without `weston` the test
   notes so and passes. `--trace` runs its long trace, the RSS and the
   system's available memory sampled into `build/sketch-idle-wayland-*.tsv`.
+  `ui-start-page-wayland-repaint-test.sh` (mitcad#4388) starts the app
+  several times on one such Weston: no pointer can hover the title bar
+  there, so the driver's `window-repaint` step asks the window for the
+  frame a hover asks for, and the paint watch's `Paint check after a
+  repaint of the whole window:` line is checked (both layouts, scale 1 and
+  1.5, the Start page and a design open; `--chrome=`, `--scale=`,
+  `--design` or `--no-design` keep only those runs).
 - Popups and grabs on native Wayland (mitcad#4208, mitcad#4215): headless
   Weston's simulated keys carry no serials, so a popup there never takes a
   grab. `tools/wayland-menu-probe/menu-probe.sh keys|drag <name> <mitcad>
@@ -2218,7 +2244,9 @@ designs item by item, each by its own row file
 that parallel branches kept conflicting on). A row file holds comments
 (`#` lines: what the design is and what its items needed, with the
 tickets) and `<key>: <value>` lines: `parametric:` (required), `inferred:`,
-`time limit:`, `volume tolerance:`, `retried:`, `reference folder: yes` and
+`time limit:`, `volume tolerance:`, `retried:`, `replay matches: yes` (the
+replay's own final bodies are the stored ones, face counts included;
+mitcad#4313), `reference folder: yes` and
 `out of the test: <why>`; [tools/cli/f3d-design-rows.cmake](../tools/cli/f3d-design-rows.cmake)
 says what each means. Items are comma separated, without spaces, by name or
 by their place on the timeline (`#<index>`). A design whose same content is
@@ -2355,8 +2383,9 @@ Real `.sldprt`, `.sldasm` and `.slddrw` files are never committed (the
 import's test files are written by `mitcad-cli import-sldprt
 --write-test`). `MITCAD_SLDPRT_CORPUS` points at folders of them
 (subfolders too; several separated as `PATH` is), third-party designs
-kept private (mitcad#2929). The ctest `sldprt.corpus_reads` opens every
-part and assembly, reads every XT body the parts keep without OCCT, every
+kept private (mitcad#2929). The ctests `sldprt.corpus_reads.1` to `.12`
+(each every twelfth file, `MITCAD_SLDPRT_SHARD=i/12`) open every
+part and assembly, read every XT body the parts keep without OCCT, every
 part's feature history and every assembly's mates (mitcad#2930; the
 `read` test group's ignored corpus tests, which `core.sldprt` leaves out:
 together far longer than its time limit, so only the full check runs
@@ -2926,7 +2955,13 @@ fingerprint covers:
   folders of other CMake directories and of Rust crates, and less the
   files tests name, so that a cli test's JSON counts only for that test),
   its listed sources, and for a crate Corrosion builds (`mitcad_ffi`,
-  `mitcad-release`) that crate's Rust closure; with them the build files
+  `mitcad-release`) that crate's Rust closure. The bridge (`mitcad_bridge`)
+  counts with the Rust closure of `mitcad_ffi` (`RUST_LINKED`): with mold
+  it links the Rust library by its file (`MITCAD_RUST_LINK_ONLY`) and no
+  target depends on the cargo build, yet every program with the bridge
+  (`mitcad-cli`, the application, `test_core_bridge`, ...) is built from
+  those crates, so a change in `core/model` runs the cli tests
+  (mitcad#4428, tested by `repo.ctest-fingerprints`); with them the build files
   (the top-level CMake files, `cmake/`, `triplets/`, `third_party/` with
   the OCCT port, `vcpkg.json`, `rust-toolchain.toml`), the compiler and
   the build's options;
@@ -3808,7 +3843,14 @@ packages were restored from the binary cache both times, as before.
   api stay in `core/model` (`core.model`), the api's unit tests in its
   files (`core.model_api`), the base's in its files (`core.model_base`),
   the drawing layout's in its files (`core.model_drawing`), the sketch's
-  in its files (`core.sketch`).
+  in its files (`core.sketch`). The bridges' crate (`core/ffi`,
+  `mitcad-ffi-bridges`) has no test binary (mitcad#4433): its programs
+  link only with the C++ bridge and OCCT, so a `#[test]` there never
+  runs. Logic of the bridges that a unit test checks goes into a crate
+  below them, with its test (the private file of `model_import`'s inline
+  bytes is `mitcad_mcp::model_import`'s, tested in `core.mcp`); the
+  bridges themselves are tested through the application build (the C++
+  bridge tests, `cli.*`, the UI tests).
   Shared fixtures: the model's `testing` (the mock kernel, the crate
   `mitcad-model-testkit`) and `test_support` (the block document, feature
   definitions, face and edge names) under its `testing` feature, and

@@ -298,6 +298,41 @@ pub enum Drawn {
     /// again on every draw from the extension's edges, so it follows the
     /// model.
     EdgeExtension { extension: u32 },
+    /// The centreline the view draws along the axis of the pick's round
+    /// face seen from the side (mitcad#4289): the one the center mark
+    /// annotation `mark` of the same view draws on it, else (none) the
+    /// view's automatic centreline through it (the round faces of one axis
+    /// joined, mitcad#3526). Picked only by an end, `point` `start` (the
+    /// end beyond the face's axis start) or `end`, as a point a dimension
+    /// measures from; found again on every draw with the line's reach.
+    AxisCenterline {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<u32>,
+    },
+}
+
+impl Drawn {
+    /// Whether a pick with it may name an end of its line as a point
+    /// (mitcad#4289): a center mark's arm by its outer end (`end`), a
+    /// centreline by either end (`start` or `end`); `None` for a line or a
+    /// circle that is picked whole only. The automatic centreline of a
+    /// round face takes no pick without an end.
+    pub fn takes_end(self, point: PickPoint) -> bool {
+        match self {
+            Self::CenterMark { .. } => point == PickPoint::End,
+            Self::Centerline { .. } | Self::AxisCenterline { .. } => {
+                matches!(point, PickPoint::Start | PickPoint::End)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether a pick is the outer end of a center mark's line or an end of a
+/// centreline the view draws (mitcad#4289, [`Drawn::takes_end`]): a point
+/// a linear or an ordinate dimension measures from.
+pub fn is_center_end(pick: &ViewPick) -> bool {
+    matches!((pick.drawn, pick.point), (Some(drawn), Some(point)) if drawn.takes_end(point))
 }
 
 /// Which line of a centre mark, from the circle's centre: toward the
@@ -354,6 +389,22 @@ pub enum PickPoint {
     End,
     /// A circle's or a round face's centre, a straight edge's middle.
     Center,
+    /// Where a detail view's circle cuts the edge (mitcad#4411): the
+    /// point where the edge first enters the circle along it from its
+    /// start, as the view draws it. Found again on every draw from the
+    /// edge and the circle, so it follows both.
+    DetailStart,
+    /// Where the edge last leaves a detail view's circle before its end
+    /// (mitcad#4411), as [`PickPoint::DetailStart`].
+    DetailEnd,
+}
+
+impl PickPoint {
+    /// Whether it is where a detail view's circle cuts an edge
+    /// (mitcad#4411).
+    pub fn on_detail_circle(self) -> bool {
+        matches!(self, Self::DetailStart | Self::DetailEnd)
+    }
 }
 
 /// Model topology picked on a view: a body where an occurrence places it
@@ -387,6 +438,12 @@ pub struct ViewPick {
     /// point of one of its two cut lines in the face's own coordinates: mm
     /// along its axis from its axis point, and its angle round the axis in
     /// radians from the first of [`face_axes`]`(axis)` towards the second.
+    /// On a torus face the plane cuts through its axis, or a sphere face
+    /// (mitcad#4324: a fillet round a turned part), a point of one of its
+    /// cut circles: on a torus its angle round the axis (as a round
+    /// face's) and the tube's angle there (0 out from the axis, a quarter
+    /// turn along it); on a sphere its longitude and latitude about its
+    /// body's z axis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_cut: Option<[f64; 2]>,
     /// A centre line or a centre pattern's circle the view draws for this
@@ -447,7 +504,56 @@ impl ViewPick {
         self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
     }
 
+    /// Whether the point of a pick of a center line is one it has
+    /// (mitcad#4289): a center mark's line has its outer end, a centerline
+    /// its start and its end, a round face's centerline seen from the side
+    /// is picked by one of them; a center pattern's lines and circles have
+    /// none. Picks resolved before their annotation's check (a dimension's
+    /// clicks and picks as added) ask it first, for these words.
+    pub fn check_drawn_point(&self) -> Result<(), String> {
+        let Some(drawn) = self.drawn else {
+            return Ok(());
+        };
+        if self.point.is_none() && !matches!(drawn, Drawn::AxisCenterline { .. }) {
+            return Ok(());
+        }
+        if self.point.is_some_and(|p| drawn.takes_end(p)) {
+            return Ok(());
+        }
+        Err(match drawn {
+            Drawn::CenterMark { .. } => {
+                "a center mark's line is picked whole or by its outer end".to_owned()
+            }
+            Drawn::Centerline { .. } => {
+                "a centerline is picked whole or by its start or its end".to_owned()
+            }
+            Drawn::AxisCenterline { .. } => {
+                "the centerline of a round face seen from the side is picked by its start or its \
+                 end"
+                .to_owned()
+            }
+            _ => "a center line or a center pattern's circle is picked whole: no point".to_owned(),
+        })
+    }
+
     fn check(&self) -> Result<(), String> {
+        // Where a detail's circle cuts an edge (mitcad#4411): a point of
+        // the edge alone.
+        if self.point.is_some_and(PickPoint::on_detail_circle)
+            && (self.edge.is_none()
+                || self.face.is_some()
+                || self.bend.is_some()
+                || self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.drawn.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some())
+        {
+            return Err(
+                "where a detail's circle cuts an edge is picked by the edge alone".to_owned(),
+            );
+        }
         // A Flat Pattern's bend line (mitcad#2280): the line or a point of
         // it, nothing else.
         if self.bend.is_some() {
@@ -473,6 +579,30 @@ impl ViewPick {
                 "where an edge extension's lines cross is picked by its first edge alone"
                     .to_owned(),
             );
+        }
+        // The end of a center mark's line or of a centreline (mitcad#4289):
+        // the line's pick with its end, nothing more.
+        if let Some(drawn) = self.drawn
+            && (self.point.is_some() || matches!(drawn, Drawn::AxisCenterline { .. }))
+        {
+            self.check_drawn_point()?;
+            if self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some()
+            {
+                return Err("the end of a center line is picked by its line alone".to_owned());
+            }
+            if matches!(drawn, Drawn::AxisCenterline { .. })
+                && (self.face.is_none() || self.edge.is_some())
+            {
+                return Err(
+                    "the centerline of a round face seen from the side is picked by its face"
+                        .to_owned(),
+                );
+            }
+            return Ok(());
         }
         if self.drawn.is_some()
             && (self.point.is_some() || self.on_face.is_some() || self.on_cut.is_some())
@@ -1585,6 +1715,17 @@ impl ViewAnnotation {
             return Err(
                 "where an edge extension's lines cross is a point: an angle, a radius or a \
                  diameter does not measure to it"
+                    .to_owned(),
+            );
+        }
+        // The end of a center mark's line or of a centerline (mitcad#4289)
+        // is a point a linear or an ordinate dimension measures from.
+        if !matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
+            && self.picks.iter().any(is_center_end)
+        {
+            return Err(
+                "the end of a center mark or a centerline is a point a linear or an ordinate \
+                 dimension measures from"
                     .to_owned(),
             );
         }

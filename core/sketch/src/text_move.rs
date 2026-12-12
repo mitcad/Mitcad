@@ -161,6 +161,9 @@ impl SketchEdit<'_> {
             } else {
                 self.frame_corner(&frame)
             };
+            // Its x, y and angle that follow parameters stay where the
+            // parameters put them (mitcad#4328).
+            let [hold_x, hold_y, hold_angle] = self.held_text_place(id);
             let Some(t) = self.def.texts.iter_mut().find(|t| t.id == id) else {
                 continue;
             };
@@ -173,8 +176,16 @@ impl SketchEdit<'_> {
                     t.angle = angle;
                 }
                 None if frame.is_empty() => {
-                    t.at = map.apply(t.at);
-                    t.angle = wrapped(t.angle + turn);
+                    let moved = map.apply(t.at);
+                    if !hold_x {
+                        t.at[0] = moved[0];
+                    }
+                    if !hold_y {
+                        t.at[1] = moved[1];
+                    }
+                    if !hold_angle {
+                        t.angle = wrapped(t.angle + turn);
+                    }
                 }
                 None => {}
             }

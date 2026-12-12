@@ -174,6 +174,15 @@ struct TextData {
   // panel shows it: the parameter's name, or the expression of the
   // sketch's own one; empty when it follows none.
   QString value;
+  // Its numbers that follow parameters (mitcad#4328, the model's `numbers`),
+  // as Edit Text and Edit QR Code show them: a parameter's name or the
+  // expression of the sketch's own one; empty for a number of its own.
+  // `height` is a QR code's module size, x and y its corner.
+  QString heightExpression;
+  QString xExpression;
+  QString yExpression;
+  QString angleExpression;
+  QString spacingExpression;
 };
 
 // A pattern of the sketch (commands.md, `sketch.circular_pattern`).
@@ -595,6 +604,14 @@ std::optional<V2> freeTextPosition(const TextData& text);
 // the typed place (mm) when it is finite and not the text's own `at`, for a
 // text without a frame or a path; none otherwise.
 std::optional<V2> changedTextPosition(const TextData& text, double x, double y);
+// Whether `typed` is a plain number as a value field takes it (mitcad#4328):
+// a number with an optional sign and unit ("12", "-3,5 mm", "30 deg"), or
+// nothing typed. Anything else is a formula the model keeps.
+bool plainNumberText(const QString& typed);
+// Whether those panels send their Position as the typed expressions
+// (mitcad#4328): for a text without a frame or a path whose place follows a
+// parameter, or with a formula typed into Position X or Y.
+bool positionAsExpressions(const TextData& text, const QString& typedX, const QString& typedY);
 
 // The sketch point of a 3D frame point and back.
 V2 toSketch(const geometry::Frame& frame, const gp_Pnt& point);

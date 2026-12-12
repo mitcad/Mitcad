@@ -1677,6 +1677,115 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
 }
 
 // ---------------------------------------------------------------------------
+// Measure's several edges or sketch curves in Selection 1 (mitcad#4419,
+// GitHub mitcad/Mitcad#1528; app/COMMANDS.md "Measure's several edges in
+// Selection 1"): a Ctrl + click (Cmd on macOS) adds an edge or a sketch
+// curve to Selection 1 or takes it out (InputDef::ctrlAddsKinds); while it
+// holds several, Selection 2 is hidden and empty, and Measure shows their
+// count and Total length (each pick once) in the panel, the view and the
+// history.
+
+// Where a row's hover paints a pick of the set: a body's edge or a sketch
+// curve, where its occurrence places it.
+QJsonObject pickSetPlace(const SelectionItem& item) {
+  if (item.kind == SelectKind::SketchCurve) {
+    return sketchCurvePlaces(item, {item.name}).first().toObject();
+  }
+  QJsonObject place{{QStringLiteral("kind"), QStringLiteral("edge")},
+                    {QStringLiteral("body"), item.owner},
+                    {QStringLiteral("name"), item.name}};
+  if (!item.occurrence.isEmpty()) {
+    place.insert(QStringLiteral("occurrence"), item.occurrence);
+  }
+  return place;
+}
+
+// Selection 1's several edges or sketch curves (one kind, two or more):
+// the group "Selection 1: n edges" ("n curves") with their Total length,
+// whose hover, as the group's header's, paints them all; the view's
+// callout of the last pick shows it; the history records the count and
+// the Total length.
+Inspection measurePickSet(const Selection& picks, const CommandContext& context) {
+  Inspection result;
+  const LengthFormat unit = measureLengthFormat(context);
+  const bool curves = std::all_of(picks.cbegin(), picks.cend(),
+                                  [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; });
+  double total = 0.0;
+  QJsonArray places;
+  QStringList owners;
+  TopoDS_Shape lastShape;
+  for (const SelectionItem& item : picks) {
+    TopoDS_Shape shape;
+    try {
+      shape = context.itemShape(item);
+    } catch (const std::exception&) {
+      shape.Nullify();
+    }
+    if (shape.IsNull()) {
+      result.error = QObject::tr("The selection is not there any more.");
+      return result;
+    }
+    try {
+      GProp_GProps props;
+      BRepGProp::LinearProperties(shape, props);
+      total += props.Mass();
+    } catch (const Standard_Failure&) {
+      result.error = QObject::tr("The length of a picked edge or curve could not be measured.");
+      return result;
+    }
+    places.append(pickSetPlace(item));
+    QString owner;
+    try {
+      owner = curves ? context.featureName(item.owner) : context.bodyName(item.owner);
+    } catch (const std::exception&) {
+      owner.clear(); // the count alone names them
+    }
+    if (!owner.isEmpty() && !owners.contains(owner)) {
+      owners << owner;
+    }
+    lastShape = shape;
+  }
+  const int count = static_cast<int>(picks.size());
+  const QString totalText = lengthInUnit(total, unit);
+  Inspection::Group group;
+  group.title = (curves ? QObject::tr("Selection 1: %1 curves") : QObject::tr("Selection 1: %1 edges")).arg(count);
+  group.places = places;
+  Inspection::Value totalLength = valueRow(QObject::tr("Total length"), totalText);
+  totalLength.tip = curves ? QObject::tr("The lengths of the picked curves added together, each curve once")
+                           : QObject::tr("The lengths of the picked edges added together, each edge once");
+  totalLength.places = places;
+  group.values.push_back(totalLength);
+  result.groups.push_back(std::move(group));
+  // The last pick's callout: at its click, on the edge or curve it picked;
+  // else at a point of it.
+  const SelectionItem& last = picks.last();
+  std::optional<gp_Pnt> anchor = last.at ? nearestOnShape(lastShape, *last.at) : std::nullopt;
+  if (!anchor) {
+    anchor = pointOnShape(lastShape);
+  }
+  if (anchor) {
+    addPickCallout(result.readout, result.groups.back(), 1, {QObject::tr("Total length")}, *anchor);
+  }
+  QStringList identity;
+  for (const SelectionItem& item : picks) {
+    identity << item.logDescription() + QLatin1Char('@') + item.occurrence;
+  }
+  result.readout.identity = identity.join(QLatin1Char('\n'));
+  const QString counted = (curves ? QObject::tr("%1 curves") : QObject::tr("%1 edges")).arg(count);
+  result.text = QStringLiteral("%1<br><b>%2: %3</b>").arg(counted, QObject::tr("Total length"), totalText);
+  result.log = QStringLiteral("%1 %2, total length %3")
+                   .arg(count)
+                   .arg(curves ? QStringLiteral("curves") : QStringLiteral("edges"), n(total));
+  // For the history (mitcad#648): "3 edges of Body1" and their Total length.
+  result.record.picked =
+      owners.isEmpty() ? counted : QObject::tr("%1 of %2").arg(counted, owners.join(QStringLiteral(", ")));
+  result.record.values << QStringLiteral("%1 %2").arg(QObject::tr("Total length"), totalText);
+  result.record.main = totalText;
+  result.record.kinds = counted;
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Measure's Points on Faces (mitcad#4114, app/COMMANDS.md "Measure's Points
 // on Faces"): each pick is the point where its click hit a face, with no
 // snap to the face's vertices, edges or the sketches on it; two such points
@@ -1832,6 +1941,18 @@ void clickPoint2(const SelectionItem& item, CommandState& state, const CommandCo
 // ---------------------------------------------------------------------------
 // Measure
 
+// Selection 1's change (mitcad#4419): once it holds several items,
+// Selection 2, hidden then, is emptied, so that it measures nothing with
+// them and is empty when Selection 1 is down to one again.
+std::function<void(CommandState&, const CommandContext&)> onePickBeside(const QString& first,
+                                                                       const QString& second) {
+  return [first, second](CommandState& state, const CommandContext&) {
+    if (state.items(first).size() > 1 && !state.items(second).isEmpty()) {
+      state.setItems(second, {});
+    }
+  };
+}
+
 CommandDef measureCommand() {
   CommandDef def;
   def.id = QStringLiteral("inspect.measure");
@@ -1879,22 +2000,34 @@ CommandDef measureCommand() {
                    {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")},
                    {kPointsFilter, QStringLiteral("Points on Faces")}},
                   QStringLiteral("geometry")),
+      // Several edges, or several sketch curves, by Ctrl + click
+      // (mitcad#4419): their count and Total length, Selection 2 hidden and
+      // emptied meanwhile.
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withVisible(geometry)
-          .withSketchesBehind(),
+          .withSketchesBehind()
+          .withCtrlAdds(SelectKind::Edge | SelectKind::SketchCurve)
+          .withOnChange(onePickBeside(QStringLiteral("a"), QStringLiteral("b"))),
       // After an item selected before the command, the next click is the
       // second (mitcad#3168).
       selectionInput(QStringLiteral("b"), QObject::tr("Selection 2"), kinds, 0, 1)
-          .withVisible(geometry)
+          .withVisible([geometry](const CommandState& s) {
+            return geometry(s) && s.items(QStringLiteral("a")).size() <= 1;
+          })
           .withSketchesBehind()
           .withActiveAfterPreselection(),
       selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1).withVisible(bodies),
       selectionInput(QStringLiteral("body_b"), QObject::tr("Body 2"), SelectKind::Body, 0, 1)
           .withVisible(bodies)
           .withActiveAfterPreselection(),
-      selectionInput(QStringLiteral("sketch_a"), QObject::tr("Selection 1"), sketchKinds, 1, 1).withVisible(sketches),
-      selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1)
+      selectionInput(QStringLiteral("sketch_a"), QObject::tr("Selection 1"), sketchKinds, 1, 1)
           .withVisible(sketches)
+          .withCtrlAdds(SelectKind::SketchCurve)
+          .withOnChange(onePickBeside(QStringLiteral("sketch_a"), QStringLiteral("sketch_b"))),
+      selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1)
+          .withVisible([sketches](const CommandState& s) {
+            return sketches(s) && s.items(QStringLiteral("sketch_a")).size() <= 1;
+          })
           .withActiveAfterPreselection(),
       // Points on Faces (mitcad#4114): the points where two clicks hit
       // faces, the point under the pointer marked instead of the face; a
@@ -1919,7 +2052,11 @@ CommandDef measureCommand() {
                   {{QStringLiteral("design"), QStringLiteral("Design")},
                    {QStringLiteral("sketch"), QStringLiteral("Sketch")}},
                   QStringLiteral("design"))
-          .withVisible(picksOfOneSketch),
+          .withVisible([](const CommandState& s) {
+            // Not for several picks in Selection 1 (mitcad#4419), which
+            // show no positions or directions.
+            return picksOfOneSketch(s) && s.items(measurePickInputs(s).front()).size() <= 1;
+          }),
   };
   // A body selected before the command is Body 1, under Bodies; sketch
   // curves and points are also the Sketch Curves and Points filter's picks
@@ -1957,6 +2094,12 @@ CommandDef measureCommand() {
                                                  : QStringList{QStringLiteral("a"), QStringLiteral("b")};
     const Selection& first = state.items(inputs.at(0));
     const Selection& second = state.items(inputs.at(1));
+    // Several edges or sketch curves in Selection 1 (mitcad#4419).
+    if (first.size() > 1) {
+      result = measurePickSet(first, context);
+      result.record.inputs = inputs;
+      return result;
+    }
     if (isSketchItem(first.first()) || (!second.isEmpty() && isSketchItem(second.first()))) {
       // In the coordinates chosen (mitcad#3702), the sketches read once.
       SketchAnswers known;

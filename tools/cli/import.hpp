@@ -61,8 +61,11 @@ struct StoreOptions {
 // its line goes to `log`. BUILD connectors of the first rule are placed by
 // the current one in the opened document (build_upgrade, mitcad#1115); a
 // refused upgrade is a warning on stderr and the design opens as loaded.
+// With follow_links false (run and info --keep-links, mitcad#4331) the
+// linked components stay as the file saved them: nothing is read from
+// their files.
 rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOptions& store = {},
-                                          std::ostream* log = nullptr);
+                                          std::ostream* log = nullptr, bool follow_links = true);
 
 // A warning on stderr when saving the document to `path` drops top-level
 // fields a newer MitCad wrote and this one did not read (mitcad#1132): the

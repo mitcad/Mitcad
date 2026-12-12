@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "Application.hpp"
 
+#include <exception>
+#include <utility>
+
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QComboBox>
@@ -16,6 +19,7 @@
 #include <QtLogging>
 
 #include "ModelBusy.hpp"
+#include "UserText.hpp"
 
 namespace mitcad {
 
@@ -26,6 +30,11 @@ constexpr const char* kOwnFieldWheelHandling = "mitcadOwnFieldWheelHandling";
 bool& assertDrops() {
   static bool on = true;
   return on;
+}
+
+Application::ErrorShown& errorShown() {
+  static Application::ErrorShown shown;
+  return shown;
 }
 
 } // namespace
@@ -102,10 +111,45 @@ bool Application::notify(QObject* receiver, QEvent* event) {
     }
 #endif
     return true;
+  } catch (const std::exception& error) {
+    // The last resort (mitcad#4281: a model refusal out of Save ended the
+    // application): logged and shown, the event dropped.
+    const QString text = QString::fromUtf8(error.what());
+    qCritical().noquote() << uncaughtErrorText(receiver, event, text);
+    if (event != nullptr && event->type() == QEvent::Close) {
+      event->ignore(); // the window stays
+    }
+    if (errorShown()) {
+      try {
+        errorShown()(receiver, userText(text));
+      } catch (const std::exception& shown) {
+        qCritical().noquote() << QStringLiteral("The error could not be shown: %1").arg(QString::fromUtf8(shown.what()));
+      }
+    }
+#ifndef QT_NO_DEBUG
+    if (assertDrops()) {
+      // Stop on the escaped exception in Debug. The terminate handler records
+      // its dynamic type and what() while this catch is active.
+      std::terminate();
+    }
+#endif
+    return true;
   }
 }
 
+QString Application::uncaughtErrorText(const QObject* receiver, const QEvent* event, const QString& error) {
+  return QStringLiteral("An error no handler caught dropped %1: %2").arg(eventText(receiver, event), error);
+}
+
+void Application::setErrorShown(ErrorShown shown) {
+  errorShown() = std::move(shown);
+}
+
 QString Application::droppedInputText(const QObject* receiver, const QEvent* event) {
+  return QStringLiteral("Input dropped while the model computes: %1").arg(eventText(receiver, event));
+}
+
+QString Application::eventText(const QObject* receiver, const QEvent* event) {
   QString what = QStringLiteral("no event");
   if (event != nullptr) {
     const char* name = QMetaEnum::fromType<QEvent::Type>().valueToKey(static_cast<int>(event->type()));
@@ -132,7 +176,7 @@ QString Application::droppedInputText(const QObject* receiver, const QEvent* eve
       on += QLatin1Char(' ') + receiver->objectName();
     }
   }
-  return QStringLiteral("Input dropped while the model computes: %1 on %2").arg(what, on);
+  return QStringLiteral("%1 on %2").arg(what, on);
 }
 
 void Application::assertOnDroppedInput(bool on) {

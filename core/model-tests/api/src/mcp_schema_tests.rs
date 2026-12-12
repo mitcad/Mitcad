@@ -292,3 +292,42 @@ fn every_permitted_command_has_a_schema_or_a_listed_reason() {
         assert!(with_schema.contains(name), "{name} has no schema");
     }
 }
+
+/// A placement's rotation angle is a number in radians or a text with an
+/// angle unit (mitcad#4403) in both servers' schemas, and the API reads the
+/// text in each command with a placement.
+#[test]
+fn a_placement_s_angle_takes_a_text_with_its_unit() {
+    for (live_server, vocabulary) in [(true, live()), (false, headless())] {
+        for (name, field) in [
+            ("create_component", "transform"),
+            ("set_occurrence_transform", "transform"),
+            ("copy_occurrence", "transform"),
+            ("paste_new", "transform"),
+            ("pose_occurrence", "by"),
+        ] {
+            let schema = command_schema(name, &vocabulary, live_server).unwrap();
+            let placement = &schema["properties"][field];
+            let rotation = &placement["oneOf"][1]["properties"]["rotation"];
+            assert_eq!(
+                rotation["properties"]["angle"]["type"],
+                json!(["number", "string"]),
+                "{name}"
+            );
+            assert!(
+                placement["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("a text with an angle unit"),
+                "{name}"
+            );
+        }
+    }
+    let command = json!({"cmd": "set_occurrence_transform", "occurrence": "O3",
+                         "transform": {"translation": [16, 0, 76.8],
+                                       "rotation": {"axis": [0, 0, 1], "angle": "90 deg"}}});
+    // The empty design has no O3: refused for that, not for its fields.
+    let error = refusal(&command).unwrap();
+    assert!(!reading_error(&error), "{error}");
+    assert!(!error.contains("transform"), "{error}");
+}

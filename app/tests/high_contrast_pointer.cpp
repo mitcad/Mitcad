@@ -3,12 +3,14 @@
 // view/PointerPreference.hpp, framework/Cursors.hpp):
 // - the setting: off when nothing is saved, on and off saved and read back,
 //   every window told once per change, nothing told when nothing changes;
-// - Sketch pen pointer's setting beside it (mitcad#3911): on when nothing
-//   is saved, saved and told the same way, independent of the contrast;
+// - Sketch pen pointer's setting beside it (mitcad#3911): off when nothing
+//   is saved (mitcad#4442), saved and told the same way, independent of
+//   the contrast; Sketch precision cross's (mitcad#4442) the same;
 // - the 3D view's cursor choice: with the preference off the system's
 //   arrow, hand and move cursor and the precision cross as before; on, the
 //   high-contrast arrow at rest, the hand and the move cursor unchanged,
 //   the precision cross in its high-contrast form with the same hot spot;
+//   with Sketch precision cross off the arrow of the contrast in a tool;
 // - the high-contrast arrow at ratio 1 and 2: 24 x 24 logical pixels drawn
 //   at the ratio, its tip the hot spot at 2,2, a dark outline, the accent's
 //   fill and a white halo, nothing cut off at the picture's edges;
@@ -99,10 +101,11 @@ void settingTests() {
   }
 }
 
-// Preferences › Display › Sketch pen pointer (mitcad#3911): on when
-// nothing is saved; off and on saved and read back (a new window and the
-// next start read it), every window told once per change, nothing told
-// when nothing changes, High-contrast pointer neither changed nor told.
+// Preferences › Display › Sketch pen pointer (mitcad#3911): off when
+// nothing is saved (since mitcad#4442); on and off saved and read back (a
+// new window and the next start read it), every window told once per
+// change, nothing told when nothing changes, High-contrast pointer neither
+// changed nor told.
 void sketchPenSettingTests() {
   const QString key = QStringLiteral("view/sketchPenPointer");
   const QVariant before = QSettings().value(key);
@@ -115,24 +118,70 @@ void sketchPenSettingTests() {
                                                             [&contrastTold](bool) { ++contrastTold; });
   const bool highContrast = savedHighContrastPointer();
 
-  CHECK(savedSketchPenPointer());
-  CHECK(!saveSketchPenPointer(true));
-  CHECK(told.empty());
-  CHECK(saveSketchPenPointer(false));
-  CHECK(QSettings().contains(key) && !QSettings().value(key).toBool());
   CHECK(!savedSketchPenPointer());
-  CHECK(told.size() == 1 && !told.back());
   CHECK(!saveSketchPenPointer(false));
-  CHECK(told.size() == 1);
-  // On again (Restore Defaults saves on).
+  CHECK(told.empty());
   CHECK(saveSketchPenPointer(true));
+  CHECK(QSettings().contains(key) && QSettings().value(key).toBool());
   CHECK(savedSketchPenPointer());
-  CHECK(told.size() == 2 && told.back());
+  CHECK(told.size() == 1 && told.back());
+  CHECK(!saveSketchPenPointer(true));
+  CHECK(told.size() == 1);
+  // Off again (Restore Defaults saves off).
+  CHECK(saveSketchPenPointer(false));
+  CHECK(!savedSketchPenPointer());
+  CHECK(told.size() == 2 && !told.back());
   CHECK(contrastTold == 0);
   CHECK(savedHighContrastPointer() == highContrast);
 
   QObject::disconnect(counting);
   QObject::disconnect(contrast);
+  if (before.isValid()) {
+    QSettings().setValue(key, before);
+  } else {
+    QSettings().remove(key);
+  }
+}
+
+// Preferences › Display › Sketch precision cross (mitcad#4442): off when
+// nothing is saved; on and off saved and read back, every window told once
+// per change, nothing told when nothing changes; neither High-contrast
+// pointer nor Sketch pen pointer changed or told.
+void sketchCrossSettingTests() {
+  const QString key = QStringLiteral("view/sketchPrecisionCross");
+  const QVariant before = QSettings().value(key);
+  QSettings().remove(key);
+  std::vector<bool> told;
+  int othersTold = 0;
+  const QMetaObject::Connection counting = QObject::connect(
+      &PointerNotifier::instance(), &PointerNotifier::sketchCrossChanged, [&told](bool on) { told.push_back(on); });
+  const QMetaObject::Connection contrast = QObject::connect(&PointerNotifier::instance(), &PointerNotifier::changed,
+                                                            [&othersTold](bool) { ++othersTold; });
+  const QMetaObject::Connection pen = QObject::connect(
+      &PointerNotifier::instance(), &PointerNotifier::sketchPenChanged, [&othersTold](bool) { ++othersTold; });
+  const bool highContrast = savedHighContrastPointer();
+  const bool penPointer = savedSketchPenPointer();
+
+  CHECK(!savedSketchPrecisionCross());
+  CHECK(!saveSketchPrecisionCross(false));
+  CHECK(told.empty());
+  CHECK(saveSketchPrecisionCross(true));
+  CHECK(QSettings().contains(key) && QSettings().value(key).toBool());
+  CHECK(savedSketchPrecisionCross());
+  CHECK(told.size() == 1 && told.back());
+  CHECK(!saveSketchPrecisionCross(true));
+  CHECK(told.size() == 1);
+  // Off again (Restore Defaults saves off).
+  CHECK(saveSketchPrecisionCross(false));
+  CHECK(!savedSketchPrecisionCross());
+  CHECK(told.size() == 2 && !told.back());
+  CHECK(othersTold == 0);
+  CHECK(savedHighContrastPointer() == highContrast);
+  CHECK(savedSketchPenPointer() == penPointer);
+
+  QObject::disconnect(counting);
+  QObject::disconnect(contrast);
+  QObject::disconnect(pen);
   if (before.isValid()) {
     QSettings().setValue(key, before);
   } else {
@@ -155,6 +204,10 @@ void choiceTests() {
     state = ViewCursorState();
     state.sketchInput = true;
     state.toolIcon = QStringLiteral("line");
+    // Sketch precision cross off (the default, mitcad#4442): the arrow in
+    // a sketch tool too, never Qt's cross.
+    CHECK(viewCursor(state, dpr).shape() == Qt::ArrowCursor);
+    state.sketchCross = true;
     const QCursor plain = viewCursor(state, dpr);
     CHECK(plain.shape() == Qt::BitmapCursor);
     CHECK(plain.pixmap().cacheKey() == precisionCursor(QStringLiteral("line"), dpr).pixmap().cacheKey());
@@ -170,11 +223,14 @@ void choiceTests() {
     CHECK(viewCursor(state, dpr).shape() == Qt::SizeAllCursor);
     state.hand = ViewHand::Closed;
     CHECK(viewCursor(state, dpr).shape() == Qt::ClosedHandCursor);
-    // On in a sketch tool: the high-contrast cross, the same hot spot.
+    // On in a sketch tool: without the cross the high-contrast arrow
+    // (mitcad#4442); with it the high-contrast cross, the same hot spot.
     state = ViewCursorState();
     state.highContrast = true;
     state.sketchInput = true;
     state.toolIcon = QStringLiteral("line");
+    CHECK(viewCursor(state, dpr).pixmap().cacheKey() == arrow.pixmap().cacheKey());
+    state.sketchCross = true;
     const QCursor cross = viewCursor(state, dpr);
     CHECK(cross.shape() == Qt::BitmapCursor);
     CHECK(cross.hotSpot() == plain.hotSpot());
@@ -297,6 +353,7 @@ int highContrastPointerTests() {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   settingTests();
   sketchPenSettingTests();
+  sketchCrossSettingTests();
   choiceTests();
   arrowTests();
   crossTests();

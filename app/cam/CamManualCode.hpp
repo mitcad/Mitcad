@@ -26,6 +26,16 @@ inline QString manualText() { return QStringLiteral("code"); }
 // The place before the first operation, the program's start.
 inline QString programStart() { return QStringLiteral("__start"); }
 
+// Where a setup (cam_setups' setup) keeps its blocks: a lathe setup's
+// `lathe` (its `manual_code` and the rest of its lathe values), a mill
+// setup's own `manual_code` (PT4) as `{"manual_code": [...]}` (left out
+// when it has none). The functions below that give a `lathe` give this.
+QJsonObject manualHolder(const QJsonObject& setup);
+// The `cam_setup_edit` changes that set `holder` (as `manualHolder` gives
+// it, edited) on the setup: `{"lathe": holder}` on a lathe setup, on a
+// mill setup `{"manual_code": [...]}` ([] when none stays).
+QJsonObject manualChanges(const QJsonObject& setup, const QJsonObject& holder);
+
 // The places a block may follow: the program's start, then the setup's
 // operations (cam_setups' `operations`, each with its `id` and `name`) in
 // their order, by their ids.

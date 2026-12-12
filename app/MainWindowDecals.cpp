@@ -68,10 +68,14 @@ constexpr qint64 kDecalImageLimit = qint64(32) << 20;
 // the model gives a HEIF file.
 constexpr double kDecalUnstatedPixelSize = 25.4 / 96.0;
 
-// The faces a decal goes on, as the view names their surfaces.
+// The faces a decal goes on, as the view names their surfaces: a free-form
+// face ("other") goes to the model, which lays the decal on a general cone
+// or cylinder and refuses other faces in words (mitcad#4312); a decal
+// loaded from the model names those `general_cone` and `general_cylinder`.
 bool takesDecal(const SelectionItem& face) {
   return face.geometry == QStringLiteral("plane") || face.geometry == QStringLiteral("cylinder") ||
-         face.geometry == QStringLiteral("cone");
+         face.geometry == QStringLiteral("cone") || face.geometry == QStringLiteral("other") ||
+         face.geometry == QStringLiteral("general_cone") || face.geometry == QStringLiteral("general_cylinder");
 }
 
 // A HEIF file as Insert › Decal embeds it (as Insert › Image Reference
@@ -510,7 +514,8 @@ CommandDef MainWindow::decalCommand() {
       return Built::failure(tr("X and Y: check the values."), std::isfinite(x) ? QStringLiteral("y") : QStringLiteral("x"));
     }
     if (!face.isEmpty() && !takesDecal(face.first())) {
-      return Built::failure(tr("A decal goes on a planar, cylindrical or conical face."), QStringLiteral("face"));
+      return Built::failure(tr("A decal goes on a planar, cylindrical or conical face, or one that unrolls flat."),
+                            QStringLiteral("face"));
     }
     QJsonObject command;
     addDecalSettings(command, state);

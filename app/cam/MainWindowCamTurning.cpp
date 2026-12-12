@@ -956,7 +956,7 @@ CommandDef MainWindow::camPointsProfileCommand() {
     return [id](const CommandState& row, const CommandContext& context) { return workedOut(row, context, id); };
   };
   def.inputs = {
-      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString())
+      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString()).withoutMakeDefault()
           .withChoices([](const CommandState& state) { return latheSetups(camData(state)); })
           .withOnChange(reload)
           .withTooltip(tr("The lathe setup that keeps the profile")),
@@ -1204,7 +1204,7 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
   const auto fromDefaults = [](const CommandState&, const CommandContext&) { return QString(); };
   const auto constant = [](const CommandState& state) { return state.checked(QStringLiteral("constant_rpm")); };
   def.inputs = {
-      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString())
+      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString()).withoutMakeDefault()
           .withChoices([](const CommandState& state) { return latheSetups(camData(state)); })
           .withOnChange(setupChanged)
           .withTooltip(tr("A setup on a lathe the operation belongs to")),
@@ -1270,7 +1270,7 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                                            ? tr("The groove's bottom face; or give its Z from and to")
                                            : tr("The threaded face: it fills Z Start, Z End and X1")));
   }
-  def.inputs.append(choiceInput(QStringLiteral("tool"), tr("Tool"), {}, QString())
+  def.inputs.append(choiceInput(QStringLiteral("tool"), tr("Tool"), {}, QString()).withoutMakeDefault()
                         .withChoices([](const CommandState& state) {
                           return latheTools(camData(state), state.choice(QStringLiteral("setup")).toInt());
                         })

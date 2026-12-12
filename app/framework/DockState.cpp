@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "framework/DockState.hpp"
 
+#include "framework/FloatingPanelWindow.hpp"
 #include "framework/WindowPlace.hpp"
 
 #include <QDockWidget>
@@ -11,6 +12,7 @@
 #include <QSettings>
 #include <QVariant>
 
+#include <algorithm>
 #include <utility>
 
 namespace mitcad {
@@ -154,11 +156,48 @@ DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
       dock->setObjectName(QString());
     }
   }
+  // The floating panels that are windows of the system's own
+  // (FloatingPanelWindow, mitcad#3259) are shown once, as such, at their
+  // places (mitcad#4334, GitHub mitcad/Mitcad#1495). restoreState shows each
+  // floating dock as Qt's frameless tool window, and FloatingPanelWindow
+  // then hid it, made it the system's window and showed it again a moment
+  // later: the window manager got the same window to manage twice within a
+  // few milliseconds, as two kinds of window, and under GNOME on XWayland
+  // it went on hiding, framing and placing the Browser again and again.
+  // restoreState floats them out of sight (no native window is shown while
+  // WA_DontShowOnScreen is on); each is made the system's window and shown
+  // below, once.
+  QList<QPair<QDockWidget*, bool>> unshown;
+  for (auto it = kept.floating.cbegin(); it != kept.floating.cend(); ++it) {
+    auto* dock = window.findChild<QDockWidget*>(it.key(), Qt::FindDirectChildrenOnly);
+    if (dock == nullptr || leftOut.contains(it.key()) || !kept.docks.contains(it.key()) ||
+        !FloatingPanelWindow::installedOn(dock)) {
+      continue;
+    }
+    unshown.append({dock, !dock->isHidden()});
+    // Hidden first: the attribute on a shown window would hide its native
+    // window behind Qt's back.
+    dock->hide();
+    dock->setAttribute(Qt::WA_DontShowOnScreen, true);
+  }
   const bool restored = window.restoreState(kept.state, kDockStateVersion);
   for (const auto& [dock, name] : std::as_const(renamed)) {
     dock->setObjectName(name);
   }
+  // Shown by the arrangement: shown below, the native window then.
+  QList<QDockWidget*> toShow;
+  for (const auto& [dock, shownBefore] : std::as_const(unshown)) {
+    const bool shown = restored ? !dock->isHidden() : shownBefore;
+    dock->hide();
+    dock->setAttribute(Qt::WA_DontShowOnScreen, false);
+    if (shown) {
+      toShow << dock;
+    }
+  }
   if (!restored) {
+    for (QDockWidget* dock : std::as_const(toShow)) {
+      dock->show();
+    }
     result.ignored = QStringLiteral("it did not restore");
     return result;
   }
@@ -201,11 +240,29 @@ DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
     // system tiled or maximized it and counts its borders past the screen.
     if (!floatingPlaceStays(floating->frame, floating->geometry, floating->screen, screens)) {
       dock->setFloating(false);
-      result.docked << QStringLiteral("%1 docked: screen gone").arg(name);
+      // Its screen not connected, or connected and the kept frame not within
+      // its available area (half off it, its title bar above its top).
+      const bool connected =
+          floating->screen.isEmpty() || std::any_of(screens.cbegin(), screens.cend(), [&floating](const ScreenArea& area) {
+            return area.name == floating->screen;
+          });
+      result.docked << (connected ? QStringLiteral("%1 docked: off its screen at %2").arg(name, rectText(floating->frame))
+                                  : QStringLiteral("%1 docked: screen gone").arg(name));
       continue;
     }
     if (floating->geometry.isValid()) {
       dock->setGeometry(floating->geometry);
+    }
+  }
+  // The floating panels kept out of sight: the system's windows at their
+  // places, then shown, each once; those docked above shown in their docks.
+  for (const auto& entry : std::as_const(unshown)) {
+    QDockWidget* dock = entry.first;
+    if (dock->isFloating()) {
+      FloatingPanelWindow::prepare(dock);
+    }
+    if (toShow.contains(dock)) {
+      dock->show();
     }
   }
   // Hidden only by the Start page or the Render workspace when it was kept.

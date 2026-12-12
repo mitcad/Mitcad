@@ -98,3 +98,6 @@ pub mod flex_drape;
 // Surface quality analyses: curvature at a face mesh's vertices and the
 // faces' iso curves (mitcad#2517).
 pub mod surface_quality;
+// Kernel calls given up by a Cancel or the time limit (mitcad#1917), the
+// kernel's part given as hooks (mitcad#4444).
+pub mod abandon;

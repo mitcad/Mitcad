@@ -63,6 +63,12 @@ SelectionCreateKind selectionCreateKind(const Selection& selection) {
   if (allOf(selection,is(SelectKind::Plane))) {
     return SelectionCreateKind::Planes;
   }
+  // Placed components (mitcad#4355): each an occurrence, not the root.
+  if (allOf(selection, [](const SelectionItem& item) {
+        return item.kind == SelectKind::Component && !item.occurrence.isEmpty();
+      })) {
+    return SelectionCreateKind::Components;
+  }
   return SelectionCreateKind::None;
 }
 
@@ -72,6 +78,7 @@ QStringList selectionCreateCandidates(const Selection& selection) {
   QStringList list;
   switch (selectionCreateKind(selection)) {
   case SelectionCreateKind::None:
+  case SelectionCreateKind::Components: // the Component row's (mitcad#4355)
     return {};
   case SelectionCreateKind::Profiles:
     list = {QStringLiteral("solid.revolve"), QStringLiteral("solid.sweep")};
@@ -118,7 +125,8 @@ QStringList selectionCreateCommands(const Selection& selection, const std::funct
 }
 
 bool takesWholeSelection(const CommandDef& def, const Selection& selection) {
-  if (selection.isEmpty()) {
+  // Hidden in the UI (mitcad#4451): never offered.
+  if (selection.isEmpty() || def.hiddenInUi) {
     return false;
   }
   if (def.kind == CommandDef::Kind::Action) {
@@ -157,39 +165,58 @@ QString selectionCreateLogText(const QStringList& names) {
   return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(" | "));
 }
 
+QStringList selectionComponentCommands(const Selection& selection, bool allGrounded) {
+  if (selectionCreateKind(selection) != SelectionCreateKind::Components) {
+    return {};
+  }
+  return {QLatin1String(kComponentCopy), QLatin1String(kComponentMoveCopy), QLatin1String(kComponentMaterial),
+          QLatin1String(allGrounded ? kComponentUnground : kComponentGround), QLatin1String(kComponentSelectable)};
+}
+
 // ---------------------------------------------------------------------------
 // The row
 
-SelectionCreatePanel::SelectionCreatePanel(QWidget* parent) : QGroupBox(tr("Create"), parent) {
-  setObjectName(QStringLiteral("selectionCreatePanel"));
+SelectionCreatePanel::SelectionCreatePanel(QWidget* parent)
+    : SelectionCreatePanel(tr("Create"), QStringLiteral("selectionCreate"), kSelectionCreateButtons, parent) {}
+
+SelectionCreatePanel::SelectionCreatePanel(const QString& title, const QString& name, int buttons, QWidget* parent)
+    : QGroupBox(title, parent) {
+  setObjectName(name + QStringLiteral("Panel"));
   auto* column = new QVBoxLayout(this);
   auto* row = new QHBoxLayout;
   row->setContentsMargins(0, 0, 0, 0);
   row->setSpacing(2);
-  for (std::size_t i = 0; i < m_buttons.size(); ++i) {
+  for (int i = 0; i < std::max(buttons, 1); ++i) {
     auto* button = new QToolButton(this);
-    button->setObjectName(QStringLiteral("selectionCreate%1").arg(i));
+    button->setObjectName(name + QString::number(i));
     button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     button->setIconSize(uiIconSize(24, 24));
     button->setAutoRaise(true);
     button->setFocusPolicy(Qt::NoFocus);
-    // The four share the row's width: a long name does not widen the card.
+    // The buttons share the row's width: a long name does not widen the card.
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     button->hide();
-    connect(button, &QToolButton::clicked, this, [this, i] {
-      if (static_cast<qsizetype>(i) < m_entries.size()) {
-        emit commandRequested(m_entries.at(static_cast<qsizetype>(i)).id);
+    connect(button, &QToolButton::clicked, this, [this, i, button] {
+      if (i < m_entries.size()) {
+        // A copy: the window may change the entries while it runs.
+        const Entry entry = m_entries.at(i);
+        // A check shows the state the window gives it (setEntries), not
+        // the click's: the command may be refused.
+        if (entry.checked >= 0) {
+          button->setChecked(entry.checked == 1);
+        }
+        emit commandRequested(entry.id);
       }
     });
     row->addWidget(button, 1);
-    m_buttons[i] = button;
+    m_buttons.append(button);
   }
   column->addLayout(row);
   hide();
 }
 
 QToolButton* SelectionCreatePanel::button(int index) const {
-  return index >= 0 && index < kSelectionCreateButtons ? m_buttons[static_cast<std::size_t>(index)] : nullptr;
+  return index >= 0 && index < m_buttons.size() ? m_buttons.at(index) : nullptr;
 }
 
 QString SelectionCreatePanel::buttonText(const QString& name) {
@@ -209,15 +236,14 @@ QString SelectionCreatePanel::buttonText(const QString& name) {
 }
 
 bool SelectionCreatePanel::setEntries(const QVector<Entry>& entries) {
-  const QVector<Entry> shown = entries.mid(0, kSelectionCreateButtons);
+  const QVector<Entry> shown = entries.mid(0, m_buttons.size());
   if (shown == m_entries) {
     return false;
   }
   m_entries = shown;
   // Changed in place: the same buttons, new names and icons.
-  for (std::size_t i = 0; i < m_buttons.size(); ++i) {
-    QToolButton* button = m_buttons[i];
-    const qsizetype index = static_cast<qsizetype>(i);
+  for (qsizetype index = 0; index < m_buttons.size(); ++index) {
+    QToolButton* button = m_buttons.at(index);
     if (index < m_entries.size()) {
       const Entry& entry = m_entries.at(index);
       button->setText(buttonText(entry.name));
@@ -225,6 +251,8 @@ bool SelectionCreatePanel::setEntries(const QVector<Entry>& entries) {
       button->setToolTip(entry.tooltip.isEmpty() ? entry.name
                                                  : QStringLiteral("%1\n%2").arg(entry.name, entry.tooltip));
       button->setAccessibleName(entry.name);
+      button->setCheckable(entry.checked >= 0);
+      button->setChecked(entry.checked == 1);
       button->show();
     } else {
       button->hide();
@@ -232,6 +260,8 @@ bool SelectionCreatePanel::setEntries(const QVector<Entry>& entries) {
       button->setIcon(QIcon());
       button->setToolTip(QString());
       button->setAccessibleName(QString());
+      button->setChecked(false);
+      button->setCheckable(false);
     }
   }
   setVisible(!m_entries.isEmpty());

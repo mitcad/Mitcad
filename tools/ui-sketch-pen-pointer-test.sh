@@ -7,13 +7,13 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/sketch-pen-pointer.mitcad-ui tools/ui-scripts/sketch-pen-pointer-restart.mitcad-ui
 # check-all sources: tools/ui-scripts/construction-cursor.json
-# Preferences › Display › Sketch pen pointer (mitcad#3911): on by default
-# (the sketch editor's idle pen, mitcad#3609); off, a 2D and a 3D sketch
-# being edited show the idle arrow, the system's or with High-contrast
-# pointer the high-contrast one, at once; the sketch tools' precision
-# cross as before; on again, the pen at once. The choice is kept across a
-# restart and applies to the design opened anew; Restore Defaults turns it
-# on again.
+# Preferences › Display › Sketch pen pointer (mitcad#3911): off by default
+# since mitcad#4442; off, a 2D and a 3D sketch being edited show the idle
+# arrow, the system's or with High-contrast pointer the high-contrast one;
+# on, the sketch editor's idle pen (mitcad#3609) at once; a sketch tool
+# keeps the arrow (Sketch precision cross off by default); off again, the
+# arrow at once. The choice is kept across a restart and applies to the
+# design opened anew; Restore Defaults turns it off again.
 # Through the real UI, two starts with the same settings, on
 # tools/ui-scripts/construction-cursor.json (Sketch1 and 3DSketch1): the
 # input scripts tools/ui-scripts/sketch-pen-pointer.mitcad-ui and
@@ -49,18 +49,20 @@ run() {
   UI_RUNNER=""
 }
 
-echo "=== First start: the preference turned off and on in both sketch editors"
+echo "=== First start: the preference turned on and off in both sketch editors"
 run sketch-pen-pointer
-ui_expect_log 'Preferences: sketch pen pointer off' 'the preference saved off'
-ui_expect_log 'Preferences: sketch pen pointer on' 'the preference saved on again'
+ui_expect_log 'Preferences: sketch pen pointer on' 'the preference saved on'
+ui_expect_log 'Preferences: sketch pen pointer off' 'the preference saved off again'
 ui_expect_log 'Sketch cursor: arrow' 'the arrow in a sketch being edited with the preference off'
-ui_expect_log '3D view cursor: high-contrast arrow, hot spot 2,2' 'the high-contrast arrow with both preferences'
-ui_expect_log 'Sketch cursor: pen, hot spot 2,21' 'the pen again when the preference is turned on'
-ui_expect_log 'TestDriver: done' 'Sketch1 and 3DSketch1, off, high contrast, on, off'
+ui_expect_log 'Sketch cursor: arrow, icon line' "the Line tool's arrow with Sketch precision cross off"
+ui_expect_log '3D view cursor: high-contrast arrow, hot spot 2,2' 'the high-contrast arrow with the pen off'
+ui_expect_log 'Sketch cursor: pen, hot spot 2,21' 'the pen when the preference is turned on'
+ui_expect_log 'TestDriver: done' 'Sketch1 and 3DSketch1, on, off, high contrast, on'
 
 echo "=== Second start: the choice kept, Restore Defaults"
 run sketch-pen-pointer-restart
+ui_expect_log 'Sketch cursor: pen, hot spot 2,21' 'the pen kept across the restart'
 ui_expect_log 'Preferences: restore defaults, current group: display' 'Restore Defaults of the Display page'
-ui_expect_log 'Sketch cursor: pen, hot spot 2,21' 'the pen again after Restore Defaults'
+ui_expect_log 'Sketch cursor: arrow' 'the arrow again after Restore Defaults'
 ui_expect_log 'TestDriver: done' 'kept across the restart, the default restored'
 ui_finish 'UI sketch pen pointer'

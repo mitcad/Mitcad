@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-named-view-orientation.mitcad-ui (mitcad#4361): a 40 x 30 x 20 block (F2.b0) and two named views, A (oblique, from the corner at +X -Y +Z, saved in Perspective) and B (from above, Y up). Drawing1 (D1, A3) has the block's front view (view 1) at (100, 150) at 1:1 and the view projected to its right (view 2). All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_named_view", "name": "A", "eye": [120, -85, 110], "target": [20, 15, 10], "up": [0, 0, 1],
+   "perspective": true, "height": 80},
+  {"cmd": "add_named_view", "name": "B", "eye": [20, 15, 210], "target": [20, 15, 10], "up": [0, 1, 0],
+   "height": 120},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right"}
+]

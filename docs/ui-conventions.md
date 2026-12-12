@@ -248,6 +248,19 @@ reveals never covers a symbol and the symbols do not move.
 When crowding moves a row farther away, a dotted leader connects it to
 its point or curve and passes under the other labels and symbols.
 
+A drawing tool's value fields (the sketch's value fields over the view)
+sit on the dimensions of the geometry being drawn, and never cover that
+geometry nor the pointer (mitcad#4283): a field whose box, with its buttons
+and a few pixels of room, would cross the preview's curves or points moves
+outward along its dimension's offset, away from what it measures, by at
+most three field heights, and stays inside the view; the pointer comes
+first, then the other fields, then the preview. A field moved off its
+value leaves its dimension where it was and is joined to the value by a
+leader: from the field's nearest edge, 1 px, dashed as construction, in
+the preview's color (`SketchPreview`), the dimension's own; a field still
+over its value has none. The fields stay opaque: no see-through box, so
+that a typed value reads on any background.
+
 A value the user sets once has one sketch dimension label, also when
 the sketch holds it with several dimensions: an Offset's distance
 (Offset Position) is drawn once per distance, one label for One Side and
@@ -640,7 +653,13 @@ visibility) shows the same mark, its text "Waiting for the design to
 finish computing…", until the preview takes over (mitcad#2118): the panel
 never waits without a sign. A line that says something is being updated
 (the Affected components list's "Updating affected components…") shows
-only while it is; a preview that failed says why there instead.
+only while it is; a preview that failed says why there instead. A
+dialog whose chooser lists what the model reads off the UI thread (Choose
+Parts' Preset or Configuration row chooser, mitcad#4336) shows the same
+mark right of that chooser, its room kept, while the read runs ("Reading
+the presets…"); the rest of the dialog stays usable, the chooser and its
+note keep what they showed until the answer replaces it, OK waits for
+the answer to what the dialog shows now, and Cancel stops the read.
 
 **What a text says** (mitcad#1327, mitcad#1741; called "What a message
 says" before it covered every text): the rules below hold for messages and
@@ -837,6 +856,19 @@ Presentation rules:
   a Critical dialog, shown once.
 - Every export and import reports its warnings the same way: a status
   line warning with the count, and the details in its report.
+  Send to Slicer's report (mitcad#4397) is its last line with the count,
+  *Sent 1 plate to Bambu Studio. 1 body on its print bed face. 2
+  warnings.*, never the warnings themselves in the band or the status
+  line, and **Send Details**, the import's Details view, with that line
+  and the warnings one per line; the message history's row of the line
+  opens it (the band's message itself has no Details… button: a button
+  would keep it from fading, and a send's warnings are no question
+  waiting for an answer). A warning about a slicer's settings names
+  them by the key table's plain names and counts the rest (*Nozzle
+  diameter and 3 other settings: …*, *3 settings: …*), never a raw key;
+  a warning only says what is wrong with the result and what to do, not
+  how the export left something out on purpose (the preset's
+  bookkeeping it never writes).
 - Update and chat notices use the levels: an update that was not
   installed is an error, never shown as a success.
 - The message band's times are its own (below), the same in the Qt and
@@ -987,6 +1019,13 @@ Where the window's messages are shown and kept (mitcad#1042,
   the message was about is still as it was. A message with a button does
   not fade; one raised by a source goes with that source, as its error
   does, and its button with it.
+  **A message with details** (mitcad#4397: a send's warnings behind
+  their count) is no message with a button: it keeps its level's
+  lifetime and stub, and its row in the message history, in both
+  layouts, ends with *Details…*, which stays whole while the text gives
+  way to it, and opens the details when clicked (the row's tooltip says
+  so; the history closes). Where the details are only a list of what an
+  export or an import says, they go there rather than onto the band.
   **One exception: the linked-source notice** (mitcad#3617). The notice
   of an edit refused on a linked component (*part is linked from
   part.mitcad*) carries two buttons where its linked design can be edited
@@ -1014,6 +1053,13 @@ Where the window's messages are shown and kept (mitcad#1042,
   sketch also reaches what the Selection Filter's empty rows hold
   (mitcad#217); the two meanings go together, never one instead of the
   other. A running tool's Shift is the "at once" of the bullet above.
+  In a command, a selection input of one item keeps a plain click's
+  meaning (the item replaces its pick, then the next input takes the
+  clicks); where several items of one kind make sense in it as a set,
+  Ctrl + click (Cmd on macOS) adds an item to that input or takes it out,
+  whichever input takes the clicks then (`InputDef::ctrlAddsKinds`,
+  mitcad#4419: Measure's Selection 1 and its several edges). Not Shift,
+  which is "at once" there.
 - **A drag that chooses many places at once in a command** (mitcad#3997).
   The view's window selection (a left drag past the click distance, where
   the navigation scheme leaves the left drag free) gives the active
@@ -1042,6 +1088,20 @@ Where the window's messages are shown and kept (mitcad#1042,
   click on the previewed curve between two points inserts one there. A
   condition the face cannot hold is said in the preview's error, in
   words, the face and the place painted when the pointer is over it.
+  **A point something else holds** (mitcad#4413, an end held at another
+  curve's end) is marked where the preview puts it, as the model holds it
+  (taken from the preview, never worked out again in the panel), not where
+  it was clicked; it is not dragged or taken out while held, and shows at
+  its click again once it is free. **An end point dragged onto another
+  curve** (the first or the last point; `CommandDef::itemDragKinds`): over
+  a curve, an edge or a point, the point waits where it was on the face,
+  and where the pointer is within 8 pixels of that curve's nearer end (or
+  of the point) the pick's provisional marker (*A pick's marker*, below)
+  stands there with the point's number; let go there, the point snaps on
+  and the end is held there in the plainest way (Coincident), its target
+  filled, so that a stronger condition can then be chosen. One step of
+  the panel's Undo, which also gives the end back its condition and
+  target.
 - **Where the next one would go** (mitcad#3997). A command that chooses
   several places by clicks shows, under the pointer, where a click would
   add the next one, in the hover colour, or in the error colour where it
@@ -1290,6 +1350,8 @@ writes a color literal (see [The checks](#5-the-checks)).
     its document tab and on its floating panels' own title row, always
     beside the design's name, which the floating panel's system title bar
     also carries ("Browser — Bracket"): ownership reads without the color.
+    The name follows the design's at once, as the tab's does (Save As, a
+    rename in the Projects panel, mitcad#4330).
     The chosen tab keeps its accent block and the dot gets a ring in
     `AccentText` there; focus keeps its own ring. Tab Color in the tab's
     menu sets another tag by its name (Teal, Orange, …), Other Color… any
@@ -1334,7 +1396,7 @@ dynamic value.
 | | `PreviewAdd`, `PreviewRemove` | blue, red | material added; material a cut removes (red: recorded exception) | |
 | | `PreviewFailed`, `Interference` | the error's ring | a failed feature's dashed outline; overlapping volume; a Minimum Distance's line closer than its clearance (mitcad#2519) | |
 | | `PreviewTarget`, `ExtendedTool` | #00a6b4, #ff8c00 | what an inspection points at (a Minimum Distance's line between the closest points, mitcad#2519); a split's tool | |
-| | `Handle` | #e07b1a | manipulators, the timeline marker's handle, snaps, drawing picks | |
+| | `Handle` | #e07b1a | manipulators, the timeline marker's handle, snaps, drawing picks; the 2.5 px frame around a sketch constraint's symbol for 500 ms after a snap's point alignment added it (mitcad#4282) | |
 | | `Provisional`, `FeatureFaces` | orange, amber | a mesh being made; a selected Fillet's own faces | |
 | | `HandleActive` | #ffffff | an axis-colored handle (Free Move's arrows and rings) hovered or dragged, white over its dark halo: none of the axis colors, no status hue, not the selection's blue that the Z axis' is close to (mitcad#1707); other handles take `Select` | |
 | View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle`; lines drawn on a body that are not its edges (cosmetic threads, a flat sheet's punched forms, mitcad#3265) in `Thread`. `Edge` is the default of Preferences › Display › Body edge color (mitcad#3839), which overrides it, with Body edge width, for the bodies' plain edges in the modeling view (the user's own color, not a role); under an edited sketch the bodies keep `Edge` and one device pixel. A datum drawn over the bodies (mitcad#4299: the origin planes while Create Sketch waits for a plane) keeps its own look, `DatumPlane` see-through at its usual transparency (0.75) with its `DatumAxis` outline, so that the bodies read through it and it reads as the same plane; its hover and the plane pick cue are drawn over the bodies with it, in the hover's color | |
@@ -1346,7 +1408,9 @@ dynamic value.
 | | `JointA`, `JointB`, `JointOrigin` | #f28c28, #2ab57d, #17a2b8 | a joint's sides and motion origin | |
 | | `PrintOverhang`, `PrintThin`, `PrintGap` | #7e3fd0 / #b48cff, #c2188b / #ff6ec7, #00897b / #4dd0c0 | Print Analysis' categories (violet, magenta, teal: narrow gaps, mitcad#1519), by the view's background, with the legend; `PrintThin` also Minimum Radius' marker and its faces under the limit (mitcad#2518: the place that is too tight, as a thin wall is) | |
 | | `RuleFrame` … `RuleAction`, `RuleText` | see [configurations.md](configurations.md) | the rule blocks' categories under white text | |
-| | `CamStock`, `CamLeftThin`, `CamLeftThick`, `CamGouge` | #b0aaa2 / #8c877f, #4fb3bf / #6fd0db, #5e35b1 / #9575cd, #d81b60 / #ff5c8d | Simulate's stock (mitcad#1013): the stock grey (nothing left over the part reads as the stock), the material left from teal (thin) to violet (thick), a cut into the part pink; by the view's background, with the legend in the Simulate window. `CamStock` is also the uncut stock of the setups shown (mitcad#2552): see-through (transparency 0.75) so the part reads inside it, its outline in thin solid `CamStockEdge` lines, never over the toolpaths | |
+| | `CamStock`, `CamLeftThin`, `CamLeftThick`, `CamGouge` | #b0aaa2 / #8c877f, #4fb3bf / #6fd0db, #5e35b1 / #9575cd, #b3123a / #d62d55 | Simulate's stock (mitcad#1013): the stock grey (nothing left over the part reads as the stock), the material left from teal (thin) to violet (thick), a cut into the part deep crimson (red is always trouble, mitcad#4262; kept 12° from the error badge's red); by the view's background, with the legend in the Simulate window. `CamStock` is also the uncut stock of the setups shown (mitcad#2552): see-through (transparency 0.75) so the part reads inside it, its outline in thin solid `CamStockEdge` lines, never over the toolpaths | |
+| | `CamCompareLeft`, `CamCompareOver`, `CamCompareGouge`, `CamCompareNotJudged` | #26a69a / #4db6ac, #7fb3e0 / #6a9fcc, #b3123a / #d62d55, #ececec / #5a5a5a | Simulate's stock compared with the part (mitcad#4262, the player's Display ▸ Stock Color ▸ Comparison): more than the leftover stock left teal (still to cut; at least 30° in hue from the success's green, so that nothing left to cut reads as done, and from the over-cut's blue), within its tolerance the stock's own material color (a good part reads as plain metal), more removed than the leftover light blue, cut into the part deep crimson (the alarming one), not judged (under an overhang) a pale gray; teal and crimson differ in lightness too, for color-blind eyes; by the view's background, with the legend in the player (`app.unit`'s color roles test) | |
+| | `CamStockAluminium`, `CamStockSteel`, `CamStockStainless`, `CamStockPlastic`, `CamStockWood`, `CamStockBrass`, `CamStockCopper` | #c9ccd0 / #b4b8bd, #8e9297 / #7d8186, #a9afb6 / #979ea6, #e8e6e1 / #d6d3cc, #c8a47a / #b08d64, #c2ad80 / #ad9a72, #c07a52 / #a86846 | Simulate's stock in the setup's Stock Material (mitcad#4262; aluminum when none is set): metals lit bright and sharp in their highlights, plastic softer, wood matte | |
 | | `CamStockEdge` | #5c5650 / #c8c2b9 | the uncut stock's outline (mitcad#2569): the stock's own warm grey, darker on a light background and lighter on a dark one, at least 3:1 on every view background preset and over two of the stock's see-through faces (`app.unit`'s color roles test); apart in hue from the body's blue-grey edges. `HiddenEdge`'s one grey-blue on both backgrounds read only 1.2:1 to 2:1 on the light ones | |
 | | `CamToolShank`, `CamToolHolder`, `CamToolSpindle`, `CamToolInsert` | #b4bac2, #7d8590, #5f6670, #d4a017 | Simulate's tool drawn as lit solids in the simulation player (mitcad#4008, `view/CamToolSolidOverlay.cpp`): the flutes in the handles' orange (`Handle`), the shank a light steel grey, the holder a darker steel, the spindle nose darker still (each apart from the next, so that the stick-out and the gauge line read), a lathe insert carbide gold. One value on either background: lit solids, not lines. The steels are grey enough to read as no status; the insert's gold is a recorded exception (rule 2), the insert's picture told apart from a warning by its shape | |
 | | `DraftPositive`, `DraftUnder`, `DraftNegative` | #2b8cbe / #74c0e8, #c2185b / #ec6aa0, #7b5cc4 / #b59cf0 | Draft Analysis' classes (mitcad#2166): blue where a face has the draft towards the pull, raspberry where it needs more draft, violet where it has the draft only against the pull (the other mold half); by the view's background, with the legend; none of the status hues, each far in hue from the others. Also Accessibility Analysis' classes (mitcad#2638): blue where a tool reaches a face, violet where it reaches it in part, raspberry where it does not (the face that needs attention, as the draft that is too little) | |
@@ -1406,7 +1470,14 @@ view's hover in a command, rule 12), with the hover's fallback where that
 is under 3:1 against the view's background: `Hover`, then `Hover` darker
 or lighter (`readableHoverColor`). Only the commands that ask for it; the
 preview's other markers keep their orange cross. The same in the Docked
-and the Floating layout.
+and the Floating layout. A marker with a way it points (mitcad#4350: a
+joint origin's Z axis under the pointer in Joint, As-Built Joint and Joint
+Origin) adds a short arrow of the same color from the ring's edge, over the
+handles' dark halo; seen end-on, the ring alone. Its label is then a
+caption that says what the point is (*Circle center*, *Face center*,
+sentence case), on the same near-white box with the strip of the input's
+color, beside the ring on the side away from the arrow so that it never
+covers it.
 
 **The point a click takes on dense geometry** (mitcad#3544, GitHub
 mitcad/Mitcad#1191; Move/Copy's Origin Point and Target Point,
@@ -1456,7 +1527,11 @@ its reason in the panel's message, not drawn. A command that previews
 its tool instead shows the material it takes away in `PreviewRemove`
 (red), as a cut does.
 
-**The 3D view's pointer** (mitcad#3368): the system's own by default.
+**The 3D view's pointer** (mitcad#3368): the system's own by default,
+also while a sketch is edited and while a sketch tool runs (mitcad#4442:
+the sketch editor's pen and the sketch tools' precision cross are
+preferences, both off by default; never Qt's own crosshair, which can be
+large enough to hide what is drawn).
 Preferences › Display › High-contrast pointer draws it from the roles,
 not a role of its own and no third-party artwork: the accent (`Action`'s
 light value, the same on every view background, since the pointer passes
@@ -1471,11 +1546,11 @@ ratio and follow the system's pointer size; the hand, the move cursor and
 the pointer outside the view stay the system's
 ([app/COMMANDS.md](../app/COMMANDS.md), "The high-contrast pointer").
 
-**The sketch editor's pen** (mitcad#3609): while a sketch is created or
-edited, the 3D view's idle pointer is a small pen instead of the arrow,
-with either value of High-contrast pointer; a sketch tool's precision
-cross, the hand and the move cursor come before it, and the arrow comes
-back when the sketch is finished or cancelled. It is MitCad's own drawing
+**The sketch editor's pen** (mitcad#3609): with its preference on, while
+a sketch is created or edited, the 3D view's idle pointer is a small pen
+instead of the arrow, with either value of High-contrast pointer; a
+sketch tool's pointer, the hand and the move cursor come before it, and
+the arrow comes back when the sketch is finished or cancelled. It is MitCad's own drawing
 in the sketch pencil's style ("11. Icons"): its body in the sketches'
 violet (`SketchAccent`'s light value, the same on every view background),
 the cross's dark ink as its outline and lead, the sharpened wood white,
@@ -1484,17 +1559,26 @@ preference). Its tip is the hot spot; it is drawn at the screen's device
 pixel ratio and follows the system's pointer size
 ([app/COMMANDS.md](../app/COMMANDS.md), "The sketch editor's idle pen").
 The pen is a preference of its own, *Sketch pen pointer* on the Display
-page of Tools › Preferences, beside High-contrast pointer and on by
-default (mitcad#3911): turned off, a sketch being edited keeps the idle
-arrow of the contrast High-contrast pointer chooses; the precision cross,
-the hand and the move cursor do not change with it. The two settings are
-independent: one chooses the contrast, the other whether sketching shows
-the pen ([app/COMMANDS.md](../app/COMMANDS.md), "Sketch pen pointer").
+page of Tools › Preferences, beside High-contrast pointer (mitcad#3911),
+off by default since mitcad#4442: off, a sketch being edited keeps the
+idle arrow of the contrast High-contrast pointer chooses; the sketch
+tools' pointer, the hand and the move cursor do not change with it. The
+sketch tools' precision cross (mitcad#3) is the preference beside it,
+*Sketch precision cross*, off by default too (mitcad#4442): off, a running
+sketch tool (2D or 3D) and image calibration keep the idle arrow of the
+chosen contrast, and what the cross carried is drawn beside the arrow by
+the sketch overlay (the tool's badge and a mode's badge, "A mode at the
+pointer"; the snap by the overlay's marker, "Sketch snap markers"). The
+settings are independent: one chooses the contrast, the others whether
+sketching shows the pen and whether a tool shows the cross
+([app/COMMANDS.md](../app/COMMANDS.md), "Sketch pen pointer" and "Sketch
+precision cross and thin snap markers").
 
 **A mode at the pointer** (mitcad#3652): a mode that changes what the
-next pick makes is shown at the precision cross as a second badge beside
-the tool's, never by recoloring the cross or replacing the tool's icon:
-the cross, its hot spot, the snap square and the tool's badge stay as
+next pick makes is shown at the sketch tool's pointer as a second badge
+beside the tool's badge (at the precision cross, or beside the arrow with
+the cross off, below), never by recoloring the pointer or replacing the
+tool's icon. At the precision cross the cross, its hot spot, the snap square and the tool's badge stay as
 they are, and the picture grows to the right only. The badge reads by
 its shape and a dark edge, with color only as the third cue: an opaque
 white plate in the cross's dark outline (#1b1e23), its mark drawn with a
@@ -1504,7 +1588,30 @@ with either High-contrast pointer setting. Construction (X) is the first:
 construction geometry's broken diagonal in `SketchConstruction`, shown
 only while the running tool's new geometry follows the mode
 ([app/COMMANDS.md](../app/COMMANDS.md), "Construction (X) at the sketch
-cursor").
+cursor"). With Sketch precision cross off (its default, mitcad#4442) the
+tool's badge and the mode's badge are the same plates, drawn by the
+sketch overlay beside the arrow: above right of its hot spot, which is
+clear of the arrow's picture (below right of its tip, at the system's
+pointer size) and of what is already drawn near the pointer (the typed
+values and the auto constraints' marks below right, the inferred
+constraint's glyph above left, the 3D sketch's hover text below right).
+A new thing near the pointer keeps clear of them in turn.
+
+**Sketch snap markers** (mitcad#4442): where a sketch tool's pick snaps,
+the overlay marks the snap with a thin marker in `Handle`: a 1 px line at
+device ratio 1, the line scaled with the ratio, on whole pixels, so that
+what is under it stays visible. All markers are of one scale, about 19 px
+across, and are told apart by their shape: a square centred on a point
+(a sketch point, the origin, a body vertex, a section curve's end); a
+small x on a curve (a sketch curve, a body edge, a section curve, one
+alignment guide); an x inside the point's square at an intersection
+(also where two alignment guides cross); a circle with a small cross for
+a centre; a triangle for a midpoint (the constraint tools' midpoint cue
+is the same triangle); a diamond for a quadrant. The 3D sketch marks its
+snapped source and next point with the same square. The small square in
+the precision cross's gap is the cross's own and stays as it is. A new
+snap kind takes one of these shapes or a new one of the same scale and
+line, added to `sketch/SnapMarkers.hpp` and this list.
 
 **Move cursors** (mitcad#3347): what moves a piece of the interface
 itself (the orientation cube's handle) shows the system's
@@ -2154,12 +2261,19 @@ exceptions to these chapters.
   several things lie within the click's reach opens the pick list
   (`view/PickList`): every one of them, the undrawn ones too, nearest
   first, each in words that tell them apart (*Center of Hole1*, *Rim
-  point of Hole1*, *Seam point of Hole1*); a row chosen is taken as the
+  point of Hole1*, *Seam point of Hole1*; from a dimension's first pick
+  a round's *Tangent near point of Hole1* and *Tangent far point of
+  Hole1*, the words of the Dimension tool's right-click menu, *Tangent
+  Near* and *Tangent Far*, in sentence case, mitcad#4285); a row chosen is taken as the
   click's pick, Esc or a click elsewhere closes it, and the press's
   release clicks nothing. A point an annotation draws rather than the
   model is named by the tool that drew it in its Title Case name, not by
   a body (*Intersection of Edge Extension*: where the lines of an Edge
-  Extension of two edges cross, which a dimension picks, mitcad#4117).
+  Extension of two edges cross, which a dimension picks, mitcad#4117;
+  *End of Center Mark* and *End of Centerline*: the outer end of a center
+  mark's line and an end of a centerline, mitcad#4289). Where a detail
+  view's circle cuts an edge is *Detail boundary point of Body1*
+  (mitcad#4411).
   Where only one thing lies there and a click
   takes it, the held press stays a click. Hidden points are reached this
   way, not with a modifier key: Shift and Alt place a drawing dimension

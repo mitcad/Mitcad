@@ -195,7 +195,9 @@ REPORT=$(ls "$CRASHES"/*.crash)
 grep -q '^process: app$' "$REPORT" || ui_fail "the report's process"
 grep -q 'mitcad5crash8crashNow' "$REPORT" || ui_fail "the crashing function is not in the report's stack"
 grep -q 'dispatch_occt_signal' "$REPORT" || ui_fail "the crash did not come through OCCT's handlers"
-echo "ok   the report: the application, the stack through OCCT's handlers to the crash"
+# The display platform the crashed run drew on (mitcad#4344).
+grep -q '^display: xcb (' "$REPORT" || ui_fail "the report's display platform"
+echo "ok   the report: the application, its display platform, the stack through OCCT's handlers to the crash"
 UI_LOG=$UI_LOG_BEFORE
 : > "$UI_LOG"
 ui_start_app --demo
@@ -209,6 +211,8 @@ ui_expect_new "Report preview: Crash: SIGSEGV in mitcad::crash::crashNow [mitcad
 ui_expect_new "Report section stack: " "the stack in the preview"
 ui_expect_new "mitcad: mitcad::crash::crashNow() + 0x" "the crashing function in the stack"
 ui_expect_new "Report section error: MitCad " "what happened"
+expect_in "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep '^Report section diagnostics: ')" "Display platform: xcb (" \
+  "the crashed run's display platform in the diagnostics"
 expect_not_in "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep '^Report section stack: ')" "$ROOT" \
   "the build folder masked in the stack"
 ui_step "Send (Alt+S)"                     ui_key alt+s

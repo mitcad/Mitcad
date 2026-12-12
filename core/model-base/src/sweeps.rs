@@ -226,6 +226,8 @@ pub enum LoftEndKind {
     /// At right angles to a face the section lies on (mitcad#2345): the
     /// spec's `start_face` or `end_face`, else the face section's own face
     /// or the region's or chain's plane (there Direction at angle 0).
+    /// (`Tangent` at a chain, mitcad#4438: continuing the spec's face
+    /// across the edges the chain runs along.)
     Perpendicular,
 }
 
@@ -307,9 +309,17 @@ pub struct LoftSpec<'a, S> {
     /// its edge whose name sorts first). False: every edge its own face.
     pub merge_tangent_edges: bool,
     /// The faces Perpendicular ends leave at right angles (mitcad#2345),
-    /// a body's face each; `None`: the section's own face or plane.
+    /// a body's face each; `None`: the section's own face or plane. At a
+    /// chain a Tangent end's face too (mitcad#4438): the face it continues
+    /// across the boundary edges the chain runs along.
     pub start_face: Option<LoftFace<'a, S>>,
     pub end_face: Option<LoftFace<'a, S>>,
+    /// Reverse Edge Pairing (mitcad#4438): open chains without rails are
+    /// matched as before, then every chain after the first turned round, so
+    /// that the first two meet at their other ends. Only for chains, not
+    /// with a closed loft or a ruled one through more than two sections;
+    /// rails keep their own matching.
+    pub reverse_pairing: bool,
 }
 
 /// A face of a body that a loft's Perpendicular end leaves at right angles

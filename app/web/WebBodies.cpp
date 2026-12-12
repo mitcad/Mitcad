@@ -144,7 +144,14 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
   std::map<QString, std::shared_ptr<const render::MeshData>> meshes;
   std::map<QString, std::vector<render::FaceMaterial>> faceMaterials;
   std::vector<PageBody> bodies;
-  for (const QJsonValue& value : context.queryArray(QStringLiteral("instances"))) {
+  // The visible placements; for File › Export those the view shows: in
+  // the isolation while Isolate is on (mitcad#4280, the `instances`
+  // query's `shown`).
+  QJsonObject placed{{QStringLiteral("query"), QStringLiteral("instances")}};
+  if (options.followIsolate) {
+    placed.insert(QStringLiteral("shown"), true);
+  }
+  for (const QJsonValue& value : context.query(placed).toArray()) {
     const QJsonObject instance = value.toObject();
     const QString uid = instance.value(QStringLiteral("body")).toString();
     auto mesh = meshes.find(uid);

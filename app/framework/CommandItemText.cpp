@@ -50,6 +50,14 @@ QString CommandContext::itemText(const SelectionItem& item) const {
       return hasName ? QCoreApplication::translate("Selection", "Mount frame of %1").arg(partName)
                      : QCoreApplication::translate("Selection", "Mount frame");
     }
+    // A whole sketch text as one profile (mitcad#4339, `r{t5}`): one entry
+    // named after the text, never as a region.
+    if (isWholeTextProfile(item)) {
+      const QString sketch = featureName(item.owner);
+      return sketch.isEmpty() || sketch == item.owner
+                 ? QCoreApplication::translate("Selection", "Text")
+                 : QCoreApplication::translate("Selection", "Text of %1").arg(sketch);
+    }
     switch (item.kind) {
     case SelectKind::Face:
     case SelectKind::Edge:

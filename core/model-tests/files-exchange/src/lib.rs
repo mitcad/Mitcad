@@ -45,3 +45,6 @@ mod print_regions_3837_tests;
 // The occurrences picked limit a body's placements in every format, as
 // Export…'s Selected bodies sends them (mitcad#4107).
 mod export_picked_occurrences_4107_tests;
+// The visible bodies with Isolate on: only what the view shows is written
+// (mitcad#4280, GitHub mitcad/Mitcad#1437).
+mod visible_export_isolated_4280_tests;

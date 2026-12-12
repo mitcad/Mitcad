@@ -67,11 +67,11 @@ function(mitcad_macos_gui_harnesses)
   if(APPLE AND MITCAD_MACOS_PARALLEL_HARNESSES)
     # Every launch in these audited workflows goes through ui_run_app's
     # shared Aqua lock. ui_init gives each harness its own files/settings.
-    # Binding parity makes several app launches. Keep both binding
-    # workflows in the desktop lane so Aqua queue time cannot consume
+    # Binding and configuration parity launch the app several times.
+    # Keep them in the desktop lane so Aqua queue time cannot consume
     # their CTest deadline between launches.
     foreach(frontend IN ITEMS "" "native-")
-      foreach(workflow IN ITEMS configuration-parity configuration-tables-parity slicer-parity)
+      foreach(workflow IN ITEMS configuration-tables-parity slicer-parity)
         set(test_name "app.ui-macos-${frontend}${workflow}")
         if(TEST ${test_name})
           set_tests_properties(${test_name} PROPERTIES RESOURCE_LOCK "")

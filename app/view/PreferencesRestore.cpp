@@ -43,6 +43,7 @@
 #include "../framework/Language.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/MenuSort.hpp"
+#include "../framework/PreviewHold.hpp"
 #include "../framework/BoostButton.hpp"
 #include "../framework/DiscordButton.hpp"
 #include "../framework/QuickAccess.hpp"
@@ -146,19 +147,30 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveExtrudeStart(NewFeatureOperation::Automatic);
     saveDefaultDistance(0.0, QStringLiteral("mm")); // Off (mitcad#3245)
     saveSortMenus(false); // the layout's order (mitcad#3260)
+    saveCtrlHidesPreview(true); // Ctrl held hides the preview (mitcad#4357)
 #ifdef MITCAD_MACOS_NATIVE_UI
     setNativeUiPreference(false);
 #endif
   }
 
+  // The view settings' keys reset: only they are saved, and every open
+  // window takes them (mitcad#4454).
+  ViewSettings::Keys viewKeys = 0u;
   if (resets("navigation")) {
     m_settings.navigation = fresh.navigation;
+    viewKeys |= ViewSettings::KeyNavigation;
   }
   const bool navigationBarWas = m_settings.navigationBar;
   if (resets("display")) {
+    viewKeys |= ViewSettings::KeyProjection | ViewSettings::KeyCubeProjection | ViewSettings::KeyCubeSize |
+                ViewSettings::KeyCubeLabelHeight | ViewSettings::KeyFocalLengths | ViewSettings::KeyStereo |
+                ViewSettings::KeyBackground | ViewSettings::KeyGhostInactive | ViewSettings::KeyActivePickPriority |
+                ViewSettings::KeyNavigationBar | ViewSettings::KeySketchesThroughBodies |
+                ViewSettings::KeySelectionThroughBodies;
     if (m_settings.anaglyph && m_settings.perspective && !fresh.perspective) {
       // Orthographic ends Anaglyph 3D, as View › Camera does (mitcad#1449).
       m_settings.anaglyph = false;
+      viewKeys |= ViewSettings::KeyAnaglyph;
     }
     m_settings.perspective = fresh.perspective;
     m_settings.orthographicFaces = fresh.orthographicFaces; // mitcad#2473
@@ -181,7 +193,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveCubePlace(CubePlace{}); // mitcad#3347: the upper right corner, every view follows
   }
   if (resets("navigation") || resets("display")) {
-    m_settings.save();
+    m_settings.save(viewKeys);
+    share(viewKeys);
     apply(); // the navigation, camera, lenses, cube, background, ghosts and picks
     if (m_render != nullptr) {
       m_render->redisplay(); // a rendered frame over the new background
@@ -259,9 +272,11 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveTransparency(kDefaultTransparency);
     // The system's pointer in every window's view (mitcad#3368).
     saveHighContrastPointer(false);
-    // The sketch editor's idle pen again in every window's view
-    // (mitcad#3911).
-    saveSketchPenPointer(true);
+    // The system's arrow in a sketch being edited and in a sketch tool,
+    // in every window's view (mitcad#3911, off by default since
+    // mitcad#4442).
+    saveSketchPenPointer(false);
+    saveSketchPrecisionCross(false);
     // Normal Dashes in every window's hidden-edge styles (mitcad#3313).
     saveHiddenEdgeStyle(HiddenEdgeStyle::NormalDashes);
     // The Edge role's colour and Thin for every window's bodies' edges
@@ -351,6 +366,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveShowSketchPoints(false);     // mitcad#3625
     sketch::saveShowAutoselectAfterSketching(true); // mitcad#3797
     sketch::saveLinkProjectionsByDefault(true);     // mitcad#3836
+    sketch::resetAddConstraintsWhileDrawing();      // mitcad#4341
   }
 
   if (resets("suppliers")) {

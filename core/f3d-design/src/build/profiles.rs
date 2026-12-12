@@ -530,12 +530,35 @@ impl Builder<'_> {
     /// of loops), each loop `outer` and its `curves`, each curve its ids
     /// and, where the sketch has it, its sketch-local `id` (`c5`; with
     /// `by_ends` where the loop's geometry gives it, [`ids_by_ends`]).
+    ///
+    /// The profiles of every source of the first source's sketch, in their
+    /// order (mitcad#4267: base flanges whose profiles each come in a
+    /// source of their own, a plate and the bars across its cutouts; only
+    /// the first source's plate was read).
     pub(super) fn profile_loops(&self, fid: u64) -> Option<Value> {
         let seg = self.seg;
-        let (src, list) = inputs_of(seg, fid, PROFILE_SOURCE)
+        let sources: Vec<(u64, u64)> = inputs_of(seg, fid, PROFILE_SOURCE)
             .into_iter()
-            .find_map(|s| Some((s, *inputs_of(seg, s, PROFILE_LOOPS).first()?)))?;
-        self.source_loops(src, list)
+            .filter_map(|s| Some((s, *inputs_of(seg, s, PROFILE_LOOPS).first()?)))
+            .collect();
+        let (&(src, list), rest) = sources.split_first()?;
+        let mut loops = self.source_loops(src, list)?;
+        let sketch = source_sketch(seg, src);
+        if sketch.is_some() {
+            let mut seen = vec![src];
+            for &(s, l) in rest {
+                if seen.contains(&s) || source_sketch(seg, s) != sketch {
+                    continue;
+                }
+                seen.push(s);
+                if let (Some(Value::Array(more)), Value::Array(all)) =
+                    (self.source_loops(s, l), &mut loops)
+                {
+                    all.extend(more);
+                }
+            }
+        }
+        Some(loops)
     }
 
     /// The loops of each profile source of an item whose profiles come

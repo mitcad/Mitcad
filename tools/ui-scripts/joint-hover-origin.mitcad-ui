@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# Where a click would put a joint's origin, shown under the pointer before
+# the click (mitcad#4350, GitHub mitcad/Mitcad#1496), on
+# joint-hover-origin.json (Plate:1 grounded, its top face's middle at (20,
+# 20, 10); Pin:1's cylinder, its top circular edge centered at (100, 0, 20),
+# its axis along Z; the root's own box, its top face's middle at (10, -55,
+# 10)):
+#   1. Joint, Origin A: the pointer over the pin's top circular edge, a
+#      provisional marker captioned Circle center at the circle's center
+#      with its arrow along the axis; over the pin's round side, Axis point
+#      on the axis; off the bodies, none; back on the edge, Circle center.
+#   2. The edge clicked: the marker gone, the Offset handle on the same
+#      origin, along the same axis.
+#   3. Origin B: over the plate's top face, Face center at the face's
+#      middle along its normal; clicked, the preview, the Offset handle
+#      there. Cancel.
+#   4. As-Built Joint: the pin as component A, the plate as component B;
+#      Motion Origin over the pin's top circular edge, Circle center at its
+#      center. Cancel.
+#   5. Joint Origin: Geometry over the root's box's top face, Face center
+#      at its middle. Cancel.
+# Run by tools/ui-joint-hover-origin-test.sh in the Floating and the Docked
+# layout.
+wait-idle
+
+# 1. Joint's Origin A. The fit with the panel open, so that the bodies are
+# in the view's free part.
+mark
+command assemble.joint
+wait-log '^Command Joint started'
+expect-no-log '^Joint pick markers: '
+key F6
+wait-idle
+mark
+move-view-point 100,-5,20
+wait-log '^Joint pick markers: Circle center provisional [(]a[)]$'
+wait-log '^Pick marker Joint Circle center provisional world 100[.]000000,-?0[.]000000,20[.]000000 at '
+wait-log '^Pick marker direction Joint Circle center: 0[.]000,0[.]000,1[.]000$'
+wait-log '^Pick marker caption Joint Circle center: Circle center$'
+mark
+move-view-point 100,-5,10
+wait-log '^Joint pick markers: Axis point provisional [(]a[)]$'
+wait-log '^Pick marker Joint Axis point provisional world 100[.]000000,-?0[.]000000,(9[.]99|10[.]00)[0-9]* at '
+wait-log '^Pick marker direction Joint Axis point: 0[.]000,0[.]000,1[.]000$'
+mark
+move-view-point 60,80,30
+wait-log '^Joint pick markers: none$'
+mark
+move-view-point 100,-5,20
+wait-log '^Pick marker Joint Circle center provisional world 100[.]000000,-?0[.]000000,20[.]000000 at '
+
+# 2. Clicked: the marker gone, the handles on the frame it showed.
+mark
+click-view-point 100,-5,20
+wait-log '^Joint Origin A: 1 edge '
+wait-log '^Joint pick markers: none$'
+wait-log '^Handle world Joint offset: origin 100[.]000000,-?0[.]000000,20[.]000000, '
+wait-log '^Arrow direction Joint offset: 0[.]000,0[.]000,1[.]000$'
+wait-idle
+
+# 3. Origin B on the plate's top face.
+mark
+move-view-point 10,10,10
+wait-log '^Joint pick markers: Face center provisional [(]b[)]$'
+wait-log '^Pick marker Joint Face center provisional world 20[.]000000,20[.]000000,10[.]000000 at '
+wait-log '^Pick marker direction Joint Face center: 0[.]000,0[.]000,1[.]000$'
+wait-log '^Pick marker caption Joint Face center: Face center$'
+mark
+click-view-point 10,10,10
+wait-log '^Joint Origin B: 1 face '
+wait-log '^Preview Joint: ok' 60
+wait-log '^Handle world Joint offset: origin 20[.]000000,20[.]000000,10[.]000000, '
+key Escape
+wait-log '^Command Joint cancelled'
+wait-idle
+
+# 4. As-Built Joint's Motion Origin.
+mark
+command assemble.as_built_joint
+wait-log '^Command As-Built Joint started'
+key F6
+wait-idle
+mark
+click-view-point 100,-5,10
+wait-log '^As-Built Joint Component A: '
+wait-idle
+mark
+click-view-point 10,10,10
+wait-log '^As-Built Joint Component B: '
+wait-idle
+mark
+click-logged '^Panel As-Built Joint input origin at '
+wait-idle
+mark
+move-view-point 100,-5,20
+wait-log '^As-Built Joint pick markers: Circle center provisional [(]origin[)]$'
+wait-log '^Pick marker As-Built Joint Circle center provisional world 100[.]000000,-?0[.]000000,20[.]000000 at '
+wait-log '^Pick marker direction As-Built Joint Circle center: 0[.]000,0[.]000,1[.]000$'
+key Escape
+wait-log '^Command As-Built Joint cancelled'
+wait-idle
+
+# 5. Joint Origin's Geometry. The pointer at the face's middle: the box is
+# small on the screen after the fit, and a point 3 mm from its front edge
+# is within the edge's pick reach (the edge's Edge midpoint then, rightly).
+mark
+command assemble.joint_origin
+wait-log '^Command Joint Origin started'
+key F6
+wait-idle
+mark
+move-view-point 10,-55,10
+wait-log '^Command hover: face F3:top of F3[.]b0'
+wait-log '^Joint Origin pick markers: Face center provisional [(]geometry[)]$'
+wait-log '^Pick marker Joint Origin Face center provisional world 10[.]000000,-55[.]000000,10[.]000000 at '
+wait-log '^Pick marker caption Joint Origin Face center: Face center$'
+key Escape
+wait-log '^Command Joint Origin cancelled'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

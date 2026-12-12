@@ -162,6 +162,11 @@ pub(super) struct TestKernel {
     /// How many times points were classified (probing regions against the
     /// history, mitcad#181); the kernel does not classify them.
     pub(super) probes: Arc<std::sync::atomic::AtomicUsize>,
+    /// Faces (by the start of their names) whose normal (with
+    /// `face_listing`) points along -x instead of +x: a face lying on
+    /// another one and facing the other way, as the split faces of a
+    /// split's two pieces (mitcad#4383).
+    pub(super) facing_back: Vec<String>,
 }
 
 /// Extrusions of `regions` (along the sketch's normal only, with `along`)
@@ -573,6 +578,20 @@ impl Kernel for TestKernel {
         Ok(shape)
     }
 
+    // Replace face carrying its tangent chain (mitcad#4429): as above, a
+    // history of its own.
+    fn replace_faces_carrying_tangent(
+        &self,
+        feature: FeatureUid,
+        body: &MockShape,
+        faces: &[mitcad_model::FaceName],
+        target: &mitcad_model::ToolInput<'_, MockShape>,
+    ) -> Result<MockShape, KernelError> {
+        let mut shape = self.replace_faces(feature, body, faces, target, false)?;
+        shape.history = shape.history.replacen("replace(", "replace_carried(", 1);
+        Ok(shape)
+    }
+
     fn shell(
         &self,
         feature: FeatureUid,
@@ -606,6 +625,15 @@ impl Kernel for TestKernel {
         surfaces: &[mitcad_model::GuideSurface<'_, MockShape>],
     ) -> Result<MockShape, KernelError> {
         self.mock.surface_sweep(spec, surfaces)
+    }
+
+    // Surface extrusions along sketch curves (mitcad#4429).
+    fn extrude_sheet(
+        &self,
+        spec: &ExtrudeFeatureSpec<'_, MockShape>,
+        chains: &[Vec<mitcad_model::PathCurve>],
+    ) -> Result<MockShape, KernelError> {
+        self.mock.extrude_sheet(spec, chains)
     }
 
     // With edge_points, a point per edge between its faces' points (see
@@ -747,9 +775,14 @@ impl Kernel for TestKernel {
         if !self.face_listing || !shape.faces.contains(face) {
             return Err(KernelError::Unsupported("face normals"));
         }
+        let name = face.to_string();
+        let back = self
+            .facing_back
+            .iter()
+            .any(|p| name.starts_with(p.as_str()));
         Ok(mitcad_model::datum::SurfacePoint {
             point: face_point(face),
-            normal: [1.0, 0.0, 0.0],
+            normal: [if back { -1.0 } else { 1.0 }, 0.0, 0.0],
         })
     }
 
@@ -836,6 +869,7 @@ impl Kernel for TestKernel {
             began: Arc::clone(&self.began),
             stopped: Arc::clone(&self.stopped),
             probes: Arc::clone(&self.probes),
+            facing_back: self.facing_back.clone(),
         })
     }
 

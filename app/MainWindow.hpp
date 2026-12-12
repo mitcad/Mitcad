@@ -54,6 +54,7 @@
 #include "framework/DocumentSession.hpp"
 #include "framework/GroupSeeThrough.hpp"
 #include "framework/MessageButton.hpp"
+#include "framework/MessageLog.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/NoticePlaces.hpp"
 #include "framework/SurroundingReveals.hpp"
@@ -610,6 +611,10 @@ public:
   // into the part): the status line and the message band paint them while
   // the pointer is over it, as a feature's message paints its notices'.
   void showPlacedStatus(const QString& message, NoticeLevel level, const QJsonArray& places);
+  // A message with details behind it (mitcad#4397: a send's line with the
+  // count of its warnings): the message band and the status line show the
+  // message, its row in the message history opens the details.
+  void showDetailedStatus(const QString& message, NoticeLevel level, const MessageDetails& details);
   TopoDS_Shape itemShape(const SelectionItem& item) const override;
   std::shared_ptr<void> itemShapeBatch() const override; // mitcad#679
   TopoDS_Shape analysisShape(const QJsonObject& request) const override;
@@ -716,6 +721,10 @@ public:
   bool offersCommand(const QString& id, const Selection& items) const override;
   void createSketchOn(const SelectionItem& plane) override;
   void pickItems(const Selection& items) override;
+  // Mount Component's library and web sources (mitcad#4374,
+  // webbrowser/MainWindowComponentWeb.cpp).
+  QString insertLibraryCopyForMount() override;
+  void openComponentWebForMount() override;
   bool takesFeatures() const override;
   bool takesFeature(const SelectionItem& item) const override;
   void lookAt(const SelectionItem& item) override;
@@ -946,6 +955,9 @@ private:
   // model_insert_board: a circuit board linked from its file in a folder
   // for designs, its 3D models read only there (mitcad#2648).
   QJsonObject mcpInsertBoard(const QJsonObject& arguments);
+  // model_import: a mesh or CAD file from a folder for designs, or its
+  // bytes sent inline, read in with import_file (mitcad#4405).
+  QJsonObject mcpImport(const QJsonObject& arguments);
   // model_render: the headless server's picture of the design (mitcad#1487).
   QJsonObject mcpRender(const QJsonObject& arguments) const;
   void mcpLabelAgentChange(int depthBefore);
@@ -1288,14 +1300,25 @@ private:
   // Where an occurrence path places what is in it; null for the root.
   TopLoc_Location placementOf(const QString& occurrence) const;
   // The occurrence that places a sketch or datum of a component (its
-  // component's first; the sketch being edited, sketch mode's), or empty:
-  // the root's.
+  // component's first; the sketch being edited, sketch mode's; a finished
+  // sketch where it was made, inside the isolation, mitcad#4455:
+  // sketch_place::drawnAt), or empty: the root's.
   QString placingOccurrence(const QString& feature) const;
+  // Where a sketch was made, best first (mitcad#4455): its links' target
+  // (the occurrence its component is seen at), then the occurrence sketch
+  // mode last showed it at in this session.
+  QStringList sketchMadeAt(const QString& uid) const;
+  // Whether the view draws a component's sketch at its placing occurrence
+  // (mitcad#4455, sketch_place::drawnHere): shown by the eyes and kept by
+  // the isolation; always the root's.
+  bool sketchDrawnAt(const QString& occurrence) const;
   // The occurrence sketch mode shows a sketch at (mitcad#505): its plane
   // link's target (the frame of another component's plane is found in the
   // coordinates seen there), else `picked` when that is an occurrence of
-  // the sketch's component (where its face was picked), else the
-  // component's first occurrence; empty for the root.
+  // the sketch's component (where its face was picked), else where it is
+  // drawn when finished (mitcad#4455: where it was made, inside the
+  // isolation, else the component's first shown occurrence); empty for the
+  // root.
   QString sketchEditOccurrence(const QString& uid, const QString& picked) const;
   // The face a sketch lies on, placed where its link's source (another
   // component's face) or the sketch's own occurrence shows it, for the turn
@@ -1386,6 +1409,14 @@ private:
   // the CREATE commands that fit the selection, Extrude first; none on the
   // Make tab, where the Make section takes its place (mitcad#1178).
   void updateSelectionCreate();
+  // The card's Component row under it (mitcad#4355): Copy, Move/Copy,
+  // Material, Ground or Unground and Selectable for the selected placed
+  // components, each for the whole selection as the components' context
+  // menus do; updateSelectionComponent shows it (from
+  // updateSelectionCreate; true when it changed), selectionComponentChosen
+  // runs a button's.
+  bool updateSelectionComponent(bool shown);
+  void selectionComponentChosen(const QString& id);
   // The selection card's sections against the card, for the UI tests
   // (mitcad#1178): "Selection card section Make: <left>..<right> of card
   // <left>..<right>, visible to <right>" (", scrolled" with the page's
@@ -2491,6 +2522,13 @@ private:
   // (recent files, drops).
   void openPath(const QString& path);
   bool loadDesign(const QString& path, QString& error);
+  // loadDesign's steps once the design is installed: its autosave and
+  // version base, the linked files' messages, the recent designs, its
+  // project and remote, unknown fields. A model error out of them is
+  // loadDesign's to say (mitcad#4335).
+  void finishLoadDesign(const std::optional<rust::Box<Project>>& project, const QString& renamedFrom,
+                        const QString& digest, const QJsonArray& messages, const QStringList& layersLeftOut,
+                        int upgraded, bool mcpOpen);
   // Imports an exchange file into a temporary document, then installs it.
   bool startImportedDocument(const QString& path, QString& error);
   // Import: into the open document (an .f3d design: a new document).
@@ -2588,6 +2626,9 @@ private:
   void startWebDownloadMove();
   bool m_webImporting = false;
   bool m_webMovePending = false;
+  // The next download opens Mount Component on it instead of Move
+  // (mitcad#4374, openComponentWebForMount).
+  bool m_webMountNext = false;
   bool m_webMoveWaits = false;
   QString m_webMoveComponent;
   QString m_webMoveOccurrence;
@@ -3182,6 +3223,9 @@ private:
   void updateRecentMenu();
   // Offers to save unsaved changes; false when the user cancels.
   bool maybeSave();
+  // maybeSave before an open replaces the design: a model error out of its
+  // Save is said in the message band and stops the open (mitcad#4335).
+  bool maybeSaveBeforeOpen();
   bool isModified() const;
   QString documentName() const;
   // Where a file dialog starts: the design's folder, else the project,
@@ -3495,6 +3539,9 @@ private:
   Selection m_autoselectPreview; // hover only; never part of the actual selection
   SelectionCreatePanel* m_selectionCreate = nullptr; // the card's Create row (mitcad#619)
   QString m_loggedSelectionCreate = QStringLiteral("none"); // its log line last logged (UI tests)
+  SelectionCreatePanel* m_selectionComponent = nullptr; // the card's Component row (mitcad#4355)
+  QString m_loggedSelectionComponent = QStringLiteral("none"); // its log line last logged (UI tests)
+  Selection m_selectionCardPlacesOf; // the selection the rows' button places were last logged for (UI tests)
   QString m_loggedCardLevel; // the selection card's level last logged (mitcad#1040, UI tests)
   MakeBodyCard* m_makeCard = nullptr; // the selected body on the Make tab (mitcad#1049)
   QString m_loggedMakeCard = QStringLiteral("none"); // its log line last logged (UI tests)
@@ -3518,6 +3565,9 @@ private:
   // message takes.
   QJsonArray m_statusPlaces;
   QJsonArray m_nextStatusPlaces;
+  // The details the next status message takes (mitcad#4397,
+  // showDetailedStatus; MessageEntry::details).
+  MessageDetails m_nextStatusDetails;
   QLabel* m_statusIcon = nullptr;
   // What the status shows is a hint (showHint), not a warning or an error:
   // an open drawing clears it (mitcad#1008, updateDrawingChrome).
@@ -3764,6 +3814,7 @@ private:
   bool m_constructionHidden = false; // an input hides it (mitcad#394)
   std::vector<SketchEntityDisplay> m_sketchDisplay;
   QString m_loggedSketches; // the sketches whose curves are shown (UI tests)
+  QString m_loggedSketchPlaces; // and the occurrences of components' finished ones (mitcad#4455)
   // A sketch on a curved face's curves and their lengths on the face, as
   // last logged, by sketch (mitcad#1768, UI tests).
   mutable QHash<QString, QString> m_loggedFaceCurves;
@@ -3996,6 +4047,9 @@ private:
   // The occurrence path sketch mode shows the sketch at (mitcad#505;
   // empty: the root): its frame and curves are placed by it once.
   QString& m_sketchOccurrence = m_documentSession->state().sketchOccurrence;
+  // Where each sketch was last edited (mitcad#4455): a finished sketch of a
+  // component placed several times stays drawn there.
+  QHash<QString, QString>& m_sketchMadeAt = m_documentSession->state().sketchMadeAt;
   // The revision as the sketch was entered, and Esc's hint given
   // (mitcad#1623, escapeSketch).
   qint64& m_sketchEnterRevision = m_documentSession->state().sketchEnterRevision;
@@ -4554,6 +4608,15 @@ private:
   // Edges (uid, name) its panel offers.
   CommandDef camRouterEdgeCommand();
   bool acceptCamRouterEdge(const CommandState& state);
+  // Toolpath patterns (PT2, cam/MainWindowCamPattern.cpp).
+  CommandDef camPatternCommand();
+  bool acceptCamPattern(const CommandState& state);
+  // A new pattern's setup and operations for the Pattern panel's init
+  // (patternCamOperations), taken and cleared there.
+  QJsonObject m_camPatternStart;
+  // The same from the CAM operations selected in the Browser (New Pattern
+  // on the toolbar); empty when none can go in a new pattern.
+  QJsonObject camPatternSelection() const;
   QVector<QPair<QString, QString>> camRouterEdges() const;
   // Nest Parts… and Export Nest PDF… (mitcad#3362, cam/MainWindowCamNest.cpp,
   // app/COMMANDS.md "Nest Parts"): the parts laid out on stock sheets with
@@ -4634,6 +4697,8 @@ private:
   void postCamOperations(int setup, const QList<int>& operations) override;
   void simulateCamOperations(int setup, const QList<int>& operations, bool raw) override;
   void setCurrentCamOperation(int operation) override;
+  void patternCamOperations(int setup, const QList<int>& operations) override;
+  void editCamPattern(int setup, int pattern) override;
   // Generate: cam_generate of a setup (0: every one), its result per
   // operation logged ("CAM generate Setup 1: Contour 1 up_to_date, 40
   // moves, …"), failures and the machine check's findings in words.
@@ -4681,7 +4746,21 @@ private:
   void playCam(int setup, const QJsonObject& setupJson, const QJsonObject& toolpaths, const cam::WorkFrame& frame,
                const QList<int>& operations = {}, bool raw = false);
   void camPlayerAt(double seconds);
+  // Stock to Model (S6-3): the comparison's reading where the mouse is on
+  // the stock, asked of the model at most every 30 ms (the pointer kept in
+  // m_camStockToModelAt meanwhile).
+  void camStockToModel();
+  QPointF m_camStockToModelAt;
+  QTimer* m_camStockToModelTimer = nullptr;
+  // Frames the worst leftover (`gouge` false) or gouge and marks it.
+  void camFrameWorst(bool gouge);
   void clearCamPlayer();
+  // The window's design replaced (resetCommandState, mitcad#4343): the
+  // player and a mill-turn setup's Simulate window closed and their run,
+  // stock, tool, machine lines and zones dropped, the uncut stock back;
+  // the player is not shown again by a page that hid it. Logged "CAM
+  // simulate dropped with its design: player" when there was one.
+  void dropCamSimulation();
   struct CamPlayerStock {
     int setup = 0;
     QString name;
@@ -4711,6 +4790,19 @@ private:
     bool solid = false;
     bool shaded = false;
     bool remainingLogged = false;
+    // The stock compared with the part (S6): the classes shown (empty: none
+    // yet), how the stock is coloured now (0 plain, 1 the material left at
+    // the end, 2 compared) and the last report logged.
+    std::vector<unsigned char> classes;
+    int colouring = 0;
+    QString compareLogged;
+    // The worst leftover and gouge of the comparison last given (S6-3):
+    // design coordinates and value (mm).
+    std::optional<std::pair<cam::Point3, double>> worstLeft;
+    std::optional<std::pair<cam::Point3, double>> worstGouge;
+    // The place last asked of the model (Stock to Model's queries).
+    int done = 0;
+    double fraction = 0.0;
     // A lathe setup's turned section (two axes for now): the nodes along
     // the work Z and the radii shown; what is left at the end in words.
     bool turning = false;
@@ -4731,6 +4823,12 @@ private:
   void showCamStock(int index);
   void clearCamStock();
   QString camRemainingText(const QJsonObject& remaining) const;
+  // The stock compared with the part (S6) in words, from the `compare` of
+  // a `cam_playback` answer: the leftover and tolerance, the most left,
+  // the deepest cut into the part, the least left where more was removed
+  // than the leftover, the area not judged, the accuracy, and a note when
+  // the tolerance is finer than the stock's detail can show.
+  QString camCompareText(const QJsonObject& compare) const;
   struct CamStockPlayback {
     QString setup;
     cam::StockGrid grid;
@@ -4777,6 +4875,8 @@ private:
   // box (mitcad#3629).
   std::vector<float> m_camMachineLines;
   std::vector<float> m_camZoneLines;
+  // A place Simulate points at (S6-3: the worst leftover or gouge framed).
+  std::vector<float> m_camMarkLines;
   QString m_loggedCamSubSpindle;
   void showCamSubSpindle(int operation, const QString& name);
   // A lathe setup's fixed and moving zones and its turret's body as
@@ -4871,6 +4971,9 @@ private:
   // The shown lathe setups' shown points profiles, drawn faint
   // (Look::Profile, mitcad#2767; updateCamToolpaths).
   std::vector<float> m_camProfileLines;
+  // The toolpath patterns' copies (PT2): their operations' cuts again at
+  // each copy but the first, drawn faint as the points profiles.
+  std::vector<float> m_camCopyLines;
   std::vector<cam::PlaybackPoint> m_camPlayback;
   std::vector<CamPlaybackOperation> m_camPlaybackOperations;
   cam::Point3 m_camPlaybackAxis{0.0, 0.0, 1.0};
@@ -5082,6 +5185,9 @@ private:
   int m_designTag = -1;
   QColor m_designTagOverride;
   QString m_loggedDesignCue;
+  // The design's name the cue last showed: updateWindowTitle refreshes the
+  // cue when the name changes (Save As, mitcad#4330).
+  QString m_designCueShownName;
   bool m_pagePanelsShown = true;
   QStringList m_pageHiddenDocks;          // floating docks hidden with the page
   QHash<QString, QRect> m_pageHiddenFrames; // and where they were
@@ -5403,6 +5509,10 @@ private:
   void noteLibraryLooks(const QJsonArray& appearances, const QSet<QString>& used) const;
   QString embedLibraryTexture(const QString& look, const QJsonObject& texture);
   LibraryTextures* m_libraryTextures = nullptr;
+
+  // How many appearances displayBodies read last (mitcad#4367): only those
+  // the bodies and faces use, logged with "Timing bodies instances".
+  mutable int m_appearancesRead = 0;
 
 public:
   LibraryTextures* libraryTextures() override { return m_libraryTextures; }

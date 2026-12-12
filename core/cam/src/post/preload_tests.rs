@@ -17,6 +17,7 @@ fn program(tools: &[u32]) -> Program {
     let mut p = Program::new("Bracket", 15.0);
     for (i, &number) in tools.iter().enumerate() {
         p.operations.push(ProgramOp {
+            copy: None,
             name: format!("Cut {}", i + 1),
             tool: Tool::flat_end_mill(number, f64::from(number) * 2.0),
             spindle_rpm: 18000.0,

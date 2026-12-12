@@ -3,7 +3,8 @@
 
 // A floating panel of the Docked layout as a window the system can tile
 // (mitcad#3259, GitHub mitcad/Mitcad#999; app/COMMANDS.md "Floating panels
-// the system tiles"): the Browser and the Command panel.
+// the system tiles"): the Browser, the Command panel and the Timeline
+// (mitcad#3663).
 //
 // Qt makes a floating QDockWidget with a title bar widget of its own (the
 // panels' PanelTitleBar, WindowStyle) a frameless tool window: the
@@ -16,12 +17,29 @@
 // as before. The panel's own title row stays inside it, with its Float
 // button (back into the dock) and its Close button.
 //
+// A restored arrangement (DockState.hpp restoreDockState) makes a floating
+// panel the system's window while it is hidden (prepare) and shows it
+// once: the window manager is never handed the same window as a tool
+// window and then as a normal one within a few milliseconds (mitcad#4334,
+// GNOME on XWayland hid and placed such a panel again and again). Where the
+// system moves a shown panel (below a top bar), the panel stays there: a
+// Show of a panel that is the system's window already changes nothing.
+//
 // Qt keeps the main window's shortcuts working while a floating tool
 // window has the keys, not while a normal one has them: each time the
 // panel's window is activated, the main window's actions whose window
 // shortcuts work in the main window (the rule Qt applies for a tool window)
 // are lent to the panel's window, the same actions; they are given back
 // when the panel docks.
+//
+// One task bar entry (mitcad#4326, GitHub mitcad/Mitcad#1488): the panel's
+// window is owned by the main window's top-level window (its transient
+// parent), set before each show of it, so that it has no task bar entry of
+// its own and comes to the front with the main window. While the main
+// window has no native window yet (a floating panel restored before the
+// window shows), the panel stays Qt's tool window until it has one. On X11,
+// where Qt marks only dialogs and tool windows as transient, the panel's
+// window also gets WM_TRANSIENT_FOR and _NET_WM_STATE_SKIP_TASKBAR.
 
 #include <QList>
 #include <QObject>
@@ -48,12 +66,25 @@ public:
   // Whether `dock` floats as a system window (windowFlags' kind).
   static bool isSystemWindow(const QDockWidget* dock);
 
+  // Whether install() gave `dock` this behaviour.
+  static bool installedOn(const QDockWidget* dock);
+
+  // A floating `dock` of install()'s, hidden, made the system's window now,
+  // at the place it has, so that its next show maps it once and as it
+  // stays (mitcad#4334: a restored arrangement). Nothing for one that is
+  // docked or shown (Show makes that one the system's window as before).
+  static void prepare(QDockWidget* dock);
+
   // The actions whose window shortcuts work while `root` (a top-level
   // window) is active: those of its shown, enabled widgets, and those of
   // the menus whose own action is among them (a menu bar's menus and their
   // submenus). Not those of the windows of their own inside it (a floating
   // dock, a context menu).
   static QList<QAction*> windowShortcuts(const QWidget* root);
+
+  // Whether `dock`'s window is owned by its main window's top-level window
+  // (that window's native window is its transient parent).
+  static bool isOwnedByMainWindow(const QDockWidget* dock);
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -62,12 +93,17 @@ private:
   explicit FloatingPanelWindow(QDockWidget* dock);
   void schedule();
   void apply();
+  void own(bool beforeShow);
+  void waitForOwner(QWidget* owner);
   void lendShortcuts();
   void returnShortcuts();
 
   QDockWidget* m_dock;
   bool m_pending = false;
   QList<QPointer<QAction>> m_lent;
+  // The main window's top-level window, watched until it has a native
+  // window of its own.
+  QPointer<QWidget> m_waitedOwner;
 };
 
 } // namespace mitcad

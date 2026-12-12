@@ -504,6 +504,20 @@ vcpkg_from_github(
         4257-brepoffset-thick-solid-of-a-notched-surface-of-extrusion.patch
         4292-chfi3d-chamfer-join-guide-forty-sizes-along-the-far-piece.patch
         3038b-chfi3d-tangent-edge-chamfer-start-into-each-face.patch
+        4259-brepoffset-thick-solid-of-a-side-split-at-its-closure.patch
+        4314-chfi3d-rounding-rolled-past-convex-edges-cut-by-the-faces-beyond.patch
+        4364-brepfill-offset-wire-lone-circle-of-any-radius-needs-no-bisectors.patch
+        3996-chfi3d-kpart-cut-across-a-seam-to-the-end-on-the-other-contact.patch
+        4307-brepoffset-thick-solid-dome-through-a-slanted-side.patch
+        4166-brepoffset-thick-solid-tangent-cap-crossed-past-its-edges.patch
+        4353-chfi3d-rounding-end-faces-along-the-cut-from-edges-away-from-the-vertex.patch
+        4424-brepoffset-closed-offset-of-a-notched-surface-of-extrusion.patch
+        4423-brepoffset-variable-rounding-loop-inward-offset.patch
+        4173-chfi3d-contact-circle-touching-its-faces-outer-edges-within-their-tolerance.patch
+        4372-brepoffset-thick-solid-tangent-cap-crossed-inside-the-sides-offsets.patch
+        4439-chfi3d-rounding-end-at-a-vertex-where-two-cut-outs-touch.patch
+        4448-brepoffset-arc-join-pair-met-along-edges-apart-gets-each-piece.patch
+        4457-draft-bspline-side-linear-along-a-direction.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

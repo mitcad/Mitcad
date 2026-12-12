@@ -6,8 +6,9 @@
 # check-all sources: app/sketch/Sketch3dPalette.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/construction-cursor.mitcad-ui tools/ui-scripts/construction-cursor.json
 # Construction (X) at the sketch cursor (mitcad#3652, GitHub
-# mitcad/Mitcad#1252): the precision cursor's construction badge while the
-# running tool's next pick makes construction geometry, at tool entry and
+# mitcad/Mitcad#1252): the construction badge while the running tool's
+# next pick makes construction geometry (beside the arrow with Sketch
+# precision cross off, its default since mitcad#4442), at tool entry and
 # toggled mid-tool by X, the Construction (X) command and the Sketch
 # Palette's box, none for a tool that ignores Construction or after the
 # tool; the 3D sketch's Line, arc and spline through the 3D Sketch
@@ -54,12 +55,12 @@ run_layout() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "construction cursor driver timed out ($layout)"; exit 1; }
   wait "$UI_RUNNER" || { grep -n "TestDriver" "$UI_LOG" | tail -30 >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log "Sketch cursor: bitmap 46x46, hot spot 10,10, ratio $UI_SCALE, icon line, construction" \
-    "$layout: Line's cursor with the construction badge, the same hot spot"
-  ui_expect_log "Sketch cursor: bitmap 32x32, hot spot 10,10, ratio $UI_SCALE, icon point" \
-    "$layout: Point's cursor without the badge"
-  ui_expect_log "Sketch cursor: bitmap 46x46, hot spot 10,10, ratio $UI_SCALE, icon arc-3pt, construction" \
-    "$layout: the 3D sketch's arc with the badge"
+  # Sketch precision cross off by default (mitcad#4442): the arrow, the
+  # badges beside it.
+  ui_expect_log "Sketch cursor: arrow, icon line, construction" \
+    "$layout: Line's arrow with the construction badge"
+  ui_expect_log "Sketch cursor: arrow, icon point" "$layout: Point's arrow without the badge"
+  ui_expect_log "Sketch cursor: arrow, icon arc-3pt, construction" "$layout: the 3D sketch's arc with the badge"
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 

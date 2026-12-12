@@ -86,12 +86,22 @@ struct LoftSection {
 //   takeoff's direction, as long as it, less the velocity), the rail
 //   exactly after that; so the loft leaves the section tangent at the
 //   rails too (loft_skin.cpp, commands.md).
+// - Tangent at a chain of curves (mitcad#4438, Surface Loft's Tangent to
+//   Face at a chain of a body's edges): `face` of `body`, along whose
+//   boundary edges the chain runs (within 0.01 mm), continued across them:
+//   at every point of the section the takeoff runs in the face's tangent
+//   plane at right angles to the edge, out of the face; the mean distance
+//   between the sections' corresponding vertices, as a face section's.
+//   Without a face a chain's Tangent end is refused as a region's is (it
+//   needs a face of a body as the section).
 struct LoftEnd {
   enum class Kind { Free, Direction, Tangent, Smooth, PointSharp, PointTangent, Perpendicular };
   Kind kind = Kind::Free;
   double angle = 0.0;
   double weight = 1.0;
-  ShapePtr body; // Perpendicular: the body of `face`; none: the section's own face or plane
+  // Perpendicular: the body of `face`; none: the section's own face or
+  // plane. Tangent at a chain (mitcad#4438): the face to continue.
+  ShapePtr body;
   std::string face;
   // (mitcad#2794) Direction at a section that is one whole circle: the
   // takeoff, and with two sections whose far one is a whole circle too and
@@ -144,6 +154,16 @@ struct LoftSpec {
   // smooth one after its edge whose name sorts first). Edges
   // that meet at a corner stay as they are. False: every edge its own face.
   bool merge_tangent = false;
+  // Reverse Edge Pairing (mitcad#4438): open chains of curves without rails
+  // are matched as OCCT matches open wires (each started at the end its
+  // rule pairs with the previous section's start: for straight sections the
+  // pairing whose ends are nearer in all, else the one whose chords point
+  // the same way), then every chain after the first is turned round, so
+  // that the first two sections meet at their other ends; such a loft is
+  // skinned (loft_skin.hpp, free ends the Hermite surfaces, ruled between
+  // two sections). Rails keep their own matching; closed sections and a
+  // ruled loft through more than two sections are refused with it.
+  bool reverse_pairing = false;
 };
 
 ShapePtr loft(const LoftSpec& spec);

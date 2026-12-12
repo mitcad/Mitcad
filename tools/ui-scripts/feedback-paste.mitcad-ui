@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback: a picture pasted from the clipboard as the screenshot
+# (mitcad#4354), the shared input script of tools/ui-feedback-paste-test.sh
+# (Linux) and tools/ui-windows-feedback-paste-test.ps1 (Windows), on
+# tools/ui-scripts/feedback-region.json (Body1); the wrapper writes the text
+# 'Pasted words' to ${MITCAD_TEST_WORK}/clip.txt:
+#   1. Text on the clipboard: the form's Paste Image is disabled, and the
+#      Paste key in the summary pastes the text there, no picture.
+#   2. A 320x200 picture on the clipboard (as the system's screenshot tool
+#      puts one): Paste Image enabled; the Paste key outside the text fields
+#      takes it as the screenshot, Screenshot on at its size.
+#   3. A 400x250 picture: Paste Image takes it; a drag on it crops it, and
+#      Preview gives the report with the cropped picture.
+#   4. Whole Picture undoes the crop: Preview gives the whole picture, and
+#      with the issue's limit lowered (MITCAD_TEST_ATTACHMENT_LIMIT) the
+#      preview says the screenshot is larger than an issue takes.
+expect-ever 'View area'
+wait-idle
+focus-main
+
+# 1. Text on the clipboard.
+set-clipboard-file text/plain '${MITCAD_TEST_WORK}/clip.txt'
+mark
+command help.send_feedback
+wait-log '^Send Feedback: the form shows$'
+wait-log '^Feedback: Paste Image disabled: no picture on the clipboard$'
+focus-dialog '^Send Feedback$'
+expect-widget-property feedbackPasteImage enabled false
+key Ctrl+v
+expect-widget-property feedbackSummary text 'Pasted words'
+expect-no-log '^Feedback: (picture pasted|no picture on the clipboard to paste)'
+
+# 2. A picture on the clipboard, pasted with the key outside the text fields.
+mark
+set-clipboard-image 320 200
+wait-log '^Feedback: Paste Image enabled$'
+expect-widget-property feedbackPasteImage enabled true
+focus-widget feedbackDiagnostics
+key Ctrl+v
+wait-log '^Feedback: picture pasted from the clipboard [(]320x200, the key[)]$'
+wait-log '^Feedback screenshot 320x200$'
+expect-widget-property feedbackScreenshot checked true
+expect-widget-property feedbackSummary text 'Pasted words'
+wait-log '^Feedback screenshot image at '
+
+# 3. Another picture with the button; cropped.
+mark
+set-clipboard-image 400 250
+wait-log '^Feedback: Paste Image enabled$'
+button '^Paste Image$' feedbackPasteImage
+wait-log '^Feedback: picture pasted from the clipboard [(]400x250, the button[)]$'
+wait-log '^Feedback screenshot 400x250$'
+# The crop view scrolled into sight in a form that scrolls (Windows' 1024x768
+# session 0) and its place logged after this paste.
+wait-log '^Feedback screenshot image at '
+expect-widget-property feedbackWholeWindow text 'Whol&e Picture'
+dialog-drag-logged '^Feedback screenshot image at ' -60 -40 60 40
+wait-log '^Report screenshot cropped to [0-9]+x[0-9]+$'
+capture cw '^Report screenshot cropped to ([0-9]+)x[0-9]+$'
+capture ch '^Report screenshot cropped to [0-9]+x([0-9]+)$'
+mark
+button '^Preview'
+wait-log "^Feedback form: kind bug, summary 'Pasted words', description 0 characters, contact none, diagnostics on, screenshot ${cw}x${ch}, design off, logs off$"
+focus-dialog '^Review Report$'
+wait-log "^Report section screenshot: ${cw}x${ch}$"
+expect-no-log '^Report screenshot over the limit'
+button '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$'
+
+# 4. The whole picture again; larger than a lowered issue limit.
+focus-dialog '^Send Feedback$'
+button '^Whole Picture$' feedbackWholeWindow
+set-env MITCAD_TEST_ATTACHMENT_LIMIT 100
+mark
+button '^Preview'
+wait-log "^Feedback form: kind bug, summary 'Pasted words', description 0 characters, contact none, diagnostics on, screenshot 400x250, design off, logs off$"
+focus-dialog '^Review Report$'
+wait-log '^Report section screenshot: 400x250$'
+wait-log '^Report screenshot over the limit: [0-9]+ bytes, the limit 100$'
+button '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$'
+unset-env MITCAD_TEST_ATTACHMENT_LIMIT
+focus-dialog '^Send Feedback$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+expect-dialog-gone '^Send Feedback$'
+expect-never 'TestDriver: FAIL'

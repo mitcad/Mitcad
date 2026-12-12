@@ -120,4 +120,45 @@ inline constexpr int kGraphicsRestartLimit = 2;
 // that it lost its connection.
 QString graphicsStartFailure();
 
+// Document windows on native Wayland with NVIDIA's EGL (mitcad#4344, GitHub
+// mitcad/Mitcad#1509): a document frame whose last design left it (closed,
+// moved to another window, dragged out) was deleted, and Qt's Wayland EGL
+// window crashed inside NVIDIA's egl-wayland2 when its EGL surface was
+// destroyed (a SIGSEGV in wl_event_queue_destroy under
+// ~QWaylandEglWindow). There an emptied frame is kept hidden and used again
+// for the next document window instead (DocumentFrame::make), and the
+// process ends without destroying the kept windows' native windows
+// (endWithKeptDocumentWindows, below). Elsewhere (X11,
+// XWayland, Mesa, Windows, macOS) frames are deleted as before.
+//
+// Whether this run keeps them: `platformName` is Qt's platform
+// ("wayland"), `eglVendor` the EGL vendor of Qt's display ("NVIDIA"),
+// `testSetting` MITCAD_TEST_KEEP_DOCUMENT_WINDOWS (tests only: "1" keeps
+// them on any platform, "0" never; anything else: the rule above).
+bool keepsDocumentWindows(const QString& platformName, const QString& eglVendor, const QString& testSetting);
+
+// The run's choice, set once by main() after the graphics check; false
+// until then.
+void setKeptDocumentWindows(bool keep);
+bool keptDocumentWindows();
+
+// The end of a run that kept its document windows (keptDocumentWindows):
+// called by main() just before the application object goes, after the
+// window manager, the session log's clean end and every other local of the
+// run. The routines of a staged restart or update
+// (framework/EndRoutines.hpp) run here, then the process ends with `code`
+// (std::_Exit, standard output and error flushed), without QApplication's
+// teardown, which destroys every top-level window's native window: the
+// kept ones' EGL windows are what crashed in the driver when destroyed.
+// Returns at once in a run that keeps none. Defined here, beside the
+// choice, so that framework/ProcessEnd.cpp (also in test targets without
+// this file) needs nothing of it.
+void endWithKeptDocumentWindows(int code);
+
+// The run's "Display platform:" text (displayPlatformDescription), set by
+// main() on Linux, for the reports' Diagnostics (mitcad#4344); empty
+// elsewhere.
+void setDisplayPlatformLine(const QString& text);
+QString displayPlatformLine();
+
 } // namespace mitcad

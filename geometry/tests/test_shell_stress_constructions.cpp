@@ -16,9 +16,10 @@
 // that half the ball hangs below the flat, hollowed 48 inside with sharp
 // joins: moved into the material, the ball's surface (radius 32) never
 // reaches the flat face moved up by 48, so a sharp inside wall has no edge to
-// meet in round the ball's foot. The shell is refused in words saying so;
-// its message never says "the shell produced no solid" (only its detail
-// keeps the kernel's own failure).
+// meet in round the ball's foot. The ball is left solid (mitcad#4369): the
+// shell is one valid solid whose cavity is exactly the half torus's (the
+// tube 704 across above z = 48), the ball solid below the flat face, with a
+// note that the wall does not fit under it.
 
 #include <cmath>
 #include <cstdio>
@@ -42,7 +43,6 @@
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/primitive.hpp"
-#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -157,19 +157,44 @@ void test_ball_hanging_below_a_half_torus() {
   }
   ShellSpec spec;
   spec.inside = 48.0;
-  std::string refusal;
+  ShapePtr result;
   try {
-    shell("F4", *body, spec);
+    result = shell("F4", *body, spec);
   } catch (const std::exception& error) {
-    refusal = error.what();
+    std::fprintf(stderr, "the shell of the ball below the half torus failed: %s\n", error.what());
+    CHECK(false);
+    return;
   }
-  std::printf("ball below the half torus: %s\n", refusal.c_str());
-  // The message the user reads; the placed error's detail after it also keeps
-  // the kernel's own failure, by design.
-  const std::string message = refusal.substr(0, refusal.find(kPlacedTail));
-  CHECK(message.find("the faces that meet at an edge have inside walls that do not meet there at this "
-                     "thickness, so the wall cannot keep that edge sharp") != std::string::npos);
-  CHECK(message.find("produced no solid") == std::string::npos);
+  CHECK(result != nullptr);
+  if (!result) {
+    return;
+  }
+  const TopoDS_Shape& wall = result->occt();
+  CHECK(BRepCheck_Analyzer(wall).IsValid());
+  CHECK(count_of(wall, TopAbs_SOLID) == 1);
+  CHECK(count_of(wall, TopAbs_SHELL) == 2);
+  // Hollow in the tube above the ball and opposite it, the wall above the
+  // flat face, the ball solid.
+  CHECK(!in_solid(wall, gp_Pnt(1500, 0, 200)));
+  CHECK(!in_solid(wall, gp_Pnt(-1500, 0, 200)));
+  CHECK(in_solid(wall, gp_Pnt(1500, 0, 24)));
+  CHECK(in_solid(wall, gp_Pnt(1500, 0, -40)));
+  CHECK(in_solid(wall, gp_Pnt(1500, 60, -20)));
+  // The exact cavity: the tube's circle of radius 352 above the chord at
+  // z = 48, turned round the axis (its centroid on the centre circle).
+  const double r = 352.0;
+  const double d = 48.0;
+  const double segment = r * r * std::acos(d / r) - d * std::sqrt(r * r - d * d);
+  const double expected = 2.0 * 3.14159265358979323846 * 1500.0 * segment;
+  const double measured = volume_of(body->occt()) - volume_of(wall);
+  std::printf("ball below the half torus: cavity %.1f mm3, exact %.1f mm3\n", measured, expected);
+  CHECK(std::abs(measured - expected) < 1e-4 * expected);
+  bool noted = false;
+  for (const std::string& note : result->notes()) {
+    std::printf("note: %s\n", note.c_str());
+    noted = noted || note.find("left solid") != std::string::npos;
+  }
+  CHECK(noted);
 }
 
 } // namespace

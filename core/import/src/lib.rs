@@ -156,3 +156,9 @@ fn api_command<K: mitcad_model::Kernel>(
 
 #[cfg(test)]
 mod tests;
+
+// The bridges' import logic with unit tests, below them where the tests
+// run (mitcad#4444): which replays of a .sldprt part's history are kept,
+// and the .iam import's report as text with its parts' light bulbs.
+pub mod iam_report;
+pub mod sldprt_replay;

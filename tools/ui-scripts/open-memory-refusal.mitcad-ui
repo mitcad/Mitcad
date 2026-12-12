@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# mitcad#4335: Open while the memory guard of model commands refuses every
+# command it guards (a limit of 1 MiB, as when the system has no memory
+# left) never ends MitCad: the open stops, its refusal is said, and the
+# designs open stay as they were. The runner
+# (tools/ui-open-memory-refusal-test.sh) made plate.mitcad, bracket.mitcad
+# and gear.mitcad in ${MITCAD_TEST_WORK}; MitCad starts on an untitled
+# design, which gets a change of its own, and opens plate and bracket in
+# windows of their own. Then, with the guard refusing:
+#   1. File > Open... (the command), This computer, Browse, gear.mitcad:
+#      "Could not open" with the refusal, no window more, the untitled
+#      design's change kept.
+#   2. The same from Open's shortcut (Ctrl+O).
+#   3. Open in the current window, from plate's window: plate stays.
+#   4. An open of plate, which is open already: its window shown.
+#   5. The limit lifted: gear.mitcad opens in a window of its own.
+# All designs are synthetic.
+expect-ever 'View area'
+wait-idle
+set-setting documents/openInCurrentWindow false
+capture-document-window untitled
+model-command '{"cmd":"add_parameter","name":"keptWidth","unit":"mm","expression":"20 mm"}'
+wait-idle
+expect-model-parameter keptWidth 20
+open-file '${MITCAD_TEST_WORK}/plate.mitcad'
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/plate\.mitcad$' 60
+wait-idle 60
+capture-document-window plate
+open-file '${MITCAD_TEST_WORK}/bracket.mitcad'
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/bracket\.mitcad$' 60
+wait-idle 60
+expect-document-windows 3
+
+# Every guarded model command refused from now on.
+focus-document-window untitled
+wait-idle
+command-memory-limit 1
+
+# 1. File > Open... from the command: the open stops with the refusal.
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+focus-dialog '^Open$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/gear.mitcad"
+sleep 300
+key Return
+wait-log '^Could not open .*gear\.mitcad:' 60
+wait-log 'ran out of memory' 10
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle 60
+expect-document-windows 3
+expect-no-log '^Opened .*gear\.mitcad$'
+expect-model-parameter keptWidth 20
+
+# 2. The same from Open's shortcut.
+mark
+focus-document-window untitled
+wait-idle
+key ctrl+o
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+focus-dialog '^Open$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/gear.mitcad"
+sleep 300
+key Return
+wait-log '^Could not open .*gear\.mitcad:' 60
+wait-log 'ran out of memory' 10
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle 60
+expect-document-windows 3
+expect-no-log '^Opened .*gear\.mitcad$'
+expect-model-parameter keptWidth 20
+
+# 3. Open in the current window, from plate's (saved, unchanged) window:
+# plate stays open in it.
+set-setting documents/openInCurrentWindow true
+mark
+focus-document-window plate
+wait-idle
+key ctrl+o
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+focus-dialog '^Open$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/gear.mitcad"
+sleep 300
+key Return
+wait-log '^Could not open .*gear\.mitcad:' 60
+wait-log 'ran out of memory' 10
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle 60
+expect-document-windows 3
+expect-no-log '^Opened .*gear\.mitcad$'
+focus-document-path '${MITCAD_TEST_WORK}/plate.mitcad'
+wait-idle
+set-setting documents/openInCurrentWindow false
+
+# 4. An open of plate, open already: its window is shown, nothing read.
+focus-document-window untitled
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/plate.mitcad'
+wait-log '^Document window active: ' 30
+wait-idle 60
+expect-document-windows 3
+expect-no-log '^Opened .*plate\.mitcad$'
+
+# 5. The limit lifted: Open works as before.
+command-memory-limit 0
+mark
+focus-document-window untitled
+wait-idle
+open-file '${MITCAD_TEST_WORK}/gear.mitcad'
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/gear\.mitcad$' 60
+wait-idle 60
+expect-document-windows 4
+focus-document-window untitled
+wait-idle
+expect-model-parameter keptWidth 20
+
+# No refusal reached the application's last resort: each was caught where
+# Open asked for it.
+expect-never '^An error no handler caught dropped '

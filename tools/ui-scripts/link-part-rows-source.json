@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/link-part-rows.mitcad-ui chooses parts of (mitcad#4336): the option Tall (5 mm) and an open table with the presets Short (the default, Tall 5 mm) and Tall (Tall 20 mm); Post:1 (O1, a 10 x 10 mm post extruded Tall high), Bracket (a 10 x 10 x 5 box, 500 mm3) placed three times, Bracket:1 (O2) at x = 100, Bracket:2 (O3) at x = 300 and Bracket:3 (O4) at x = 500, and Board:1 (O5, a 20 x 20 x 2 box, 800 mm3) at y = 200; no bodies in the root. The preset Tall changes only the post."},
+  {"cmd": "add_parameter", "name": "Tall", "unit": "mm", "expression": "5 mm"},
+  {"cmd": "create_component", "name": "Post", "transform": {"translation": [0, -100, 0]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": "Tall"}, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Bracket", "transform": {"translation": [100, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "Bracket:1", "transform": {"translation": [300, 0, 0]}},
+  {"cmd": "copy_occurrence", "occurrence": "Bracket:1", "transform": {"translation": [500, 0, 0]}},
+  {"cmd": "create_component", "name": "Board", "transform": {"translation": [0, 200, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 20, "height": 2, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "set_configurations", "configurations": {
+    "options": ["Tall"], "closed": false, "default": "Short",
+    "rows": [{"name": "Short", "values": {"Tall": "5 mm"}},
+             {"name": "Tall", "values": {"Tall": "20 mm"}}],
+    "rules": []}},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C0"}}}
+]

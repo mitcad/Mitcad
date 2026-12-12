@@ -392,7 +392,8 @@ fn faces_that_do_not_unroll_flat_are_refused_in_words() {
     let error = failure(&d, created["uid"].as_str().unwrap());
     assert!(error.contains("sketch on it as on a plane"), "{error}");
 
-    // On a general cone: no offset along an axis for Emboss, no taper.
+    // On a general cone, Emboss takes an offset along the face's lines and
+    // a taper (mitcad#4312; measured in sketch_general_face_4312_tests).
     let mut d = block(general_cone());
     sketch_on_face(&mut d);
     let rectangle = command(
@@ -407,14 +408,12 @@ fn faces_that_do_not_unroll_flat_are_refused_in_words() {
                "profiles": [{"sketch": "F3", "region": region}],
                "depth": 0.5, "along_axis": 2}}),
     );
-    let error = failure(&d, moved["uid"].as_str().unwrap());
-    assert!(error.contains("embossed where it lies"), "{error}");
+    status_ok(&d, moved["uid"].as_str().unwrap());
     let tapered = command(
         &mut d,
         json!({"cmd": "add_feature", "def": {"type": "emboss",
                "profiles": [{"sketch": "F3", "region": region}],
                "depth": 0.5, "taper_angle": 0.1}}),
     );
-    let error = failure(&d, tapered["uid"].as_str().unwrap());
-    assert!(error.contains("a taper of profiles"), "{error}");
+    status_ok(&d, tapered["uid"].as_str().unwrap());
 }

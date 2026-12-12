@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::components::TransformInput;
+use super::components::{TransformInput, placement_by};
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::Document;
@@ -30,6 +30,8 @@ named_enum! {
         /// is shown, for the session.
         "pose_occurrence" => Pose {
             occurrence: String,
+            /// Its refusals name `by` (mitcad#4403).
+            #[serde(deserialize_with = "placement_by")]
             by: TransformInput,
         },
         /// An occurrence's pose taken away.

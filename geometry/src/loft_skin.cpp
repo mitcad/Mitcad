@@ -970,6 +970,64 @@ private:
   std::vector<Piece> m_pieces;
 };
 
+// Tangent to Face at a chain of curves (mitcad#4438): for each of the
+// section's curves the face to continue across the boundary edges of it
+// that the curve runs along, as a face section's neighbour across its edge
+// (so `across` points out of the face). Every one of nine points along each
+// curve must lie on such an edge within kOnEdge (the import's geometric
+// tolerance, mitcad#224); else the section is refused in words. Seams and
+// degenerate edges are no boundary.
+std::vector<std::shared_ptr<const Neighbour>> boundary_neighbours(const TopoDS_Face& face,
+                                                                  const std::vector<Curve>& curves,
+                                                                  const char* which) {
+  constexpr double kOnEdge = 0.01;
+  constexpr int kSamples = 9;
+  std::vector<TopoDS_Edge> edges;
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+      continue;
+    }
+    edges.push_back(edge);
+  }
+  const std::string off = std::string("the ") + which +
+                          " section does not run along the edges of the face it is to continue tangentially: pick "
+                          "a face beside the section's edges";
+  std::vector<std::shared_ptr<const Neighbour>> neighbours;
+  for (const Curve& curve : curves) {
+    std::vector<bool> on(edges.size(), false);
+    for (int k = 0; k < kSamples; ++k) {
+      const double u =
+          curve->FirstParameter() + (curve->LastParameter() - curve->FirstParameter()) * (k + 0.5) / kSamples;
+      const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(curve->Value(u)).Vertex();
+      bool found = false;
+      for (std::size_t e = 0; e < edges.size(); ++e) {
+        BRepExtrema_DistShapeShape distance(point, edges[e]);
+        if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= kOnEdge) {
+          on[e] = true;
+          found = true;
+        }
+      }
+      if (!found) {
+        throw std::invalid_argument(off);
+      }
+    }
+    std::shared_ptr<Neighbour> neighbour;
+    for (std::size_t e = 0; e < edges.size(); ++e) {
+      if (!on[e]) {
+        continue;
+      }
+      if (neighbour) {
+        neighbour->add(face, edges[e]);
+      } else {
+        neighbour = std::make_shared<Neighbour>(face, edges[e]);
+      }
+    }
+    neighbours.push_back(neighbour);
+  }
+  return neighbours;
+}
+
 // The vector two edges meeting at a vertex both leave it with: the line
 // where the planes of the edges' takeoffs (each with its edge's tangent)
 // meet, its component along `axis` the mean of theirs; in one plane the
@@ -1480,9 +1538,15 @@ EndRows end_rows(const LoftEnd& condition, const SkinSection& section, const std
   // section's own; without either, to the section's plane as Direction at
   // angle 0.
   const TopoDS_Face reference = condition.kind != LoftEnd::Kind::Perpendicular ? TopoDS_Face()
-                                : !section.perpendicular.IsNull()               ? section.perpendicular
+                                : !section.end_face.IsNull()                    ? section.end_face
                                                                                 : section.face;
   const bool on_plane = condition.kind == LoftEnd::Kind::Perpendicular && reference.IsNull();
+  // Tangent to Face at a chain of curves (mitcad#4438): a section that is
+  // no face of a body but is given the end's face, continued across its
+  // edges. Without that face (a sketch region) Tangent is refused below as
+  // before: it needs a face of a body as the section.
+  const bool tangent_to_face = condition.kind == LoftEnd::Kind::Tangent && section.face.IsNull() &&
+                               !section.point && !section.end_face.IsNull();
   // A Perpendicular takeoff's length along face j's curve: `constant`, or
   // with rails (mitcad#2377) the speeds at the curve's point.
   const auto length_along = [&speeds](std::size_t j, const Curve& curve,
@@ -1560,6 +1624,22 @@ EndRows end_rows(const LoftEnd& condition, const SkinSection& section, const std
         const gp_Vec outward = tangent(curve, u).Crossed(n) * out;
         return (n * c + outward * s) * reach(u);
       });
+    }
+  } else if (tangent_to_face) {
+    // (mitcad#4438) In the face's tangent plane at right angles to its
+    // edge, out of the face, as a face section's takeoff continues the face
+    // next to it; as long as the sections' corresponding vertices are
+    // apart. Held to these takeoffs all along the section below.
+    const std::vector<std::shared_ptr<const Neighbour>> beside = boundary_neighbours(section.end_face, curves, which);
+    axis = gp_Vec(here.centre, next.centre);
+    if (axis.Magnitude() > 0.0) {
+      axis.Normalize();
+    }
+    weight *= vertex_reach(strips, index, adjacent) / length;
+    for (std::size_t j = 0; j < curves.size(); ++j) {
+      const Curve curve = curves[j];
+      const std::shared_ptr<const Neighbour> neighbour = beside[j];
+      takeoff.push_back([=](double u) { return neighbour->at(curve->Value(u)).across * weight; });
     }
   } else {
     if (section.face.IsNull() || !section.body) {
@@ -1639,8 +1719,9 @@ EndRows end_rows(const LoftEnd& condition, const SkinSection& section, const std
   }
   // A face's normals are no image of the section's curve, nor are fields by
   // quarters: skin_surfaces holds the fitted rows to them (mitcad#2345,
-  // mitcad#2794).
-  if ((condition.kind == LoftEnd::Kind::Perpendicular && !reference.IsNull()) || rows.circle) {
+  // mitcad#2794). So the directions across a face's edges at a chain
+  // (mitcad#4438).
+  if ((condition.kind == LoftEnd::Kind::Perpendicular && !reference.IsNull()) || rows.circle || tangent_to_face) {
     for (const Field& field : first) {
       rows.wanted.push_back([field, into](double u) { return field(u) * into; });
     }
@@ -2897,7 +2978,8 @@ std::vector<Surface> skin_surfaces(const std::vector<Matched>& matched, const st
 
 ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
                       const std::vector<Path>& rail_paths, const NamedWire& named, const NameList& first,
-                      const NameList& last, bool closed, bool solid, bool seams_only, bool matched_already) {
+                      const NameList& last, bool closed, bool solid, bool seams_only, bool matched_already,
+                      bool reverse_pairing) {
   const std::size_t count = sections.size();
   if (seams_only &&
       (count != 2 || closed || !rail_paths.empty() || sections.front().point || sections.back().point ||
@@ -3054,6 +3136,22 @@ ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& s
     // one twisted the surface across its rails): a section whose rails
     // meet it at the first section's vertices only when it runs the other
     // way is turned round.
+    // A section run the other way: its edges and curves in reverse order,
+    // each reversed (copies; the section's own are left as they are).
+    const auto turned_round = [](const Matched& m) {
+      Matched turned = m;
+      std::reverse(turned.edges.begin(), turned.edges.end());
+      for (TopoDS_Edge& edge : turned.edges) {
+        edge = TopoDS::Edge(edge.Reversed());
+      }
+      std::reverse(turned.origins.begin(), turned.origins.end());
+      std::reverse(turned.curves.begin(), turned.curves.end());
+      for (Curve& curve : turned.curves) {
+        curve = Handle(Geom_BSplineCurve)::DownCast(curve->Copy());
+        curve->Reverse();
+      }
+      return turned;
+    };
     if (open && !rails.empty()) {
       const auto agrees = [&](const Matched& m, std::size_t i) {
         for (const Rail& rail : rails) {
@@ -3068,20 +3166,29 @@ ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& s
         if (agrees(matched[i], i)) {
           continue;
         }
-        Matched turned = matched[i];
-        std::reverse(turned.edges.begin(), turned.edges.end());
-        for (TopoDS_Edge& edge : turned.edges) {
-          edge = TopoDS::Edge(edge.Reversed());
-        }
-        std::reverse(turned.origins.begin(), turned.origins.end());
-        std::reverse(turned.curves.begin(), turned.curves.end());
-        for (Curve& curve : turned.curves) {
-          curve = Handle(Geom_BSplineCurve)::DownCast(curve->Copy());
-          curve->Reverse();
-        }
+        Matched turned = turned_round(matched[i]);
         if (agrees(turned, i)) {
           matched[i] = std::move(turned);
         }
+      }
+    }
+    // Reverse Edge Pairing (mitcad#4438, GitHub mitcad/Mitcad#1517): open
+    // sections without rails, matched as OCCT matches open wires (for
+    // straight ones the pairing whose ends are nearer in all, which two
+    // lugs' facing edges a quarter turn apart can get the wrong way round
+    // by a few hundredths of a millimetre), have every section after the
+    // first that is not a point turned round: the first two meet at their
+    // other ends, the later ones keep their pairing with the one before.
+    if (reverse_pairing && open && rails.empty()) {
+      bool before = false;
+      for (Matched& m : matched) {
+        if (m.point) {
+          continue;
+        }
+        if (before) {
+          m = turned_round(m);
+        }
+        before = true;
       }
     }
 

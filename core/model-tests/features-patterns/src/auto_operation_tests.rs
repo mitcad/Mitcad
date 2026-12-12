@@ -532,3 +532,135 @@ fn rejected_edit_auto_definition_does_not_leave_its_tool_only_preview() {
     assert!(doc.preview_tool().is_none());
     assert_eq!(unchanged_state(&doc), original);
 }
+
+// An extrusion goes into a body when it starts inside it (mitcad#4284,
+// GitHub #1445): decided at the tool's start, not its middle.
+
+/// A 40 x 40 plate 10 thick under the XY plane (its top face in XY) and a
+/// circle of diameter 10 on XY over its middle, not used yet.
+fn plate_and_circle(doc: &mut Document<MockKernel>) -> (BodyUid, (FeatureUid, RegionKey)) {
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [-20.0, -20.0], &num(40.0), &num(40.0))
+        .unwrap()
+        .region;
+    let uid = doc
+        .add_feature(&extrude(sketch, &[&region], -10.0, "new_body", &[]), None)
+        .unwrap()
+        .uid;
+    let circle = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_circle(circle, [0.0, 0.0], &num(10.0))
+        .unwrap()
+        .region;
+    (BodyUid::new(uid, 0), (circle, region))
+}
+
+/// The automatic operation of the circle extruded with `extent` (and
+/// `start` when given).
+fn auto_of(
+    doc: &mut Document<MockKernel>,
+    (sketch, region): &(FeatureUid, RegionKey),
+    extent: Value,
+    start: Option<Value>,
+) -> Value {
+    let mut def = json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+        "extent": extent, "operation": "new_body"});
+    if let Some(start) = start {
+        def["start"] = start;
+    }
+    let command = json!({"cmd": "add_feature", "def": def, "auto_operation": true});
+    let report: Value = serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
+    assert_eq!(report["status"], "ok", "{report}");
+    report["auto_operation"].clone()
+}
+
+fn distance(d: f64) -> Value {
+    json!({"type": "distance", "distance": d})
+}
+
+#[test]
+fn a_profile_on_a_face_dragged_through_the_body_stays_a_cut() {
+    let mut doc = Document::new(MockKernel::default());
+    let (plate, circle) = plate_and_circle(&mut doc);
+    let cut = json!({"operation": "cut", "objects": [plate.to_string()]});
+    let join = json!({"operation": "join", "objects": [plate.to_string()]});
+    // Into the plate, to its far side, through it and far beyond: the tool
+    // starts inside the plate each time (its middle leaves the plate from
+    // 20 mm on).
+    for d in [-5.0, -10.0, -25.0, -60.0] {
+        assert_eq!(auto_of(&mut doc, &circle, distance(d), None), cut, "{d} mm");
+    }
+    // Up out of the face, and back down through the plate: Join, then Cut.
+    assert_eq!(auto_of(&mut doc, &circle, distance(5.0), None), join);
+    assert_eq!(auto_of(&mut doc, &circle, distance(-60.0), None), cut);
+    assert_eq!(auto_of(&mut doc, &circle, distance(60.0), None), join);
+}
+
+#[test]
+fn the_start_offset_is_where_the_tool_begins() {
+    let mut doc = Document::new(MockKernel::default());
+    let (plate, circle) = plate_and_circle(&mut doc);
+    let cut = json!({"operation": "cut", "objects": [plate.to_string()]});
+    let join = json!({"operation": "join", "objects": [plate.to_string()]});
+    // A start inside the plate, 5 below its top face, extruded up out of
+    // it: it starts inside, Cut, though most of the tool is above it.
+    let inside = Some(json!({"type": "offset", "offset": -5}));
+    assert_eq!(
+        auto_of(&mut doc, &circle, distance(20.0), inside.clone()),
+        cut
+    );
+    assert_eq!(auto_of(&mut doc, &circle, distance(-2.0), inside), cut);
+    // A small gap is still a start outside, even when the extrusion
+    // goes on through the plate. A start just inside stays a Cut when
+    // dragged out across the closest face.
+    let gap = Some(json!({"type": "offset", "offset": 0.001}));
+    assert_eq!(auto_of(&mut doc, &circle, distance(-10.0), gap), join);
+    let skin = Some(json!({"type": "offset", "offset": -0.001}));
+    assert_eq!(auto_of(&mut doc, &circle, distance(10.0), skin), cut);
+    // A start 5 above the plate extruded down into it and through it: it
+    // starts outside, so it only overlaps the plate: Join.
+    let above = Some(json!({"type": "offset", "offset": 5}));
+    assert_eq!(
+        auto_of(&mut doc, &circle, distance(-10.0), above.clone()),
+        join
+    );
+    assert_eq!(auto_of(&mut doc, &circle, distance(-60.0), above), join);
+}
+
+#[test]
+fn two_sides_cut_when_either_side_starts_inside() {
+    let mut doc = Document::new(MockKernel::default());
+    let (plate, circle) = plate_and_circle(&mut doc);
+    let cut = json!({"operation": "cut", "objects": [plate.to_string()]});
+    let join = json!({"operation": "join", "objects": [plate.to_string()]});
+    let sides = |d1: f64, d2: f64| {
+        json!({"type": "two_sides", "signed": true,
+            "side1": {"type": "distance", "distance": d1},
+            "side2": {"type": "distance", "distance": d2}})
+    };
+    // On the face: side one goes up out of the plate, side two down into
+    // it, as far as through it.
+    assert_eq!(auto_of(&mut doc, &circle, sides(5.0, 5.0), None), cut);
+    assert_eq!(auto_of(&mut doc, &circle, sides(5.0, 60.0), None), cut);
+    // Side one ending on side two's side (mitcad#765): the tool runs from
+    // 3 to 8 below the face, inside the plate, and starts there.
+    assert_eq!(auto_of(&mut doc, &circle, sides(-3.0, 8.0), None), cut);
+    // Distances given as expressions have the same evaluated start as
+    // numeric distances, even when both ends lie below the sketch.
+    let mut expressions = sides(-3.0, 8.0);
+    expressions["side1"]["distance"] = json!("-3 mm");
+    expressions["side2"]["distance"] = json!("2 mm + 6 mm");
+    assert_eq!(auto_of(&mut doc, &circle, expressions, None), cut);
+    let short = json!({"type": "distance", "distance": "-0.002 mm"});
+    assert_eq!(auto_of(&mut doc, &circle, short, None), cut);
+    // Symmetric about the face: the lower half starts inside.
+    let symmetric = json!({"type": "symmetric", "distance": 30});
+    assert_eq!(auto_of(&mut doc, &circle, symmetric, None), cut);
+    // From 5 above the plate both ways into it: neither side starts
+    // inside: Join.
+    let above = Some(json!({"type": "offset", "offset": 5}));
+    let symmetric = json!({"type": "symmetric", "distance": 10});
+    assert_eq!(auto_of(&mut doc, &circle, symmetric, above.clone()), join);
+    assert_eq!(auto_of(&mut doc, &circle, sides(10.0, 30.0), above), join);
+}

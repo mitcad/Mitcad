@@ -645,6 +645,7 @@
           "group": "SETUP",
           "entries": [
             {"command": "make.cam_setup", "button": true},
+            "make.cam_pattern",
             "make.cam_machines",
             {"command": "tools.cam_tool_library", "button": true},
             "make.cam_nest_parts",
@@ -1431,7 +1432,9 @@
     "view.selection_filter_only_profiles",
     "view.selection_filter_only_sketch_curves",
     "view.selection_filter_only_sketch_points",
-    "view.selection_filter_only_construction"
+    "view.selection_filter_only_construction",
+    "build.mount",
+    "build.mount_setup"
   ],
   "optional": [
     "file.render_image",

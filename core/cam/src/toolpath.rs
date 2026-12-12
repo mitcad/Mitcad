@@ -48,6 +48,10 @@ pub struct Toolpath {
     /// the simulation and the controllers without cycles).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<DrillCycle>,
+    /// Pauses after moves ([`Dwell`], H2a); written only when some, so
+    /// that a toolpath without them keeps its fingerprint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dwells: Vec<Dwell>,
 }
 
 /// Which canned drilling cycle.
@@ -60,6 +64,9 @@ pub enum CycleKind {
     Peck,
     /// Pecks, backing off a little after each to break the chip (G73).
     ChipBreak,
+    /// In one go with a dwell at the bottom (G82, H2a): spot drilling,
+    /// counterboring.
+    Dwell,
 }
 
 impl CycleKind {
@@ -69,6 +76,7 @@ impl CycleKind {
             CycleKind::Drill => "G81",
             CycleKind::Peck => "G83",
             CycleKind::ChipBreak => "G73",
+            CycleKind::Dwell => "G82",
         }
     }
 }
@@ -90,6 +98,24 @@ pub struct DrillCycle {
     #[serde(default)]
     pub peck: f64,
     pub feed: f64,
+    /// Seconds at the bottom ([`CycleKind::Dwell`]'s `P`, H2a); written
+    /// only when not zero.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub dwell: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// A pause of the tool where move `after` ends (H2a: a drill's dwell at
+/// the bottom). Moves have no pause of their own: the dwells ride beside
+/// them, and a post writes each after its move when it writes the moves
+/// (a canned cycle that stands for them says it with its own word).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dwell {
+    pub after: usize,
+    pub seconds: f64,
 }
 
 impl Toolpath {
@@ -334,8 +360,18 @@ impl PathBuilder {
         }
     }
 
+    /// How many moves it has so far.
+    pub fn len(&self) -> usize {
+        self.moves.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.moves.is_empty()
+    }
+
     pub fn finish(self) -> Toolpath {
         Toolpath {
+            dwells: Vec::new(),
             moves: self.moves,
             cycles: Vec::new(),
         }

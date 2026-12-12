@@ -63,6 +63,8 @@ void CommandSession::setUpPreviewHold() {
     return;
   }
   PreviewHold::Actions actions;
+  // Hold Ctrl to hide the preview (mitcad#4357), read at each press.
+  actions.turnedOn = [] { return ctrlHidesPreview(); };
   actions.mayHide = [this] {
     // Why a Ctrl pressed alone does not hide it, for UI tests.
     const QString refusal = previewHoldRefusal();

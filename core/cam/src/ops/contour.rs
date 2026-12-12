@@ -761,7 +761,7 @@ pub fn contour_with_part(
                 None => c.vertices[0].pos(),
             };
             b.retract_to(start, op.heights.clearance);
-            b.rapid([start[0], start[1], op.heights.retract]);
+            b.rapid([start[0], start[1], op.heights.approach()]);
             if let Some(r) = &op.ramp {
                 ramp_down(&mut b, op, r, &c, &cut, feed, lead.as_ref())?;
                 let end = b.at().expect("the tool is placed");
@@ -775,6 +775,7 @@ pub fn contour_with_part(
                     // Back to the start of the lead in (or of the cut) through
                     // the air at the retract height.
                     b.retract_to(start, op.heights.retract);
+                    b.rapid([start[0], start[1], op.heights.approach()]);
                 }
                 let with_tabs = tab_top.is_some_and(|t| z < t - 1e-9) && !spans.is_empty();
                 // A ramp stops short of the first tab.
@@ -1483,6 +1484,7 @@ mod tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: Cutting {
@@ -1903,6 +1905,7 @@ mod open_beside_tests {
             heights: Heights {
                 clearance: 10.0,
                 retract: 2.0,
+                feed: None,
             },
             stock_to_leave: 0.0,
             cutting: Cutting {

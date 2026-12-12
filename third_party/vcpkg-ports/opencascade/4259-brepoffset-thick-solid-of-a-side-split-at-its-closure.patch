@@ -1,0 +1,54 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset) of a prism whose side is a surface of
+linear extrusion, with a notch cut through its whole height, the top
+removed (mitcad#4259, follow-up of mitcad#4257). The cut splits the side
+(one periodic face before) into two faces on one surface, meeting along
+the outline's closure: a smooth edge each face has once, which keeps both
+curves of the former seam on the surface. At the bottom's vertex there,
+BRepOffset_Inter2d::ConnexIntByInt asks MeetAlongTangentEdge whether the
+bottom's two edges meet along a tangential edge, which they do; but the
+function counted the edge between the side's faces as a seam, as
+BRep_Tool::IsClosed looks at the surface only, and so found no tangential
+edge. The images of the bottom's two edges (the sections of the two side
+faces' offsets with the bottom's offset, both faces enlarged over the
+whole period: two coincident curves) were then intersected: about 490
+vertices on each, TrimEdge kept the range between the extreme ones, and
+the bottom's and the side's offsets were not bounded right (a solid of 10
+faces, invalid, of about the whole body's volume).
+
+New: MeetAlongTangentEdge takes an edge for a seam only where the face has
+it twice (BRepTools::IsReallyClosed, as SeamRunsOnFromTangentEdge does
+since mitcad#2415). The edge between the side's two faces is then the
+tangential edge, the images are not intersected there, and each is bounded
+where it crosses the offset of that edge (on the side faces' offsets). A
+real seam of a face beyond (mitcad#2050) is still a seam.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4259.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 78015e13..7c29d3e0 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -2455,7 +2455,18 @@ static bool MeetAlongTangentEdge(const TopoDS_Face&        theF,
+     {
+       continue;
+     }
+-    if (BRep_Tool::IsClosed(aE, TopoDS::Face(aF[0])) || BRep_Tool::IsClosed(aE, TopoDS::Face(aF[1])))
++    // (mitcad#4259) A seam is an edge the face has twice, once each way.
++    // Where a cut splits a periodic face in two along its seam (a notch
++    // through the whole height of an extruded side), the two faces lie on
++    // one surface and meet along the former seam, a smooth edge each face
++    // has once; the edge keeps both of the seam's curves on that surface,
++    // and BRep_Tool::IsClosed, which looks at the surface only, took it
++    // for a seam. The tangential edge was then not found, and the images
++    // of theE1 and theE2 (coincident sections over the whole period of
++    // the faces' enlarged offsets) were intersected: hundreds of vertices
++    // along them, and the faces' offsets were not bounded.
++    if (BRepTools::IsReallyClosed(aE, TopoDS::Face(aF[0]))
++        || BRepTools::IsReallyClosed(aE, TopoDS::Face(aF[1])))
+     {
+       ++aNbSeams;
+       continue;

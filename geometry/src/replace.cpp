@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <set>
@@ -18,6 +19,7 @@
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -56,6 +58,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "shell_cavity.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -600,6 +603,60 @@ TopoDS_Shape trimmed_behind(const TopoDS_Shape& cell, const std::vector<Behind>&
   return compound;
 }
 
+// The levels of the replaced faces along the target plane's normal, from
+// the target plane, with the target's own (zero): the lowest and the
+// highest. None unless every replaced face is planar and parallel to the
+// target (faces moved along their normal, mitcad#4427).
+std::optional<std::pair<double, double>> source_levels(const Shape& body, const std::set<int>& sources,
+                                                       const gp_Pln& target) {
+  const gp_Dir normal = target.Axis().Direction();
+  double low = 0.0;
+  double high = 0.0;
+  for (int f : sources) {
+    const std::optional<gp_Pln> plane = face_plane(body.face(f));
+    if (!plane || !plane->Axis().Direction().IsParallel(normal, 1.0e-9)) {
+      return std::nullopt;
+    }
+    const double level = gp_Vec(target.Location(), plane->Location()).Dot(gp_Vec(normal));
+    low = std::min(low, level);
+    high = std::max(high, level);
+  }
+  return std::make_pair(low, high);
+}
+
+// True when the cell lies between the levels along the target plane's
+// normal (source_levels), its curved faces included.
+bool between_levels(const TopoDS_Shape& cell, const gp_Pln& target, const std::pair<double, double>& levels) {
+  gp_Trsf local;
+  local.SetTransformation(target.Position());
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(BRepBuilderAPI_Transform(cell, local, true).Shape(), box, false, false);
+  if (box.IsVoid()) {
+    return false;
+  }
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  const double tolerance = 1.0e-3 * (levels.second - levels.first) + Precision::Confusion();
+  return z0 >= levels.first - tolerance && z1 <= levels.second + tolerance;
+}
+
+// The shape's bounding box as text, for the trace (nothing without it).
+std::string box_text(const TopoDS_Shape& shape) {
+  if (!shell_tracing()) {
+    return {};
+  }
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid()) {
+    return "an empty box";
+  }
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  char text[200];
+  std::snprintf(text, sizeof text, "x %.6f..%.6f y %.6f..%.6f z %.6f..%.6f", x0, x1, y0, y1, z0, z1);
+  return text;
+}
+
 } // namespace
 
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
@@ -780,10 +837,15 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     double share = 0.0;       // of its volume inside the body
     bool inside = false;
     bool through = false;     // removed, reaching past the other faces
+    bool closed = false;      // closed by the walls before the target
     std::vector<int> sources; // indices into source_images
   };
   std::vector<Cell> cells;
   bool through = false;
+  // Planar faces moved along their normal: the levels between which a cell
+  // the walls close before the target lies (mitcad#4427).
+  const std::optional<std::pair<double, double>> slab_levels =
+      target.kind == Tool::Kind::Plane ? source_levels(body, sources, target.plane) : std::nullopt;
   // Only whole cells (mitcad#3852): each kept cell wholly inside the body
   // (removed) or wholly outside it (added), measured to a relative 1e-9,
   // none reaching past the body's other faces and none the faces behind
@@ -804,11 +866,54 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
         cell.sources.push_back(s);
       }
     }
-    if (!meets_target || cell.sources.empty()) {
+    if (cell.sources.empty()) {
+      continue;
+    }
+    if (!meets_target) {
+      // Closed by the walls before the target (mitcad#4427): planar faces
+      // moved along their normal over a surface that narrows that way (a
+      // cone frustum's top moved up, a pad near its edge) end where the
+      // walls meet; the piece of a face between the pad's sides and the
+      // edge vanishes there, and the pad's sides run on to the cone. Such
+      // a cell between the faces' level and the target's is swept as the
+      // others are, when it lies wholly on one side of the body's surface;
+      // any other cell that misses the target is no region of the move.
+      // With MITCAD_SHELL_TRACE: why such a cell is left out.
+      if (!slab_levels || !between_levels(cell.solid, target.plane, *slab_levels)) {
+        if (detail::shell_tracing()) {
+          detail::shell_trace(std::string(slab_levels ? "region: a cell short of the target reaches past the faces' "
+                                                        "levels "
+                                                      : "region: a cell short of the target, the faces not "
+                                                        "parallel to it ") +
+                              std::to_string(slab_levels ? slab_levels->first : 0.0) + ".." +
+                              std::to_string(slab_levels ? slab_levels->second : 0.0) + " from the target, " +
+                              std::to_string(cell.sources.size()) + " piece(s), " + box_text(cell.solid));
+        }
+        continue;
+      }
+      cell.volume = precise_volume(cell.solid);
+      const std::optional<double> inside = cell.volume > 0.0 ? volume_inside(body, cell.solid, true) : std::nullopt;
+      if (!inside) {
+        detail::shell_trace("region: a cell short of the target of volume " + std::to_string(cell.volume) +
+                            " could not be measured against the body");
+        continue;
+      }
+      cell.share = *inside / cell.volume;
+      if (detail::shell_tracing()) {
+        detail::shell_trace("region: a cell short of the target of volume " + std::to_string(cell.volume) +
+                            ", share inside the body " + std::to_string(cell.share) + ", " + box_text(cell.solid));
+      }
+      if (cell.share > kMixed && cell.share < 1.0 - kMixed) {
+        continue;
+      }
+      cell.closed = true;
+      cell.inside = cell.share >= 0.5;
+      cells.push_back(cell);
       continue;
     }
     cell.volume = whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid);
     if (!(cell.volume > 0.0)) {
+      detail::shell_trace("region: a cell at the target has no volume, " + box_text(cell.solid));
       continue;
     }
     double share = 0.0;
@@ -824,24 +929,33 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       // Through the body's surface elsewhere: the target lies past the
       // body's other faces there.
       if (!on_material_side(body, cell.solid, source_images)) {
+        detail::shell_trace("region: a cell at the target passes through the body, share " + std::to_string(share) +
+                            ", " + box_text(cell.solid));
         through = true;
         continue;
       }
       cell.through = true;
     }
     cell.inside = cell.through || share >= 0.5;
+    if (detail::shell_tracing()) {
+      detail::shell_trace("region: a cell at the target of volume " + std::to_string(cell.volume) + ", share " +
+                          std::to_string(share) + ", " + std::to_string(cell.sources.size()) + " piece(s), " +
+                          box_text(cell.solid));
+    }
     cells.push_back(cell);
   }
   // A face piece between the target on both sides moves to the nearer
   // one: of two cells at a piece, the smaller; through the body only when
-  // no cell on either side stays within it.
+  // no cell on either side stays within it; a cell the walls close before
+  // the target only for a piece that has no cell at the target.
   std::vector<bool> kept(cells.size(), false);
+  const auto tier = [](const Cell& cell) { return cell.closed ? 2 : cell.through ? 1 : 0; };
   for (int s = 1; s <= source_images.Extent(); ++s) {
     int best = -1;
-    for (const bool through_cells : {false, true}) {
+    for (const int rank : {0, 1, 2}) {
       for (std::size_t c = 0; c < cells.size(); ++c) {
         const auto& own = cells[c].sources;
-        if (cells[c].through == through_cells && std::find(own.begin(), own.end(), s) != own.end() &&
+        if (tier(cells[c]) == rank && std::find(own.begin(), own.end(), s) != own.end() &&
             (best < 0 || cells[c].volume < cells[static_cast<std::size_t>(best)].volume)) {
           best = static_cast<int>(c);
         }
@@ -852,6 +966,8 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     }
     if (best >= 0) {
       kept[static_cast<std::size_t>(best)] = true;
+    } else {
+      detail::shell_trace("region: a piece of the faces has no cell, " + box_text(source_images(s)));
     }
   }
   if (whole_cells) {

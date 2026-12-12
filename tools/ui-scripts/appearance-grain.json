@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Appearance tool's Grain UI test (mitcad#4366, tools/ui-scripts/appearance-grain.mitcad-ui): a board 800 x 300 x 18 mm in the root (the box F1, its body F1.b0) and a board 400 x 200 x 18 mm in Turned (C1, occurrence O1, the box F2, its body F2.b0), whose occurrence is turned 90 degrees about X so that the component's y runs along the design's z, both in the built-in Wood - Pine, whose texture is laid along the grain."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 800, "width": 300, "height": 18, "operation": "new_body"}},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "wood_pine"},
+  {"cmd": "create_component", "name": "Turned", "transform": [[1, 0, 0, 0], [0, 0, -1, -600], [0, 1, 0, 0]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 400, "width": 200, "height": 18, "operation": "new_body"}},
+  {"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "wood_pine"},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"query": {"query": "bodies"}, "some": {"uid": "F2.b0", "component": "C1"}}}
+]

@@ -243,7 +243,7 @@ CommandDef MainWindow::camRouterEdgeCommand() {
   };
   const auto fromDefaults = [](const CommandState&, const CommandContext&) { return QString(); };
   def.inputs = {
-      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString())
+      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString()).withoutMakeDefault()
           .withChoices([](const CommandState& state) { return millSetups(camData(state)); })
           .withOnChange(setupChanged)
           .withTooltip(tr("A setup on a router the operation belongs to")),
@@ -251,7 +251,7 @@ CommandDef MainWindow::camRouterEdgeCommand() {
       choiceInput(QStringLiteral("router_edge"), tr("Router Edge"), {}, QString())
           .withChoices([this](const CommandState&) { return camRouterEdges(); })
           .withTooltip(tr("The Router Edge whose cut is milled: its edges or path, its depth and its bit")),
-      choiceInput(QStringLiteral("tool"), tr("Tool"), {}, kItsBit)
+      choiceInput(QStringLiteral("tool"), tr("Tool"), {}, kItsBit).withoutMakeDefault()
           .withChoices([](const CommandState& state) {
             return routerTools(camData(state), state.choice(QStringLiteral("setup")).toInt());
           })

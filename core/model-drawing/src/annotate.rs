@@ -45,8 +45,8 @@ use super::P2;
 use super::Standard;
 use super::clip::ViewMap;
 use super::compose::{
-    ARROW_LENGTH, Bounds, EXTENSION_BEYOND, EXTENSION_GAP, TEXT_GAP, arrow, broken_line,
-    reach_along, unidirectional_middle, upright,
+    ARROW_LENGTH, Bounds, EXTENSION_BEYOND, TEXT_GAP, arrow, broken_line, reach_along,
+    unidirectional_middle, upright,
 };
 // ASME's elbows and arrows outside (mitcad#2621).
 use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line, elbowed};
@@ -669,6 +669,11 @@ pub fn seen_curve(
                 }
             };
         }
+        // Where a detail's circle cuts it (mitcad#4411) is found with the
+        // circle, by the view.
+        Some(PickPoint::DetailStart | PickPoint::DetailEnd) => {
+            return Err("only a detail view's circle cuts an edge".to_owned());
+        }
         None => {}
     }
     match curve {
@@ -996,6 +1001,11 @@ fn parts_width(parts: &[(f64, f64, String, f64)]) -> f64 {
 /// own, else its drawing's; mitcad#729), the drawing's dimensioning
 /// standard (mitcad#2047) and its decimal separator (mitcad#4149: the
 /// numbers of its edge break and weld symbols).
+///
+/// With them (mitcad#4359) the drawing's Extension Line Gap (paper mm,
+/// [`crate::compose::EXTENSION_GAP`] by default) and the centre marks its view draws
+/// ([`MarkTips`], sheet): an extension line from a marked centre along one
+/// of its mark's arms starts past that arm's tip ([`extension_start`]).
 #[derive(Debug, Clone, Copy)]
 pub struct Frame<'a> {
     pub map: &'a ViewMap,
@@ -1003,12 +1013,48 @@ pub struct Frame<'a> {
     pub text: f64,
     pub standard: Standard,
     pub separator: DecimalSeparator,
+    pub extension_gap: f64,
+    pub marks: &'a [MarkTips],
 }
 
 impl Frame<'_> {
     fn at(&self, p: P2) -> P2 {
         self.map.at(p)
     }
+}
+
+/// A centre mark a view draws (mitcad#4359), on the sheet: its centre and
+/// its four arms' tips as [`center_mark_arms`] gives them (an automatic
+/// mark's with no reach of its own, an added one's with its own and the
+/// drawing's Center Line Reach).
+pub type MarkTips = (P2, [(MarkArm, P2); 4]);
+
+/// How near (sheet mm) an extension line's start must be to a mark's
+/// centre to be that centre (mitcad#4359).
+const MARK_CENTRE_NEAR: f64 = 1e-3;
+
+/// The cosine of the most an extension line may turn off a centre mark's
+/// arm and still run along it: a degree (mitcad#4359).
+const ALONG_ARM_COS: f64 = 0.999_847_695_156_391_2;
+
+/// How far from `from` (sheet) along `out` (unit) an extension line
+/// starts (mitcad#4359): the drawing's gap past the tip of the arm of a
+/// centre mark the view draws at `from` when that arm runs along `out`
+/// within a degree, else the gap past `from` itself (an edge, a corner, a
+/// centre without a mark or an extension line across a mark's arms).
+pub fn extension_start(from: P2, out: P2, frame: &Frame<'_>) -> f64 {
+    let arm = frame
+        .marks
+        .iter()
+        .filter(|(centre, _)| len2(sub2(*centre, from)) <= MARK_CENTRE_NEAR)
+        .flat_map(|(centre, tips)| tips.iter().map(move |(_, tip)| sub2(*tip, *centre)))
+        .filter(|arm| {
+            let length = len2(*arm);
+            length > 1e-9 && dot2(*arm, out) >= ALONG_ARM_COS * length
+        })
+        .map(len2)
+        .fold(0.0, f64::max);
+    arm + frame.extension_gap
 }
 
 /// An annotation laid out: its group and its box on the sheet.
@@ -1608,13 +1654,19 @@ fn dimension_line(
     frame: &Frame<'_>,
 ) {
     let h = frame.text;
+    // Each from the drawing's gap off its pick, past a centre mark's arm
+    // it runs along (mitcad#4359); none where the foot lies within.
     for (from, foot) in [(a, fa), (b, fb)] {
         let reach = len2(sub2(foot, from));
-        if reach > EXTENSION_GAP {
-            let out = unit2(sub2(foot, from));
+        if reach <= 1e-9 {
+            continue;
+        }
+        let out = unit2(sub2(foot, from));
+        let start = extension_start(from, out, frame);
+        if reach > start {
             g.line(
                 Pen::Thin,
-                add2(from, mul2(out, EXTENSION_GAP)),
+                add2(from, mul2(out, start)),
                 add2(foot, mul2(out, EXTENSION_BEYOND)),
             );
         }
@@ -1771,8 +1823,11 @@ fn ordinate(
     let across = level - dot2(sub2(p, origin), n);
     let end = add2(p, mul2(n, across));
     let out = if across >= 0.0 { n } else { mul2(n, -1.0) };
-    if across.abs() > EXTENSION_GAP {
-        g.line(Pen::Thin, add2(p, mul2(out, EXTENSION_GAP)), end);
+    // From the drawing's gap off the point, past a centre mark's arm it
+    // runs along (mitcad#4359).
+    let start = extension_start(p, out, frame);
+    if across.abs() > start {
+        g.line(Pen::Thin, add2(p, mul2(out, start)), end);
     }
     let shift = annotation.text_offset.unwrap_or([0.0, 0.0]);
     if frame.standard.unidirectional() {
@@ -1890,18 +1945,20 @@ fn angle(
     }
     // The rays' extension lines where the arc lies beyond an edge, or
     // short of it.
+    // The drawing's gap off the edge (mitcad#4359).
+    let gap = frame.extension_gap;
     for (ray, near, far) in [(r1, n1, f1), (r2, n2, f2)] {
-        if radius > far + EXTENSION_GAP {
+        if radius > far + gap {
             g.line(
                 Pen::Thin,
-                add2(center, mul2(ray, far + EXTENSION_GAP)),
+                add2(center, mul2(ray, far + gap)),
                 add2(center, mul2(ray, radius + EXTENSION_BEYOND)),
             );
-        } else if radius < near - EXTENSION_GAP {
+        } else if radius < near - gap {
             g.line(
                 Pen::Thin,
                 add2(center, mul2(ray, radius - EXTENSION_BEYOND)),
-                add2(center, mul2(ray, near - EXTENSION_GAP)),
+                add2(center, mul2(ray, near - gap)),
             );
         }
     }
@@ -1937,7 +1994,11 @@ fn angle(
     ] {
         arrow(g, tip, sub2(tip, base));
     }
-    if let Some((c, _)) = level {
+    // A value moved beyond the arrows by its text offset gets the arc run
+    // on to it (mitcad#4437), past an outside arrow's run-on.
+    let drawn = if out { run } else { 0.0 };
+    if let Some((c, half)) = level {
+        angle_run_on(g, center, radius, (start, sweep), drawn, c, Some(half));
         words.write_level(g, c, frame.text);
         return Ok(());
     }
@@ -1961,8 +2022,55 @@ fn angle(
         add2(center, mul2(middle, radius + lift + v)),
         mul2(along, u),
     );
+    angle_run_on(g, center, radius, (start, sweep), drawn, at, None);
     words.write(g, at, angle, Anchor::Middle, frame.text);
     Ok(())
+}
+
+/// An angle's arc about `center` at `radius` from `start` through `sweep`
+/// (`arc`, radians, counter-clockwise) run on from its nearer end to its
+/// value's middle `at` where a text offset moved the value beyond the
+/// arc's ends (mitcad#4437), as a linear dimension's line runs on to a
+/// value beyond its extension lines. `drawn`: how far the arc already runs
+/// on past each end (outside arrows, mitcad#4120). A level value (ASME,
+/// its box `c ± half`) breaks the run-on where it passes the box, as it
+/// breaks the arc. Nothing when the value lies within the sweep.
+fn angle_run_on(
+    g: &mut Group,
+    center: P2,
+    radius: f64,
+    (start, sweep): (f64, f64),
+    drawn: f64,
+    at: P2,
+    half: Option<P2>,
+) {
+    let towards = sub2(at, center);
+    if len2(towards) <= 1e-9 || sweep >= TAU - 1e-9 {
+        return;
+    }
+    let turn = (towards[1].atan2(towards[0]) - start).rem_euclid(TAU);
+    if turn <= sweep + 1e-9 || turn >= TAU - 1e-9 {
+        return;
+    }
+    let (past, before) = (turn - sweep, TAU - turn);
+    let (from, length) = if past <= before {
+        (start + sweep + drawn, past - drawn)
+    } else {
+        (start - before, before - drawn)
+    };
+    if length <= 1e-9 {
+        return;
+    }
+    match half {
+        Some(half) => broken_arc(g, center, radius, from, length, at, half),
+        None => g.items.push(Item::Arc {
+            pen: Pen::Thin,
+            center,
+            radius,
+            start: from,
+            end: from + length,
+        }),
+    }
 }
 
 /// An arc about `center` from `start` through `sweep` (radians,
@@ -3186,19 +3294,21 @@ fn edge_extension(
         })
         .collect::<Option<_>>()
         .ok_or_else(|| "an edge extension is of straight edges".to_owned())?;
+    // The drawing's gap off the edge (mitcad#4359).
+    let gap = frame.extension_gap;
     match lines.as_slice() {
         [(a, b)] => {
             let d = unit2(sub2(*b, *a));
             let reach = annotation.line_offset.unwrap_or(EXTENSION_LENGTH).max(0.5);
             g.line(
                 Pen::Thin,
-                sub2(*a, mul2(d, EXTENSION_GAP)),
-                sub2(*a, mul2(d, EXTENSION_GAP + reach)),
+                sub2(*a, mul2(d, gap)),
+                sub2(*a, mul2(d, gap + reach)),
             );
             g.line(
                 Pen::Thin,
-                add2(*b, mul2(d, EXTENSION_GAP)),
-                add2(*b, mul2(d, EXTENSION_GAP + reach)),
+                add2(*b, mul2(d, gap)),
+                add2(*b, mul2(d, gap + reach)),
             );
             Ok(())
         }
@@ -3215,7 +3325,7 @@ fn edge_extension(
                 let out = unit2(sub2(corner, near));
                 g.line(
                     Pen::Thin,
-                    add2(near, mul2(out, EXTENSION_GAP)),
+                    add2(near, mul2(out, gap)),
                     add2(corner, mul2(out, EXTENSION_BEYOND)),
                 );
             }
@@ -3445,9 +3555,11 @@ fn run_on_extension(
     };
     let (end, tip) = (frame.at(end), leader_tip(annotation, seen, frame));
     let out = vec2::unit(sub2(tip, end))?;
-    (len2(sub2(tip, end)) > EXTENSION_GAP).then(|| {
+    // The drawing's gap off the edge (mitcad#4359).
+    let gap = frame.extension_gap;
+    (len2(sub2(tip, end)) > gap).then(|| {
         (
-            add2(end, mul2(out, EXTENSION_GAP)),
+            add2(end, mul2(out, gap)),
             add2(tip, mul2(out, EXTENSION_BEYOND)),
         )
     })
@@ -4620,6 +4732,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         // The two upright sides of a 40 x 20 box at the view's origin.
         let seen = [
@@ -4663,6 +4777,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let left = Seen::Line([0.0, 0.0], [0.0, 20.0]);
         let right = Seen::Line([40.0, 0.0], [40.0, 20.0]);
@@ -4726,6 +4842,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let laid = lay_out(&dia, &[circle], &frame, Some(&words("Ø10")), &[]).unwrap();
         assert_eq!(texts(&laid), ["Ø10"]);
@@ -4817,6 +4935,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let radius = 1.5;
         let c = frame.at([10.0, 10.0]);
@@ -4970,6 +5090,8 @@ mod tests {
                             text: h,
                             standard: Standard::Iso,
                             separator: DecimalSeparator::Point,
+                            extension_gap: crate::compose::EXTENSION_GAP,
+                            marks: &[],
                         };
                         let mut a = ViewAnnotation::new(1, AnnotationType::Angle, Vec::new());
                         a.line_offset = Some(radius);
@@ -5033,6 +5155,8 @@ mod tests {
             text: 5.0,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         // The bisector points down: the text hangs towards the corner.
         let lines = [
@@ -5184,6 +5308,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let pattern = ViewAnnotation::new(1, AnnotationType::CenterPattern, Vec::new());
         // Six holes of 3 on a circle of 20 about (30, 10): the whole
@@ -5314,6 +5440,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let mut extension = ViewAnnotation::new(1, AnnotationType::EdgeExtension, Vec::new());
         // A corner rounded away: the bottom edge ends at x 30, the right
@@ -5359,6 +5487,8 @@ mod tests {
             text,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let heights = |laid: &Laid| -> Vec<f64> {
             laid.group
@@ -5681,6 +5811,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let line = ViewAnnotation::new(1, AnnotationType::Centerline, Vec::new());
         let laid = lay_out(&line, &[side(40.0), side(50.0)], &frame, None, &[]).unwrap();
@@ -5798,6 +5930,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
         let tip = [120.0, 100.0];
@@ -5905,6 +6039,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
         let tip = [120.0, 100.0];
@@ -5954,6 +6090,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
         let cells = ["".to_owned(), "0.05".to_owned()];
@@ -6050,6 +6188,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let short = Seen::Line([0.0, 0.0], [40.0, 0.0]);
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, Vec::new());
@@ -6168,6 +6308,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
         // The text's places and the circle's centre: what stays.
@@ -6315,6 +6457,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let pick = ViewPick {
             body: "F2.b0".parse().unwrap(),
@@ -6406,6 +6550,8 @@ mod tests {
             text: DIMENSION_TEXT,
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
         };
         let face = ViewPick {
             body: "F2.b0".parse().unwrap(),
@@ -6737,3 +6883,7 @@ mod stack_tests;
 #[cfg(test)]
 #[path = "annotate_finish_tests.rs"]
 mod finish_tests;
+
+#[cfg(test)]
+#[path = "annotate_angle_run_on_tests.rs"]
+mod angle_run_on_tests;

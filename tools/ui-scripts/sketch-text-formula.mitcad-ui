@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# A sketch text's Height and Position X as formulas (mitcad#4328, cloud
+# report #1640): Edit Text with the user parameter TextH typed into Height
+# and PosX * 2 into Position X, OK, then Edit Text opened again shows both
+# formulas, not their values, and Position Y its number. The wrapper
+# replaces ENTER_SKETCH with the frontend's ordinary timeline activation on
+# the fixture's Sketch1 (tools/ui-scripts/sketch-text-formula.json): a text
+# "I" at the origin, 5 mm high, between two framing points.
+# Then the QR Code tool with the user parameter QrM in Module Size and
+# formulas in Corner X and Y, and Edit QR Code shows them (mitcad#4390).
+#
+# sketch-click-text picks the text by its string wherever it is.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Edit Text: TextH into Height, PosX * 2 into Position X; OK.
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text height '^5$'
+expect-input-text x '^0$'
+expect-input-text y '^0$'
+mark
+type-in '^Panel Edit Text input height at ' 'TextH'
+type-in '^Panel Edit Text input x at ' 'PosX * 2'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+key Return
+wait-log '^Added Edit Text'
+wait-idle
+
+# 2. Opened again: Height and Position X show their formulas, Position Y
+# its number.
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text height '^TextH$'
+expect-input-text x '^PosX \* 2$'
+expect-input-text y '^0$'
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+
+# 3. The QR Code tool (mitcad#4390): "MC" with the user parameter QrM in
+# Module Size, QrX in Corner X and QrX + 3 mm in Corner Y (0.5 mm modules
+# at (-15, -12), clear of the points and the text); OK.
+mark
+command sketch.add_code
+wait-log '^Command QR Code started'
+type-in '^Panel QR Code input content at ' 'MC'
+type-in '^Panel QR Code input module at ' 'QrM'
+type-in '^Panel QR Code input x at ' 'QrX'
+type-in '^Panel QR Code input y at ' 'QrX + 3 mm'
+wait-log '^Preview QR Code: ok'
+wait-idle
+key Return
+wait-log '^Added QR Code$'
+wait-idle
+
+# 4. Edit QR Code shows the three formulas, not their values.
+mark
+sketch-click-text '^MC$'
+expect-selection 1 0
+mark
+command sketch.edit_code
+wait-log '^Command Edit QR Code started'
+expect-input-text module '^QrM$'
+expect-input-text x '^QrX$'
+expect-input-text y '^QrX \+ 3 mm$'
+key Escape
+wait-log '^Command Edit QR Code cancelled'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-text-formula.png'
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

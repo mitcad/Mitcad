@@ -20,6 +20,7 @@
 #include "../cloud/CloudController.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/SavedState.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "Autosave.hpp"
@@ -232,7 +233,7 @@ bool MainWindow::showLockedVersion(const QString& commit, QString& error) {
     // From the fetched commit; the file in the folder stays as it is.
     const rust::Box<Project> project = open_project(rustStr(path));
     rust::Box<Document> document = load_version(*project, rustStr(id), rustStr(path));
-    document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
+    markSavedState(*document, name); // never throws (mitcad#4281)
     return document;
   };
   m_keepView = true;

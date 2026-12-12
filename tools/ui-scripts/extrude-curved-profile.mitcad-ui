@@ -11,11 +11,11 @@
 #   2. Sketch2 (F3) on the pipe's outer side F2:side(c1), in its developed
 #      coordinates (model commands): a 20 x 15 rectangle from (-10, 10).
 #   3. A new Extrude takes the rectangle (the newest sketch's outline set):
-#      the profiles lie on a curved face, so Type, Start, Direction, Extent,
-#      Taper Angle and Profile Offset are hidden (One Side, Distance from
-#      the face) and Distance stays. -14 mm typed and Operation Cut chosen
-#      by hand preview a cut into the wall; OK cuts 20 15 14 (1 - 14 / 60) =
-#      3220 mm3 out of the pipe.
+#      the profiles lie on a curved face, so Type, Start, Direction, Extent
+#      and Profile Offset are hidden (One Side, Distance from the face);
+#      Distance and Taper Angle stay (mitcad#4312). -14 mm typed and
+#      Operation Cut chosen by hand preview a cut into the wall; OK cuts 20
+#      15 14 (1 - 14 / 60) = 3220 mm3 out of the pipe.
 #   4. Editing the cut loads -14 mm with the same rows hidden; Esc.
 # Run by tools/ui-extrude-curved-profile-test.sh (Linux) in the Floating and
 # the Docked layout.
@@ -101,7 +101,7 @@ expect-widget-property input_type visible false
 expect-widget-property input_start visible false
 expect-widget-property input_direction visible false
 expect-widget-property input_extent visible false
-expect-widget-property input_taper visible false
+expect-widget-property input_taper visible true
 expect-widget-property input_profile_offset visible false
 expect-widget-property input_distance visible true
 mark

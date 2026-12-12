@@ -1,0 +1,20 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The UI saved Sketch1 after Edit Text took TextH into Height and PosX * 2 into Position X (mitcad#4328): the text follows them, 4 mm high at (10, 0), the height the user parameter and x the sketch's own one. Changed parameters move and resize it: PosX 7 mm puts it at (14, 0), TextH 6 mm makes it 6 mm high."},
+  {"comment":"Then the QR Code tool took QrM into Module Size, QrX into Corner X and QrX + 3 mm into Corner Y (mitcad#4390): the code \"MC\" follows them, 0.5 mm modules at (-15, -12), the module size and x the user parameters, y the sketch's own one. QrM 0.8 mm and QrX -18 mm make its modules 0.8 mm and put it at (-18, -15)."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"texts":[
+    {"text":"I","at":[10,0],"height":4,
+     "numbers":{"height":{"parameter":"TextH","own":false},"x":{"expression":"PosX * 2","own":true}}},
+    {"text":"MC","at":[-15,-12],"height":0.5,"code":{"kind":"qr"},
+     "numbers":{"height":{"parameter":"QrM","own":false},"x":{"parameter":"QrX","own":false},
+                "y":{"expression":"QrX + 3 mm","own":true}}}
+  ]},"tolerance":0.000001}},
+  {"cmd":"set_parameter","name":"PosX","expression":"7 mm"},
+  {"cmd":"set_parameter","name":"TextH","expression":"6 mm"},
+  {"cmd":"set_parameter","name":"QrM","expression":"0.8 mm"},
+  {"cmd":"set_parameter","name":"QrX","expression":"-18 mm"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"texts":[
+    {"text":"I","at":[14,0],"height":6},
+    {"text":"MC","at":[-18,-15],"height":0.8}
+  ]},"tolerance":0.000001}}
+]

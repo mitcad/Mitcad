@@ -492,7 +492,7 @@ that name. It is fixed.
 |---|---|---|---|
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
-| `hole` | On the axis of the component's hole. Its z points out of the face that goes on | A shaft: its round face or its end rim | As `shaft` |
+| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): the model's `build_mount` sizes the profile's hole and the screw by it ([commands.md](../core/model-api/src/commands.md#mount-component); its Build command is hidden in the UI for now, mitcad#4451) | A shaft: its round face or its end rim | As `shaft` |
 | `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
@@ -543,15 +543,26 @@ design's default). `library check` checks the block:
   `height`, a length above 0.
 - Only a grid has `system` and only a foot `systems`: names (a list of
   them for `systems` and `system_options`).
+- Only a hole or a shaft has `diameter`, a length above 0.
 
 It also checks the design:
 
 - Every listed frame is a mount frame of the design that says the
   same: kind, joint, cells, footprint, pitch, height, system and
-  systems (a system's name without regard to case), and the same
-  `system_options`.
+  systems (a system's name without regard to case), diameter, and the
+  same `system_options`.
 - Every mount of the design is a sound one.
 - A mount frame of the design that the block leaves out is a warning.
+
+**A mount setup** (mitcad#4345) is a face frame and hole frames with
+their diameters: what Build's Mount Component puts a component on a
+profile by. Mount Component's setup step (the command
+`build_mount_setup`, [commands.md](../core/model-api/src/commands.md#mount-component))
+makes it from a picked flat face and holes, as `mount:<name>` joint
+origins of the component itself, so that a STEP model or any design can
+have one; a mesh has no faces and holes and is refused. Publish to
+Library writes the frames, with `diameter`, into `mounts`, and `library
+check` accepts them as any other mount frames.
 
 **Placing a component.** Insert from Library drops a component without
 mount frames in at the origin, and the message band says so (`Inserted
@@ -691,8 +702,8 @@ frames hidden for it alone unless Place Component's **Show Origins** is
 checked; they still work for placing and Joint.
 
 **Gridfinity** is an open system of bins on baseplates, with 42 mm
-cells and 7 mm height units. MitCad's library has it as configurable
-designs ([The Gridfinity designs](#the-gridfinity-designs)): the
+cells and 7 mm height units. MitCad has it as configurable designs in
+the Community library ([The Gridfinity designs](#the-gridfinity-designs)): the
 baseplate's top has a `grid` frame at the corner of its first cell, with
 `pitch` [42, 42] and `cells` its size, both expressions of its options,
 and `system` its `System` parameter (`Gridfinity`). Each bin has a
@@ -1614,6 +1625,40 @@ that MitCad offers. It is kept in a repository of its own
   names its standard; the rows list no suppliers' articles. The thread
   feature's designation is the default row's (`1/4-20 UNC`), as with the
   metric screws; the tip's chamfer follows each row's size and pitch.
+- Blind rivet nuts (mitcad#4346), open end, round body, M4 to M10, for a
+  thread in sheet metal and in tube walls, set from one side:
+  - Blind rivet nut, flat head (`rivet-nut-flat`) and Blind rivet nut,
+    reduced head (`rivet-nut-reduced`), category `rivet-nuts` (*General
+    fasteners/Rivet nuts*). Options Size (`M5`), Grip (the walls the nut
+    holds, `0.5-3` mm) and Material (`Steel`, `Aluminum`); row `M5 0.5-3
+    Steel` (the default), designation `Blind rivet nut M5 flat head, grip
+    0.5-3 mm, Steel`. Each size has two grips:
+
+    | Size | Mounting hole | Flat head | Reduced head | Grips (body length) |
+    |---|---|---|---|---|
+    | M4 | 6 mm | 9 x 0.8 mm | 7 x 0.5 mm | 0.5-3 (10), 3-4.5 (11.5) |
+    | M5 | 7 mm | 10 x 1 mm | 8 x 0.6 mm | 0.5-3 (11.5), 3-5.5 (14) |
+    | M6 | 9 mm | 12 x 1.5 mm | 10 x 0.6 mm | 0.5-3 (14.5), 3-5.5 (17) |
+    | M8 | 11 mm | 15 x 1.5 mm | 12 x 0.6 mm | 0.5-3 (16), 3-5.5 (18.5) |
+    | M10 | 13 mm | 18 x 2 mm | 14 x 0.8 mm | 1-3.5 (22), 3.5-6 (24.5) |
+
+  - Parameters: `d` (thread), `dh` (mounting hole), `d1` (body), `dk`,
+    `k` (head diameter and height), `L` (body length under the head),
+    `gmin` and `gmax` (the grip range). The body is as wide as the hole;
+    steel and aluminum nuts have the same dimensions.
+  - Mount frames: `seat` (shaft) on the axis under the head, z along the
+    body, as a screw's: the nut goes into its mounting hole, the head on
+    the wall; `screw` (hole) on the head's top, z out of it, as a nut's:
+    the screw goes into the nut there.
+  - The rows are the model's rivet nut table
+    (`core/model/data/hole_sizes.json`, `rivet_nut`), the one the Hole's
+    Rivet Nut option takes its mounting hole from and the model chooses a
+    grip from for a wall (`RivetNut::grip_for`, for Mount Component's
+    rivet nuts in tube walls). No standard tabulates rivet
+    nuts: the values are MitCad's own tabulation of what rivet nut makers'
+    catalogues commonly publish (`SOURCES.md`); check a maker's data sheet
+    for critical work. A hexagon body is not made: its hexagon hole needs a
+    punch, and the Hole cuts round holes.
 - The Build tab's slot profiles, connectors, nuts, caps, panels and
   linear parts. They are made parametric from the supplier's CAD files.
   Every component names its `supplier` and, when it has one, its
@@ -1676,11 +1721,6 @@ that MitCad offers. It is kept in a repository of its own
   rules allow; its rows are presets. ASTM A513 mechanical tubing is not
   in the library: no published size table with the corner radii for
   calculation could be checked.
-- The Gridfinity designs (mitcad#2691, [The Gridfinity
-  designs](#the-gridfinity-designs)): Gridfinity Bin, Gridfinity Baseplate,
-  Gridfinity Drawer Baseplate and Gridfinity Carry Case, configurable
-  designs of MitCad's own
-  (category `gridfinity`, `Workshop/Gridfinity`), kept as command scripts.
 - The base library of materials and print profiles (mitcad#640,
   [Materials and print profiles](#materials-and-print-profiles)): the
   generic filaments PLA, PETG, ABS, ASA, TPU and PA, the common Bambu Lab
@@ -1700,7 +1740,7 @@ Its categories are those of both kinds of component, in seven main groups
 - **Motion**: the linear parts (rails, carriages, shafts, lead screws
   and threaded rods, belts, gears), ball bearings and motors
 - **General fasteners**: the ISO and inch screws, nuts and washers (`screws`,
-  `nuts`, `washers`)
+  `nuts`, `washers`) and the blind rivet nuts (`rivet-nuts`)
 - **Hardware**: handles and knobs, feet and base plates, castors and
   wheels, and cabinet hinges and drawer slides (`cabinet-hardware`:
   a 35 mm concealed cup hinge in full overlay, half overlay and inset, a
@@ -1708,7 +1748,11 @@ Its categories are those of both kinds of component, in seven main groups
   generic parts modelled from their dimensions, mitcad#2604; the hinge's
   mount frame `door` and the slide's `side` are where Casework places
   them)
-- **Workshop**: the Gridfinity designs (`gridfinity`, `Workshop/Gridfinity`)
+- **Workshop**: clamps and grippers (`workshop`)
+
+The Gridfinity designs ([The Gridfinity designs](#the-gridfinity-designs))
+are not in this library: MitCad Cloud's Community library publishes them
+(mitcad#4435).
 
 `make-profile-library.py` names each category under its main group
 (`MAIN_GROUPS`: `Wood/Dimensioned timber`) and lists them in that
@@ -1757,7 +1801,7 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   `--out` is a clone of the components repository, so that its versions
   stay. `--commit` records the result on top of them and tags it. The
   default tag is `v2.13.0`, the next version to publish. 2.13.0 adds the
-  Gridfinity designs (mitcad#2691), the inch hex cap screws, hex nuts
+  inch hex cap screws, hex nuts
   and plain washers (mitcad#3195), the US dimensional lumber in
   nominal inch sizes (mitcad#3210), the slot connectors' hole frames
   (mitcad#3653) and the metal Build parts' materials (mitcad#3660,
@@ -1825,17 +1869,36 @@ there, and copies the entry, the design and the preview into the library
 at `--out`. The entry takes `description` and the other fields of
 `designs.json`; the folder's categories join the library's, and its
 `SOURCES.md` becomes a section of the library's. Nothing in the step
-knows what the designs are. `make-parts-library.py` runs it for every
-folder with a `designs.json` (or the `--designs` folders given); on its
-own it adds them to a library of one's own (`mitcad-cli library init`
-first). Test: `cli.gridfinity_library` ([The Gridfinity
+knows what the designs are. On its own it adds them to a library of
+one's own (`mitcad-cli library init` first). Test:
+`cli.gridfinity_library` ([The Gridfinity
 designs](#the-gridfinity-designs) lists what it checks).
+
+**Which folders go into the parts library (mitcad#4435).**
+`make-parts-library.py` builds only the folders that its list
+`PARTS_DESIGN_FOLDERS` names (none at 2.13.0), not every folder with a
+`designs.json`. A folder with a `designs.json` that the list does not
+name is left out, and the generator prints `<folder>: left out, not a
+folder of the parts library's designs`. Such a folder given with
+`--designs` is refused before anything is made. Thus a new folder of
+designs that is published elsewhere never goes into the parts
+repository by default. The Gridfinity designs are such a folder: MitCad
+Cloud's Community library publishes them under the MitCad account.
+Test: `cli.parts-library-folders`
+(`tools/cli/parts-library-folders-test.py`): a folder outside the list,
+and the Gridfinity folder, are left out and refused with `--designs`.
+A dry generation of 2.13.0 (its generators and the library check
+replaced by stand-ins) has no `gridfinity/` folder, no Gridfinity design
+or preview, and a manifest, `README.md` and `SOURCES.md` without them.
 
 ### The Gridfinity designs
 
 Gridfinity is an open modular storage system: bins of 42 mm cells and 7 mm
-height units stand in the sockets of a baseplate. MitCad's library has it
-as four configurable designs of its own, made only of what any design
+height units stand in the sockets of a baseplate. MitCad has it as four
+configurable designs of its own, which MitCad Cloud's Community library
+publishes as a library under the MitCad account (not the parts library,
+mitcad#4435; `script_designs.py --designs tools/libraries/gridfinity`
+builds that library's folder). They are made only of what any design
 can use: typed and published parameters with labels and help, parameter
 groups as the form's sections, defaults by formula, a design table read
 with `XLOOKUP`, options, rules and rows, `suppressed_when` bindings,
@@ -1850,8 +1913,7 @@ are taken from gridfinity-rebuilt-openscad (MIT licence, Kenneth Hodson,
 Arthur Moore and contributors; `src/core/standard.scad` and
 `src/core/gridfinity-baseplate.scad`). No code of it is copied; the
 values, their sources and MitCad's own choices are listed in
-`tools/libraries/gridfinity/SOURCES.md`, which becomes a section of the
-library's `SOURCES.md`. No third-party Gridfinity models are in the
+`tools/libraries/gridfinity/SOURCES.md`. No third-party Gridfinity models are in the
 repositories.
 
 **The system as data.** Each design has the table `Grid_Systems`, one

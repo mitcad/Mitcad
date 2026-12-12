@@ -86,6 +86,10 @@ mod hangul_export_tests;
 pub mod developed_face;
 // Snap to Grid (mitcad#4137).
 pub mod grid;
+// A drawing's Extension Line Gap and extension lines from a marked hole
+// centre (mitcad#4359).
+#[cfg(test)]
+mod extension_gap_4359_tests;
 
 use std::sync::Arc;
 

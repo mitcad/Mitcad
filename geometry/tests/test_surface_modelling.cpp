@@ -738,6 +738,17 @@ void test_surfaces_are_trimmed() {
   by_line.chains = {{line("c7", gp_Pnt(-5, 5, 0), gp_Pnt(25, 5, 0))}};
   const g::ShapePtr front = g::trim_surface(*sheet, by_line, {gp_Pnt(10, 0, 2)});
   CHECK_NEAR_TOL(area(*front), 20.0 * 5.0 + 2.0 * 5.0 * 5.0, 1e-6);
+  // Two crossing open lines on a flat sheet in the plane y = 0 (x 0..20,
+  // z 0..10), swept along y (GitHub mitcad/Mitcad#1554, mitcad#4456): both
+  // cut, so the point near the origin keeps a 10 x 5 quarter.
+  const g::ShapePtr flat = plane_sheet({{0, 0}, {20, 0}, {20, 10}, {0, 10}});
+  g::TrimInput crossing;
+  crossing.chains = {g::Path{line("c7", gp_Pnt(-5, 0, 5), gp_Pnt(25, 0, 5))},
+                     g::Path{line("c8", gp_Pnt(10, 0, -5), gp_Pnt(10, 0, 15))}};
+  crossing.direction = gp_Dir(0, 1, 0);
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, crossing, {gp_Pnt(2, 0, 2)})), 10.0 * 5.0, 1e-6);
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, crossing, {gp_Pnt(2, 0, 2), gp_Pnt(18, 0, 8)})), 2.0 * 10.0 * 5.0,
+                 1e-6);
   CHECK(throws_with([&] { g::trim_surface(*sheet, by_plane, {}); }, "no point"));
   g::TrimInput above;
   above.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1)));

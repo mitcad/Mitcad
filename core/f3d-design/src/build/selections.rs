@@ -365,15 +365,38 @@ impl Builder<'_> {
 
     /// A hole's points (its key point inputs, component space, cm). A
     /// board's hole (mitcad#2493) leaves out the key point of its own part
-    /// ([`board_hole_far_point`]).
+    /// ([`board_hole_far_point`]). A point the inputs give twice is one
+    /// hole (mitcad#4300: a hole on another component's face, whose input
+    /// list names its point twice; two holes at one place made two
+    /// coincident tools, and the cut of both gave a face whose outlines
+    /// cross).
     pub(super) fn hole_points(&self, it: &TimelineEntry) -> Vec<Vec3> {
         let far = board_hole_far_point(self.seg, it);
-        self.item_inputs(it)
-            .into_iter()
-            .filter(|&i| Some(i) != far)
-            .filter_map(|i| key_point(self.seg, i).map(|(p, _)| p))
-            .collect()
+        distinct_points(
+            self.item_inputs(it)
+                .into_iter()
+                .filter(|&i| Some(i) != far)
+                .filter_map(|i| key_point(self.seg, i).map(|(p, _)| p)),
+        )
     }
+}
+
+/// How close two of a hole's points (cm) are to be the same point: well
+/// below the import's geometric tolerance (0.01 mm), above the rounding of
+/// the stored coordinates.
+const SAME_POINT: f64 = 1e-7;
+
+/// `points` in their order, each once: a point within [`SAME_POINT`] of an
+/// earlier one is left out (mitcad#4300).
+pub(super) fn distinct_points(points: impl IntoIterator<Item = Vec3>) -> Vec<Vec3> {
+    let mut out: Vec<Vec3> = Vec::new();
+    for p in points {
+        let same = |q: &Vec3| (0..3).all(|k| (p[k] - q[k]).abs() <= SAME_POINT);
+        if !out.iter().any(same) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// The key point of a board hole's own part (mitcad#2493,
@@ -404,4 +427,21 @@ pub(super) fn mirror_map(b: &Builder, it: &TimelineEntry) -> Map<String, Value> 
         map.insert("patternEntityType".into(), json!(kind));
     }
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::distinct_points;
+
+    #[test]
+    fn a_hole_point_given_twice_is_one_hole() {
+        // A hole on another component's face names its point twice
+        // (mitcad#4300): one hole there; points apart stay, in their order.
+        let a = [0.4, 0.4, -1.0];
+        let b = [0.4 + 4e-8, 0.4, -1.0];
+        let c = [1.5, 0.4, -1.0];
+        assert_eq!(distinct_points([a, b, c, a]), vec![a, c]);
+        let d = [0.4 + 1e-5, 0.4, -1.0];
+        assert_eq!(distinct_points([a, d]), vec![a, d]);
+    }
 }

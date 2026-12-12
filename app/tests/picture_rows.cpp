@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPointF>
+#include <QSize>
 
 #include "view/PictureRows.hpp"
 
@@ -110,6 +111,54 @@ void rowsWaitingTogether() {
   CHECK(mitcad::PictureRows{}.united(b).top == 50 && mitcad::PictureRows{}.united(b).bottom == 60);
 }
 
+// One paint of the layer as ViewPaintLayer::paint does it: the canvas
+// cleared and painted, its changed rows found against the one before, then
+// kept as the one before. The rows found are returned.
+mitcad::PictureRows paintOnce(mitcad::PictureCanvases& canvases, const QSize& pixels, QPointF from, QPointF to) {
+  QImage& image = canvases.canvas(pixels);
+  image.fill(Qt::transparent);
+  rubberBand(image, from, to);
+  const mitcad::PictureRows rows = mitcad::changedRows(image, canvases.previous());
+  if (!rows.empty()) {
+    canvases.painted();
+  }
+  return rows;
+}
+
+void canvasesKeepThePaintBefore() {
+  // mitcad#4322: a sketch curve dragged on a large view. The first paint has
+  // nothing to compare with: the whole picture. Every later paint compares
+  // with the one before and finds only the moved band's rows; before the
+  // fix the paint after a whole picture made a new canvas and dropped the
+  // one before, so every paint sent the whole picture.
+  mitcad::PictureCanvases canvases;
+  const QSize pixels(400, 300);
+  const mitcad::PictureRows first = paintOnce(canvases, pixels, QPointF(50.0, 100.0), QPointF(200.0, 100.0));
+  CHECK(first.top == 0 && first.bottom == 300);
+  CHECK(!mitcad::uploadsRows(first, pixels.height()));
+  for (int step = 1; step <= 5; ++step) {
+    const double y = 100.0 + 4.0 * step;
+    const mitcad::PictureRows rows = paintOnce(canvases, pixels, QPointF(50.0, y), QPointF(200.0, y));
+    CHECK(!rows.empty());
+    CHECK(rows.top >= static_cast<int>(y) - 9 && rows.bottom <= static_cast<int>(y) + 5);
+    CHECK(mitcad::uploadsRows(rows, pixels.height()));
+  }
+  // The same paint again: nothing changed, nothing goes up.
+  CHECK(paintOnce(canvases, pixels, QPointF(50.0, 120.0), QPointF(200.0, 120.0)).empty());
+  // The view resized: nothing of its size to compare with, the whole
+  // picture; then rows again.
+  const QSize larger(500, 300);
+  const mitcad::PictureRows resized = paintOnce(canvases, larger, QPointF(50.0, 120.0), QPointF(200.0, 120.0));
+  CHECK(resized.top == 0 && resized.bottom == 300);
+  const mitcad::PictureRows after = paintOnce(canvases, larger, QPointF(50.0, 124.0), QPointF(200.0, 124.0));
+  CHECK(mitcad::uploadsRows(after, larger.height()));
+  // Let go (the layer hidden): the next paint has nothing to compare with.
+  canvases.clear();
+  CHECK(canvases.previous().isNull());
+  const mitcad::PictureRows shown = paintOnce(canvases, larger, QPointF(50.0, 124.0), QPointF(200.0, 124.0));
+  CHECK(shown.top == 0 && shown.bottom == 300);
+}
+
 } // namespace
 
 int pictureRowsTests() {
@@ -117,6 +166,7 @@ int pictureRowsTests() {
   rubberBandMoves();
   wholePictureWhenMostChanged();
   rowsWaitingTogether();
+  canvasesKeepThePaintBefore();
   return failures;
 }
 MITCAD_UNIT_TEST(pictureRowsTests);

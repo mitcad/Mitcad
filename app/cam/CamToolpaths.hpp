@@ -38,6 +38,10 @@ struct WorkFrame {
   Point3 toModel(const Point3& p) const;
   // A direction of the work coordinates in the design's.
   Point3 directionToModel(const Point3& d) const;
+  // A design point and direction in the work coordinates (the frame's
+  // axes are square to each other and of unit length).
+  Point3 toWork(const Point3& p) const;
+  Point3 directionToWork(const Point3& d) const;
 };
 
 // How the tool moves along a segment.
@@ -202,6 +206,9 @@ struct ToolpathScene {
   // turret), as segments (six numbers each, design coordinates); not
   // counted in the log line.
   std::vector<float> machine;
+  // A place Simulate points at (S6-3: the worst leftover or gouge framed),
+  // as segments; not counted in the log line.
+  std::vector<float> marks;
 
   bool empty() const;
   // "CAM toolpath overlay: 3 groups, 412 segments (rapid 40, feed 300,

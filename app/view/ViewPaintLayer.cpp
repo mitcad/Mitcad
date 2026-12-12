@@ -664,8 +664,7 @@ void ViewPaintLayer::setShown(bool shown) {
   // The picture's pixels and texture are not kept while it is not drawn.
   static_cast<PaintedPicture*>(m_picture.get())->clear();
   m_pixels = QSize();
-  m_canvas = QImage();
-  m_previous = QImage();
+  m_canvases.clear();
   m_frame();
 }
 
@@ -902,15 +901,13 @@ void ViewPaintLayer::paint(const QSize& pixels) {
   // One canvas of the view's size, painted again each time, and the one
   // painted before it, kept while the layer is shown (mitcad#2997): no new
   // picture of the view's size for each paint, and the rows that changed
-  // since the last paint are found by comparing the two.
-  if (m_canvas.size() != pixels) {
-    m_canvas = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
-    m_previous = QImage();
-  }
-  m_canvas.setDevicePixelRatio(m_ratio);
-  m_canvas.fill(Qt::transparent);
+  // since the last paint are found by comparing the two (the one before
+  // also kept when this paint needs a new canvas, mitcad#4322).
+  QImage& canvas = m_canvases.canvas(pixels);
+  canvas.setDevicePixelRatio(m_ratio);
+  canvas.fill(Qt::transparent);
   {
-    QPainter painter(&m_canvas);
+    QPainter painter(&canvas);
     painter.setRenderHint(QPainter::Antialiasing);
     // As a painter of the widget would start.
     painter.setFont(m_view.font());
@@ -924,27 +921,27 @@ void ViewPaintLayer::paint(const QSize& pixels) {
   if (!whole) {
     // A pointer move over a sketch changes a few rows (a tool's preview,
     // the pointer's place): only those are converted and go up.
-    const PictureRows rows = changedRows(m_canvas, m_previous);
+    const PictureRows rows = changedRows(canvas, m_canvases.previous());
     if (rows.empty()) {
       timing.setDetail(QStringLiteral("%1, unchanged").arg(m_name));
       return; // the picture drawn is this one
     }
-    if (uploadsRows(rows, pixels.height()) && picture->setRows(m_canvas, rows, m_rgba)) {
+    if (uploadsRows(rows, pixels.height()) && picture->setRows(canvas, rows, m_rgba)) {
       timing.setDetail(QStringLiteral("%1, rows %2 to %3 of %4")
                            .arg(m_name)
                            .arg(rows.top)
                            .arg(rows.bottom)
                            .arg(pixels.height()));
-      std::swap(m_canvas, m_previous);
+      m_canvases.painted();
       return; // drawn with the frame OCCT draws next, which uploads the rows
     }
   }
   // OCCT blends straight alpha (Graphic3d_AlphaMode_Blend): the whole
   // picture converted, to B, G, R, A in memory (ARGB32 on little-endian
   // machines) or R, G, B, A where the driver takes no BGRA.
-  QImage image = m_canvas.convertToFormat(m_rgba ? QImage::Format_RGBA8888 : QImage::Format_ARGB32);
+  QImage image = canvas.convertToFormat(m_rgba ? QImage::Format_RGBA8888 : QImage::Format_ARGB32);
   const bool recompute = picture->setImage(std::move(image), m_rgba);
-  std::swap(m_canvas, m_previous);
+  m_canvases.painted(); // `canvas` refers to the next paint's canvas from here on
   if (m_context->IsDisplayed(m_picture)) {
     if (recompute) {
       // A new size: the quad is computed again; its texture is the same
@@ -986,8 +983,7 @@ void ViewPaintLayer::useWidget() {
   }
   static_cast<PaintedPicture*>(m_picture.get())->clear();
   m_pixels = QSize();
-  m_canvas = QImage();
-  m_previous = QImage();
+  m_canvases.clear();
   auto* widget = new Widget(m_view, *this);
   // Named as its owner (sketchOverlay, shownSketchDimensions): the
   // "View navigation" line names the widgets painted over the view.

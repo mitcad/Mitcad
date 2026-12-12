@@ -20,6 +20,17 @@
 //! regions do: a loop inside another is a hole of it. Their segments are
 //! named as a sketch's are, a curve of another sketch than the first
 //! entry's `s<sketch>.c<curve>` ([`CurveId::SketchCurve`]).
+//!
+//! A 3D sketch's curves (the first entry's sketch a 3D sketch,
+//! mitcad#4223) may lie in one plane other than its sketch plane: a closed
+//! loop of its lines rising out of the plane, such as a side of a pyramid.
+//! Their areas then lie in that plane ([`loops_frame`]): its normal is the
+//! one nearer the sketch's normal (where it is square to the sketch's
+//! normal, the one nearer its x axis, then its y axis), its x axis the
+//! sketch's x axis put into the plane (its y axis where the x axis is
+//! square to the plane), its origin the sketch origin's foot on the plane.
+//! An extrusion goes along that normal. The segments keep their curves'
+//! names, so the areas keep theirs when the sketch is edited.
 
 use std::sync::Arc;
 
@@ -738,6 +749,9 @@ pub(crate) fn cut_at_joins(
 pub(crate) struct Assembled {
     pub sketch: FeatureUid,
     pub output: Arc<SketchOutput>,
+    /// Whether the first entry's sketch is a 3D sketch, whose curves may
+    /// lie in a plane of their own (mitcad#4223).
+    spatial: bool,
     pieces: Vec<Piece>,
     sketches: Vec<FeatureUid>,
     names: Vec<String>,
@@ -762,6 +776,10 @@ pub(crate) fn assemble<K: Kernel>(
             ctx.feature_name(first.sketch)
         ));
     }
+    let spatial = matches!(
+        ctx.env.feature(first.sketch).map(|f| &f.def),
+        Some(super::FeatureDef::SpatialSketch(_))
+    );
     let mut pieces = Vec::new();
     let mut names = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
@@ -777,6 +795,7 @@ pub(crate) fn assemble<K: Kernel>(
     Ok(Assembled {
         sketch: first.sketch,
         output,
+        spatial,
         sketches: entries.iter().map(|e| e.sketch).collect(),
         pieces,
         names,
@@ -956,21 +975,39 @@ impl Assembled {
         ))
     }
 
-    /// The areas the loops bound, as profile regions in the frame of the
-    /// first entry's sketch: each loop that lies inside an even number of
-    /// others bounds a region, those directly inside it its holes. Refused
-    /// in words where a loop is open or a curve leaves the plane.
-    pub fn regions(&self) -> Result<Vec<ProfileRegion>, String> {
+    /// The areas the loops bound, as profile regions, with the frame of the
+    /// plane they lie in: the first entry's sketch's, or for a 3D sketch's
+    /// curves that leave its sketch plane, the plane they all lie in
+    /// ([`loops_frame`], mitcad#4223). Each loop that lies inside an even
+    /// number of others bounds a region, those directly inside it its
+    /// holes. Refused in words where a loop is open or a curve leaves the
+    /// plane.
+    pub fn regions_in_plane(&self) -> Result<(SketchFrame, Vec<ProfileRegion>), String> {
         self.closed()?;
-        let frame = self.output.frame;
-        let normal = frame.normal();
-        // In the plane: each piece's sampled points.
+        // Each piece's sampled points.
         let samples: Vec<Vec<[f64; 3]>> = self
             .pieces
             .iter()
             .map(|p| path::samples(&p.curve.curve))
             .collect();
         let tolerance = plane_tolerance(&samples);
+        let sketch_frame = self.output.frame;
+        let off = |frame: &SketchFrame| {
+            let normal = frame.normal();
+            samples.iter().any(|points| {
+                points
+                    .iter()
+                    .any(|p| dot(sub(*p, frame.origin), normal).abs() > tolerance)
+            })
+        };
+        let frame = if self.spatial && off(&sketch_frame) {
+            loops_frame(&sketch_frame, &samples, &self.loops)
+                .filter(|frame| !off(frame))
+                .unwrap_or(sketch_frame)
+        } else {
+            sketch_frame
+        };
+        let normal = frame.normal();
         for (piece, points) in self.pieces.iter().zip(&samples) {
             if points
                 .iter()
@@ -990,8 +1027,73 @@ impl Assembled {
             .iter()
             .map(|p| self.curve_id(p))
             .collect::<Result<Vec<_>, _>>()?;
-        loop_regions(&frame, &self.pieces, &ids, &samples, &self.loops)
+        let regions = loop_regions(&frame, &self.pieces, &ids, &samples, &self.loops)?;
+        Ok((frame, regions))
     }
+}
+
+/// The frame of the plane closed `loops` of pieces (each piece's sampled
+/// points in `samples`) lie in, made from the sketch's `frame`
+/// (mitcad#4223, see the module documentation): None where the loops span
+/// no plane (their points on one line). Whether they all lie in it is the
+/// caller's to check.
+fn loops_frame(
+    frame: &SketchFrame,
+    samples: &[Vec<[f64; 3]>],
+    loops: &[Vec<(usize, bool)>],
+) -> Option<SketchFrame> {
+    // Each loop's outline in order; Newell's normal of each, added up, is
+    // the normal of the plane closed polygons in one plane span.
+    let mut sum = [0.0; 3];
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for chain in loops {
+        let mut outline: Vec<[f64; 3]> = Vec::new();
+        for (i, forward) in chain {
+            let mut piece = samples[*i].clone();
+            if !forward {
+                piece.reverse();
+            }
+            outline.extend(piece);
+        }
+        for (k, p) in outline.iter().enumerate() {
+            let q = outline[(k + 1) % outline.len()];
+            sum[0] += (p[1] - q[1]) * (p[2] + q[2]);
+            sum[1] += (p[2] - q[2]) * (p[0] + q[0]);
+            sum[2] += (p[0] - q[0]) * (p[1] + q[1]);
+        }
+        points.extend(outline);
+    }
+    let mut normal = mitcad_vec3::unit(sum)?;
+    // The sense nearer the sketch's normal, then its x and y axes.
+    let toward = [frame.normal(), frame.x_axis, frame.y_axis]
+        .into_iter()
+        .map(|axis| dot(normal, axis))
+        .find(|d| d.abs() > 1e-9)
+        .unwrap_or(1.0);
+    if toward < 0.0 {
+        normal = mitcad_vec3::scale(normal, -1.0);
+    }
+    let along = |axis: [f64; 3]| {
+        mitcad_vec3::unit_above(
+            mitcad_vec3::add_scaled(axis, normal, -dot(axis, normal)),
+            1e-6,
+        )
+    };
+    let x_axis = along(frame.x_axis).or_else(|| along(frame.y_axis))?;
+    let y_axis = mitcad_vec3::cross(normal, x_axis);
+    // A point of the plane: the points' centre.
+    let n = points.len().max(1) as f64;
+    let centre: [f64; 3] = std::array::from_fn(|k| points.iter().map(|p| p[k]).sum::<f64>() / n);
+    let origin = mitcad_vec3::add_scaled(
+        frame.origin,
+        normal,
+        -dot(sub(frame.origin, centre), normal),
+    );
+    Some(SketchFrame {
+        origin,
+        x_axis,
+        y_axis,
+    })
 }
 
 /// The areas closed `loops` of `pieces` bound, as profile regions in the
@@ -1232,8 +1334,19 @@ pub(crate) fn profile_regions<K: Kernel>(
     entries: &[ProfileCurves],
 ) -> Result<(Arc<SketchOutput>, Vec<ProfileRegion>), String> {
     let assembled = assemble(ctx, entries)?;
-    let regions = assembled.regions()?;
-    Ok((assembled.output.clone(), regions))
+    let (frame, regions) = assembled.regions_in_plane()?;
+    if frame == assembled.output.frame {
+        return Ok((assembled.output.clone(), regions));
+    }
+    // A 3D sketch's loops in a plane of their own (mitcad#4223): the
+    // sketch in that plane, so that what takes them goes along its normal.
+    let output = SketchOutput {
+        frame,
+        plane: frame,
+        base: frame,
+        ..(*assembled.output).clone()
+    };
+    Ok((Arc::new(output), regions))
 }
 
 #[cfg(test)]

@@ -32,12 +32,15 @@ const QString kPocketSeat = QStringLiteral("pocket_seat");
 const QString kCustom = QStringLiteral("custom");
 const QString kThreadMajor = QStringLiteral("thread_major");
 const QString kInsert = QStringLiteral("insert");
+const QString kRivetNut = QStringLiteral("rivet_nut");
 
 bool customThread(const CommandState& state) { return state.choice(QStringLiteral("standard")) == kCustom; }
 bool insertHole(const CommandState& state) { return state.choice(QStringLiteral("tap")) == kInsert; }
+bool rivetNutHole(const CommandState& state) { return state.choice(QStringLiteral("tap")) == kRivetNut; }
 bool nutPocket(const CommandState& state) {
   return state.choice(QStringLiteral("type")) == kNutPocket &&
-         state.choice(QStringLiteral("tap")) != QStringLiteral("press_fit") && !insertHole(state);
+         state.choice(QStringLiteral("tap")) != QStringLiteral("press_fit") && !insertHole(state) &&
+         !rivetNutHole(state);
 }
 
 namespace {
@@ -171,6 +174,9 @@ HoleSize holeSizeFrom(const QJsonObject& sized) {
     }
     entry.insert = hole;
   }
+  // The blind rivet nut's mounting hole (mitcad#4346).
+  const QJsonObject rivetNut = sized.value(QStringLiteral("rivet_nut")).toObject();
+  entry.rivetNut = rivetNut.value(QStringLiteral("hole")).toDouble(kNone);
   return entry;
 }
 
@@ -205,6 +211,9 @@ void addRecesses(SizedFields& sized, const HoleSize& size, bool countersink) {
 QString sizedName(const CommandState& state) {
   if (insertHole(state)) {
     return QStringLiteral("insert %1 %2").arg(state.choice(kScrewSize), state.choice(kFit));
+  }
+  if (rivetNutHole(state)) {
+    return QStringLiteral("rivet nut %1").arg(state.choice(kScrewSize));
   }
   if (state.choice(QStringLiteral("tap")) == kClearance || nutPocket(state)) {
     return QStringLiteral("%1 %2").arg(state.choice(kScrewSize), state.choice(kFit));
@@ -426,6 +435,43 @@ void startInsert(CommandState& state, const CommandContext& model) {
   qDebug().noquote() << QStringLiteral("Hole insert size %1").arg(size);
 }
 
+QVector<QPair<QString, QString>> rivetNutSizeChoices(const CommandContext& context) {
+  QVector<QPair<QString, QString>> options;
+  for (const HoleSize& size : holeSizeTable(context).sizes) {
+    if (size.family == kMetric && std::isfinite(size.rivetNut)) {
+      options.append({size.size, size.size});
+    }
+  }
+  return options;
+}
+
+void startRivetNut(CommandState& state, const CommandContext& model) {
+  if (!rivetNutHole(state)) {
+    return;
+  }
+  // A simple hole of a metric size: the Hole Type and Screw Standard rows
+  // are not offered.
+  state.setChoice(QStringLiteral("type"), QStringLiteral("simple"));
+  state.setChoice(kScrewFamily, kMetric);
+  const HoleSize* current = holeSizeOf(model, state.choice(kScrewSize));
+  if (current != nullptr && current->family == kMetric && std::isfinite(current->rivetNut)) {
+    return;
+  }
+  const QVector<QPair<QString, QString>> sizes = rivetNutSizeChoices(model);
+  if (sizes.isEmpty()) {
+    return;
+  }
+  QString size = sizes.first().first;
+  const QString preferred = holeSizeFamily(model, kMetric).defaultSize;
+  for (const auto& option : sizes) {
+    if (option.first == preferred) {
+      size = preferred;
+    }
+  }
+  state.setChoice(kScrewSize, size);
+  qDebug().noquote() << QStringLiteral("Hole rivet nut size %1").arg(size);
+}
+
 const HoleSize* holeSizeOf(const CommandContext& context, const QString& size) {
   for (const HoleSize& entry : holeSizeTable(context).sizes) {
     if (entry.size == size) {
@@ -456,6 +502,19 @@ SizedFields sizedFields(const CommandState& state, const CommandContext& model) 
       sized.values.append({QStringLiteral("depth"), size->insert->depth});
     } else {
       sized.missing << QStringLiteral("depth");
+    }
+  } else if (tap == kRivetNut) {
+    // A blind rivet nut's mounting hole (mitcad#4346): its Diameter; the
+    // hole goes through the wall as the extent says.
+    const HoleSize* size = holeSizeOf(model, state.choice(kScrewSize));
+    if (size == nullptr) {
+      return sized;
+    }
+    sized.size = size->size;
+    if (std::isfinite(size->rivetNut)) {
+      sized.values.append({QStringLiteral("diameter"), size->rivetNut});
+    } else {
+      sized.missing << QStringLiteral("diameter");
     }
   } else if (tap == kClearance || nutPocket(state)) {
     const HoleSize* size = holeSizeOf(model, state.choice(kScrewSize));

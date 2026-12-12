@@ -1044,8 +1044,14 @@ Found by importing real designs one at a time; each rule is general.
   list names the face as it does for edges) now decode. A face whose point
   lies on its surface but off the replay's trimmed face is not found.
 - **Copies and cut and paste of bodies** (`CopyPasteBodies`): the source
-  bodies are decoded (`sourceBody`). A copy stays in its component: a
-  `move` with `copy` and an identity transform. A cut and paste into
+  bodies are decoded (`sourceBody`). A copy of bodies of the component
+  the item is in stays there: a `move` with `copy` and an identity
+  transform. A copy of bodies of another component (mitcad#4471) makes
+  new bodies of the item's component where the bodies are in the design:
+  a `derive` of them, each linked from its component's one placement to
+  the item's component's (the copy of a body of a component placed
+  elsewhere is not at the body's own coordinates; a component placed more
+  than once is refused in words, as for a cut). A cut and paste into
   another component is the Move to Component command with an existing
   destination (`pasting.rs`): the bodies and the features that made them go
   into the component the item is in, an existing one placed once like the

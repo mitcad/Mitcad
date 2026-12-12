@@ -158,18 +158,29 @@ QPointF unit(const QPointF& p) {
 // Path's "Plane normal"): in the markers' label box, ink on near white, so
 // that it reads on a light and a dark view alike, beside the dot the arrow
 // starts from on the side away from the arrow, so that it never covers the
-// arrow; seen end-on (no arrow), right of the ring.
-void pointerCaption(QPainter& painter, const QPointF& origin, const QPointF& tip, const QString& text) {
-  const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5, 3);
+// arrow; seen end-on (no arrow), right of the ring. With a valid `swatch`
+// (a pick's marker that points, mitcad#4350: a joint origin's), the strip
+// of its input's colour at the box's left, as markerLabel's, and further
+// out, clear of the pick's ring (8 px).
+void pointerCaption(QPainter& painter, const QPointF& origin, const QPointF& tip, const QString& text,
+                    const QColor& swatch = QColor()) {
+  constexpr double kSwatch = 4.0; // the strip's width
+  const double strip = swatch.isValid() ? kSwatch : 0.0;
+  const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5 + strip, 3);
   const QPointF away = tip != origin ? -unit(tip - origin) : QPointF(1, 0);
   // Clear of the dot (and of the end-on ring, 7 px) by a gap, the box's
   // half extent along `away` beyond that.
-  const double reach = 14.0 + 0.5 * (std::abs(away.x()) * label.width() + std::abs(away.y()) * label.height());
+  const double gap = swatch.isValid() ? 15.0 : 14.0;
+  const double reach = gap + 0.5 * (std::abs(away.x()) * label.width() + std::abs(away.y()) * label.height());
   QRectF box(QPointF(0, 0), label.size());
   box.moveCenter(origin + away * reach);
   labelBox(painter, box);
+  if (swatch.isValid()) {
+    painter.setBrush(swatch);
+    painter.drawRect(QRectF(box.topLeft(), QSizeF(strip, box.height())));
+  }
   painter.setPen(kInk);
-  painter.drawText(box, Qt::AlignCenter, text);
+  painter.drawText(box.adjusted(strip, 0, 0, 0), Qt::AlignCenter, text);
 }
 
 // Whether a handle's points are on the screen at all: a model point with
@@ -1388,7 +1399,8 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
     // A quiet handle's line from its origin and its arc only while it or
     // its box is under the mouse or dragged (mitcad#1747).
     const bool lined = !m_handles[i].manipulator.quiet || isActive(static_cast<int>(i));
-    if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].manipulator.pointing) {
+    if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].manipulator.pointing &&
+        !m_handles[i].tint.isValid()) {
       // A construction plane's normal (mitcad#2048): a short arrow from a
       // small dot; seen end-on, a dot in a ring towards the viewer, a
       // cross in a ring away from it.
@@ -1430,6 +1442,24 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       // ("End 1") tell them apart without the colour.
       const Handle& pick = m_handles[i];
       const QPointF at = drawn.handle;
+      const bool pointing = pick.manipulator.pointing && drawn.tip != drawn.origin;
+      if (pointing) {
+        // A pick's marker that points (mitcad#4350: a joint origin's Z
+        // axis): an arrow of the same colour from the ring's edge out, the
+        // ring drawn over its start; seen end-on, the ring alone.
+        const QPointF along = unit(drawn.tip - drawn.origin);
+        const QPointF across(-along.y(), along.x());
+        const QPointF start = drawn.origin + along * 8.0;
+        const QPointF tip = drawn.origin + along * (kPointerLength + 8.0);
+        painter.setBrush(Qt::NoBrush);
+        haloed(painter, QPen(pick.tint, 2.0, Qt::SolidLine, Qt::RoundCap),
+               [&painter, &start, &tip] { painter.drawLine(start, tip); });
+        QPolygonF head;
+        head << tip + along * 8.0 << tip + across * 4.5 << tip - across * 4.5;
+        painter.setPen(QPen(kHalo, 1.5));
+        painter.setBrush(pick.tint);
+        painter.drawPolygon(head);
+      }
       if (pick.provisional) {
         painter.setBrush(Qt::NoBrush);
         haloed(painter, QPen(pick.tint, 2.5, Qt::DashLine, Qt::FlatCap),
@@ -1445,7 +1475,12 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
         painter.setBrush(pick.tint);
         painter.drawEllipse(at, 5.5, 5.5);
       }
-      markerLabel(painter, at, pick.label, pick.tint);
+      if (!pick.manipulator.text.isEmpty()) {
+        // Its caption beside it, away from the arrow (mitcad#4350).
+        pointerCaption(painter, drawn.origin, drawn.tip, pick.manipulator.text, pick.tint);
+      } else {
+        markerLabel(painter, at, pick.label, pick.tint);
+      }
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker) {
       const QPointF at = drawn.handle;
       painter.setPen(QPen(kInk, 2.0));
@@ -1628,6 +1663,19 @@ void ManipulatorOverlay::logPlaces() {
                    .arg(at.x())
                    .arg(at.y())
                    .arg(handle.tint.name(), m_viewer.backgroundDark() ? QStringLiteral("dark") : QStringLiteral("light"));
+      if (handle.manipulator.pointing) {
+        // Which way it points in the design and its caption (mitcad#4350:
+        // a joint origin's Z axis), for UI tests.
+        const auto rounded = [](double value) {
+          return QString::number(std::abs(value) < 5e-4 ? 0.0 : value, 'f', 3);
+        };
+        const gp_Dir& way = handle.manipulator.direction;
+        lines << QStringLiteral("Pick marker direction %1 %2: %3,%4,%5")
+                     .arg(m_command, handle.label, rounded(way.X()), rounded(way.Y()), rounded(way.Z()));
+        if (!handle.manipulator.text.isEmpty()) {
+          lines << QStringLiteral("Pick marker caption %1 %2: %3").arg(m_command, handle.label, handle.manipulator.text);
+        }
+      }
       continue;
     }
     if (handle.manipulator.kind == Manipulator::Kind::Marker) {

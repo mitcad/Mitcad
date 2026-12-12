@@ -17,7 +17,7 @@
 use mitcad_dump::{CoilDetail, Mat4, PrimitiveDetail, Reference};
 use mitcad_model::datum::Datum;
 use mitcad_model::features::SketchPlane;
-use mitcad_model::{FeatureUid, SketchFrame};
+use mitcad_model::{BodyUid, FeatureUid, SketchFrame};
 use serde_json::{Value, json};
 
 use mitcad_import_replay::geom::{self, mm, mm3};
@@ -159,10 +159,16 @@ impl<K: ImportKernel> Primitives<K> for Importer<'_, K> {
             },
             Value::Object(m) => {
                 let (body, face) = (m.get("body")?.as_str()?, m.get("face")?.as_str()?);
-                let (_, _, plane) = refs::planar_faces(self.doc)
-                    .into_iter()
-                    .find(|(b, f, _)| b.to_string() == body && f.to_string() == face)?;
-                Some(SketchPlane::face_frame(plane.origin, plane.normal))
+                let body = body.parse::<BodyUid>().ok()?;
+                let planes = refs::body_planar_faces(self.doc, body);
+                let (_, plane) = planes.iter().find(|(f, _)| f.to_string() == face)?;
+                // A face of another component's body where the design places
+                // it, as the primitive's `links` read it (mitcad#4306).
+                let into = self.body_into(self.component, body)?;
+                Some(SketchPlane::face_frame(
+                    into.apply_point(plane.origin),
+                    into.apply_vector(plane.normal),
+                ))
             }
             _ => None,
         }
@@ -173,8 +179,17 @@ impl<K: ImportKernel> Primitives<K> for Importer<'_, K> {
         plane: &Option<Reference>,
         frame: &Mat4,
     ) -> Result<(Vec<(Value, SketchFrame)>, bool), String> {
-        let named: Vec<_> = self
-            .plane_options(plane.as_ref())
+        let options = self.plane_options(plane.as_ref());
+        if mitcad_import_replay::tracing() {
+            eprintln!(
+                "import: [{:.2}] primitive stands on {}: options {}, frame {:?}",
+                mitcad_import_replay::trace_clock(),
+                serde_json::to_string(plane).unwrap_or_default(),
+                Value::from(options.clone()),
+                frame
+            );
+        }
+        let named: Vec<_> = options
             .into_iter()
             .filter_map(|o| self.plane_frame_of(&o).map(|f| (o, f)))
             .collect();
@@ -183,19 +198,36 @@ impl<K: ImportKernel> Primitives<K> for Importer<'_, K> {
         }
         let wanted = geom::frame_of(frame).ok_or("the plane's frame was not decoded")?;
         let n = geom::normal(&wanted);
-        let found: Vec<_> = refs::planar_faces(self.doc)
+        // The bodies of the replay, and those of other components where the
+        // design places them (an inserted design's part, mitcad#4306: its
+        // copies are not among the replay's bodies while the design is
+        // replayed), each once.
+        let mut bodies: Vec<BodyUid> = refs::planar_faces(self.doc)
             .into_iter()
-            .filter(|(_, _, p)| {
-                geom::dot(p.normal, n) > 1.0 - AXIS_TOLERANCE
-                    && geom::coplanar(&wanted, p.origin, p.normal, PLANE_TOLERANCE)
-            })
-            .map(|(body, face, p)| {
-                (
-                    json!({"body": body.to_string(), "face": face.to_string()}),
-                    SketchPlane::face_frame(p.origin, p.normal),
-                )
-            })
+            .map(|(body, _, _)| body)
             .collect();
+        for instance in self.doc.instances() {
+            bodies.push(instance.body);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        bodies.retain(|b| seen.insert(*b));
+        let mut found = Vec::new();
+        for body in bodies {
+            let Some(into) = self.body_into(self.component, body) else {
+                continue;
+            };
+            for (face, p) in refs::body_planar_faces(self.doc, body).iter() {
+                let (origin, normal) = (into.apply_point(p.origin), into.apply_vector(p.normal));
+                if geom::dot(normal, n) > 1.0 - AXIS_TOLERANCE
+                    && geom::coplanar(&wanted, origin, normal, PLANE_TOLERANCE)
+                {
+                    found.push((
+                        json!({"body": body.to_string(), "face": face.to_string()}),
+                        SketchPlane::face_frame(origin, normal),
+                    ));
+                }
+            }
+        }
         if found.is_empty() {
             return Err("the plane or face it stands on was not found".to_owned());
         }
@@ -243,6 +275,15 @@ impl<K: ImportKernel> Primitives<K> for Importer<'_, K> {
             match def {
                 Ok(mut def) => {
                     def["plane"] = plane.clone();
+                    // A face of another component's body (mitcad#4306).
+                    match self.primitive_links(self.component, plane) {
+                        Ok(links) if !links.is_empty() => def["links"] = Value::Object(links),
+                        Ok(_) => {}
+                        Err(e) => {
+                            why = e;
+                            continue;
+                        }
+                    }
                     def["operation"] = json!(operation);
                     let mut c = Candidate::new(def);
                     c.input_provenance = if by_geometry {

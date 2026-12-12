@@ -34,8 +34,9 @@ struct SkinSection {
   // follow the faces next to those).
   std::vector<std::pair<TopoDS_Edge, std::vector<TopoDS_Edge>>> sources;
   // A Perpendicular end's face (mitcad#2345), found on its body; null: the
-  // section's own face, or its plane (`normal`).
-  TopoDS_Face perpendicular;
+  // section's own face, or its plane (`normal`). At a chain a Tangent end's
+  // face too (mitcad#4438), the face it continues across its edges.
+  TopoDS_Face end_face;
 };
 
 // The solid through the sections (two or more, points only first or last),
@@ -63,10 +64,16 @@ struct SkinSection {
 // section, or a chain of `seams_only` round the whole section) is made
 // periodic where it closes smoothly, as the kernel's offset takes a
 // closed surface (mitcad#2141, mitcad#2271).
+//
+// `reverse_pairing` (mitcad#4438, Reverse Edge Pairing): open sections
+// without rails, once matched, have every section after the first that is
+// not a point turned round (its curves in reverse order, each reversed), so
+// that the first two meet at their other ends; with rails, or closed
+// sections, nothing changes.
 ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
                       const std::vector<Path>& rails, const NamedWire& named, const NameList& first,
                       const NameList& last, bool closed = false, bool solid = true, bool seams_only = false,
-                      bool matched = false);
+                      bool matched = false, bool reverse_pairing = false);
 
 // (mitcad#2271) Each face of the loft (built just now, owned by the
 // caller) on a B-spline surface that closes on itself round the sections,

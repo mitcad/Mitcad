@@ -20,6 +20,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -198,6 +199,9 @@ Cutter make_cutter(const Tool& tool, const Bnd_Box& around, bool extend) {
       cutter.keys.push_back(primary_name(*tool.shape, f));
     }
     cutter.shape = tool.shape->occt();
+    // Each chain's sheet, or each face or solid of the body, a tool of its
+    // own: crossing parts then cut each other (mitcad#4456).
+    cutter.parts = separate_parts(cutter.shape);
     return cutter;
   }
   case Tool::Kind::Curves: {
@@ -228,7 +232,35 @@ Cutter make_cutter(const Tool& tool, const Bnd_Box& around, bool extend) {
   }
   }
   cutter.shape = compound;
+  cutter.parts = {compound};
   return cutter;
+}
+
+std::vector<TopoDS_Shape> separate_parts(const TopoDS_Shape& shape) {
+  std::vector<TopoDS_Shape> parts;
+  if (shape.IsNull()) {
+    return parts;
+  }
+  if (shape.ShapeType() != TopAbs_COMPOUND) {
+    parts.push_back(shape);
+    return parts;
+  }
+  for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+    const std::vector<TopoDS_Shape> inner = separate_parts(it.Value());
+    parts.insert(parts.end(), inner.begin(), inner.end());
+  }
+  if (parts.empty()) {
+    parts.push_back(shape);
+  }
+  return parts;
+}
+
+NCollection_List<TopoDS_Shape> tool_list(const std::vector<TopoDS_Shape>& shapes) {
+  NCollection_List<TopoDS_Shape> list;
+  for (const TopoDS_Shape& shape : shapes) {
+    list.Append(shape);
+  }
+  return list;
 }
 
 } // namespace detail

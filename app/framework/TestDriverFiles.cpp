@@ -141,6 +141,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // as a copied file with text/uri-list (mitcad#3550: a PDF pasted in
     // the chat).
     {"set-clipboard-file", 2, 2, TestDriver::kPlain},
+    // A picture of that size on the clipboard, as a system screenshot tool
+    // puts one (mitcad#4354: pasted into Send Feedback's form).
+    {"set-clipboard-image", 2, 2, TestDriver::kPlain},
 };
 
 // Files dropped from the file manager at `at` (the main window's logical
@@ -376,6 +379,27 @@ void TestDriver::runFileStep(const QString& name, const QStringList& a, int line
       data->setData(type, file.readAll());
     }
     QApplication::clipboard()->setMimeData(data);
+  } else if (name == QLatin1String("set-clipboard-image")) {
+    // `set-clipboard-image <width> <height>`: an opaque picture with a
+    // gradient, as an image (mitcad#4354).
+    bool wide = false;
+    bool high = false;
+    const int width = a.at(0).toInt(&wide);
+    const int height = a.at(1).toInt(&high);
+    if (!wide || !high || width < 1 || height < 1 || width > 10000 || height > 10000) {
+      fail(line, QStringLiteral("set-clipboard-image takes a width and a height in pixels, not '%1 %2'")
+                     .arg(a.at(0), a.at(1)));
+      return;
+    }
+    QImage image(width, height, QImage::Format_RGB32);
+    for (int y = 0; y < height; ++y) {
+      auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+      for (int x = 0; x < width; ++x) {
+        row[x] = qRgb((x * 255) / width, (y * 255) / height, 128);
+      }
+    }
+    QApplication::clipboard()->setImage(image);
+    qDebug().noquote() << QStringLiteral("TestDriver: a %1x%2 picture on the clipboard").arg(width).arg(height);
   }
 }
 

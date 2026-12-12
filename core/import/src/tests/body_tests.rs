@@ -1303,7 +1303,7 @@ fn a_combine_does_not_prove_local_document_from_a_missing_target_producer() {
 /// The stored bodies as a blob holds them, by their records
 /// (`BREP.test.smbh#<id>`: the same record for the same body in every
 /// state), as the file's body records name them.
-struct RecordGeometry(TestGeometry);
+pub(super) struct RecordGeometry(pub(super) TestGeometry);
 
 impl StoredGeometry<MockShape> for RecordGeometry {
     fn state_count(&mut self) -> usize {

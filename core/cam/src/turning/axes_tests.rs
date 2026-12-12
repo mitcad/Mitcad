@@ -65,6 +65,7 @@ fn line(to: [f64; 3], feed: f64) -> Move {
 /// tilted 45 degrees by the B head at C 90.
 fn axes_program() -> TurningProgram {
     let flat = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([0.0, 0.0, 25.0]),
             rapid([0.0, 0.0, 21.0]),
@@ -76,6 +77,7 @@ fn axes_program() -> TurningProgram {
         cycles: Vec::new(),
     };
     let hole = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([8.0, 6.0, 5.0]),
             rapid([8.0, 6.0, 1.0]),
@@ -83,6 +85,7 @@ fn axes_program() -> TurningProgram {
             rapid([8.0, 6.0, 5.0]),
         ],
         cycles: vec![DrillCycle {
+            dwell: 0.0,
             first: 1,
             count: 3,
             kind: CycleKind::Drill,
@@ -95,6 +98,7 @@ fn axes_program() -> TurningProgram {
         }],
     };
     let tilted = Toolpath {
+        dwells: Vec::new(),
         moves: vec![
             rapid([0.0, 0.0, 30.0]),
             rapid([0.0, 0.0, 22.0]),

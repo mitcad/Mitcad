@@ -39,6 +39,8 @@ mod offset_in_space_tests;
 mod text_box;
 // The letters of the file's texts from its history (mitcad#3875).
 pub(crate) mod own_glyphs;
+// Own curves that leave the sketch's plane: a 3D sketch (mitcad#4223).
+pub(crate) mod lift;
 // Inactive constraints and dimensions (mitcad#721), and the references of
 // driven dimensions, shared with the FreeCAD import (`mitcad-import-base`).
 pub(crate) use mitcad_import_base::sketch::inactive;
@@ -93,6 +95,9 @@ pub struct SketchParts {
     /// file's sketch that leave it, mitcad#4176): held in the plane at the
     /// value that gives the file's distance in space ([`linear_in_space`]).
     pub linear_in_space: usize,
+    /// Original values of distances measured across a height difference.
+    /// The planar sketch projects them, the 3D sketch restores them.
+    pub spatial_lengths: Vec<lift::FileLength>,
 }
 
 /// A distance between a line of the sketch and a planar face of the model
@@ -345,6 +350,7 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     let heights = heights(detail, &ids);
     let mut in_space = 0;
     let mut linear_in_space_count = 0;
+    let mut lengths = Vec::new();
     for d in dims {
         let result = match d.dimension_type.as_deref() {
             Some("SketchOffsetCurvesDimension") => {
@@ -389,6 +395,14 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
             // space (mitcad#4176).
             Some("SketchLinearDimension") => {
                 dimension(d, &ids, params, &sk.entities, sk.at).map(|mut v| {
+                    if let Some(h) = linear_height(&v, &heights, &sk.entities)
+                        && h > SAME_HEIGHT
+                    {
+                        let value = v
+                            .get("value")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok());
+                        lengths.push((dimensions.len(), h, value));
+                    }
                     if linear_in_space(&mut v, &heights, &sk.entities, stored_value(d)).is_some() {
                         linear_in_space_count += 1;
                     }
@@ -438,6 +452,14 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     {
         item["id"] = json!(format!("k{}", i + 1));
     }
+    parts.spatial_lengths = lengths
+        .into_iter()
+        .map(|(index, height, value)| {
+            let id =
+                mitcad_model::sketch::ConstraintUid((parts.constraints.len() + index + 1) as u32);
+            lift::FileLength { id, height, value }
+        })
+        .collect();
     let first_record = parts.constraints.len() + parts.dimensions.len();
     parts.patterns = added.patterns;
     parts.offsets = added.offsets;
@@ -1560,6 +1582,15 @@ fn linear_in_space(
     entities: &HashMap<String, &Value>,
     stored: Option<f64>,
 ) -> Option<f64> {
+    let h = linear_height(value, heights, entities)?;
+    hold_in_space(value, h, stored)
+}
+
+fn linear_height(
+    value: &Value,
+    heights: &HashMap<String, f64>,
+    entities: &HashMap<String, &Value>,
+) -> Option<f64> {
     let (a, b) = match value["type"].as_str()? {
         "distance" => (value["a"].as_str()?, value["b"].as_str()?),
         "length" => {
@@ -1571,8 +1602,7 @@ fn linear_in_space(
         }
         _ => return None,
     };
-    let h = (heights.get(a)? - heights.get(b)?).abs();
-    hold_in_space(value, h, stored)
+    Some((heights.get(a)? - heights.get(b)?).abs())
 }
 
 /// The value in the plane of a dimension the file measures in space across

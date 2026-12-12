@@ -177,10 +177,10 @@ std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, 
     BRepAlgoAPI_Splitter splitter;
     NCollection_List<TopoDS_Shape> arguments;
     arguments.Append(body.occt());
-    NCollection_List<TopoDS_Shape> tools;
-    tools.Append(cutter.shape);
+    // The cutter's parts as tools of their own: crossing open curves of
+    // one sketch each cut (mitcad#4456).
     splitter.SetArguments(arguments);
-    splitter.SetTools(tools);
+    splitter.SetTools(detail::tool_list(cutter.parts));
     splitter.SetNonDestructive(true);
     detail::build(splitter);
     if (!splitter.IsDone() || splitter.HasErrors()) {
@@ -225,7 +225,14 @@ ShapePtr split_faces(const std::string& feature, const Shape& body,
   const std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to split");
   return detail::run("split faces", [&] {
     const detail::Cutter cutter = detail::make_cutter(tool, detail::box_of(body.occt()), extend);
-    BRepAlgoAPI_Section section(body.occt(), cutter.shape, false);
+    // The cutter's parts as tools of their own (mitcad#4456): crossing
+    // open curves of one sketch meet in a vertex on the face, so that both
+    // cuts split it.
+    BRepAlgoAPI_Section section;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(body.occt());
+    section.SetArguments(arguments);
+    section.SetTools(detail::tool_list(cutter.parts));
     section.ComputePCurveOn1(true);
     section.Approximation(true);
     // Destructive, it gave the body's edges p-curves on their planes in

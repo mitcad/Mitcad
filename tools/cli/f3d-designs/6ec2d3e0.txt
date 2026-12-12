@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A bracket in an assembly with a linked component (18 items,
+# mitcad#3996, the eighth link of the fillet and chamfer fallback
+# chain): a pillar's vertical corner rounded with 10 runs to where it
+# touches a hole's wall, and its top arc under the ceiling is rounded
+# with 3 (#16, two such arcs, mirror images). Near the hole the
+# rounding's contact leaves the ceiling and the hole's wall cuts it to
+# its end; where that cut crossed the wall's seam (on the file's body:
+# its parameter 0; on the replay's: an edge of the wall's own seam
+# running up from under the rounding) the end was walked, 5 % short of
+# the file's volume, and fell back. The cut is made across the seam now
+# (port patch 3996). The derive and the component insert have nothing
+# to build (skipped).
+parametric: #2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17
+volume tolerance: 1e-5

@@ -33,6 +33,7 @@ fn op(edges: Vec<ChamferEdge>, width: f64, tip_offset: f64) -> ChamferOp {
         heights: Heights {
             clearance: 15.0,
             retract: 8.0,
+            feed: None,
         },
         cutting: Cutting {
             spindle_rpm: 8000.0,
@@ -178,6 +179,7 @@ fn the_stock_simulation_cuts_the_sloped_chamfer_and_nothing_beside_it() {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Off,
         toolpath: p,
+        copy: None,
     });
     let mut start = HeightMap::of_box(
         &Bounds {

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace mitcad::sketch {
@@ -160,6 +161,20 @@ std::optional<V2> changedTextPosition(const TextData& text, double x, double y) 
     return std::nullopt;
   }
   return V2{x, y};
+}
+
+bool plainNumberText(const QString& typed) {
+  static const QRegularExpression plain(
+      QStringLiteral("^\\s*[-+]?(\\d+([.,]\\d*)?|[.,]\\d+)([eE][-+]?\\d+)?\\s*([A-Za-z]+|°|\")?\\s*$"));
+  return typed.trimmed().isEmpty() || plain.match(typed).hasMatch();
+}
+
+bool positionAsExpressions(const TextData& text, const QString& typedX, const QString& typedY) {
+  if (!freeTextPosition(text)) {
+    return false;
+  }
+  return !text.xExpression.isEmpty() || !text.yExpression.isEmpty() || !plainNumberText(typedX) ||
+         !plainNumberText(typedY);
 }
 
 } // namespace mitcad::sketch

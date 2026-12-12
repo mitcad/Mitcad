@@ -1,0 +1,13 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A design with no body (mitcad#4332), tools/ui-move-curve-no-bodies-test.sh: Sketch1 (F1) on XY, an arc of radius 30 about the origin from (30, 0) to (0, 30); HelixCurve1 (F2) about Z, radius 50, pitch 25, four turns from 120 degrees round: it starts at (-25, 43.30, 0)."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [0, 0], "start": [30, 0],
+   "end": [0, 30]},
+  {"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 50, "pitch": 25,
+    "revolutions": 4, "start_angle": "120 deg"}},
+  {"expect": {"feature": "HelixCurve1", "status": "ok"}},
+  {"expect": {"bodies": 0}},
+  {"expect": {"query": {"query": "sketch_curve_ends", "curve": {"feature": "F2"}},
+              "result": {"start": [-25, 43.30127018922193, 0]}, "tolerance": 1e-6}}
+]

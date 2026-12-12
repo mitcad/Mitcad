@@ -114,6 +114,10 @@ pub struct PlanarRecords<P = ParamId> {
     pub inactive: Vec<InactiveRelation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<DimensionLabel>,
+    /// The imported sketch's planar profiles use projections of included
+    /// reference geometry even when it also carries its true height.
+    #[serde(default, skip_serializing_if = "crate::is_false")]
+    pub project_reference_profiles: bool,
     /// Projected entities of the planar sketch (its reference flag).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Ref>,
@@ -150,6 +154,7 @@ impl<P> Default for PlanarRecords<P> {
             derived: Vec::new(),
             inactive: Vec::new(),
             labels: Vec::new(),
+            project_reference_profiles: false,
             references: Vec::new(),
             construction_references: Vec::new(),
             centerlines: Vec::new(),
@@ -171,6 +176,7 @@ impl<P> PlanarRecords<P> {
             && self.derived.is_empty()
             && self.inactive.is_empty()
             && self.labels.is_empty()
+            && !self.project_reference_profiles
             && self.references.is_empty()
             && self.construction_references.is_empty()
             && self.centerlines.is_empty()
@@ -207,6 +213,7 @@ impl<P> PlanarRecords<P> {
             derived: self.derived.clone(),
             inactive: self.inactive.clone(),
             labels: self.labels.clone(),
+            project_reference_profiles: self.project_reference_profiles,
             references: self.references.clone(),
             construction_references: self.construction_references.clone(),
             centerlines: self.centerlines.clone(),
@@ -863,6 +870,22 @@ fn flatten<P: Clone>(
     let mut references: BTreeMap<EntityUid, Curve2> = BTreeMap::new();
     for c in &def.curves {
         let name = format!("c{}", c.id.0);
+        // A projected reference can split a region on the support plane
+        // while its source also provides a point or path in space.
+        if !strict
+            && def.planar.project_reference_profiles
+            && def.planar.references.contains(&Ref::Curve(c.id))
+            && !def
+                .planar
+                .construction_references
+                .contains(&Ref::Curve(c.id))
+            && let Some(curve) = output.local_curve(c.id)
+            && !curve_in_plane(&curve)
+            && let Some(projection) = planar_curve(&curve)
+        {
+            flat.reference_curves.push((c.id, projection));
+            continue;
+        }
         if let SpatialCurveKind::Reference { .. } = c.kind {
             let geometry = output.references.get(&c.id).and_then(reference_curve3);
             match geometry {

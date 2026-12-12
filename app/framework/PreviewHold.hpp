@@ -34,9 +34,16 @@ namespace mitcad {
 //   its release lost) and the application's deactivation show it again
 //   ("Ctrl released", "the application deactivated"). Auto-repeat is
 //   ignored.
+// - With Hold Ctrl to hide the preview turned off (`turnedOn` false,
+//   mitcad#4357, ctrlHidesPreview below) Ctrl hides nothing: each press is
+//   refused once, "Preview hold refused: turned off in Preferences", and
+//   clicks, drags and the wheel with it leave the preview drawn. It is asked
+//   at each press, so a change applies at the next one.
 class PreviewHold : public QObject {
 public:
   struct Actions {
+    // Whether the preference is on (none: on).
+    std::function<bool()> turnedOn;
     std::function<bool()> mayHide;
     std::function<void()> hide;
     std::function<void(const QString& why)> show;
@@ -77,5 +84,14 @@ private:
   // delivers (synthetic ones too).
   Qt::MouseButtons m_buttons = Qt::NoButton;
 };
+
+// Hold Ctrl to hide the preview (mitcad#4357, GitHub mitcad/Mitcad#1447;
+// Preferences › General, setting "panels/ctrlHidesPreview"), on by default:
+// while it is off, Ctrl held in a feature command hides no preview
+// (PreviewHold::Actions::turnedOn). Read at each Ctrl press, so a change
+// applies to an open command at its next press.
+bool ctrlHidesPreview();
+// Saves it; true when the saved value changed.
+bool saveCtrlHidesPreview(bool on);
 
 } // namespace mitcad

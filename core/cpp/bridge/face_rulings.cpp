@@ -64,13 +64,17 @@ std::shared_ptr<geometry::Shape> face_emboss(rust::Str feature, const geometry::
                                              rust::Slice<const rust::String> keys,
                                              rust::Slice<const std::uint32_t> loops,
                                              rust::Slice<const std::uint32_t> sizes,
-                                             rust::Slice<const SweepCurve> curves, double offset) {
+                                             rust::Slice<const SweepCurve> curves,
+                                             rust::Slice<const SweepCurve> tops, double offset) {
   geometry::FaceEmbossSpec spec;
   spec.feature = std::string(feature);
   spec.face = std::string(face);
   spec.offset = offset;
   if (loops.size() != keys.size()) {
     throw std::invalid_argument("face emboss: a count of loops for each region");
+  }
+  if (!tops.empty() && tops.size() != curves.size()) {
+    throw std::invalid_argument("face emboss: a top curve for each curve, or none");
   }
   std::size_t loop = 0;
   std::size_t curve = 0;
@@ -82,13 +86,20 @@ std::shared_ptr<geometry::Shape> face_emboss(rust::Str feature, const geometry::
         throw std::invalid_argument("face emboss: fewer loop sizes than loops");
       }
       geometry::Path path;
+      geometry::Path top;
       for (std::uint32_t k = 0; k < sizes[loop]; ++k, ++curve) {
         if (curve >= curves.size()) {
           throw std::invalid_argument("face emboss: fewer curves than the loops hold");
         }
         path.push_back(path_curve_of(curves[curve]));
+        if (!tops.empty()) {
+          top.push_back(path_curve_of(tops[curve]));
+        }
       }
       region.loops.push_back(path);
+      if (!tops.empty()) {
+        region.tops.push_back(top);
+      }
     }
     spec.regions.push_back(region);
   }

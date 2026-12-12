@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Mount Component refuses a component that has only meshes (mitcad#4374, item 7 of the mount follow-up): with the real kernel an STL comes in as a mesh body, which the mock kernel cannot give. A 60 x 40 x 20 block written to STL in the working directory and read back into the component Meshed (C1, its mesh F3.b0): its mount setup and the query of its holes say in words that it needs a model with a solid, and nothing changes. The block itself (a solid of the root) is not refused for that reason. All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"body": "Body1", "volume": 48000}},
+  {"cmd": "export", "path": "block.stl", "bodies": ["Body1"]},
+
+  {"comment": "The STL read back into a component of its own: a mesh body."},
+  {"cmd": "create_component", "name": "Meshed"},
+  {"cmd": "import_file", "path": "block.stl"},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"body": "F3.b0", "bbox": {"min": [0, 0, 0], "max": [60, 40, 20]}, "tolerance": 1e-6}},
+
+  {"comment": "Refused in words, nothing changed: the setup, the holes of a face, the mount."},
+  {"expect": {"command": {"cmd": "build_mount_setup", "component": "Meshed",
+                          "face": {"body": "F3.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"},
+                          "holes": [{"body": "F3.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}]},
+              "error_contains": "Meshed is a mesh: needs a model with a solid to be mounted"}},
+  {"expect": {"query": {"query": "build_mount_holes", "component": "Meshed"},
+              "result": {"setup": false, "count": 0}}},
+  {"expect": {"query": {"query": "build_mounts"}, "result": {"count": 0}}}
+]

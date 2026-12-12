@@ -2,7 +2,7 @@
 # The row files of f3d.corpus_designs (mitcad#4252; f3d-design-rows.cmake),
 # with no corpus:
 #
-# - every row file in tools/cli/f3d-designs/ reads, each a row of six
+# - every row file in tools/cli/f3d-designs/ reads, each a row of seven
 #   fields under its own id;
 # - in a folder of good and broken row files, the good rows read exactly
 #   and each broken file is one problem naming it, the others unaffected;
@@ -36,8 +36,8 @@ foreach(row IN LISTS f3d_designs)
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields field_count)
   list(GET fields 0 id)
-  if(NOT field_count EQUAL 6 OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/f3d-designs/${id}.txt")
-    list(APPEND failures "the row ${row} is not six fields under its own row file")
+  if(NOT field_count EQUAL 7 OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/f3d-designs/${id}.txt")
+    list(APPEND failures "the row ${row} is not seven fields under its own row file")
   endif()
 endforeach()
 message("f3d design rows: ${count} designs in the repository's row files, ${out_count} out of the test")
@@ -54,6 +54,7 @@ file(WRITE "${rows}/0000000a.txt"
      "time limit: 60\n"
      "volume tolerance: 1e-6\n"
      "retried: #2\n"
+     "replay matches: yes\n"
      "reference folder: yes\n")
 file(WRITE "${rows}/0000000b.txt"
      "# A broken time limit.\n"
@@ -74,10 +75,14 @@ file(WRITE "${rows}/0000000f.txt"
      "parametric: #3\r\n")
 file(WRITE "${rows}/00000010.txt"
      "parametric: #0, #1\n")
+file(WRITE "${rows}/00000011.txt"
+     "# Replay matches is yes or left out.\n"
+     "parametric: #0\n"
+     "replay matches: no\n")
 file(WRITE "${rows}/notarow.cmake" "parametric: #0\n")
 
 f3d_design_rows_read("${rows}")
-set(expected_designs "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2" "0000000f|#3||||")
+set(expected_designs "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2|yes" "0000000f|#3|||||")
 if(NOT f3d_designs STREQUAL expected_designs)
   list(APPEND failures "the good rows read as \"${f3d_designs}\", not \"${expected_designs}\"")
 endif()
@@ -88,10 +93,10 @@ if(NOT f3d_out_of_test STREQUAL "0000000c")
   list(APPEND failures "the designs out of the test read as \"${f3d_out_of_test}\", not 0000000c")
 endif()
 list(LENGTH f3d_row_problems problem_count)
-if(NOT problem_count EQUAL 5)
-  list(APPEND failures "${problem_count} problems, not 5 (one per broken file): ${f3d_row_problems}")
+if(NOT problem_count EQUAL 6)
+  list(APPEND failures "${problem_count} problems, not 6 (one per broken file): ${f3d_row_problems}")
 endif()
-foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt "00000010.txt line 1"
+foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt "00000010.txt line 1" "00000011.txt line 3"
                         notarow.cmake)
   set(named FALSE)
   foreach(problem IN LISTS f3d_row_problems)
@@ -111,7 +116,7 @@ endforeach()
 
 # One design's row alone, as a child of the parallel run reads it.
 f3d_design_rows_read("${rows}" 0000000a)
-if(NOT f3d_designs STREQUAL "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2" OR f3d_row_problems)
+if(NOT f3d_designs STREQUAL "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2|yes" OR f3d_row_problems)
   list(APPEND failures "0000000a alone read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
 endif()
 f3d_design_rows_read("${rows}" 0000000b)
@@ -131,14 +136,14 @@ file(WRITE "${outside}/0000000a.txt" "parametric: #0\nreference folder: yes\n")
 file(WRITE "${outside}/0000000a-outside.txt" "# The copy outside the folder.\nparametric: #0\n")
 file(WRITE "${outside}/0000000b-outside.txt" "parametric: #0\nreference folder: yes\n")
 f3d_design_rows_read("${outside}")
-if(NOT f3d_designs STREQUAL "0000000a-outside|#0||||;0000000a|#0||||"
+if(NOT f3d_designs STREQUAL "0000000a-outside|#0|||||;0000000a|#0|||||"
    OR NOT f3d_in_reference_folder STREQUAL "0000000a"
    OR NOT f3d_row_problems MATCHES "^outside/0000000b-outside.txt: ")
   list(APPEND failures "the outside rows read as \"${f3d_designs}\" (reference folder \"${f3d_in_reference_folder}\") "
                        "with \"${f3d_row_problems}\"")
 endif()
 f3d_design_rows_read("${outside}" 0000000a-outside)
-if(NOT f3d_designs STREQUAL "0000000a-outside|#0||||" OR f3d_row_problems)
+if(NOT f3d_designs STREQUAL "0000000a-outside|#0|||||" OR f3d_row_problems)
   list(APPEND failures "0000000a-outside alone read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
 endif()
 

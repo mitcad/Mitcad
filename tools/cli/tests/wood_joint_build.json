@@ -1,0 +1,31 @@
+[
+  {"comment": "Wood joints between members the Build tab places (mitcad#4323), on the synthetic 48 x 148 timber of build_panels.mitcad: a post standing at the origin by two points (O1, F1; x from -74 to 74, y from -24 to 24, 900 high) and a rail on edge by two points from the post's +x side outwards (O2, F2; x from 74 to 1074, its end face F2:end_a against the post), both placed with frames of their own (rotated, not plain moves) in components of their own."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 0, 900]}},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [74, 0, 600]}, "to": {"point": [1074, 0, 600]}, "lie": "edge"},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "has_face": "F2:end_a"}},
+  {"expect": {"occurrence": "O2", "body": "F2.b0", "bbox": {"min": [74, -24, 526], "max": [1074, 24, 674]}, "tolerance": 1e-3}},
+
+  {"comment": "Pocket hole from the rail's end face into the post at the panel's defaults (depth 25 mm; bore, pilot, pilot length and angle the model's)."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "wood_joint", "kind": "pocket_hole", "body": "F2.b0",
+    "face": "F2:end_a", "other": "F1.b0", "body_occurrence": "O2", "other_occurrence": "O1", "depth": 25}}},
+
+  {"comment": "The same at the values of the report: depth 1 in, bore 0.4375 in, pilot 0.125 in, pilot length 0 (the 10 mm default), angle 15 deg."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "wood_joint", "kind": "pocket_hole", "body": "F2.b0",
+    "face": "F2:end_a", "other": "F1.b0", "body_occurrence": "O2", "other_occurrence": "O1",
+    "depth": "1 in", "diameter": ".4375 in", "pilot_diameter": "0.125 in", "angle": "15 deg"}}},
+
+  {"comment": "A dado and a mortise and tenon between the same members."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "wood_joint", "kind": "dado", "body": "F2.b0",
+    "face": "F2:end_a", "other": "F1.b0", "body_occurrence": "O2", "other_occurrence": "O1",
+    "depth": 6, "clearance": 0.1}}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "mortise_tenon", "body": "F2.b0", "face": "F2:end_a",
+    "mortise_body": "F1.b0", "width": 100, "thickness": 16, "length": 25,
+    "body_occurrence": "O2", "mortise_occurrence": "O1"}}},
+
+  {"comment": "The rail's far end face (F2:end_b, at x = 1074) is a metre from the post: the pocket hole is refused in words."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "wood_joint", "kind": "pocket_hole", "body": "F2.b0",
+    "face": "F2:end_b", "other": "F1.b0", "body_occurrence": "O2", "other_occurrence": "O1", "depth": 25}},
+   "error_contains": "the joint does not reach the other part"}
+]

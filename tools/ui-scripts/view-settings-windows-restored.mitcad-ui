@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The view settings of two open designs (mitcad#4454) after the restart,
+# the second run of tools/ui-view-settings-windows-test.sh, on a new
+# design: the navigation chosen in the first run (CA) is read back,
+# Preferences show it, and the view navigates as CA does; the first run's
+# visual style and grid are the new design's.
+wait-idle
+expect-viewport
+expect-setting view/navigationPreset ca
+expect-setting view/navigationScheme middle-right-tap-zoom
+expect-setting view/style 3
+expect-setting view/grid false
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+expect-navigation-controls preset-restored
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-middle-right-navigation zoom
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

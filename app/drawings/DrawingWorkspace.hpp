@@ -440,6 +440,20 @@ private:
   void hoverPickListRow(int row);
   void choosePickListRow(int row);
   bool pickListOpen() const;
+  // The Dimension tool's right-click menu over a circle, an arc or a round
+  // face (mitcad#4285, GitHub mitcad/Mitcad#1402, DrawingTangentMenu.cpp):
+  // while it takes a pick (Auto, Linear, Aligned), a right click over one
+  // (DrawingSheetView::setToolMenu) opens Center, Tangent Near and Tangent
+  // Far, as a sketch's Dimension does, and Cancel (the Esc); Near and Far
+  // only against another pick (a straight edge: along its normal; a
+  // point: along the line from it). A choice takes the round's centre or
+  // that tangent point (`drawing_pick`'s `tangent`) as the click's pick.
+  // False elsewhere: the right click stays the tool's Esc. Logged "Drawing
+  // tool menu over <words>", "Drawing tool menu: Center | Tangent Near | …"
+  // ("(disabled)" after an entry that cannot be chosen) and "Drawing tool
+  // menu chose <center|near|far>: <words>".
+  bool openTangentMenu(int view, const QPointF& at, const QPoint& global);
+  void chooseTangent(const QString& side, int view, QPointF at, bool placing);
   // A `drawing_pick` answer's pick in words ("Corner of Body1"), as the
   // hover names it (mitcad#1691).
   QString pickAnswerWords(const QJsonObject& answer) const;
@@ -526,6 +540,12 @@ private:
   // A base view's Exploded View list (mitcad#2113): Assembled, then the
   // drawing's component's explode views by name.
   QList<QPair<QString, QString>> explodeChoices() const;
+  // The design's named views (mitcad#4361, the `named_views` query): a
+  // base view's Orientation lists them after Current View.
+  QJsonArray namedViews() const;
+  // A named view's camera for a base view (mitcad#4361); empty, with why
+  // in the status, when it is gone or gives no direction.
+  QJsonObject namedViewDirection(const QString& name);
   // A base view's Shows in its panel (mitcad#1293), two rows of the form:
   // a heading with how many of the bodies the view draws, which opens and
   // folds the list under it (mitcad#2498), and the list: the component's
@@ -797,6 +817,9 @@ private:
   QVector<QPointF> m_pickClicks; // where they were clicked, sheet mm (mitcad#4109)
   int m_pickView = 0;
   qsizetype m_firstPickItems = 0; // the first pick's marks in m_pickItems (keepOrigin)
+  // The first pick's straight edge on the sheet, its ends (mitcad#4285:
+  // `drawing_pick`'s `from_edge`); none when it is no straight edge.
+  std::optional<QPair<QPointF, QPointF>> m_firstPickEdge;
   // The pick list (openPickList, mitcad#3190): the list, its rows'
   // answers, the view, the press (sheet mm) and the sheet they are on,
   // and whether it was held while one pick of the Auto was placed.
@@ -899,6 +922,11 @@ private:
   QString m_loggedFlats;
   // The dimensions' values and angles last logged (mitcad#2047).
   QString m_loggedDimensions;
+  // The views' label boxes last logged (mitcad#4360).
+  QString m_loggedLabels;
+  // The dimensions' lines last logged (mitcad#4359: their extension lines'
+  // gap).
+  QString m_loggedDimensionLines;
   bool m_updatingTabs = false;
   // A sheet tab pressed and not let go yet (mitcad#3187): its sheet's place
   // in the model (-1: none), and whether a drag has moved the tabs since.

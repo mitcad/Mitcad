@@ -778,6 +778,78 @@ std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandCo
   return pickedFrame(state, context, {QStringLiteral("b"), QStringLiteral("a")});
 }
 
+// --- Where a click would put an origin, shown before it (mitcad#4350,
+// GitHub mitcad/Mitcad#1496)
+
+// Where an origin on `item` lands, in words, by the rows of commands.md
+// "Kinds and frames": the caption of the hover's marker.
+QString originCaption(const SelectionItem& item) {
+  switch (item.kind) {
+  case SelectKind::Face:
+    if (item.geometry == QStringLiteral("cylinder") || item.geometry == QStringLiteral("cone")) {
+      return QObject::tr("Axis point");
+    }
+    if (item.geometry == QStringLiteral("sphere")) {
+      return QObject::tr("Sphere center");
+    }
+    if (item.geometry == QStringLiteral("torus")) {
+      return QObject::tr("Torus center");
+    }
+    return QObject::tr("Face center");
+  case SelectKind::Edge:
+    return item.geometry == QStringLiteral("circle") ? QObject::tr("Circle center") : QObject::tr("Edge midpoint");
+  case SelectKind::SketchCurve:
+    if (item.geometry == QStringLiteral("circle")) {
+      return QObject::tr("Circle center");
+    }
+    return item.geometry == QStringLiteral("arc") ? QObject::tr("Arc center") : QObject::tr("Line start");
+  case SelectKind::Axis:
+    return QObject::tr("Line start");
+  case SelectKind::Plane:
+    return QObject::tr("Plane origin");
+  default:
+    return QObject::tr("Point");
+  }
+}
+
+// The provisional marker of what a click on `item` would give one of the
+// origin inputs `origins` (CommandDef::hoverMarker): the frame the model's
+// joint_frame resolves for it as the click's pick would (originFrame, with
+// the override an edit keeps while the item is the one it was loaded on
+// and the direction of an origin on a point), at its origin with an arrow
+// along its Z axis, captioned with what it lands on (originCaption); drawn
+// where the preview moves the item's component, as the pick's handles are.
+// None when the model cannot give a frame. Asked once per hovered item
+// (hoverMarkerByItem): the frame does not depend on where the pointer is
+// on it.
+std::function<std::optional<PreviewMarker>(const QString&, const SelectionItem&, const CommandState&,
+                                           const CommandContext&)>
+originHoverMarker(const QStringList& origins) {
+  return [origins](const QString& input, const SelectionItem& item, const CommandState& state,
+                   const CommandContext& context) -> std::optional<PreviewMarker> {
+    if (!origins.contains(input) || !givesFrame(item)) {
+      return std::nullopt;
+    }
+    // The inputs as the click would leave them: the item picked.
+    CommandState clicked = state;
+    clicked.setItems(input, Selection{item});
+    const auto frame = originFrame(item, context, keptOverride(clicked, input), directionOf(clicked, input));
+    if (!frame) {
+      return std::nullopt;
+    }
+    gp_Pnt point = frame->origin;
+    gp_Dir z = frame->z;
+    if (const auto moved = pickMovedInPreview(item, state, context)) {
+      point.Transform(*moved);
+      z.Transform(*moved);
+    }
+    PreviewMarker marker{originCaption(item), point};
+    marker.direction = z;
+    marker.captioned = true;
+    return marker;
+  };
+}
+
 // X Offset's and Y Offset's arrows (mitcad#4298): the offsets go along the
 // joint's X and Y axes as Angle turns them, so on origin B's frame the
 // arrows are its X and Y axes turned by Angle about Z. On origin A's frame
@@ -821,6 +893,69 @@ std::optional<Manipulator> jointAngleHandle(const CommandState& state, const Com
   Manipulator handle = ring(frame->origin, frame->z);
   handle.reference = frame->x;
   return handle;
+}
+
+// --- A slider's axis in the preview (mitcad#4418)
+//
+// Slide Along names an axis of the joint's frame, not of the design: the
+// preview shows the way the slider moves as a captioned arrow at the
+// joint's origin, named as the panel names the motion (Slide X, Slide Y or
+// Slide Z, as in Slide Y Limits).
+
+QString slideAxisOf(const CommandState& state) {
+  const QString axis = state.choice(QStringLiteral("slide_axis"));
+  return axis.isEmpty() ? QStringLiteral("z") : axis;
+}
+
+gp_Dir frameAxis(const Frame& frame, const QString& axis) {
+  if (axis == QStringLiteral("x")) {
+    return frame.x;
+  }
+  return axis == QStringLiteral("y") ? frame.y : frame.z;
+}
+
+PreviewMarker slideAxisMarker(const gp_Pnt& at, const gp_Dir& way, const QString& axis) {
+  PreviewMarker marker;
+  marker.label = motionLabel(QStringLiteral("t") + axis);
+  marker.point = at;
+  marker.direction = way;
+  marker.captioned = true;
+  return marker;
+}
+
+// Joint's slider: the slide goes along origin B's axes, before Angle and
+// Flip (commands.md, "Kinds and frames"), so on origin B's frame the
+// arrow is its axis: where A's side goes as the slide's value grows. When
+// the preview moves B's side instead (jointHandleFrame gives origin A's
+// frame, Angle turned in and Y and Z reversed), B's axes are that frame
+// turned back by Angle, and the arrow points where B's side goes as the
+// value grows: against B's axis, as the offsets' arrows point there.
+std::vector<PreviewMarker> jointSlideMarkers(const CommandState& state, const CommandContext& context) {
+  if (state.choice(QStringLiteral("kind")) != QStringLiteral("slider")) {
+    return {};
+  }
+  bool onA = false;
+  const auto frame = jointHandleFrame(state, context, &onA);
+  if (!frame) {
+    return {};
+  }
+  const QString axis = slideAxisOf(state);
+  if (!onA) {
+    return {slideAxisMarker(frame->origin, frameAxis(*frame, axis), axis)};
+  }
+  double angle = state.value(QStringLiteral("angle"));
+  if (!std::isfinite(angle)) {
+    angle = 0.0;
+  }
+  const gp_Vec x(frame->x);
+  const gp_Vec y(frame->y);
+  gp_Vec way(frame->z);
+  if (axis == QStringLiteral("x")) {
+    way = (x * std::cos(angle) + y * std::sin(angle)).Reversed();
+  } else if (axis == QStringLiteral("y")) {
+    way = x * -std::sin(angle) + y * std::cos(angle);
+  }
+  return {slideAxisMarker(frame->origin, gp_Dir(way), axis)};
 }
 
 // --- Limits and positions
@@ -1347,6 +1482,14 @@ CommandDef jointCommand(const CommandContext& context) {
   def.previewReported = keepPlacements;
   // An origin on the component the preview moves is drawn where it goes.
   def.pickMoved = pickMovedInPreview;
+  // Where a click would put origin A or B, under the pointer before the
+  // click (mitcad#4350, GitHub mitcad/Mitcad#1496).
+  def.hoverMarker = originHoverMarker({QStringLiteral("a"), QStringLiteral("b")});
+  def.hoverMarkerByItem = true;
+  // A slider's arrow along the axis Slide Along names (mitcad#4418).
+  def.previewMarkersIn = [&context](const QJsonObject&, const CommandState& state) {
+    return jointSlideMarkers(state, context);
+  };
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     QJsonObject joint{{QStringLiteral("type"), QStringLiteral("joint")}};
@@ -1708,6 +1851,39 @@ std::vector<PreviewMarker> slideDirectionMarkers(const CommandState& state, cons
   return {marker};
 }
 
+// A slider's arrow (mitcad#4418): on the picked line, the Slide direction
+// arrow; without one, the arrow along the axis Slide Along names of the
+// motion frame, the Motion Origin's frame, else component B's coordinates
+// at its origin: where A's side goes as the slide's value grows.
+std::vector<PreviewMarker> asBuiltSlideMarkers(const CommandState& state, const CommandContext& context) {
+  if (!isSlider(state)) {
+    return {};
+  }
+  if (slideLine(state) != nullptr) {
+    return slideDirectionMarkers(state, context);
+  }
+  std::optional<Frame> frame;
+  const Selection& origin = state.items(QStringLiteral("origin"));
+  const Selection& b = state.items(QStringLiteral("b"));
+  if (!origin.isEmpty()) {
+    frame = originFrame(origin.first(), context, keptOverride(state, QStringLiteral("origin")));
+  } else if (!b.isEmpty()) {
+    if (const auto world = worldOf(b.first().occurrence, context)) {
+      Frame placed;
+      placed.origin = gp_Pnt(0, 0, 0).Transformed(*world);
+      placed.x = gp_Dir(1, 0, 0).Transformed(*world);
+      placed.y = gp_Dir(0, 1, 0).Transformed(*world);
+      placed.z = gp_Dir(0, 0, 1).Transformed(*world);
+      frame = placed;
+    }
+  }
+  if (!frame) {
+    return {};
+  }
+  const QString axis = slideAxisOf(state);
+  return {slideAxisMarker(frame->origin, frameAxis(*frame, axis), axis)};
+}
+
 } // namespace
 
 CommandDef asBuiltJointCommand(const CommandContext& context) {
@@ -1753,10 +1929,14 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
   def.inputs += {hidden(overrideInput(QStringLiteral("origin")))};
   def.addOptions = intoHolder(context);
   def.enabled = [&context] { return occurrenceCount(context) > 1; };
-  // The slider's picked line shows the way it slides (mitcad#3856).
+  // The slider's picked line shows the way it slides (mitcad#3856); without
+  // one, the axis Slide Along names (mitcad#4418).
   def.previewMarkersIn = [&context](const QJsonObject&, const CommandState& state) {
-    return slideDirectionMarkers(state, context);
+    return asBuiltSlideMarkers(state, context);
   };
+  // Where a click would put the Motion Origin, before the click (mitcad#4350).
+  def.hoverMarker = originHoverMarker({QStringLiteral("origin")});
+  def.hoverMarkerByItem = true;
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     const QString component = jointComponent(state, context);
@@ -2115,6 +2295,9 @@ CommandDef jointOriginCommand(const CommandContext& context) {
       hidden(QStringLiteral("override")),
   };
   def.enabled = [&context] { return hasBodies(context); };
+  // Where a click would put the frame, before the click (mitcad#4350).
+  def.hoverMarker = originHoverMarker({QStringLiteral("geometry")});
+  def.hoverMarkerByItem = true;
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     const QString component = jointComponent(state, context);

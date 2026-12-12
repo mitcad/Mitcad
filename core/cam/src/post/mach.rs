@@ -24,13 +24,30 @@ fn header(out: &mut Output, job: &Job) {
     out.line(work_offset(job.program.work_offset));
 }
 
+/// Up to machine zero: in machine coordinates no offset counts. A `G0 Z`
+/// of the work offset after the header's G49 would take a long tool's tip
+/// into the part.
+fn up(out: &mut Output) {
+    out.line("G53 G0 Z0");
+    out.forget_position();
+}
+
 fn change(out: &mut Output, change: &ToolChange) {
     out.line(format!("T{} M6", change.tool.number));
 }
 
 impl PostProcessor for Mach3 {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "mach3"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::Fanuc)
     }
     fn label(&self) -> &'static str {
         "Mach3"
@@ -48,6 +65,9 @@ impl PostProcessor for Mach3 {
         header(out, job);
         Ok(())
     }
+    fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
+        up(out);
+    }
     fn footer(&self, out: &mut Output, _job: &Job) {
         out.line("M30");
     }
@@ -58,8 +78,17 @@ impl PostProcessor for Mach3 {
 }
 
 impl PostProcessor for Mach4 {
+    /// A pattern's work offset per copy (PT1).
+    fn work_offset_change(&self, n: u8) -> Option<String> {
+        Some(work_offset(n))
+    }
     fn id(&self) -> &'static str {
         "mach4"
+    }
+    /// Manual G-code (PT4): its header holds only the modes and the work
+    /// offset, written again after a block.
+    fn manual_control(&self) -> Option<crate::turning::Control> {
+        Some(crate::turning::Control::Fanuc)
     }
     fn label(&self) -> &'static str {
         "Mach4"
@@ -76,6 +105,9 @@ impl PostProcessor for Mach4 {
     fn header(&self, out: &mut Output, job: &Job) -> Result<(), CamError> {
         header(out, job);
         Ok(())
+    }
+    fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
+        up(out);
     }
     fn footer(&self, out: &mut Output, _job: &Job) {
         out.line("M30");

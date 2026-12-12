@@ -24,7 +24,8 @@
 #   - reach: the rectangle on a plane 10 mm over the block, 5 mm down: New
 #     Body. Dragged down into the block, the proxy shows the tool going in
 #     while the panel keeps New Body; the exact preview after the release
-#     makes it Cut, and OK commits a Cut of the last value. The dragged
+#     makes it Join because the tool starts outside the block (mitcad#4284).
+#     OK commits the last value and adds the material in the gap. The dragged
 #     negative values ("-17.5 mm") bring no "= value" line under the
 #     field (mitcad#994).
 #   - placed: the block and the rectangle in a component turned 90 degrees
@@ -304,7 +305,7 @@ if [ "${UI_DRAG_ONLY:-}" = join ]; then
   exit 0
 fi
 
-echo "=== Reach: New Body becomes Cut with the distance"
+echo "=== Reach: New Body becomes Join when the tool reaches the block"
 MITCAD_TEST_RECOMPUTE_DELAY_MS=0,preview=500 ui_start_app --open "$WORK/reach.mitcad"
 ui_step "fit (F6)"                         ui_key F6
 ui_mark
@@ -319,17 +320,17 @@ ui_mark
 # About 0.45 mm a pixel. Near its profile the arrow is kept clear of it,
 # its lift fading out over four lifts (mitcad#2508): from -5 mm the value
 # moves 4/5 as far as the pointer, so 55 pixels take the tool 22 to 28 mm
-# down, from z = 30 into the block's top at z = 20, more than half of it
-# in the block (Cut), but not through it.
+# down, from z = 30 past the block's top at z = 20 and into the block.
 held_drag "Manipulator Extrude distance" 0 55
 ui_expect_new "Manipulator Extrude distance dragged to " "released" 20
 value=$(new_line "Manipulator Extrude distance dragged to " | sed 's/.* dragged to //')
 awk -v v="$value" 'BEGIN { exit !(v < -10 && v > -30) }' || ui_fail "the drag did not end in the block: $value"
 drag_summary "reach"
 ui_expect_new "Drag proxy Extrude: shown for distance " "the proxy shows the tool going down"
-ui_expect_new "Extrude: automatic Operation = Cut" "an exact preview going into the block makes it Cut" 30
+ui_expect_new "Extrude: automatic Operation = Join" "an exact preview joins the tool across the gap to the block" 30
 ui_wait_idle
 ui_expect_new "Drag proxy Extrude: the exact preview of $value mm replaced it " "the exact preview replaces the proxy" 30
+no_new "Extrude: automatic Operation = Cut" "the tool that starts above the block stays additive"
 # The drag wrote "-17.5 mm" and the like in the field: no "= -17.5 mm"
 # line came under it, so the panel kept its height (mitcad#994). (The
 # exact preview of the last value above came after its evaluation.)
@@ -345,7 +346,9 @@ echo "ok   the operations came from exact previews:" \
 ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added extrude (Cut), distance $value" "OK commits the Cut of the last value $value mm" 30
+ui_expect_new "Added extrude (Join), distance $value" "OK commits the Join of the last value $value mm" 30
+# The 20 x 10 mm rectangle fills the 10 mm gap above the 120 x 100 x 20 mm block.
+ui_expect_volume "Body Body1 (F2.b0): volume 240000.000 -> \([0-9.]*\) mm3" 242000 "the joined boss adds 2000 mm3"
 ui_stop_app
 
 echo "=== Placed: a Join of a component turned and moved"

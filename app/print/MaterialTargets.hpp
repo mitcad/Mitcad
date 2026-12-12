@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -80,6 +81,15 @@ MaterialReplacement replacedBy(const MaterialTargets& targets, const QString& ma
 // the pick replaces, hidden bodies included.
 QString askAssignText(const MaterialTargets& targets);
 QString askAssignDetails(const MaterialTargets& targets, const QString& material, const QString& materialName);
+
+// The question for the bodies of several components chosen together (the
+// selection card's Component row, mitcad#4398), asked once for all of them.
+QString askAssignTextForComponents(const MaterialTargets& targets);
+// The bodies a pick changes, each named with its component's name from
+// `componentNames` (uid to name; the uid when not there): "Bodies: Body1
+// in Base, Body1 in Lid." The first `limit` named, then how many more.
+QString targetBodiesLine(const MaterialTargets& targets, const QHash<QString, QString>& componentNames,
+                         int limit = 10);
 
 // The materials a linked design's source gives the bodies, each once, in
 // the bodies' order ("No material" for a body it gives none).

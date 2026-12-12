@@ -199,4 +199,10 @@ ShapePtr first_of(A&& a, B&& b, int reported) {
   std::rethrow_exception(failures[reported == 0 ? 0 : 1]);
 }
 
+// Move Face's rigid motion of faces given by their indices in the body
+// (move_faces_rigidly in move_faces.hpp, which resolves names to them):
+// replace_faces_carrying_tangent moves a tangent chain with it (mitcad#4429).
+ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const std::vector<int>& chosen,
+                            const gp_Trsf& motion);
+
 } // namespace mitcad::geometry::detail

@@ -94,7 +94,7 @@ impl<K: Kernel> Document<K> {
         sf: &SetupFrame,
         program: &crate::cam::engine::Program,
     ) -> Result<Vec<RapidCut>, String> {
-        let raw = self.cam_stock_map(setup, sf, finest_step(program), ALONE_NODES)?;
+        let raw = self.cam_stock_map_placed(setup, sf, finest_step(program), ALONE_NODES)?;
         Ok(sim::rapid_cuts_alone(program, &raw))
     }
 
@@ -162,24 +162,31 @@ impl<K: Kernel> Document<K> {
         }
         let setup = &self.state.cam.setups[index];
         let run = self.compute_cam_setup(index, None);
-        let program = Self::cam_program(setup, &run).map_err(invalid)?;
+        let (program, places) = self.cam_program_placed(setup, &run).map_err(invalid)?;
         let sf = run.frame.as_ref().map_err(|e| invalid(e.clone()))?;
-        // The program's operations are the computed ones, in order.
-        let ids: Vec<u32> = run
-            .operations
-            .iter()
-            .filter(|c| matches!(c.result, Some(Ok(_))))
-            .map(|c| c.id)
-            .collect();
         let place = |p: &SimulatePlace| -> Result<Place, ModelError> {
-            let operation = ids.iter().position(|id| *id == p.operation).ok_or_else(|| {
-                invalid("That operation is not in the setup's program: it is suppressed or in another setup.")
-            })?;
+            let operation = places
+                .iter()
+                .position(|q| q.id == p.operation && (p.copy.is_none() || q.copy == p.copy))
+                .ok_or_else(|| {
+                    invalid(if p.copy.is_some() {
+                        "That copy of the operation is not in the setup's program: its pattern skips it or is suppressed."
+                    } else {
+                        "That operation is not in the setup's program: it is suppressed or in another setup."
+                    })
+                })?;
             let moves = program.operations[operation].toolpath.moves.len();
             Ok(Place {
                 operation,
                 move_index: p.move_index.min(moves.saturating_sub(1)),
             })
+        };
+        // A pattern's copy says which (PT1); without patterns as before.
+        let copy_of = |index: usize, mut value: Value| {
+            if let Some(copy) = places[index].copy {
+                value["copy"] = json!(copy);
+            }
+            value
         };
         let until = options.until.as_ref().map(place).transpose()?;
         if options.frames.len() > MAX_FRAMES {
@@ -198,7 +205,7 @@ impl<K: Kernel> Document<K> {
 
         // The stock before the cut.
         let initial = self
-            .cam_stock_map(setup, sf, finest, max_nodes)
+            .cam_stock_map_placed(setup, sf, finest, max_nodes)
             .map_err(invalid)?;
         let grid = initial.grid;
 
@@ -210,7 +217,13 @@ impl<K: Kernel> Document<K> {
             let mesh = self
                 .cam_work_mesh(&bodies, sf, mesh_deviation(&grid))
                 .map_err(invalid)?;
-            Some(HeightMap::top_of_mesh(grid, initial.bottom, &mesh))
+            // The part at every copy of the stock (PT1).
+            let shifts = self.cam_stock_shifts(setup, sf).map_err(invalid)?;
+            Some(HeightMap::top_of_mesh(
+                grid,
+                initial.bottom,
+                &super::patterns::shifted_mesh(&mesh, &shifts),
+            ))
         };
 
         // The cut, with its snapshots.
@@ -221,28 +234,39 @@ impl<K: Kernel> Document<K> {
         let simulated = sim::simulate(&program, initial.clone(), until, |at, map| {
             while heights && next < frames.len() && frames[next] <= at {
                 let f = frames[next];
-                snapshots.push(json!({
-                    "operation": ids[f.operation],
-                    "move": f.move_index,
-                    "runs": map.runs_since(&last),
-                }));
+                snapshots.push(copy_of(
+                    f.operation,
+                    json!({
+                        "operation": places[f.operation].id,
+                        "move": f.move_index,
+                        "runs": map.runs_since(&last),
+                    }),
+                ));
                 last.z.copy_from_slice(&map.z);
                 next += 1;
             }
         });
-        let place_json = |p: Place| json!({"operation": ids[p.operation], "move": p.move_index});
+        let place_json = |p: Place| {
+            copy_of(
+                p.operation,
+                json!({"operation": places[p.operation].id, "move": p.move_index}),
+            )
+        };
         let rapid_cuts: Vec<Value> = simulated
             .rapid_cuts
             .iter()
             .map(|c| {
-                json!({
-                    "message": c.message,
-                    "operation": ids[c.operation],
-                    "move": c.move_index,
-                    "leg": c.leg,
-                    "depth": c.depth,
-                    "at": c.at,
-                })
+                copy_of(
+                    c.operation,
+                    json!({
+                        "message": c.message,
+                        "operation": places[c.operation].id,
+                        "move": c.move_index,
+                        "leg": c.leg,
+                        "depth": c.depth,
+                        "at": c.at,
+                    }),
+                )
             })
             .collect();
         let mut out = json!({
@@ -265,14 +289,17 @@ impl<K: Kernel> Document<K> {
             out["rapid_cuts_alone"] = sim::rapid_cuts_alone(&program, &initial)
                 .iter()
                 .map(|c| {
-                    json!({
-                        "message": c.message,
-                        "operation": ids[c.operation],
-                        "move": c.move_index,
-                        "leg": c.leg,
-                        "depth": c.depth,
-                        "at": c.at,
-                    })
+                    copy_of(
+                        c.operation,
+                        json!({
+                            "message": c.message,
+                            "operation": places[c.operation].id,
+                            "move": c.move_index,
+                            "leg": c.leg,
+                            "depth": c.depth,
+                            "at": c.at,
+                        }),
+                    )
                 })
                 .collect::<Vec<Value>>()
                 .into();

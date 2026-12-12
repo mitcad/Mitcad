@@ -369,6 +369,11 @@ pub(super) fn round_cut_found(
                 at: found.at,
             }
         }
+        Some(annotate::PickPoint::DetailStart | annotate::PickPoint::DetailEnd) => {
+            return Err(
+                "where a detail's circle cuts an edge is picked by the edge alone".to_owned(),
+            );
+        }
         None => line.found(spec, low, high),
     })
 }

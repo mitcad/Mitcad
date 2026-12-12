@@ -14,6 +14,14 @@
 // unknown)") the processes that have UI Automation loaded ("UI Automation
 // loaded in <exe> (pid N), ...", found by this thread).
 //
+// On Windows the first hang of a session also writes a minidump of the
+// process (mitcad#2874: a hang inside the graphics driver), every thread's
+// stack and state, beside the session log as hang-<time>-<pid>.dmp, and
+// logs "Hang dump written: <path>"; once per session, on a thread of its
+// own, not in the teardown, not without a session log, not with
+// MITCAD_HANG_DUMP=0. The session log keeps the newest ones as it keeps
+// crash dumps (SessionLog::prune).
+//
 // The threshold: MITCAD_HANG_WATCHDOG_MS (milliseconds; 0 turns it off),
 // else 5000 ms; off by default under the UI tests (MITCAD_TEST_INPUT,
 // MITCAD_TEST_SYNC=1 or MITCAD_TEST_LOG_URLS=1), whose slow steps on a
@@ -95,6 +103,8 @@ private:
   qint64 m_lastBeat = 0;     // steady ms of the event loop's last turn; 0 before the first
   bool m_reported = false;   // the hang since m_lastBeat was logged
   qint64 m_nextReport = 0;   // its next "still" line, in ms of the hang
+  QString m_dumpFolder;      // where the first hang's minidump goes, "" none (Windows)
+  bool m_dumped = false;     // it was asked for
   bool m_stopping = false;
   // The teardown (watchShutdown, timeStep):
   bool m_shutdown = false;

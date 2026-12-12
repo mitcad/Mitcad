@@ -193,7 +193,36 @@ pub struct DrawingDefaults {
     /// `drawing_snap` query, an Alt held places freely.
     #[serde(default, skip_serializing_if = "is_false")]
     pub snap_grid: bool,
+    /// View Label Height (mitcad#4360): the letters' height of every
+    /// view's label (`SECTION A-A`, `DETAIL B`) and of the letters its
+    /// section lines and detail circles write, paper mm;
+    /// [`LABEL_HEIGHT`] when left out, so that drawings made before keep
+    /// their look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_height: Option<f64>,
+    /// Extension Line Gap (mitcad#4359): how far every extension line of
+    /// its dimensions (linear, aligned, ordinate, angular), edge
+    /// extensions and datum labels stands off what it starts from, paper
+    /// mm; [`EXTENSION_GAP`] when left out, so that drawings made before
+    /// keep their look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extension_gap: Option<f64>,
 }
+
+/// The letters' height of a view's label and of its section and detail
+/// letters by default, paper mm (mitcad#4360:
+/// [`DrawingDefaults::label_height`]).
+pub const LABEL_HEIGHT: f64 = 5.0;
+/// The smallest and the largest View Label Height a drawing takes, paper
+/// mm (mitcad#4360).
+pub const MIN_LABEL_HEIGHT: f64 = 1.8;
+pub const MAX_LABEL_HEIGHT: f64 = 20.0;
+
+/// How far an extension line stands off what it starts from by default,
+/// paper mm (mitcad#4359: [`DrawingDefaults::extension_gap`]).
+pub const EXTENSION_GAP: f64 = 1.0;
+/// The widest Extension Line Gap a drawing takes, paper mm (mitcad#4359).
+pub const MAX_EXTENSION_GAP: f64 = 10.0;
 
 /// A drawing's grid step by default, paper mm (mitcad#4137).
 pub const GRID_STEP: f64 = 5.0;
@@ -217,6 +246,18 @@ impl DrawingDefaults {
     /// How far a section's letter stands behind its arrow (mitcad#3466).
     pub fn letter_gap(&self) -> f64 {
         self.letter_gap.unwrap_or(LETTER_GAP)
+    }
+
+    /// The letters' height of its views' labels and of their section and
+    /// detail letters (mitcad#4360).
+    pub fn label_height(&self) -> f64 {
+        self.label_height.unwrap_or(LABEL_HEIGHT)
+    }
+
+    /// How far its extension lines stand off what they start from
+    /// (mitcad#4359), paper mm.
+    pub fn extension_gap(&self) -> f64 {
+        self.extension_gap.unwrap_or(EXTENSION_GAP)
     }
 
     /// The letters' height of an item whose own is `own`.
@@ -269,6 +310,22 @@ impl DrawingDefaults {
         {
             return Err(format!(
                 "a section letter's gap from its arrow is 0 to {MAX_DEFAULT_REACH} mm"
+            ));
+        }
+        // Its views' labels' height (mitcad#4360).
+        if let Some(height) = self.label_height
+            && !(height.is_finite() && (MIN_LABEL_HEIGHT..=MAX_LABEL_HEIGHT).contains(&height))
+        {
+            return Err(format!(
+                "a view label's letters are {MIN_LABEL_HEIGHT} to {MAX_LABEL_HEIGHT} mm high"
+            ));
+        }
+        // Its extension lines' gap (mitcad#4359).
+        if let Some(gap) = self.extension_gap
+            && !(gap.is_finite() && (0.0..=MAX_EXTENSION_GAP).contains(&gap))
+        {
+            return Err(format!(
+                "an extension line's gap is 0 to {MAX_EXTENSION_GAP} mm"
             ));
         }
         Ok(())

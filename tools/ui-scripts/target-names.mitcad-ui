@@ -7,9 +7,10 @@
 # (target-scope.mitcad-ui leaves it so) and closed again at the end.
 #   1. The reported case: Extrude, 5 mm typed: the preview chooses Join with
 #      master; the open list says "1. master", as the Browser spells it.
-#      25 mm: the tool goes into lid, Cut with lid alone: "1. lid" (one
-#      target still, another body). 10 mm: the tool touches both, Join:
-#      "1. master; 2. lid". Cancelled.
+#      Start offset 10 mm: the tool starts on lid's underside and cuts 5 mm
+#      into lid alone: "1. lid" (one target still, another body). From the
+#      profile plane, a distance of 10 mm touches both, Join: "1. master;
+#      2. lid". Cancelled.
 #   2. The direction flip's retry (mitcad#2216): 5 mm, Join with master;
 #      Cut chosen by hand turns Flip on by itself (mitcad#2283); Flip off by
 #      hand: the Cut fails, Join is tried with master, whose row says
@@ -52,7 +53,11 @@ wait-log '^Panel Extrude picks objects shown: 1[.] master$' 30
 wait-idle 30
 screenshot '${MITCAD_TEST_WORK}/target-names-join.png'
 mark
-type-in '^Panel Extrude input distance at ' '25 mm'
+qt-choice input_start 'Offset'
+wait-log '^Extrude: Start = Offset$' 30
+wait-idle 30
+mark
+type-in '^Panel Extrude input start_offset at ' '10 mm'
 wait-log '^Extrude: automatic Operation = Cut' 30
 wait-log '^Extrude Local Bodies: 1 body \[body F2[.]b0' 30
 wait-log '^Panel Extrude picks objects shown: 1[.] lid$' 30
@@ -61,6 +66,11 @@ wait-idle 30
 expect-widget-property select_objects text '1 selected'
 mark
 type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+qt-choice input_start 'Profile Plane'
+wait-log '^Extrude: Start = Profile Plane$' 30
 wait-log '^Extrude: automatic Operation = Join' 30
 wait-log '^Extrude Local Bodies: 2 bodies \[body F1[.]b0.*; body F2[.]b0' 30
 wait-log '^Panel Extrude picks objects shown: 1[.] master; 2[.] lid$' 30

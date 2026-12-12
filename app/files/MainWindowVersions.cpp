@@ -36,6 +36,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/SavedState.hpp"
 #include "../framework/ResultCache.hpp"
 #include "../WindowManager.hpp"
 #include "../cloud/CloudController.hpp"
@@ -80,10 +81,6 @@ QString projectRoot(const Project& project) {
 
 // The size of a version's preview (its longer side).
 constexpr int kThumbnailSize = 256;
-
-void markDocumentSaved(Document& document) {
-  document.command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
-}
 
 // Whether two paths name the same file.
 bool sameFile(const QString& a, const QString& b) {
@@ -770,8 +767,9 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
     for (const rust::String& warning : document->load_warnings()) {
       warnings << qstr(warning);
     }
-    // As recorded: nothing to save until it changes.
-    markDocumentSaved(*document);
+    // As recorded: nothing to save until it changes. Not marked (logged,
+    // mitcad#4281), it opens as changed.
+    markSavedState(*document, name);
     // The release that has its content (mitcad#3548), for its drawings'
     // {release} field; none for a version no release has.
     try {

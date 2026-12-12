@@ -18,6 +18,7 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -54,7 +55,8 @@ constexpr double kRadiusSpread = 1.0e-3;
 // side extruded along a direction that runs closer to the pull direction
 // than to that plane (an extruded outline's rounded end drafted about a
 // sloped plane is a side of the wall, port patch 3597, mitcad#3597; a
-// rounding along a rim runs across the pull direction and is no side).
+// rounding along a rim runs across the pull direction and is no side); such
+// a side stored as a B-spline surface too (mitcad#4457).
 bool runs_along(const TopoDS_Face& face, const gp_Dir& pull) {
   const BRepAdaptor_Surface surface(face, false);
   const double square = 1.0 - Precision::Angular();
@@ -67,6 +69,12 @@ bool runs_along(const TopoDS_Face& face, const gp_Dir& pull) {
     return std::abs(surface.Cone().Axis().Direction().Dot(pull)) >= square;
   case GeomAbs_SurfaceOfExtrusion:
     return std::abs(surface.Direction().Dot(pull)) > kSideAlongPull;
+  case GeomAbs_BSplineSurface: {
+    // An extruded side as a file stores it (mitcad#4457).
+    const std::vector<gp_Dir> directions = bspline_extrusion_directions(face);
+    return std::any_of(directions.begin(), directions.end(),
+                       [&](const gp_Dir& along) { return std::abs(along.Dot(pull)) > kSideAlongPull; });
+  }
   default:
     return false;
   }
@@ -451,6 +459,58 @@ ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds) {
   }
   namer.finish();
   return namer.shape();
+}
+
+std::vector<gp_Dir> bspline_extrusion_directions(const TopoDS_Face& face) {
+  std::vector<gp_Dir> directions;
+  const occ::handle<Geom_BSplineSurface> surface = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+  if (surface.IsNull()) {
+    return directions;
+  }
+  const double tolerance = std::max(BRep_Tool::Tolerance(face), Precision::Confusion());
+  const bool rational = surface->IsURational() || surface->IsVRational();
+  for (const bool along_v : {true, false}) {
+    // A periodic way closes on itself: no line.
+    if (along_v ? surface->IsVPeriodic() : surface->IsUPeriodic()) {
+      continue;
+    }
+    const int rows = along_v ? surface->NbUPoles() : surface->NbVPoles();
+    const int line = along_v ? surface->NbVPoles() : surface->NbUPoles();
+    if (rows < 2 || line < 2) {
+      continue;
+    }
+    const auto pole = [&](int i, int j) { return along_v ? surface->Pole(i, j) : surface->Pole(j, i); };
+    const auto weight = [&](int i, int j) { return along_v ? surface->Weight(i, j) : surface->Weight(j, i); };
+    // The lines' direction: the longest row's.
+    gp_Vec along(0.0, 0.0, 0.0);
+    for (int i = 1; i <= rows; ++i) {
+      const gp_Vec row(pole(i, 1), pole(i, line));
+      if (row.SquareMagnitude() > along.SquareMagnitude()) {
+        along = row;
+      }
+    }
+    if (along.Magnitude() <= tolerance) {
+      continue;
+    }
+    along.Normalize();
+    bool linear = true;
+    for (int i = 1; i <= rows && linear; ++i) {
+      const gp_Pnt first = pole(i, 1);
+      linear = gp_Vec(first, pole(i, line)).Dot(along) > tolerance;
+      for (int j = 2; j <= line && linear; ++j) {
+        const gp_Vec off(first, pole(i, j));
+        linear = (off - off.Dot(along) * along).Magnitude() <= tolerance;
+        if (linear && rational) {
+          const double product = weight(i, j) * weight(1, 1);
+          linear = std::abs(product - weight(i, 1) * weight(1, j)) <= 1.0e-9 * product;
+        }
+      }
+    }
+    if (linear) {
+      directions.emplace_back(along);
+    }
+  }
+  return directions;
 }
 
 } // namespace mitcad::geometry::detail

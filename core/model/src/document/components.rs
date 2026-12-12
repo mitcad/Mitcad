@@ -2124,6 +2124,7 @@ impl<K: Kernel> Document<K> {
                 .collect()
         });
         let mut whole_index = Vec::new();
+        let mut at = Vec::new();
         let mut next_index = 0u32;
         for instance in a.instances(&placement, &owned) {
             let shown = source
@@ -2190,7 +2191,14 @@ impl<K: Kernel> Document<K> {
             });
             part_of.push(part);
             whole_index.push(index);
+            at.push((instance.path.clone(), instance.body));
         }
+        // The root's bodies with their names (mitcad#4336: which chosen
+        // parts a row still has, read once for any ticks).
+        let root_bodies = root_bodies
+            .iter()
+            .map(|b| (*b, names.get(b).cloned().unwrap_or_default()))
+            .collect();
         Ok(super::link_parts::ChosenShapes {
             bodies,
             mounts,
@@ -2200,6 +2208,8 @@ impl<K: Kernel> Document<K> {
             found,
             names: part_names,
             sources,
+            at,
+            root_bodies,
         })
     }
 

@@ -39,3 +39,5 @@ mod thread_undercut_tests;
 mod optics_fine_thread_tests;
 // M36x1 in the ISO metric table and large fine-pitch custom threads (mitcad#3908).
 mod large_fine_thread_tests;
+// Blind rivet nut holes and the grip of a tube's wall (mitcad#4346).
+mod rivet_nut_hole_tests;

@@ -190,6 +190,10 @@ public:
   // and arrows, light on a dark background.
   static void paintDimension(QPainter& painter, const DimensionShape& shape, const QRectF& textRect,
                              const QColor& color, const QColor& lines, bool driven, bool inactive = false);
+  // Its lines and arrows alone, without its value: a drawing tool's value
+  // field moved off its dimension (mitcad#4283).
+  static void paintDimensionLines(QPainter& painter, const DimensionShape& shape, const QColor& lines,
+                                  bool inactive = false);
   // A dimension's value's colour and its lines' as sketch mode draws it
   // unselected: driven ones and inactive ones in their own styles, `hovered`
   // in the hover's colour; the lines light on a `dark` background.
@@ -340,17 +344,30 @@ private:
   // The sketch's x and y axes across the view, its origin, and the design
   // origin's place when the sketch's origin is elsewhere (mitcad#254).
   void paintAxes(QPainter& painter) const;
+  // Whether the sketch's "x" or "y" axis is drawn while the Sketch
+  // Palette's Show axes is off (mitcad#4352): while it is under the
+  // pointer, a drawing tool snaps onto it, a tool has picked it, a
+  // command's input holds it or it is selected.
+  bool axisRevealed(const QString& axis) const;
   // `conflicted`: it blocks a refused edit (mitcad#1566), in the error's
   // colours unless selected or hovered.
   void paintGlyph(QPainter& painter, const Glyph& glyph, bool selected, bool hovered,
                   bool conflicted = false) const;
   void paintPreview(QPainter& painter, const ToolPreview& preview) const;
   void paintSnap(QPainter& painter) const;
+  // A running tool's badges beside the view's arrow when Sketch precision
+  // cross is off (mitcad#4442, framework/Cursors.hpp paintPointerBadges).
+  void paintPointerBadges(QPainter& painter) const;
   // The Curvature comb option's combs (mitcad#2520): the teeth and their
   // envelope in the inspection's colour, each inflection point a ring.
   void paintCurvatureComb(QPainter& painter) const;
   // The tangent handles of the selected fit point splines (mitcad#2627).
   void paintSplineHandles(QPainter& painter) const;
+  // The control polygons of the control point splines (mitcad#4358): thin
+  // dashed lines between each one's control points in its curve's colour
+  // dimmed, while the sketch is edited; nothing picks them. Logged when
+  // they change ("Sketch control polygons: c5 (0, 0) (10, 5) …").
+  void paintControlPolygons(QPainter& painter);
   // What a command's panel shows in the sketch (mitcad#1563): the points
   // its inputs picked with the sketch's snaps (Point to Point's, joined
   // from the first to the second), its handle (Move/Copy's arrow pair)
@@ -444,6 +461,9 @@ private:
   QString m_loggedDimensionsOnFace;
   // The last "Sketch inactive drawn:" line logged (mitcad#721).
   QString m_loggedInactive;
+  // The last "Sketch hidden axes drawn:" line logged by paintAxes, which
+  // is const (mitcad#4352); empty while Show axes is on.
+  mutable QString m_loggedHiddenAxes;
   // The last "Sketch axes drawn:" line logged (mitcad#739); cleared when
   // the overlay hides, so that every sketch edit logs it again.
   QString m_loggedAxes;
@@ -472,6 +492,8 @@ private:
   // The last "Sketch hover reveal drawn:" line logged (mitcad#3205).
   QString m_loggedRevealDrawn;
   QString m_loggedStepRevealDrawn;
+  // The last "Sketch control polygons:" line logged (mitcad#4358).
+  QString m_loggedControlPolygons;
 };
 
 } // namespace mitcad::sketch

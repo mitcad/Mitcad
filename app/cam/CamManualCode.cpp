@@ -67,10 +67,28 @@ QJsonArray manualCodeOf(const CommandState& state, QString* why, QString* input)
   return blocks;
 }
 
+QJsonObject manualHolder(const QJsonObject& setup) {
+  if (setup.contains(QStringLiteral("lathe"))) {
+    return setup.value(QStringLiteral("lathe")).toObject();
+  }
+  QJsonObject holder;
+  const QJsonArray own = setup.value(QStringLiteral("manual_code")).toArray();
+  if (!own.isEmpty()) {
+    holder.insert(QStringLiteral("manual_code"), own);
+  }
+  return holder;
+}
+
+QJsonObject manualChanges(const QJsonObject& setup, const QJsonObject& holder) {
+  if (setup.contains(QStringLiteral("lathe"))) {
+    return QJsonObject{{QStringLiteral("lathe"), holder}};
+  }
+  return QJsonObject{{QStringLiteral("manual_code"), holder.value(QStringLiteral("manual_code")).toArray()}};
+}
+
 QVector<int> manualPlacesInOrder(const QJsonObject& setup) {
   const QJsonArray operations = setup.value(QStringLiteral("operations")).toArray();
-  const QJsonArray blocks =
-      setup.value(QStringLiteral("lathe")).toObject().value(QStringLiteral("manual_code")).toArray();
+  const QJsonArray blocks = manualHolder(setup).value(QStringLiteral("manual_code")).toArray();
   QVector<int> places;
   for (const QJsonValue& value : blocks) {
     const QJsonValue after = value.toObject().value(QStringLiteral("after"));
@@ -115,7 +133,7 @@ QJsonObject manualCodeWithout(const QJsonObject& lathe, const QVector<int>& bloc
 
 QJsonObject latheWithout(const QJsonObject& setup, const QVector<int>& blocks, const QVector<int>& profiles,
                          const QVector<int>& operationsGone) {
-  QJsonObject lathe = manualCodeWithout(setup.value(QStringLiteral("lathe")).toObject(), blocks);
+  QJsonObject lathe = manualCodeWithout(manualHolder(setup), blocks);
   // The blocks that stay, moved as each operation leaves (the model's
   // operation_leaves): after the operation before it, or first.
   QJsonArray code = lathe.value(QStringLiteral("manual_code")).toArray();
@@ -164,7 +182,7 @@ QJsonObject latheWithout(const QJsonObject& setup, const QVector<int>& blocks, c
 
 QJsonObject manualCodeMoved(const QJsonObject& setup, int block, ManualDrop drop, int index) {
   const QJsonArray operations = setup.value(QStringLiteral("operations")).toArray();
-  QJsonObject lathe = setup.value(QStringLiteral("lathe")).toObject();
+  QJsonObject lathe = manualHolder(setup);
   const QJsonArray blocks = lathe.value(QStringLiteral("manual_code")).toArray();
   const int count = static_cast<int>(blocks.size());
   const int operationCount = static_cast<int>(operations.size());

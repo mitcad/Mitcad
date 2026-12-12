@@ -1,0 +1,231 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the faces at a rounding's end found along the blend's cut where
+both contacts end on edges away from the end vertex and the face of one
+side does not hold the vertex (mitcad#4353).
+
+A block's sloped underside S meets the bottom B of a bar at a crease of
+2.1 degrees. An earlier rounding R of a wall's concave edges with the bar
+ends past the wall's convex edges (port patch 4314): its stripe and the
+piece rolled on past its end are two faces, and the crease is split where
+the wall's corner was, 0.077 short of the end vertex V. S's edges with the
+wall and with R's end piece, one tangent chain ending at V, are rounded
+with 5. The walk runs the blend on past V (patch 1580); its contact on S
+ends on the crease's longer piece, the other one on R's middle face's edge
+with the bar's side; neither edge holds V, nor does R's middle face. With
+side 1 on S (the sides follow the faces' orientations), the walk along
+S's boundary reached V and the walk along side 2's face looked for V on a
+face without it: "the max number of faces reached". The same rounding on
+the body stored in the .f3d file (the crease one edge, R one face, the
+sides the other way round) builds by patch 1580's walk round the vertex.
+
+- PerformIntersectionAtEnd, a vertex of three faces, a rounding with both
+  contacts on edges away from the vertex (not at vertices, not OnSame) and
+  F1 or F2 not at the vertex: the faces at the end are those the blend's
+  cut crosses. From the face beyond side 1's edge, each face is left
+  across its edge that the blend's surface crosses nearest to where the
+  cut came in (not an edge of F1 or F2, not into a face already taken), up
+  to the face that holds side 2's edge. Where no such edge is found, the
+  walks as before.
+- The same, storing the cut: an edge between two faces at the end with
+  neither vertex on F1 or F2 goes with the corner from its end nearer the
+  vertex (as an edge with both ends on F1 or F2 does).
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -15495,6 +15495,8 @@
+   // faces at the end too: they are put before Face[nb], each after the edge
+   // it shares with the face before it.
+   bool       hasFacesBetween    = false;
++  // (The faces at the end found along the blend's cut, mitcad#4353.)
++  bool isAlongTheCut = false;
+   const auto InsertFacesBetween = [&](const TopoDS_Vertex& aV, const TopoDS_Face& Fw, int& nbCur) {
+     // (Only where the two faces share no edge at all.)
+     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anEdgesB;
+@@ -15604,6 +15606,121 @@
+     }
+     return false;
+   };
++  // The faces at the end along the blend's cut (mitcad#4353): from the face
++  // beyond side 1's edge (CV1's arc), each face is left across the edge of
++  // it that the blend's surface crosses nearest to where the cut came in
++  // (not an edge of F1 or F2, not to a face already taken), up to the face
++  // beyond side 2's edge. Where both contacts end on edges away from the
++  // vertex and the face of one side does not hold the vertex, the walks
++  // along F1's and F2's boundaries do not meet round the vertex: the end of
++  // an earlier rounding split into its stripe and the piece rolled on past
++  // its own end, the edge of side 1 split short of the vertex. False where
++  // no such edge is found.
++  const auto WalkFacesAlongTheCut = [&](int& nbCur) {
++    if (!CV1.IsOnArc() || !CV2.IsOnArc() || !myEFMap.Contains(CV1.Arc()) || !myEFMap.Contains(CV2.Arc()))
++    {
++      return false;
++    }
++    const TopoDS_Edge& anEnd = TopoDS::Edge(CV2.Arc());
++    TopoDS_Face        aCur;
++    ChFi3d_cherche_face1(myEFMap(CV1.Arc()), F1, aCur);
++    if (aCur.IsNull() || aCur.IsSame(F2))
++    {
++      return false;
++    }
++    TopoDS_Edge aIn  = TopoDS::Edge(CV1.Arc());
++    gp_Pnt      aPin = CV1.Point();
++    int         nbNew = 0;
++    for (;;)
++    {
++      if (nbNew + 1 >= nn)
++      {
++        return false;
++      }
++      Face[nbNew]  = aCur;
++      Vedge[nbNew] = TopoDS_Vertex();
++      nbNew++;
++      for (NCollection_List<TopoDS_Shape>::Iterator it(myEFMap(anEnd)); it.More(); it.Next())
++      {
++        if (it.Value().IsSame(aCur))
++        {
++          nbCur = nbNew;
++          return true;
++        }
++      }
++      TopoDS_Edge aOut;
++      TopoDS_Face aNext;
++      gp_Pnt      aPout;
++      double      aBest = RealLast();
++      for (TopExp_Explorer exE(aCur, TopAbs_EDGE); exE.More(); exE.Next())
++      {
++        const TopoDS_Edge& anE = TopoDS::Edge(exE.Current());
++        if (BRep_Tool::Degenerated(anE) || anE.IsSame(aIn) || anE.IsSame(EdgeSpine) || !myEFMap.Contains(anE))
++        {
++          continue;
++        }
++        TopoDS_Face anOther;
++        bool        isOfSide = false;
++        for (NCollection_List<TopoDS_Shape>::Iterator it(myEFMap(anE)); it.More(); it.Next())
++        {
++          isOfSide = isOfSide || it.Value().IsSame(F1) || it.Value().IsSame(F2);
++          if (!it.Value().IsSame(aCur))
++          {
++            anOther = TopoDS::Face(it.Value());
++          }
++        }
++        bool isTaken = anOther.IsNull();
++        for (int k = 0; k < nbNew && !isTaken; k++)
++        {
++          isTaken = Face[k].IsSame(anOther);
++        }
++        if (isOfSide || isTaken)
++        {
++          continue;
++        }
++        double                         aF, aL;
++        const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(anE, aF, aL);
++        if (aC.IsNull())
++        {
++          continue;
++        }
++        IntCurveSurface_HInter anInt;
++        anInt.Perform(new GeomAdaptor_Curve(aC, aF, aL), HGs);
++        if (!anInt.IsDone())
++        {
++          continue;
++        }
++        const double aTolIn = std::max(BRep_Tool::Tolerance(anE), 10. * Precision::Confusion());
++        for (int i = 1; i <= anInt.NbPoints(); i++)
++        {
++          const double aDist = anInt.Point(i).Pnt().Distance(aPin);
++          if (aDist > aTolIn && aDist < aBest)
++          {
++            aBest = aDist;
++            aOut  = anE;
++            aNext = anOther;
++            aPout = anInt.Point(i).Pnt();
++          }
++        }
++      }
++      if (aOut.IsNull())
++      {
++        return false;
++      }
++      Edge[nbNew] = aOut;
++      aIn         = aOut;
++      aPin        = aPout;
++      aCur        = aNext;
++      if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++      {
++        std::printf("fillet end faces along the cut: face %d left at (%.6f %.6f %.6f)\n",
++                    nbNew,
++                    aPout.X(),
++                    aPout.Y(),
++                    aPout.Z());
++      }
++    }
++  };
+   // A seam counts as an edge of the vertex where the walk round it passes
+   // it: not when it lies on a face at the end only and both contacts end on
+   // edges away from the vertex (the faces at the end are then found along
+@@ -15861,7 +15978,35 @@
+       // to many faces at end
+       // the faces at end and intersected edges are found
+ 
+-      if (findonf1 && !isOnSame1)
++      // (Both contacts on edges away from the vertex, the face of one side
++      // not at the vertex: the faces at the end along the blend's cut,
++      // mitcad#4353.)
++      if (findonf1 && findonf2 && !isOnSame1 && !isOnSame2 && state != ChFiDS_OnSame && CV1.IsOnArc()
++          && CV2.IsOnArc() && !CV1.IsVertex() && !CV2.IsVertex()
++          && occ::down_cast<ChFiDS_ChamfSpine>(stripe->Spine()).IsNull())
++      {
++        bool isF1AtVtx = false, isF2AtVtx = false;
++        for (TopExp_Explorer exV(F1, TopAbs_VERTEX); exV.More() && !isF1AtVtx; exV.Next())
++        {
++          isF1AtVtx = exV.Current().IsSame(Vtx);
++        }
++        for (TopExp_Explorer exV(F2, TopAbs_VERTEX); exV.More() && !isF2AtVtx; exV.Next())
++        {
++          isF2AtVtx = exV.Current().IsSame(Vtx);
++        }
++        if (!isF1AtVtx || !isF2AtVtx)
++        {
++          int nbCut = 0;
++          isAlongTheCut = WalkFacesAlongTheCut(nbCut);
++          if (isAlongTheCut)
++          {
++            nb       = nbCut;
++            Edge[nb] = CV2.Arc();
++          }
++        }
++      }
++
++      if (findonf1 && !isOnSame1 && !isAlongTheCut)
+       {
+         if (CV1.TransitionOnArc() == TopAbs_FORWARD)
+         {
+@@ -15920,7 +16065,7 @@
+           Edge[nb] = anOnSameEdge2.IsNull() ? CV2.Arc() : anOnSameEdge2;
+         }
+       }
+-      if (findonf2 && !isOnSame2)
++      if (findonf2 && !isOnSame2 && !isAlongTheCut)
+       {
+         if (!findonf1)
+         {
+@@ -17544,6 +17689,15 @@
+         {
+           ori = TopAbs_REVERSED;
+         }
++        else if (isAlongTheCut)
++        {
++          // (An edge between two faces at the end crossed by the cut away
++          // from F1 and F2, mitcad#4353: its end nearer the vertex goes with
++          // the corner.)
++          ori = BRep_Tool::Pnt(V1).Distance(BRep_Tool::Pnt(Vtx)) <= BRep_Tool::Pnt(V2).Distance(BRep_Tool::Pnt(Vtx))
++                  ? TopAbs_FORWARD
++                  : TopAbs_REVERSED;
++        }
+         else
+         {
+           throw Standard_Failure("IntersectionAtEnd : pb orientation");

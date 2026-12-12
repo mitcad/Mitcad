@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# A drawing tool's value fields kept off the geometry it previews
+# (mitcad#4283, GitHub mitcad/Mitcad#1439; app/COMMANDS.md "Sketch: value
+# fields off the preview"), on sketch-field-clear.json. The geometry is drawn
+# at view pixels off the sketch origin (sketch-pixels), so that it has the
+# same size in the view at any zoom; every place stays 15 px or more off the
+# sketch's axes and away from the design's two points.
+#   1. A small 3-Point Rectangle turned by 30 degrees (its base 50 px, its
+#      height 50 px to the side where the Height value lies inside it): the
+#      Height field placed on its value would cross the rectangle's sides; it
+#      lies clear of them and of the pointer, with a leader to its value.
+#   2. A large one turned the same way (260 x 160 px): its Height field stays
+#      on its value, clear of the sides, without a leader.
+#   3. A large 2-Point Rectangle (300 x 200 px): Width and Height stay on
+#      their values, clear of the sides, without a leader.
+#   4. The same tool, the rectangle 20 px tall: the Height field placed on
+#      its value would cover the pointer (the corner the next click places,
+#      mitcad#671); it does not.
+# Run by tools/ui-sketch-field-clear-test.sh (Linux, the Docked and the
+# Floating layout).
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+# Draw at the specified pixel offsets in both layouts. Snapping to the
+# model grid would change the rotation and side lengths as the zoom changes.
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+
+# 1. Small and turned: moved off the sides, with a leader.
+mark
+command sketch.rectangle_3pt
+sketch-pixels click 0 0 60 -60
+sketch-pixels click 0 0 103 -85
+sketch-pixels move 0 0 128 -42
+wait-idle
+expect-sketch-field-place height leader
+wait-log '^Sketch field height leader to '
+
+# 2. Large and turned: on its value.
+command sketch.rectangle_3pt
+sketch-pixels click 0 0 -200 100
+sketch-pixels click 0 0 25 -30
+sketch-pixels move 0 0 105 109
+wait-idle
+expect-sketch-field-place height on-value
+
+# 3. A large 2-Point Rectangle: both on their values.
+command sketch.rectangle
+sketch-pixels click 0 0 -150 120
+sketch-pixels move 0 0 150 -80
+wait-idle
+expect-sketch-field-place width on-value
+expect-sketch-field-place height on-value
+
+# 4. 20 px tall: the Height field off the pointer.
+sketch-pixels move 0 0 150 100
+wait-idle
+expect-sketch-field-place height off-pointer
+key Escape
+wait-idle
+# The next layout shares this test's settings.
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked true

@@ -179,14 +179,16 @@ const Choices kLengthExtents = {{QStringLiteral("distance"), QStringLiteral("Dis
 const Choices kCornerShapes = {{QStringLiteral("miter"), QStringLiteral("Miter")},
                                {QStringLiteral("trim_to_bend"), QStringLiteral("Trim to Bend")},
                                {QStringLiteral("weld_gap"), QStringLiteral("Weld Gap")},
-                               {QStringLiteral("diagonal"), QStringLiteral("Diagonal")}};
+                               {QStringLiteral("diagonal"), QStringLiteral("Diagonal")},
+                               {QStringLiteral("trim_walls_to_bend"), QStringLiteral("Trim Walls to Bend")}};
 // The labels of mitcad#3125's choices above, for the catalogues
 // (docs/translations.md, "Fixed choices").
 [[maybe_unused]] constexpr const char* kSheetOptionLabels[] = {
     QT_TRANSLATE_NOOP("Choice", "Fix Edges"),   QT_TRANSLATE_NOOP("Choice", "45 Degrees"),
     QT_TRANSLATE_NOOP("Choice", "Full Radius"), QT_TRANSLATE_NOOP("Choice", "90 Degrees"),
     QT_TRANSLATE_NOOP("Choice", "Between"),     QT_TRANSLATE_NOOP("Choice", "Trim to Bend"),
-    QT_TRANSLATE_NOOP("Choice", "Weld Gap"),    QT_TRANSLATE_NOOP("Choice", "Diagonal")};
+    QT_TRANSLATE_NOOP("Choice", "Weld Gap"),    QT_TRANSLATE_NOOP("Choice", "Diagonal"),
+    QT_TRANSLATE_NOOP("Choice", "Trim Walls to Bend")};
 // How a double bend between edges of different lengths along the bend
 // extends the shorter face (the model's `extend`, mitcad#3266); None keeps
 // such edges refused.

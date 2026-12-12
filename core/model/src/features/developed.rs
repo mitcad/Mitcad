@@ -31,6 +31,9 @@ use crate::sketch::geometry::{Curve2, angle_after};
 use crate::sweeps::PathCurve;
 use crate::topo::{FaceName, TopoName};
 
+// The tops of tapered profiles on a general cone or cylinder (mitcad#4312).
+mod taper;
+
 /// The development of a sketch's curved face, from the bodies before the
 /// sketch: the face's cylinder or cone, the sketch's origin at the face's
 /// low end along its axis (counted towards +Z, else +Y, else +X, as an
@@ -237,7 +240,10 @@ pub(crate) fn length_on_face(development: &Development, curve: &Curve2) -> f64 {
 /// The tool of a developed sketch's profiles raised out of the material by
 /// `depth` along the face's normals or sunk into it, the walls tilted by
 /// `taper` (radians, as an emboss's): the kernel's wrap of the regions
-/// onto the face (`Kernel::wrapped_emboss`, faces named as an emboss's).
+/// onto the face (`Kernel::wrapped_emboss`, faces named as an emboss's);
+/// on a general cone or cylinder the kernel's regions raised on the face
+/// (`Kernel::face_emboss`), a taper's tops moved on the face's development
+/// moved by the depth (mitcad#4312, `taper.rs`).
 pub(crate) fn wrapped_regions<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     development: &Development,
@@ -249,23 +255,21 @@ pub(crate) fn wrapped_regions<K: Kernel>(
     // A general cone or cylinder (mitcad#4290): the regions' curves laid on
     // the face, raised on the face's own surface by the kernel.
     if let DevelopedSurface::Ruled(ruled) = &development.surface {
-        if taper != 0.0 {
-            return Err(format!(
-                "{UNSUPPORTED}a taper of profiles on a face that is neither cylindrical nor \
-                 conical"
-            ));
-        }
         let (shape, face) = ruled_face(ctx, ruled)?;
+        let offset = if raise { depth } else { -depth };
+        // A taper (mitcad#4312) moves the loops by `depth tan(taper)` on
+        // the top.
+        let tapered = (taper != 0.0).then(|| (&**ruled, offset, depth * taper.tan()));
         let on_face: Vec<FaceRegion> = regions
             .iter()
-            .map(|region| face_region(development, region))
+            .map(|region| face_region(development, region, tapered))
             .collect::<Result<_, _>>()?;
         let spec = FaceEmbossSpec {
             feature: ctx.uid,
             body: &shape,
             face: &face,
             regions: &on_face,
-            offset: if raise { depth } else { -depth },
+            offset,
         };
         return ctx.kernel.face_emboss(&spec).map_err(|e| e.to_string());
     }
@@ -470,37 +474,89 @@ fn segment_points(
     })
 }
 
-/// A profile region of a general cone's or cylinder's sketch on the face
-/// (mitcad#4290): each loop's segments as curves on the face, end to end
-/// round the loop, named after their segments.
-fn face_region(development: &Development, region: &ProfileRegion) -> Result<FaceRegion, String> {
+/// A curve of a profile loop in the sketch, along the loop's way round
+/// (mitcad#4290): its segment's points over `t0` to `t1`, turned round
+/// where the segment runs against the loop.
+pub(super) struct LoopCurve<'a> {
+    pub name: String,
+    points: Box<dyn Fn(f64) -> [f64; 2] + 'a>,
+    pub t0: f64,
+    pub t1: f64,
+    back: bool,
+    /// A sketch line (one of the face's straight lines where it runs along
+    /// one).
+    line: bool,
+}
+
+impl LoopCurve<'_> {
+    /// The sketch point at `t` along the loop's way.
+    pub fn at(&self, t: f64) -> [f64; 2] {
+        (self.points)(if self.back { self.t0 + self.t1 - t } else { t })
+    }
+}
+
+/// A region's loops as [`LoopCurve`]s, the outer one first.
+fn loop_curves(region: &ProfileRegion) -> Result<Vec<Vec<LoopCurve<'_>>>, String> {
     let mut loops = Vec::with_capacity(region.loops.len());
     for profile_loop in &region.loops {
         let reversed = profile_loop.reversed();
         let mut curves = Vec::with_capacity(profile_loop.segments.len());
         for (segment, back) in profile_loop.segments.iter().zip(reversed) {
-            let (f, t0, t1) = segment_points(&segment.geometry).ok_or_else(|| {
+            let (points, t0, t1) = segment_points(&segment.geometry).ok_or_else(|| {
                 format!(
                     "a curve of the region {} has no points to lay on the face",
                     region.key
                 )
             })?;
-            let along = |t: f64| f(if back { t0 + t1 - t } else { t });
-            let curve = match &segment.geometry {
-                // One of the face's straight lines where it runs along one.
-                SegmentGeometry::Line { .. } => development.line(along(t0), along(t1)),
-                _ => development.curve(&along, t0, t1),
-            };
-            curves.push(PathCurve {
+            curves.push(LoopCurve {
                 name: segment.key.to_string(),
-                curve,
+                points,
+                t0,
+                t1,
+                back,
+                line: matches!(segment.geometry, SegmentGeometry::Line { .. }),
             });
         }
         loops.push(curves);
     }
+    Ok(loops)
+}
+
+/// A profile region of a general cone's or cylinder's sketch on the face
+/// (mitcad#4290): each loop's segments as curves on the face, end to end
+/// round the loop, named after their segments. Tapered (mitcad#4312,
+/// `(height along the normals, shift on the top)`), with the tops the
+/// taper moves the loops to.
+fn face_region(
+    development: &Development,
+    region: &ProfileRegion,
+    taper: Option<(&crate::developed::Ruled, f64, f64)>,
+) -> Result<FaceRegion, String> {
+    let curves = loop_curves(region)?;
+    let loops = curves
+        .iter()
+        .map(|curves| {
+            curves
+                .iter()
+                .map(|c| PathCurve {
+                    name: c.name.clone(),
+                    curve: if c.line {
+                        development.line(c.at(c.t0), c.at(c.t1))
+                    } else {
+                        development.curve(&|t| c.at(t), c.t0, c.t1)
+                    },
+                })
+                .collect()
+        })
+        .collect();
+    let tops = match taper {
+        Some((ruled, h, shift)) => taper::tops(development, ruled, &curves, h, shift)?,
+        None => Vec::new(),
+    };
     Ok(FaceRegion {
         key: region.key.to_string(),
         loops,
+        tops,
     })
 }
 

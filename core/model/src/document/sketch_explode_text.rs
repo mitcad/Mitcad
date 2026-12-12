@@ -293,9 +293,63 @@ struct Rename {
     /// The piece a side face numbered `#k` among a contour's pieces lies
     /// on, by its name up to that number.
     splits: BTreeMap<String, usize>,
+    /// The keys of the regions of the text's ink before the explode
+    /// ([`SketchOutput::text_ink`]): what a whole-text profile (`r{t5}`,
+    /// mitcad#4339) meant.
+    ink: Vec<RegionKey>,
 }
 
 impl Rename {
+    /// The new keys of the regions a whole-text profile meant (mitcad#4339):
+    /// each region of the text's ink under the key it has after the
+    /// explode (one that no contour of the text bounds keeps its own);
+    /// Lost when one has no one new region, or the text had no ink.
+    fn whole_text(&self) -> Mapped<String> {
+        let mut keys = Vec::with_capacity(self.ink.len());
+        for old in &self.ink {
+            let new = if region_names(old, self.text) {
+                match self.regions.get(old) {
+                    Some(Some(new)) => new.to_string(),
+                    _ => return Mapped::Lost,
+                }
+            } else {
+                old.to_string()
+            };
+            if !keys.contains(&new) {
+                keys.push(new);
+            }
+        }
+        match keys.len() {
+            0 => Mapped::Lost,
+            1 => Mapped::One(keys.remove(0)),
+            _ => Mapped::Many(keys),
+        }
+    }
+
+    /// The regions of a profile object in a list (`{"sketch": "F1",
+    /// "region": "r{t5}"}`) of the whole text, when they are several: the
+    /// object then becomes one profile per region (mitcad#4339).
+    fn whole_text_profiles(&self, item: &Value, in_sketch: bool) -> Option<Vec<String>> {
+        let Value::Object(fields) = item else {
+            return None;
+        };
+        let in_sketch = match fields.get("sketch") {
+            Some(Value::String(s)) => *s == self.sketch.to_string(),
+            _ => in_sketch,
+        };
+        let Some(Value::String(region)) = fields.get("region") else {
+            return None;
+        };
+        let key = region.parse::<RegionKey>().ok()?;
+        if !in_sketch || key.text() != Some(self.text) {
+            return None;
+        }
+        match self.whole_text() {
+            Mapped::Many(keys) => Some(keys),
+            _ => None,
+        }
+    }
+
     fn segment_face(&self, face: &FaceName, segment: &SegmentKey) -> Mapped<FaceName> {
         let Some(pieces) = self.segments.get(segment) else {
             return Mapped::Lost;
@@ -456,6 +510,10 @@ impl Rename {
             let Ok(key) = text.parse::<RegionKey>() else {
                 return Mapped::Same;
             };
+            // The whole text (mitcad#4339): the regions its ink became.
+            if key.text() == Some(self.text) {
+                return self.whole_text();
+            }
             if !region_names(&key, self.text) {
                 return Mapped::Same;
             }
@@ -509,6 +567,19 @@ impl Rename {
                             let n = Value::String(n);
                             if !out.contains(&n) {
                                 out.push(n);
+                            }
+                        }
+                        changed = true;
+                        continue;
+                    }
+                    // A whole-text profile (mitcad#4339): one profile per
+                    // region of the text's ink, each with its new key.
+                    if let Some(regions) = self.whole_text_profiles(&item, in_sketch) {
+                        for region in regions {
+                            let mut one = item.clone();
+                            one["region"] = Value::String(region);
+                            if !out.contains(&one) {
+                                out.push(one);
                             }
                         }
                         changed = true;
@@ -652,6 +723,12 @@ impl<K: Kernel> Document<K> {
             .collect();
         let old = old_pieces(&output.regions, text);
         let splits = self.split_pieces(position, &users, text, &old, &output.frame);
+        // What a whole-text profile meant (mitcad#4339).
+        let ink: Vec<RegionKey> = output
+            .text_ink(text)
+            .iter()
+            .map(|r| r.profile.key.clone())
+            .collect();
 
         let depth = self.undo_depth();
         let (made, report) = self.edit_sketch(sketch, "Explode Text", |edit| {
@@ -681,6 +758,7 @@ impl<K: Kernel> Document<K> {
                 segments: new_segments(&old, &new.regions),
                 regions: new_regions(&output.regions, &new.regions, text),
                 splits,
+                ink,
             };
             let mut changed: Vec<(usize, FeatureDef)> = Vec::new();
             for (at, f) in self.state.features.iter().enumerate().skip(position + 1) {
@@ -893,6 +971,7 @@ mod tests {
             splits: [("F2:side(t5.g0.c0)#2".to_owned(), 1)]
                 .into_iter()
                 .collect(),
+            ink: vec![old.key.clone()],
         }
     }
 
@@ -971,5 +1050,39 @@ mod tests {
             "r{c10[c13,c11],c11[c10,c12],c12[c11,c13],c13[c12,c10]}"
         );
         assert_eq!(lost, ["F2:side(t5.g0.c0)"]);
+    }
+
+    #[test]
+    fn a_whole_text_profile_becomes_the_regions_of_its_ink() {
+        // mitcad#4339: `r{t5}` meant the text's ink; after the explode each
+        // region of it under its new key, one profile per region.
+        let (old, new) = square();
+        let mut r = rename(&old, &new);
+        let square = "r{c10[c13,c11],c11[c10,c12],c12[c11,c13],c13[c12,c10]}";
+        assert_eq!(mapped(&r, "r{t5}", true), Ok(vec![square.to_owned()]));
+        // Another text's, or another sketch's, stays.
+        assert_eq!(mapped(&r, "r{t6}", true), Err("same"));
+        assert_eq!(mapped(&r, "r{t5}", false), Err("same"));
+        // A region of the ink that no contour bounds keeps its key; two
+        // regions make two profiles, the link kept.
+        r.ink.push("r{c20}".parse().unwrap());
+        let mut value = serde_json::json!({
+            "profiles": [{"sketch": "F1", "region": "r{t5}", "link": "kept"},
+                         {"sketch": "F3", "region": "r{t5}"}],
+        });
+        let mut lost = Vec::new();
+        assert!(r.value(&mut value, false, &mut lost));
+        assert_eq!(
+            value["profiles"],
+            serde_json::json!([
+                {"sketch": "F1", "region": square, "link": "kept"},
+                {"sketch": "F1", "region": "r{c20}", "link": "kept"},
+                {"sketch": "F3", "region": "r{t5}"},
+            ])
+        );
+        assert!(lost.is_empty());
+        // A text without ink is lost, and warned of.
+        r.ink.clear();
+        assert_eq!(mapped(&r, "r{t5}", true), Err("lost"));
     }
 }

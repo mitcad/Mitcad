@@ -73,6 +73,7 @@
 #include <optional>
 
 #include <QElapsedTimer>
+#include <QFont>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
@@ -97,12 +98,29 @@
 #include "../view/SpaceMouseWheelGuard.hpp"
 #include "DrawingTools.hpp"
 
+class QPaintDevice;
 class QTimer;
 class QToolButton;
 
 namespace mitcad::drawings {
 
 class TitleBlockEditor;
+
+// How the sheet paints a drawing text (mitcad#4412): in the font it writes
+// Helvetica with (the platform's own, or its substitute), unhinted and
+// unkerned at a whole pixel size, stretched by the painter so that the text
+// is `pixels` per em and exactly `width` pixels wide, the model's width of
+// it (the text item's `width`: Helvetica's advances, as the PDF writes it),
+// whatever the platform's font measures. With no width (0 or less) it is
+// as wide as the font writes it at that size. `device` is what it is
+// painted on (its metrics), the screen's when null.
+struct SheetTextFace {
+  QFont font;
+  double stretchX = 1.0; // the painter's scales for the font
+  double stretchY = 1.0;
+  double advance = 0.0; // how wide it is painted, px
+};
+SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device = nullptr);
 
 // A view of the sheet, as the query gives it.
 struct SheetView {
@@ -369,6 +387,13 @@ public:
   // press is the list's: its moves ask no hover and its release clicks
   // nothing. False, or no hold given: the release clicks as before.
   void setPickHold(std::function<bool(int view, const QPointF& at, const QPoint& pointer)> hold);
+  // The active tool's own right-click menu (mitcad#4285: the Dimension
+  // tool's Center, Tangent Near and Tangent Far over a circle or an arc):
+  // a right click while a tool picks asks `menu` with the view under it
+  // (0: none), the sheet point and the screen point. True: it showed a
+  // menu, and the click is no Esc ("Drawing right-click: the tool's
+  // menu"). False, or no menu given: the tool's Esc as before (mitcad#1404).
+  void setToolMenu(std::function<bool(int view, const QPointF& at, const QPoint& global)> menu);
   static constexpr double kHoldPixels = 4.0;
   // What covers the widget at its sides (setFitMargins).
   QMargins fitMargins() const { return m_fitMargins; }
@@ -824,6 +849,7 @@ private:
   void disarmHold();
   void holdStill();
   std::function<bool(int, const QPointF&, const QPoint&)> m_pickHold;
+  std::function<bool(int, const QPointF&, const QPoint&)> m_toolMenu; // setToolMenu, mitcad#4285
   QTimer* m_holdTimer = nullptr;
   QPointF m_holdAt;
   bool m_holdArmed = false;

@@ -20,13 +20,16 @@
 #include <QWindow>
 
 #include "DimensionReach.hpp"
+#include "FieldClearance.hpp"
 #include "GlyphRows.hpp"
 #include "PointMarkers.hpp"
 #include "SketchController.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
+#include "SnapMarkers.hpp"
 #include "SymbolFilter.hpp"
+#include "../framework/Cursors.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
@@ -47,15 +50,6 @@ QColor sketchRole(ColorRole role, bool dark = false) { return viewColor(role, da
 // again where it moved this many pixels.
 constexpr double kThroughOpacity = 0.35;
 constexpr double kSightMovePixels = 2.0;
-
-// The snaps' midpoint cue at `c` (screen): a triangle, which a constraint
-// tool's midpoint pick shows too (mitcad#3356).
-QPolygonF midpointCue(const QPointF& c) {
-  constexpr double r = 5.5;
-  QPolygonF triangle;
-  triangle << QPointF(c.x(), c.y() - r) << QPointF(c.x() + r, c.y() + r * 0.8) << QPointF(c.x() - r, c.y() + r * 0.8);
-  return triangle;
-}
 
 const QColor kDimensionColor = sketchRole(ColorRole::SketchDimension);
 const QColor kDrivenColor = sketchRole(ColorRole::SketchDriven);
@@ -781,6 +775,31 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
       shape.lines.emplace_back(S(from), S(to));
     }
   };
+  // An arc dimension's arc about `center` at `radius` from `start` through
+  // `span`, just drawn (the last of the arcs), run on from its nearer end
+  // to a value placed beyond its sweep (arcRunOn, mitcad#4437), in the same
+  // pen. Returns the arc with its run-on as one path in the view, along
+  // which a value out of reach is drawn (mitcad#2809).
+  const auto runOn = [&](const V2& center, double radius, double start, double span) {
+    QPolygonF whole = shape.arcs.back();
+    if (dist(at, center) <= 1e-9) {
+      return whole;
+    }
+    const std::optional<ArcRunOn> run = arcRunOn(start, span, angleOf(at - center));
+    if (!run) {
+      return whole;
+    }
+    const auto points = [&](double from, double to) {
+      const int n = std::max(2, static_cast<int>(std::ceil(std::abs(to - from) / (kPi / 64.0))));
+      std::vector<V2> arc;
+      for (int i = 0; i <= n; ++i) {
+        arc.push_back(center + polar(from + (to - from) * i / n, radius));
+      }
+      return arc;
+    };
+    shape.arcs.push_back(path(points(run->from, run->to)));
+    return path(run->atStart ? points(run->to, start + span) : points(start, run->to));
+  };
 
   if (const auto linear = linearOf(d, model, at)) {
     const V2 u = linear->u;
@@ -829,11 +848,14 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
       arc.push_back(rays->corner + polar(start + span * i / 32.0, radius));
     }
     shape.arcs.push_back(path(arc));
+    // A value placed beyond the arrows gets the arc run on to it
+    // (mitcad#4437).
+    const QPolygonF along = runOn(rays->corner, radius, start, span);
     // A value placed out of the view while its arc crosses the view is
-    // drawn on the arc's part in it (mitcad#2809); the arc, its side and
-    // the placed value stay.
+    // drawn on the arc's part in it (mitcad#2809), its run-on included;
+    // the arc, its side and the placed value stay.
     if (reach) {
-      if (const std::optional<QPointF> moved = valueInReach(shape.arcs.back(), shape.textAt, *reach)) {
+      if (const std::optional<QPointF> moved = valueInReach(along, shape.textAt, *reach)) {
         shape.textAt = *moved;
         shape.valueMoved = true;
       }
@@ -918,6 +940,9 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
       arc.push_back(c->curve.center + polar(c->curve.start + span * i / 32.0, radius));
     }
     shape.arcs.push_back(path(arc));
+    // A value placed beyond the arrows gets the arc run on to it
+    // (mitcad#4437).
+    runOn(c->curve.center, radius, c->curve.start, span);
     for (const double angle : {c->curve.start, c->curve.start + span}) {
       segment(c->curve.center + polar(angle, c->curve.radius), c->curve.center + polar(angle, radius));
     }
@@ -944,10 +969,14 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
       arc.push_back(center + polar(start + span * i / 48.0, radius));
     }
     shape.arcs.push_back(path(arc));
+    // A value placed beyond the arrows gets the arc run on to it, as an
+    // angle's (mitcad#4437).
+    const QPolygonF along = runOn(center, radius, start, span);
     // A value placed out of the view while its arc crosses the view is
-    // drawn on the arc's part in it, as an angle's (mitcad#2809).
+    // drawn on the arc's part in it, its run-on included, as an angle's
+    // (mitcad#2809).
     if (reach) {
-      if (const std::optional<QPointF> moved = valueInReach(shape.arcs.back(), shape.textAt, *reach)) {
+      if (const std::optional<QPointF> moved = valueInReach(along, shape.textAt, *reach)) {
         shape.textAt = *moved;
         shape.valueMoved = true;
       }
@@ -1050,6 +1079,7 @@ void SketchOverlay::hide() {
   m_loggedViewportSize.clear(); // and its viewport size (mitcad#3234)
   m_loggedThrough.clear();    // and what it draws dimmed (mitcad#1762)
   m_loggedDimensionsOnFace.clear(); // and its dimensions on a curved face (mitcad#1853)
+  m_loggedControlPolygons.clear();  // and its control polygons (mitcad#4358)
   m_behind.clear();
   m_badgeRoom = 0;
   m_view.setBadgeWidth(0); // no badge: the status pill may use the corner
@@ -1121,8 +1151,10 @@ bool SketchOverlay::glyphRevealed(const Glyph& g) const {
 }
 
 bool SketchOverlay::glyphShown(const Glyph& g) const {
-  // Also a constraint the step list reveals (mitcad#3647).
-  return m_c.showConstraints() || glyphRevealed(g) || m_c.stepRevealed(g.constraint);
+  // Also a constraint the step list reveals (mitcad#3647), and one a
+  // snap's point alignment just added (mitcad#4282).
+  return m_c.showConstraints() || glyphRevealed(g) || m_c.stepRevealed(g.constraint) ||
+         m_c.constraintFlashed(g.constraint);
 }
 
 void SketchOverlay::logStepRevealDrawn(const std::vector<Glyph>& drawn) {
@@ -2023,6 +2055,16 @@ void SketchOverlay::paintDimensionHalo(QPainter& painter, const DimensionShape& 
 void SketchOverlay::paintDimension(QPainter& painter, const DimensionShape& placed,
                                    const QRectF& rect, const QColor& color, const QColor& lines,
                                    bool driven, bool inactive) {
+  paintDimensionLines(painter, placed, lines, inactive);
+  painter.setPen(QPen(color.lighter(driven ? 130 : 160), 1.0));
+  painter.setBrush(inactive ? kInactiveFill : labelBox(235));
+  painter.drawRoundedRect(rect, 3, 3);
+  painter.setPen(color);
+  painter.drawText(rect, Qt::AlignCenter, placed.text);
+}
+
+void SketchOverlay::paintDimensionLines(QPainter& painter, const DimensionShape& placed, const QColor& lines,
+                                        bool inactive) {
   const DimensionShape shape = onDevicePixels(placed, painter);
   // An inactive one (mitcad#721) dashed, its value on pink.
   painter.setPen(QPen(lines, 1.0, inactive ? Qt::DashLine : Qt::SolidLine));
@@ -2038,11 +2080,6 @@ void SketchOverlay::paintDimension(QPainter& painter, const DimensionShape& plac
   for (const auto& [tip, towards] : shape.arrows) {
     painter.drawPolygon(arrowHead(tip, towards));
   }
-  painter.setPen(QPen(color.lighter(driven ? 130 : 160), 1.0));
-  painter.setBrush(inactive ? kInactiveFill : labelBox(235));
-  painter.drawRoundedRect(rect, 3, 3);
-  painter.setPen(color);
-  painter.drawText(rect, Qt::AlignCenter, shape.text);
 }
 
 std::pair<QColor, QColor> SketchOverlay::dimensionColors(bool driven, bool inactive, bool hovered, bool dark) {
@@ -2429,16 +2466,30 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
   }
   for (const auto& value : preview.fieldDimensions) {
     const QRectF field = m_c.fieldRect(value.field);
-    const auto at = m_c.sketchAtF(field.center());
+    // A field moved off its value (mitcad#4283): the dimension stays at the
+    // value's place, joined to the field by a thin dashed leader in its
+    // colour; else it is drawn through the field.
+    const std::optional<QPointF> valuePlace = m_c.fieldValuePlace(value.field);
+    const auto at = m_c.sketchAtF(valuePlace.value_or(field.center()));
     if (field.isEmpty() || !at) {
       continue;
     }
     DimensionData dimension = value.dimension;
     dimension.text = *at;
     const auto shape = dimensionShape(dimension, value.model, projection(), QString());
-    if (shape.valid) {
-      paintDimensionHalo(painter, shape, m_c.viewer().sketchHaloColor());
+    if (!shape.valid) {
+      continue;
+    }
+    paintDimensionHalo(painter, shape, m_c.viewer().sketchHaloColor());
+    if (!valuePlace) {
       paintDimension(painter, shape, field, kPreviewColor, kPreviewColor, false);
+      continue;
+    }
+    paintDimensionLines(painter, shape, kPreviewColor);
+    if (const auto leader = fieldLeader(field, shape.textAt)) {
+      painter.setPen(QPen(kPreviewColor, 1.0, Qt::DashLine, Qt::RoundCap));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawLine(*leader);
     }
   }
   if (!preview.glyph.isEmpty() && m_c.cursorInView()) {
@@ -2479,14 +2530,27 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
       painter.drawLine(QPointF(m.x() - arm, m.y()), QPointF(m.x() + arm, m.y()));
       painter.drawLine(QPointF(m.x(), m.y() - arm), QPointF(m.x(), m.y() + arm));
     }
+    // The points acquired for their alignment guides (mitcad#4282): a
+    // level and a plumb stroke through each, longer than a point's marker.
+    for (const QString& id : m_c.alignPoints()) {
+      const std::optional<V2> at = id == originPick() ? std::optional<V2>(V2{}) : m_c.model().pointAt(id);
+      if (!at) {
+        continue;
+      }
+      const QPointF m = m_c.toScreen(*at);
+      constexpr double arm = 9.0;
+      constexpr double gap = 4.0; // the point's own marker stays clear
+      painter.drawLine(QPointF(m.x() - arm, m.y()), QPointF(m.x() - gap, m.y()));
+      painter.drawLine(QPointF(m.x() + gap, m.y()), QPointF(m.x() + arm, m.y()));
+      painter.drawLine(QPointF(m.x(), m.y() - arm), QPointF(m.x(), m.y() - gap));
+      painter.drawLine(QPointF(m.x(), m.y() + gap), QPointF(m.x(), m.y() + arm));
+    }
   }
   // A constraint tool's pick of a line's or arc's midpoint (mitcad#3356):
-  // the drawing tools' midpoint cue where the pointer is over it.
+  // the drawing tools' midpoint marker where the pointer is over it.
   if (m_c.tool() != nullptr && m_c.cursorInView() && m_c.model().isMidpoint(m_c.hover())) {
     if (const auto mid = m_c.model().pointAt(m_c.hover())) {
-      painter.setPen(QPen(kSnapColor, 1.8));
-      painter.setBrush(Qt::NoBrush);
-      painter.drawPolygon(midpointCue(m_c.toScreen(*mid)));
+      paintSnapMarker(painter, SnapMarker::Midpoint, m_c.toScreen(*mid), kSnapColor);
     }
   }
   const Snap& snap = m_c.snapped();
@@ -2494,8 +2558,13 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
     return;
   }
   // On an acquired line's extension: dashed guides from the line's nearer
-  // end to the snapped point, in the tools' Guide style.
-  const auto guides = extensionGuides(m_c.model(), snap);
+  // end to the snapped point, in the tools' Guide style; level or plumb
+  // with an acquired point (mitcad#4282): from the point to the snapped
+  // point, both at a crossing of two guides.
+  auto guides = extensionGuides(m_c.model(), snap);
+  for (const auto& guide : alignmentGuides(m_c.model(), snap)) {
+    guides.push_back(guide);
+  }
   if (!guides.empty()) {
     ToolPreview preview;
     for (const auto& [from, to] : guides) {
@@ -2511,47 +2580,20 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
     preview.curve(snap.bodyItem.curve, 2.0 * m_c.pixel(), ToolPreview::Style::Guide);
     paintPreview(painter, preview);
   }
-  const QPointF c = m_c.toScreen(snap.at);
-  painter.setPen(QPen(kSnapColor, 1.8));
-  painter.setBrush(Qt::NoBrush);
-  constexpr double r = 5.5;
-  switch (snap.kind) {
-  case Snap::Kind::Point:
-  case Snap::Kind::Origin:
-  case Snap::Kind::BodyVertex: // a body vertex looks like a point (mitcad#258)
-  case Snap::Kind::BodySectionVertex: // and so does a section curve's end (mitcad#2324)
-    painter.drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r));
-    break;
-  case Snap::Kind::Center:
-  case Snap::Kind::BodyEdgeCenter:    // a body edge's or a section's centre
-  case Snap::Kind::BodySectionCenter: // looks like a centre (mitcad#2324)
-    painter.drawEllipse(c, r, r);
-    painter.drawLine(QPointF(c.x() - 2, c.y()), QPointF(c.x() + 2, c.y()));
-    painter.drawLine(QPointF(c.x(), c.y() - 2), QPointF(c.x(), c.y() + 2));
-    break;
-  case Snap::Kind::BodyMidpoint:
-  case Snap::Kind::Midpoint:
-    painter.drawPolygon(midpointCue(c));
-    break;
-  case Snap::Kind::Quadrant: {
-    QPolygonF diamond;
-    diamond << QPointF(c.x(), c.y() - r) << QPointF(c.x() + r, c.y()) << QPointF(c.x(), c.y() + r)
-            << QPointF(c.x() - r, c.y());
-    painter.drawPolygon(diamond);
-    break;
+  // The snap's marker (mitcad#4442, SnapMarkers.hpp): thin, one scale for
+  // every kind.
+  paintSnapMarker(painter, snapMarkerOf(snap), m_c.toScreen(snap.at), kSnapColor);
+}
+
+void SketchOverlay::paintPointerBadges(QPainter& painter) const {
+  // A drawing tool with Sketch precision cross off (mitcad#4442): the
+  // tool's badge and the Construction badge beside the view's arrow, as
+  // the cross carried them (framework/Cursors.hpp).
+  const OcctViewer& viewer = m_c.viewer();
+  if (m_c.tool() == nullptr || !m_c.cursorInView() || !viewer.sketchBadgesAtArrow()) {
+    return;
   }
-  case Snap::Kind::Intersection:
-    painter.drawLine(QPointF(c.x() - r, c.y() - r), QPointF(c.x() + r, c.y() + r));
-    painter.drawLine(QPointF(c.x() - r, c.y() + r), QPointF(c.x() + r, c.y() - r));
-    break;
-  case Snap::Kind::OnCurve:
-  case Snap::Kind::BodyOnEdge: // along a body edge as along a curve (mitcad#1967)
-  case Snap::Kind::BodySection: // and along a section curve (mitcad#2324)
-    painter.drawEllipse(c, 3.5, 3.5);
-    break;
-  default:
-    break;
-  }
+  mitcad::paintPointerBadges(painter, m_c.cursor(), viewer.sketchToolIcon(), viewer.sketchConstructionBadge());
 }
 
 void SketchOverlay::paintCommandPicks(QPainter& painter) const {
@@ -2714,6 +2756,55 @@ void SketchOverlay::paintSplineHandles(QPainter& painter) const {
   painter.restore();
 }
 
+void SketchOverlay::paintControlPolygons(QPainter& painter) {
+  const SketchModel& model = m_c.model();
+  const bool dark = m_c.viewer().backgroundDark();
+  QStringList logged;
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  painter.setBrush(Qt::NoBrush);
+  for (const CurveData& curve : model.curves) {
+    // A control point spline lists its control points in order; a conic
+    // (its own type) and a fit point spline have none.
+    if (curve.type != QStringLiteral("spline")) {
+      continue;
+    }
+    QPolygonF polygon;
+    QStringList places;
+    for (const QString& id : curve.points) {
+      if (const PointData* point = model.point(id)) {
+        polygon << m_c.toScreen(point->at);
+        places << QStringLiteral("(%1, %2)").arg(point->at.x, 0, 'f', 2).arg(point->at.y, 0, 'f', 2);
+      }
+    }
+    if (polygon.size() < 2) {
+      continue;
+    }
+    // The curve's own colour as the view draws it (OcctViewer's
+    // sketchCurveColor), dimmed: a guide, not geometry.
+    const ColorRole role = curve.reference      ? ColorRole::SketchProjected
+                           : curve.construction ? (curve.constrained ? ColorRole::SketchFixed
+                                                                     : ColorRole::SketchConstruction)
+                           : curve.centerline   ? ColorRole::SketchCenterline
+                           : curve.constrained  ? ColorRole::SketchFixed
+                                                : ColorRole::SketchFree;
+    QColor color = sketchRole(role, dark);
+    color.setAlphaF(0.55);
+    painter.setPen(QPen(color, 1.0, Qt::DashLine));
+    painter.drawPolyline(polygon);
+    logged << QStringLiteral("%1 %2").arg(curve.id, places.join(QLatin1Char(' ')));
+  }
+  painter.restore();
+  // A sketch without control point splines logs nothing; "none" once its
+  // last one went.
+  const QString line = logged.join(QStringLiteral("; "));
+  if (line != m_loggedControlPolygons) {
+    m_loggedControlPolygons = line;
+    qDebug().noquote() << QStringLiteral("Sketch control polygons: %1")
+                              .arg(line.isEmpty() ? QStringLiteral("none") : line);
+  }
+}
+
 void SketchOverlay::paint(QPainter& painter) {
   if (!m_c.isActive()) {
     return;
@@ -2758,6 +2849,10 @@ void SketchOverlay::paint(QPainter& painter) {
   }
   painter.restore();
 
+  // The control point splines' control polygons (mitcad#4358), under the
+  // highlights and the point markers.
+  paintControlPolygons(painter);
+
   // The curvature comb under the highlights (mitcad#2520).
   paintCurvatureComb(painter);
 
@@ -2792,7 +2887,7 @@ void SketchOverlay::paint(QPainter& painter) {
   // every pointer move of a tool's preview.
   // A constraint the step list reveals (mitcad#3647) is drawn so too, with
   // the usual hover and selection look.
-  const bool symbolsDrawn = m_c.showConstraints() || revealing || m_c.stepRevealing();
+  const bool symbolsDrawn = m_c.showConstraints() || revealing || m_c.stepRevealing() || m_c.flashing();
   std::vector<DimensionLayout> layouts =
       m_c.showDimensions() || revealing || symbolsDrawn ? dimensions() : std::vector<DimensionLayout>{};
   std::vector<Glyph> constraintGlyphs = symbolsDrawn ? glyphs(layouts) : std::vector<Glyph>{};
@@ -2883,8 +2978,16 @@ void SketchOverlay::paint(QPainter& painter) {
           !selected && !hovered && !conflicted &&
           behindBodies(QStringLiteral("glyph %1 %2 %3").arg(g.constraint, g.entity, g.type), g.rect.center());
       dimmedGlyphs += dimmed ? 1 : 0;
-      painter.setOpacity(dimmed ? kThroughOpacity : 1.0);
-      paintGlyph(painter, g, selected, hovered, conflicted);
+      // Added by a snap's point alignment a moment ago (mitcad#4282): drawn
+      // as hovered, in a frame of the snaps' colour, for 500 ms.
+      const bool flashed = !g.constraint.isEmpty() && m_c.constraintFlashed(g.constraint);
+      painter.setOpacity(dimmed && !flashed ? kThroughOpacity : 1.0);
+      paintGlyph(painter, g, selected, hovered || flashed, conflicted);
+      if (flashed) {
+        painter.setPen(QPen(kSnapColor, 2.5));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(g.rect.adjusted(-2.0, -2.0, 2.0, 2.0), 3.5, 3.5);
+      }
     }
     painter.setOpacity(1.0);
   }
@@ -2931,6 +3034,7 @@ void SketchOverlay::paint(QPainter& painter) {
     tool->paint(preview);
     paintPreview(painter, preview);
     paintSnap(painter);
+    paintPointerBadges(painter);
   } else if (m_c.draggingGeometry()) {
     // A single point dragged snaps as the tools' points do (mitcad#1538),
     // with the same marker.
@@ -3227,9 +3331,13 @@ void SketchOverlay::logAxes() {
   const auto windowPlace = [&offset](const QPointF& p) {
     return QStringLiteral("%1,%2").arg(qRound(p.x() + offset.x())).arg(qRound(p.y() + offset.y()));
   };
-  const auto axisText = [&windowPlace](const std::optional<QLineF>& drawn) {
-    return drawn ? QStringLiteral("%1 to %2").arg(windowPlace(drawn->p1()), windowPlace(drawn->p2()))
-                 : QStringLiteral("none");
+  // Hidden while the Sketch Palette's Show axes is off (mitcad#4352): the
+  // lines the view draws when nothing reveals them.
+  const bool hidden = !m_c.showAxes();
+  const auto axisText = [&windowPlace, hidden](const std::optional<QLineF>& drawn) {
+    return hidden  ? QStringLiteral("hidden")
+           : drawn ? QStringLiteral("%1 to %2").arg(windowPlace(drawn->p1()), windowPlace(drawn->p2()))
+                   : QStringLiteral("none");
   };
   const bool inView = QRectF(rect()).contains(shape.origin);
   const QString text = QStringLiteral("origin at %1 %2; x axis %3; y axis %4")
@@ -3252,14 +3360,23 @@ void SketchOverlay::paintAxes(QPainter& painter) const {
   painter.save();
   painter.setBrush(Qt::NoBrush);
 
-  // The axes across the view, each named at its positive end.
+  // The axes across the view, each named at its positive end. With the
+  // Sketch Palette's Show axes off (mitcad#4352), only one the pointer,
+  // a snap, the selection or a tool's input reveals (axisRevealed).
   QFont bold = painter.font();
   bold.setBold(true);
   const std::pair<const std::optional<QLineF>*, QString> axes[] = {{&shape.x, QStringLiteral("X")},
                                                                    {&shape.y, QStringLiteral("Y")}};
+  QStringList revealed;
   for (const auto& [drawn, name] : axes) {
     if (!*drawn) {
       continue;
+    }
+    if (!m_c.showAxes()) {
+      if (!axisRevealed(name.toLower())) {
+        continue;
+      }
+      revealed << name.toLower();
     }
     const QLineF& line = **drawn;
     painter.setPen(QPen(kAxisLineColor, 1.0));
@@ -3271,8 +3388,22 @@ void SketchOverlay::paintAxes(QPainter& painter) const {
     painter.drawText(QRectF(at.x() - 8.0, at.y() - 8.0, 16.0, 16.0), Qt::AlignCenter, name);
   }
   painter.setFont(font());
+  // For UI tests: "Sketch hidden axes drawn: x" while Show axes is off and
+  // something reveals the x axis, "none" when nothing does; nothing while
+  // it is on.
+  const QString hiddenDrawn = m_c.showAxes()      ? QString()
+                              : revealed.isEmpty() ? QStringLiteral("none")
+                                                   : revealed.join(QStringLiteral(", "));
+  if (hiddenDrawn != m_loggedHiddenAxes) {
+    m_loggedHiddenAxes = hiddenDrawn;
+    if (!hiddenDrawn.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Sketch hidden axes drawn: %1").arg(hiddenDrawn);
+    }
+  }
 
   // The sketch origin, which drawing snaps to: ringed in the axes' colour.
+  // Drawn also while Show axes is off (mitcad#4352): the sketch's
+  // reference stays marked.
   painter.setPen(QPen(kAxisColor, 1.5));
   painter.drawEllipse(origin, 7.0, 7.0);
   painter.setPen(QPen(kInk, 1.2));
@@ -3303,6 +3434,40 @@ void SketchOverlay::paintAxes(QPainter& painter) const {
     painter.drawText(at + QPointF(10.0, -8.0), tr("Design origin"));
   }
   painter.restore();
+}
+
+bool SketchOverlay::axisRevealed(const QString& axis) const {
+  const SketchModel& model = m_c.model();
+  // An axis's pick id or the line the model made for it.
+  const auto isAxis = [&model, &axis](const QString& id) { return !id.isEmpty() && model.axisOf(id) == axis; };
+  if (isAxis(m_c.hover())) {
+    return true;
+  }
+  // A drawing tool's snap onto it, as paintSnap draws the snap.
+  const Snap& snap = m_c.snapped();
+  if (snap.onGeometry() && m_c.cursorInView() && snap.axis == axis) {
+    return true;
+  }
+  // A command's input (Mirror's line) or a picking tool's pick.
+  for (const QString& id : m_c.host().sketchAxisPicks()) {
+    if (isAxis(id)) {
+      return true;
+    }
+  }
+  for (const QString& id : m_c.picked()) {
+    if (isAxis(id)) {
+      return true;
+    }
+  }
+  // Selected with no tool running (mitcad#899).
+  if (m_c.tool() == nullptr) {
+    for (const SelectionItem& item : m_c.host().selection()) {
+      if (item.owner == m_c.uid() && isAxis(item.name)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 } // namespace mitcad::sketch

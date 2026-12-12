@@ -38,6 +38,7 @@ place the failure, each named function runs alone (MITCAD_TEST_ONLY).
 
     tools/occt-port-proof.py [options] NNNN [NNNN+MMMM ...]
     tools/occt-port-proof.py --unproven        # sections that say "still to be shown"
+                                               # or "The before/after proof (...) is still to run."
     tools/occt-port-proof.py --all             # every patch naming a ctest
     tools/occt-port-proof.py --list            # the patches and their named ctests only
     tools/occt-port-proof.py --update-tests [NNNN ...]
@@ -185,6 +186,28 @@ def header(patch_file: str) -> str:
     return text[: m.start()] if m else text
 
 
+# The placeholder a section gets when its patch is written before the proof
+# runs, often in the lab paragraph after the Test paragraph (mitcad#4321):
+# "The before/after proof (`tools/occt-port-proof.py 4265`) is still to run."
+# --unproven takes such a section and --update-tests rewrites the sentence.
+STILL_TO_RUN = re.compile(
+    r"The\s+before/after\s+proof\s+\(`tools/occt-port-proof\.py\s+[\d+ ]+`\)\s+is\s+still\s+to\s+run\.")
+
+
+def other_paragraphs(text: str) -> list[tuple[int, int]]:
+    """The spans of the text's paragraphs that are no Test paragraph."""
+    tests = test_paragraphs(text)
+    spans = []
+    pos = 0
+    for m in [*re.finditer(r"\n[ \t]*\n", text), None]:
+        end = m.start() if m else len(text)
+        start = pos + len(text[pos:end]) - len(text[pos:end].lstrip("\n"))
+        if start < end and not any(s <= start < e for s, e in tests):
+            spans.append((start, end))
+        pos = m.end() if m else end
+    return spans
+
+
 def test_paragraphs(text: str) -> list[tuple[int, int]]:
     """The spans of the text's Test paragraphs (from 'Test' to a blank line)."""
     spans = []
@@ -260,7 +283,7 @@ def named_ctests(text: str, known: set[str] | None) -> list[str]:
 
 
 def unproven(text: str) -> bool:
-    return re.search(r"still\s+to\s+be\s+shown", text) is not None
+    return re.search(r"still\s+to\s+be\s+shown", text) is not None or STILL_TO_RUN.search(text) is not None
 
 
 # ---------------------------------------------------------------- OCCT trees
@@ -1284,7 +1307,8 @@ SENTENCE = re.compile(
     r"(?:A new test: )?[Ii]ts\s+failure\s+without\s+the\s+patch(?P<mid>.*?)\s+(?:is|was)\s+still\s+to\s+be\s+shown\s+in"
     r"\s+the\s+port's\s+before/after\s+run(?:\s+\(mitcad#1986\))?\."
     r"|(?:It\s+fails|It\s+passes|The\s+named\s+test\s+passes|Its\s+failure\s+without\s+the\s+patch\s+is\s+still"
-    r"\s+to\s+be\s+shown:)[^.]*?(?:\.[^.\s][^.]*?)*?tools/occt-port-proof\.py[^)]*\)\.", re.S)
+    r"\s+to\s+be\s+shown:)[^.]*?(?:\.[^.\s][^.]*?)*?tools/occt-port-proof\.py[^)]*\)\."
+    r"|" + STILL_TO_RUN.pattern, re.S)
 
 
 def update_tests(args, plan: dict, results: dict) -> list[str]:
@@ -1313,9 +1337,11 @@ def update_tests(args, plan: dict, results: dict) -> list[str]:
                 log(f"{n}: no section in {doc}: its proof sentence is not written")
                 continue
             sec = sec_m.group(2)
-            spans = test_paragraphs(sec)
+            # The Test paragraphs first; the placeholder of a patch written
+            # before its proof ran may stand in the paragraph after them.
+            spans = list(reversed(test_paragraphs(sec))) + list(reversed(other_paragraphs(sec)))
             done = False
-            for start, end in reversed(spans):
+            for start, end in spans:
                 para = sec[start:end]
                 m = SENTENCE.search(para)
                 if not m:
@@ -2763,7 +2789,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("patches", nargs="*", help="patch numbers, or groups such as 0130+0140")
     ap.add_argument("--unproven", action="store_true",
-                    help="every patch whose section in the test document says 'still to be shown'")
+                    help="every patch whose section in the test document says 'still to be shown' "
+                         "or that its before/after proof is still to run")
     ap.add_argument("--all", action="store_true", help="every patch whose Test paragraph names a ctest")
     ap.add_argument("--tests-doc", default=str(TESTS_DOC),
                     help="the test document: a section '## <number>' with a Test paragraph per patch")

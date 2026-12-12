@@ -204,6 +204,26 @@ impl<K: Kernel> Document<K> {
         crate::features::curve_run(&self.preview_curve()?)
     }
 
+    /// Where the previewed Curve on Face's held ends lie (mitcad#4413): its
+    /// curve's start and end where those are held, in its component's
+    /// coordinates, for its panel's markers of the held ends; None for
+    /// another feature, a curve with both ends free or when the preview
+    /// failed.
+    pub fn preview_curve_on_face_held(
+        &self,
+    ) -> Option<crate::features::curve_on_face::CurveOnFaceHeld> {
+        let preview = self.preview.as_ref()?;
+        let entry = preview
+            .state
+            .features
+            .iter()
+            .find(|entry| entry.uid == preview.uid)?;
+        let crate::features::FeatureDef::CurveOnFace(def) = &entry.def else {
+            return None;
+        };
+        crate::features::curve_on_face::held_ends(def, &self.preview_curve()?)
+    }
+
     pub fn resolver(&self) -> DocResolver<'_, K> {
         DocResolver { document: self }
     }

@@ -133,6 +133,7 @@
 #include "remnant_patch.hpp"
 #include "ring_dressup.hpp"
 #include "rolled_past.hpp"
+#include "rolled_rim.hpp"
 #include "runout_dressup.hpp"
 #include "straight_run_dressup.hpp"
 #include "util.hpp"
@@ -9364,10 +9365,10 @@ void refuse_wider_than_the_body(const char* role, const char* what, const Shape&
 // mitcad#2352).
 std::optional<detail::ProtrusionInBand> find_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
                                                                 const detail::SectionReach& reach,
-                                                                bool partial_only = false) {
+                                                                bool partial_only = false, bool ledge_chain = false) {
   try {
     OCC_CATCH_SIGNALS
-    return detail::protrusion_in_band(input, owner, reach, partial_only);
+    return detail::protrusion_in_band(input, owner, reach, partial_only, ledge_chain);
   } catch (const Cancelled&) {
     throw;
   } catch (...) {
@@ -9409,10 +9410,15 @@ std::optional<detail::ProtrusionInBand> find_protrusion_in_band(const Shape& inp
 }
 
 // The chamfer's refusal (mitcad#3164): where a protrusion stands in a
-// bevel's band, std::invalid_argument in words; elsewhere nothing.
+// bevel's band, std::invalid_argument in words; elsewhere nothing. A rim
+// beyond a strip the bevel takes whole all along its chain on the face is
+// no protrusion in the band (`ledge_chain`, mitcad#4420): the bevel meets it
+// as a narrow face's far edge, whether the chain's curved edges are listed
+// or come with the tangent chain.
 void refuse_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
                                const detail::SectionReach& reach) {
-  if (const std::optional<detail::ProtrusionInBand> in_band = find_protrusion_in_band(input, owner, reach)) {
+  if (const std::optional<detail::ProtrusionInBand> in_band =
+          find_protrusion_in_band(input, owner, reach, false, true)) {
     refuse_protrusion_in_band("chamfer", "bevel", input, *in_band);
   }
 }
@@ -11803,12 +11809,71 @@ void add_new_messages(Shape& into, const Shape& from) {
   }
 }
 
+// The edge of `on` that lies where `input`'s edge `e` lies, among the
+// edges between the faces its name names (its "#k" left aside: where
+// several edges lie between the same two faces, their numbers are their
+// places in a geometric order, which an earlier group that took some of
+// them away shifts, mitcad#4450): the one whose ends and middle are
+// nearest to the input edge's, within `tolerance`. -1 where none lies
+// there.
+int edge_lying_where(const Shape& input, int e, const Shape& on, double tolerance) {
+  const TopoDS_Edge& wanted = input.edge(e);
+  if (BRep_Tool::Degenerated(wanted)) {
+    return -1;
+  }
+  const BRepAdaptor_Curve curve(wanted);
+  const gp_Pnt first = curve.Value(curve.FirstParameter());
+  const gp_Pnt last = curve.Value(curve.LastParameter());
+  const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+  const TopoDS_Vertex middle_vertex = BRepBuilderAPI_MakeVertex(middle).Vertex();
+  int nearest = -1;
+  double nearest_off = tolerance;
+  for (const int i : on.matching_edges(input.edge_name(e))) {
+    const TopoDS_Edge& edge = on.edge(i);
+    if (edge.IsSame(wanted)) {
+      return i;
+    }
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve other(edge);
+    const gp_Pnt a = other.Value(other.FirstParameter());
+    const gp_Pnt b = other.Value(other.LastParameter());
+    // The ends, either way round.
+    double off = std::min(std::max(a.Distance(first), b.Distance(last)),
+                          std::max(a.Distance(last), b.Distance(first)));
+    if (off > nearest_off) {
+      continue;
+    }
+    // The input edge's middle on the edge (a closed edge's ends say
+    // nothing of where it runs).
+    BRepExtrema_DistShapeShape distance(middle_vertex, edge);
+    if (!distance.IsDone()) {
+      continue;
+    }
+    off = std::max(off, distance.Value());
+    if (off <= nearest_off) {
+      nearest = i;
+      nearest_off = off;
+    }
+  }
+  return nearest;
+}
+
 // The groups of independent_edge_groups built one after another by
-// `build` (of a body and its owner list), each group's edges found by
-// name on the body the groups before it made; with the messages of every
-// group's result. Null where a group fails or its edges are not found.
+// `build` (of a body and its owner list), each group's edges found on the
+// body the groups before it made as the edges lying where the input's
+// edges lie (edge_lying_where: the groups are apart by more than twice the
+// rounding's reach, so the earlier groups leave them where they were; by
+// name alone a numbered edge's number may have shifted, mitcad#4450); with
+// the messages of every group's result. Null where a group fails or its
+// edges are not found.
 template <class Build>
 ShapePtr groups_one_by_one(const Shape& input, const std::vector<std::vector<int>>& groups, Build&& build) {
+  // Within the import's geometric tolerance (mitcad#224): an edge the
+  // earlier groups left is where it was, and two edges between the same
+  // two faces lie farther apart.
+  constexpr double kSamePlace = 1.0e-2;
   std::vector<ShapePtr> made;
   const Shape* on = &input;
   try {
@@ -11818,13 +11883,12 @@ ShapePtr groups_one_by_one(const Shape& input, const std::vector<std::vector<int
         if (group[e] < 0) {
           continue;
         }
-        const std::vector<int> found = on->find_edges(input.edge_name(static_cast<int>(e)));
-        if (found.empty()) {
+        const int found = on == &input ? static_cast<int>(e)
+                                       : edge_lying_where(input, static_cast<int>(e), *on, kSamePlace);
+        if (found < 0) {
           return nullptr;
         }
-        for (const int i : found) {
-          owner[static_cast<std::size_t>(i)] = group[e];
-        }
+        owner[static_cast<std::size_t>(found)] = group[e];
       }
       ShapePtr next = build(*on, owner);
       if (!next) {
@@ -12815,6 +12879,25 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
       throw;
     } catch (...) {
       past = nullptr;
+    }
+    // Roundings wider than strips that end in a point at both ends (a boss's
+    // top or a shallow pocket's ceiling cut across a round wall), each ball
+    // resting on its strip's far edge (rolled_rim.hpp, mitcad#4251): where
+    // the narrow faces continued past their far edges (mitcad#1819's rule,
+    // which a groove's end cap rounded wider than it is high keeps) cannot
+    // be built either; the geometry kernel cannot rest a ball on an edge.
+    // Also by the outermost fillet() alone, never throwing but for a cancel.
+    if ((!past || !closed_solids(past->occt())) && constant && t_fillet_depth == 1) {
+      std::vector<detail::MitredEdge> on_rims;
+      for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+        const int s = owner[static_cast<std::size_t>(e)];
+        if (s >= 0) {
+          on_rims.push_back({e, sets[static_cast<std::size_t>(s)].radius});
+        }
+      }
+      if (ShapePtr rested = detail::rolled_on_strip_rims(feature, input, on_rims)) {
+        past = std::move(rested);
+      }
     }
     if (!past || !closed_solids(past->occt())) {
       const std::string cause = narrow_face_cause(input, sets, owner);

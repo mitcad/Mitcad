@@ -25,6 +25,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QSlider;
 class QTimer;
@@ -363,6 +364,9 @@ private:
   // the panel has no other.
   bool stepFocus(QWidget* from, bool back);
 
+  // Make Default (D16): the right-click actions of input `key`.
+  void addDefaultActions(QMenu* menu, const QString& key);
+  void showDefaultMenu(const QString& key, const QPoint& global);
   const CommandDef& m_def;
   // It edits a feature: an input that takes several items for a new one
   // may take one (InputDef::editMax, mitcad#2670).

@@ -958,7 +958,8 @@ bound. Each limit is far above what real files hold:
   million triangles, with a note.
 - **Links**: a link's file name is looked for only as a bare name, and
   the path the project stores only below the project's folder (see
-  `core/ffi/src/rvt_import.rs`, `find_link`).
+  `mitcad_import_rvt::links::find_link`, tested in `core.import-rvt`,
+  mitcad#4444).
 
 ## The test corpus
 

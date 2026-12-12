@@ -4,11 +4,16 @@
 // receiver or application-wide, is logged and the event dropped; the
 // receiver does not get it, nothing escapes the delivery, and a close
 // dropped so keeps its window open. test_app runs as mitcad::Application.
+// Any other exception out of an event handler (mitcad#4281: a model
+// refusal out of Save ended the application) is the last resort's: logged,
+// shown through Application::setErrorShown as a person reads it, the event
+// dropped, nothing escaping.
 #include "UnitTests.hpp"
 #include "framework/Application.hpp"
 #include "framework/ModelBusy.hpp"
 
 #include <cstdio>
+#include <stdexcept>
 
 #include <QCloseEvent>
 #include <QCoreApplication>
@@ -45,6 +50,24 @@ protected:
     if (event->type() == QEvent::KeyPress) {
       ++presses;
       throw mitcad::ModelBusy();
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
+
+// A filter whose key press runs a model command that the model refuses,
+// as Save's mark_saved was refused (mitcad#4281); the error carries the
+// agents' detail after its text.
+class RefusedFilter : public QObject {
+public:
+  int presses = 0;
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::KeyPress) {
+      ++presses;
+      throw std::runtime_error("the operation ran out of memory before it started and was not run\n"
+                               "[placed: {\"error\": \"detail for agents\"}]");
     }
     return QObject::eventFilter(watched, event);
   }
@@ -170,6 +193,35 @@ int busyInputTests() {
     check(!closed && window.isVisible(), "the window closed although its close was dropped");
     window.hide();
   }
+  {
+    // An exception that is not ModelBusy (mitcad#4281): dropped with the
+    // event, logged and shown as a person reads it.
+    QObject* shownOn = nullptr;
+    QStringList shown;
+    mitcad::Application::setErrorShown([&](QObject* receiver, const QString& message) {
+      shownOn = receiver;
+      shown << message;
+    });
+    CountingField field;
+    field.setObjectName(QStringLiteral("save_field"));
+    RefusedFilter filter;
+    field.installEventFilter(&filter);
+    QKeyEvent key(QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier);
+    bool handled = false;
+    check(!escapes(&field, &key, &handled), "a refusal out of the field's filter escaped the delivery");
+    check(handled, "the event of a caught refusal counts as handled");
+    check(filter.presses == 1 && field.presses == 0, "the field got the event of the caught refusal");
+    check(shownOn == &field, "the caught refusal was not shown for its receiver");
+    check(shown == QStringList{QStringLiteral("the operation ran out of memory before it started and was not run")},
+          "the caught refusal was not shown once, as a person reads it");
+    field.removeEventFilter(&filter);
+    mitcad::Application::setErrorShown({});
+    // Without a function to show it, only logged.
+    field.installEventFilter(&filter);
+    check(!escapes(&field, &key, &handled), "a refusal escaped with nothing to show it");
+    field.removeEventFilter(&filter);
+    check(shown.size() == 1, "the refusal was shown after the function was removed");
+  }
   qInstallMessageHandler(previousHandler);
   mitcad::Application::assertOnDroppedInput(true);
   const QString dropped = QStringLiteral("Input dropped while the model computes: ");
@@ -179,6 +231,10 @@ int busyInputTests() {
         "the key dropped by the application's filter is not logged");
   check(logged().contains(dropped + QStringLiteral("Close on QWidget readingWindow")),
         "the dropped close is not logged");
+  check(logged().count(QStringLiteral("An error no handler caught dropped KeyPress Ctrl+S on QLineEdit save_field: "
+                                      "the operation ran out of memory before it started and was not run\n"
+                                      "[placed: {\"error\": \"detail for agents\"}]")) == 2,
+        "the caught refusal is not logged with its event, receiver and whole text");
   if (failures == 0) {
     std::printf("busy input tests passed\n");
   }

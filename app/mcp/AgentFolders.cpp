@@ -112,6 +112,16 @@ QStringList agentFolders() {
   return folders;
 }
 
+QString noAgentFolderReason() {
+  // The window as the platform names it (tools.preferences); the
+  // command-line option is in docs/mcp.md only.
+#ifdef Q_OS_MACOS
+  return QStringLiteral("No folder for designs is allowed: add one in Settings › AI Assistants.");
+#else
+  return QStringLiteral("No folder for designs is allowed: add one in Preferences › AI Assistants.");
+#endif
+}
+
 namespace {
 
 // A file in an allowed folder (agentDesignPath, agentOutputPath): one of
@@ -123,13 +133,7 @@ QString agentPath(const QString& given, const QStringList& suffixes, bool design
   reason.clear();
   const QStringList folders = agentFolders();
   if (folders.isEmpty()) {
-    // The window as the platform names it (tools.preferences); the
-    // command-line option is in docs/mcp.md only.
-#ifdef Q_OS_MACOS
-    reason = QStringLiteral("No folder for designs is allowed: add one in Settings › AI Assistants.");
-#else
-    reason = QStringLiteral("No folder for designs is allowed: add one in Preferences › AI Assistants.");
-#endif
+    reason = noAgentFolderReason();
     return QString();
   }
   const QString text = QDir::fromNativeSeparators(given.trimmed());
@@ -205,11 +209,7 @@ QString agentDesignFolder(const QString& given, QString& reason) {
   reason.clear();
   const QStringList folders = agentFolders();
   if (folders.isEmpty()) {
-#ifdef Q_OS_MACOS
-    reason = QStringLiteral("No folder for designs is allowed: add one in Settings › AI Assistants.");
-#else
-    reason = QStringLiteral("No folder for designs is allowed: add one in Preferences › AI Assistants.");
-#endif
+    reason = noAgentFolderReason();
     return QString();
   }
   const QString text = QDir::fromNativeSeparators(given.trimmed());

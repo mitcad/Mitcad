@@ -96,6 +96,8 @@ fn laid(kind: AnnotationType, standard: Standard, value: &ValueText) -> Group {
         text: H,
         standard,
         separator: crate::DecimalSeparator::Point,
+        extension_gap: crate::compose::EXTENSION_GAP,
+        marks: &[],
     };
     let (d, seen) = dimension(kind);
     lay_out(&d, &seen, &frame, Some(value), &[])

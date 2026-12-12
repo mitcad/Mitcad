@@ -172,7 +172,18 @@ pub(crate) fn mapped(
     curves: &HashMap<String, Geometry>,
     regions: &[RegionView],
 ) -> Option<(Vec<usize>, bool)> {
-    mapped_with(loops, curves, &HashSet::new(), regions)
+    mapped_with(loops, curves, &HashSet::new(), regions).map(|(found, exact, _)| (found, exact))
+}
+
+/// Whether [`mapped`]'s selection is *inferred* (the third value of
+/// [`mapped_with`]), for the tests.
+#[cfg(test)]
+pub(crate) fn mapped_inferred(
+    loops: &Value,
+    curves: &HashMap<String, Geometry>,
+    regions: &[RegionView],
+) -> Option<bool> {
+    mapped_with(loops, curves, &HashSet::new(), regions).map(|(_, _, inferred)| inferred)
 }
 
 /// The selected regions and whether the selection is *exact* (mitcad#186):
@@ -181,24 +192,31 @@ pub(crate) fn mapped(
 /// (no listed curve missing, no piece beyond the curve's cuts, no
 /// by-curve-overlap fallback); only an exact selection counts as read.
 /// `construction` holds the ids of the sketch's construction curves, which cut
-/// no profile.
+/// no profile. The third value: the selection is *inferred* (not exact, but
+/// no unknown either; mitcad#4267): a loop whose records of curves the
+/// sketch no longer has left it open was closed with lines where those
+/// curves were, and its regions were taken by the even-odd rule.
 pub(crate) fn mapped_with(
     loops: &Value,
     curves: &HashMap<String, Geometry>,
     construction: &HashSet<String>,
     regions: &[RegionView],
-) -> Option<(Vec<usize>, bool)> {
+) -> Option<(Vec<usize>, bool, bool)> {
     let profiles = profiles_of(loops)?;
     let mut out = BTreeSet::new();
     let mut exact = true;
+    // Every profile not complete was closed where its deleted curves were.
+    let mut inferred = true;
     for p in &profiles {
-        match by_geometry(p, curves, construction, regions).filter(|(f, _)| !f.is_empty()) {
-            Some((found, complete)) => {
+        match by_geometry(p, curves, construction, regions).filter(|(f, ..)| !f.is_empty()) {
+            Some((found, complete, bridged)) => {
                 exact &= complete;
+                inferred &= complete || bridged;
                 out.extend(found);
             }
             None => {
                 exact = false;
+                inferred = false;
                 out.extend(by_curves(p, regions));
             }
         }
@@ -207,18 +225,21 @@ pub(crate) fn mapped_with(
     // records say (a profile older than the sketch's last edit lists curves
     // the sketch has since replaced), the selection is that region.
     let exact = exact || (regions.len() == 1 && !out.is_empty());
-    (!out.is_empty()).then(|| (out.into_iter().collect(), exact))
+    let inferred = inferred && !exact;
+    (!out.is_empty()).then(|| (out.into_iter().collect(), exact, inferred))
 }
 
-/// The regions inside a profile's loops, and whether every record of its
-/// loops took part (found in the sketch, its piece numbered); None when a
-/// curve it lists that the sketch has is no line, arc or circle.
+/// The regions inside a profile's loops, whether every record of its
+/// loops took part (found in the sketch, its piece numbered), and whether
+/// the loops that did not are each one closed with lines where its records
+/// of curves the sketch no longer has were (inferred, mitcad#4267); None
+/// when a curve it lists that the sketch has is no line, arc or circle.
 fn by_geometry(
     p: &Profile,
     curves: &HashMap<String, Geometry>,
     construction: &HashSet<String>,
     regions: &[RegionView],
-) -> Option<(Vec<usize>, bool)> {
+) -> Option<(Vec<usize>, bool, bool)> {
     // The curves of the whole profile, and of the whole sketch, for the
     // records whose curve the other curves of their loop do not cut into
     // as many pieces as the file counts (built when one needs them).
@@ -226,10 +247,15 @@ fn by_geometry(
     let mut sketch_cutters: Option<Vec<(String, Curve)>> = None;
     let mut listed = Vec::new();
     let mut complete = true;
+    // Loops not complete that were closed with lines in place of the
+    // curves the sketch no longer has, and loops not complete otherwise.
+    let mut inferred = false;
+    let mut unknown = false;
     // The loops that lost curves and do not close without them: the
     // points each of their listed pieces is walked from and to (see
-    // `joins` below).
+    // `joins` below), and the range of `listed` that holds their pieces.
     let mut open: Vec<Vec<(curves::P, curves::P)>> = Vec::new();
+    let mut open_at: Vec<(usize, usize)> = Vec::new();
     for l in &p.loops {
         // A hole whose curves are all gone from the sketch is no hole any
         // more: the profile is what its other loops enclose now (the
@@ -244,6 +270,9 @@ fn by_geometry(
             }
             continue;
         }
+        // (Whether this loop's records all took part; the profile's below.)
+        let before = complete;
+        complete = true;
         if crate::tracing() {
             let records: Vec<String> = l
                 .pieces
@@ -468,9 +497,12 @@ fn by_geometry(
         // lists no curve of it (the original application's dumps of such
         // profiles list the closed loop's curves only). Where they do not
         // close, they may close with another such loop (`joins` below).
+        let mut joined_later = false;
         if ghosts && !closes(&listed[from..]) {
             if walk.len() == listed.len() - from {
                 open.push(walk);
+                open_at.push((from, listed.len()));
+                joined_later = true;
             } else {
                 complete = false;
             }
@@ -486,8 +518,16 @@ fn by_geometry(
         // lines); their ends meet no other end without any gap, and lines
         // between them would turn the even-odd rule's count round and drop
         // regions the profile holds.
-        if !ghosts
-            && !uncut
+        // The same where the pieces do not close without the records of
+        // curves the sketch no longer has, and a record names a piece its
+        // curve no longer has, so that the pieces do not all walk end to
+        // end (mitcad#4267: an extrusion's profile whose deleted curves had
+        // cut one of its lines in two; the file counts more pieces than the
+        // cuts give, and the loose ends are the deleted curves' gap). Such
+        // a loop whose pieces all walk waits for `joins` below instead.
+        let mut bridged = false;
+        if !joined_later
+            && (ghosts || !uncut)
             && !closes(&listed[from..])
             && let Some(lines) = bridges(&listed[from..])
         {
@@ -499,7 +539,20 @@ fn by_geometry(
                 );
             }
             listed.extend(lines);
+            bridged = true;
         }
+        // A loop closed with lines where its deleted curves were is
+        // inferred: the profile is older than the sketch's last edit, and
+        // the pieces its curves no longer have (cut by the deleted curves)
+        // are that edit's too. Any other loop not complete is unknown.
+        if !complete {
+            if ghosts && bridged {
+                inferred = true;
+            } else {
+                unknown = true;
+            }
+        }
+        complete &= before;
     }
     // An outer loop and a hole that lost the curves of the same side
     // (mitcad#4220: a band between curves and their offset, whose offset
@@ -523,11 +576,37 @@ fn by_geometry(
                 }
                 listed.extend(lines);
             }
-            None => complete = false,
+            // Not joined: each such loop is closed on its own with lines
+            // where its deleted curves were, the selection inferred
+            // (mitcad#4267: a plate's outer loop of its top and bottom
+            // lines, its two side lines deleted when the outline was
+            // widened; left open, a ray from a disc inside one of its
+            // holes left past the top line's end, and the disc was taken
+            // for material).
+            None => {
+                complete = false;
+                let mut lines = Vec::new();
+                for &(a, b) in &open_at {
+                    match bridges(&listed[a..b]) {
+                        Some(more) => lines.extend(more),
+                        None => unknown = true,
+                    }
+                }
+                if crate::tracing() {
+                    eprintln!(
+                        "import: {} profile loops that lost curves do not close as one: {} \
+                         gaps closed with lines",
+                        open.len(),
+                        lines.len()
+                    );
+                }
+                inferred = true;
+                listed.extend(lines);
+            }
         }
     }
     if listed.is_empty() {
-        return Some((Vec::new(), false));
+        return Some((Vec::new(), false, false));
     }
     Some((
         regions
@@ -540,6 +619,7 @@ fn by_geometry(
             .map(|(i, _)| i)
             .collect(),
         complete,
+        inferred && !unknown,
     ))
 }
 
@@ -738,6 +818,87 @@ mod tests {
                                        rec("c3", 1)]},
             {"outer": false, "curves": [rec("c4", 1)]}], "children": []}]);
         assert!(!mapped(&open, &curves, &regions).is_some_and(|(_, exact)| exact));
+        // (No record of a deleted curve: not inferred either, mitcad#4267.)
+        assert_ne!(mapped_inferred(&open, &curves, &regions), Some(true));
+    }
+
+    /// mitcad#4267: a plate's profile made before its outline was widened
+    /// (the reported metal case's first base face): its outer loop names the
+    /// top and bottom lines and two side lines the sketch no longer has, its
+    /// holes four circles. The two lines alone left the loop open, and a
+    /// ray from the disc in the hole near the right end left past the top
+    /// line's end: the disc was taken for material. Closed with lines
+    /// where the side lines were, only the plate is selected (not exactly:
+    /// two records name no curve).
+    #[test]
+    fn a_loop_open_without_its_deleted_curves_is_closed_with_lines() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([-8.1, 3.6], [8.1, 3.6])),
+            ("c1".to_owned(), line([8.1, -3.6], [-8.1, -3.6])),
+            ("c4".to_owned(), circle([-7.6, 3.1], 0.165)),
+            ("c5".to_owned(), circle([-7.493, -3.025], 0.165)),
+            ("c6".to_owned(), circle([7.495, -2.898], 0.165)),
+            ("c7".to_owned(), circle([7.6, 3.1], 0.165)),
+            ("c8".to_owned(), line([-8.1, -3.6], [-8.35, -3.6])),
+            ("c9".to_owned(), line([-8.35, -3.6], [-8.35, 3.6])),
+            ("c10".to_owned(), line([-8.35, 3.6], [-8.1, 3.6])),
+            ("c11".to_owned(), line([8.1, -3.6], [8.35, -3.6])),
+            ("c12".to_owned(), line([8.35, -3.6], [8.35, 3.6])),
+            ("c13".to_owned(), line([8.35, 3.6], [8.1, 3.6])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        // The plate (a point near its right end), then the discs.
+        let regions = vec![
+            region(8.0, 0.0),
+            region(-7.6, 3.1),
+            region(-7.493, -3.025),
+            region(7.495, -2.898),
+            region(7.6, 3.1),
+        ];
+        let gone =
+            |primary: u64| json!({"primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
+        let loops = json!([{"loops": [
+            {"outer": true, "curves": [gone(108), rec("c1", 1), rec("c0", 1), gone(106)]},
+            {"outer": false, "curves": [rec("c6", 1)]},
+            {"outer": false, "curves": [rec("c7", 1)]},
+            {"outer": false, "curves": [rec("c5", 1)]},
+            {"outer": false, "curves": [rec("c4", 1)]}], "children": []}]);
+        let (found, exact) = mapped(&loops, &curves, &regions).expect("selects");
+        assert!(!exact);
+        assert_eq!(found, vec![0]);
+        // Not exact, but inferred: the item's inputs count as inferred, not
+        // unknown (an extrusion's profile of the same kind, whose curve the
+        // deleted curves had cut in two, came in parametric with its inputs
+        // unknown).
+        assert_eq!(mapped_inferred(&loops, &curves, &regions), Some(true));
+    }
+
+    /// mitcad#4267: a square's profile made before its left side was
+    /// deleted, which also cut the top line in two (the loop names piece 2
+    /// of 2 of it, which the top line no longer has): the whole top line
+    /// stands in, the gap is closed with a line where the side was, and
+    /// the selection is the square's inside, inferred (a join of this kind
+    /// came in parametric with its inputs neither read nor inferred).
+    #[test]
+    fn a_loop_cut_by_its_deleted_curve_is_inferred() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([4.0, 4.0], [0.0, 4.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        let regions = vec![region(2.0, 2.0), region(-1.0, 2.0)];
+        let gone = json!({"primary": 9, "secondary": 0, "piece": 1, "pieces": 1});
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            gone, rec("c0", 1), rec("c1", 1), rec_n("c2", 2, 2)]}], "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], false)));
+        assert_eq!(mapped_inferred(&loops, &curves, &regions), Some(true));
     }
 
     /// mitcad#4220: a band 0.2 cm wide inside a square of 4 cm (the

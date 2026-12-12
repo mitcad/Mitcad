@@ -19,14 +19,181 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, InsertOptions};
 
+/// `replace_component`'s `mount_setup` (mitcad#4374): a mounted
+/// component's replacement without a mount setup set up later, or by these
+/// picks on it.
+enum ReplaceMountSetup {
+    Later,
+    Picks(Box<ReplaceMountPicks>),
+}
+
+/// The mount setup's picks on a replacement, as `build_mount_setup`'s.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplaceMountPicks {
+    face: mitcad_model::features::GeomRef,
+    holes: Vec<mitcad_model::features::GeomRef>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
 /// A placement in a command: rows of a rotation and a translation (3 or 4
 /// rows of 4 numbers), or a translation with an optional rotation about an
 /// axis through the origin (applied first).
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
+#[derive(Debug)]
 pub(crate) enum TransformInput {
     Rows(Vec<Vec<f64>>),
     Parts(Parts),
+}
+
+/// Read by hand and not as an untagged enum, whose one error for every
+/// refused value says nothing of what is wrong with it (mitcad#4403, as
+/// mitcad#1732's `Refinement`): an array is the rows form and an object the
+/// parts form, each refusal naming its field and the form it takes.
+impl<'de> Deserialize<'de> for TransformInput {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read_placement(deserializer, "transform")
+    }
+}
+
+/// `pose_occurrence`'s `by` ([`TransformInput`]), whose refusals name `by`.
+pub(crate) fn placement_by<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<TransformInput, D::Error> {
+    read_placement(deserializer, "by")
+}
+
+fn read_placement<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    field: &str,
+) -> Result<TransformInput, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    TransformInput::from_value(&value, field).map_err(serde::de::Error::custom)
+}
+
+/// The forms of a placement, as its refusals name them.
+const PLACEMENT_FORMS: &str =
+    "3 or 4 rows of 4 numbers, or an object with translation and rotation";
+const ROWS_FORM: &str = "3 or 4 rows of 4 numbers";
+const TRANSLATION_FORM: &str = "3 numbers in millimetres";
+const ROTATION_FORM: &str = "an object with axis and angle";
+const AXIS_FORM: &str = "3 numbers, not all zero";
+const ANGLE_FORM: &str = "a number in radians or an angle with its unit (\"90 deg\")";
+
+impl TransformInput {
+    /// The placement in `value`; a refusal names the field (`field`, then
+    /// `field.rotation.angle` and so on) and the form it takes.
+    fn from_value(value: &Value, field: &str) -> Result<Self, String> {
+        match value {
+            Value::Array(rows) => placement_rows(rows)
+                .map(Self::Rows)
+                .ok_or_else(|| format!("{field}: {ROWS_FORM}")),
+            Value::Object(parts) => placement_parts(parts, field).map(Self::Parts),
+            _ => Err(format!("{field}: {PLACEMENT_FORMS}")),
+        }
+    }
+}
+
+/// 3 or 4 rows of 4 numbers (what they make is checked by
+/// [`TransformInput::transform`]).
+fn placement_rows(rows: &[Value]) -> Option<Vec<Vec<f64>>> {
+    if !(3..=4).contains(&rows.len()) {
+        return None;
+    }
+    rows.iter()
+        .map(|row| match row {
+            Value::Array(numbers) if numbers.len() == 4 => {
+                numbers.iter().map(Value::as_f64).collect()
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Exactly three numbers.
+fn three_numbers(value: &Value) -> Option<[f64; 3]> {
+    match value.as_array()?.as_slice() {
+        [x, y, z] => Some([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
+        _ => None,
+    }
+}
+
+fn placement_parts(parts: &Map<String, Value>, field: &str) -> Result<Parts, String> {
+    let mut read = Parts {
+        translation: [0.0; 3],
+        rotation: None,
+    };
+    for (key, value) in parts {
+        match key.as_str() {
+            "translation" => {
+                read.translation = three_numbers(value)
+                    .ok_or_else(|| format!("{field}.translation: {TRANSLATION_FORM}"))?;
+            }
+            "rotation" => read.rotation = placement_rotation(value, &format!("{field}.rotation"))?,
+            other => {
+                return Err(format!(
+                    "{field}: unknown field `{other}`; a placement is {PLACEMENT_FORMS}"
+                ));
+            }
+        }
+    }
+    Ok(read)
+}
+
+/// A rotation's axis and angle; null is none.
+fn placement_rotation(value: &Value, field: &str) -> Result<Option<Rotation>, String> {
+    let fields = match value {
+        Value::Null => return Ok(None),
+        Value::Object(fields) => fields,
+        _ => return Err(format!("{field}: {ROTATION_FORM}")),
+    };
+    if let Some(other) = fields.keys().find(|key| *key != "axis" && *key != "angle") {
+        return Err(format!(
+            "{field}: unknown field `{other}`; a rotation is {ROTATION_FORM}"
+        ));
+    }
+    let axis = fields
+        .get("axis")
+        .and_then(three_numbers)
+        .filter(|axis| Transform::rotation([0.0; 3], *axis, 0.0).is_some())
+        .ok_or_else(|| format!("{field}.axis: {AXIS_FORM}"))?;
+    let angle = match fields.get("angle") {
+        Some(Value::Number(radians)) => radians.as_f64(),
+        Some(Value::String(text)) => {
+            Some(angle_text(text).map_err(|why| format!("{field}.angle: {why}; {ANGLE_FORM}"))?)
+        }
+        _ => None,
+    }
+    .ok_or_else(|| format!("{field}.angle: {ANGLE_FORM}"))?;
+    Ok(Some(Rotation { axis, angle }))
+}
+
+/// An angle written with its unit (`"90 deg"`, `"1.5 rad"`, `"45 deg * 2"`)
+/// in radians, evaluated once as a value field reads an angle with its
+/// unit; it is not kept as a parameter, so it names none. A text without an
+/// angle unit, or of another quantity, is refused.
+fn angle_text(text: &str) -> Result<f64, String> {
+    use mitcad_model::expr::{Dims, EvalContext, Expr};
+    let shown = text.trim();
+    let expression = Expr::parse(shown)
+        .map_err(|e| format!("\u{201c}{shown}\u{201d} cannot be read: {}", e.message()))?;
+    let quantity = expression.eval(&(), &EvalContext::default()).map_err(|e| {
+        format!(
+            "\u{201c}{shown}\u{201d} is not a value here: {}",
+            e.message()
+        )
+    })?;
+    if quantity.dims != Dims::ANGLE {
+        return Err(if quantity.is_dimensionless() {
+            format!("\u{201c}{shown}\u{201d} has no angle unit")
+        } else {
+            format!("\u{201c}{shown}\u{201d} is not an angle")
+        });
+    }
+    if !quantity.value.is_finite() {
+        return Err(format!("\u{201c}{shown}\u{201d} is not a finite angle"));
+    }
+    Ok(quantity.value)
 }
 
 /// An option's value in `insert_component`'s and
@@ -75,17 +242,15 @@ pub(crate) fn changed_option_values<'de, D: serde::Deserializer<'de>>(
         .collect())
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// The parts form of a [`TransformInput`]: a translation (default 0) and an
+/// optional rotation.
+#[derive(Debug)]
 pub(crate) struct Parts {
-    #[serde(default)]
     translation: [f64; 3],
-    #[serde(default)]
     rotation: Option<Rotation>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct Rotation {
     axis: [f64; 3],
     /// Radians, right-handed.
@@ -412,6 +577,13 @@ named_enum! {
             /// as `insert_component`'s: an open table's options).
             #[serde(default)]
             parameters: Option<BTreeMap<String, ValueInput>>,
+            /// A mounted component's replacement without a mount setup
+            /// (mitcad#4374): `"later"` replaces it and leaves the mount
+            /// to be set up (the answer's `mount_setup_needed`), or the
+            /// setup's picks on the replacement (`face`, `holes`, `name`,
+            /// as `build_mount_setup`'s) made before it is mounted again.
+            #[serde(default)]
+            mount_setup: Option<Value>,
         },
         // Values an occurrence keeps of its own (mitcad#2691): its
         // component's source's per-occurrence options.
@@ -764,6 +936,11 @@ pub(crate) struct InstancesQuery {
     /// Hidden ones too.
     #[serde(default)]
     hidden: bool,
+    /// Only the ones the view shows (mitcad#4280): visible and, while
+    /// something is isolated, in the isolation
+    /// ([`Document::shown_instances`]); not with `hidden`.
+    #[serde(default)]
+    shown: bool,
 }
 
 impl InstancesQuery {
@@ -772,6 +949,7 @@ impl InstancesQuery {
         Self {
             properties: true,
             hidden: true,
+            shown: false,
         }
     }
 }
@@ -1312,7 +1490,22 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 base,
                 name,
                 parameters,
+                mount_setup,
             } => {
+                // A mounted component's replacement without a setup
+                // (mitcad#4374): set up later, or by the picks given.
+                let mount_setup = mount_setup
+                    .filter(|v| !v.is_null())
+                    .map(|v| match v {
+                        Value::String(s) if s == "later" => Ok(ReplaceMountSetup::Later),
+                        Value::Object(_) => serde_json::from_value::<Box<ReplaceMountPicks>>(v)
+                            .map(ReplaceMountSetup::Picks)
+                            .map_err(|e| ApiError(format!("mount_setup: {e}"))),
+                        _ => Err(ApiError(
+                            "mount_setup is \"later\" or the setup's face and holes".to_owned(),
+                        )),
+                    })
+                    .transpose()?;
                 let occurrence = match (occurrence, component) {
                     (Some(occurrence), None) => self.occurrence_ref(&occurrence)?,
                     (None, Some(component)) => {
@@ -1387,6 +1580,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                         ));
                     }
                 };
+                // A replacement already in the design (mitcad#4345).
+                let replacement = match &with {
+                    mitcad_model::ReplaceWith::Component(c) => Some(*c),
+                    _ => None,
+                };
                 let options = mitcad_model::ReplaceOptions {
                     occurrence,
                     all,
@@ -1396,8 +1594,75 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     parameters,
                     config: None,
                 };
-                let done = self.replace_component(&options)?;
-                replaced_json(&done)
+                // Replace becomes Build-aware (mitcad#4345): a Build part's
+                // record, what it added and a mount move to the replacement,
+                // in the same undo step; refused, with nothing changed, when
+                // a mounted component's replacement has no mount setup.
+                let old = self.assembly().occurrence(occurrence).map(|o| o.component);
+                let record = old
+                    .and_then(|c| self.assembly().component(c))
+                    .and_then(|c| c.build.clone());
+                let mounted = record
+                    .as_ref()
+                    .is_some_and(|r| r.role == mitcad_model_build::BuildRole::Mounted);
+                let mut setup_needed = false;
+                let (done, warnings) = self.as_one_step(|doc| {
+                    use mitcad_model_build::MountBuild;
+                    // A mount reads the replacement's frames: after it.
+                    // A replacement of the design without a mount setup
+                    // (mitcad#4374): set up by the picks first, or later.
+                    if let (Some(old), Some(new)) = (old, replacement) {
+                        let without = mounted && !doc.has_mount_setup(new);
+                        match (&mount_setup, without) {
+                            (Some(ReplaceMountSetup::Picks(picks)), true) => {
+                                doc.mount_setup(&mitcad_model::MountSetupInput {
+                                    component: new,
+                                    face: picks.face.clone(),
+                                    holes: picks.holes.clone(),
+                                    name: picks.name.clone(),
+                                })?;
+                                doc.build_mount_before_replace(old, new)?;
+                            }
+                            (Some(ReplaceMountSetup::Later), true) => {
+                                doc.build_mount_before_replace_later(old, new)?;
+                            }
+                            _ => doc.build_mount_before_replace(old, new)?,
+                        }
+                    }
+                    let done = doc.replace_component(&options)?;
+                    let new = done.component;
+                    let warnings = match old {
+                        Some(old) if done.removed => {
+                            let without = mounted && !doc.has_mount_setup(new);
+                            match (&mount_setup, without) {
+                                (Some(ReplaceMountSetup::Picks(picks)), true) => {
+                                    doc.mount_setup(&mitcad_model::MountSetupInput {
+                                        component: new,
+                                        face: picks.face.clone(),
+                                        holes: picks.holes.clone(),
+                                        name: picks.name.clone(),
+                                    })?;
+                                    doc.build_follow_replace(old, record, new)?
+                                }
+                                (Some(ReplaceMountSetup::Later), true) => {
+                                    setup_needed = true;
+                                    doc.build_follow_replace_later(old, record, new)?
+                                }
+                                _ => doc.build_follow_replace(old, record, new)?,
+                            }
+                        }
+                        _ => Vec::new(),
+                    };
+                    Ok((done, warnings))
+                })?;
+                let mut answer = replaced_json(&done);
+                if !warnings.is_empty() {
+                    answer["warnings"] = json!(warnings);
+                }
+                if setup_needed {
+                    answer["mount_setup_needed"] = json!(true);
+                }
+                answer
             }
             ComponentCommand::SetComponentColor { component, color } => {
                 let uid = self.component_ref(&component)?;
@@ -1707,8 +1972,18 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
     fn instances_json(&self, query: &InstancesQuery) -> Result<Value, ApiError> {
         let a = self.assembly();
         let kernel = self.kernel();
+        if query.shown && query.hidden {
+            return Err(ApiError(
+                "give hidden or shown, not both: shown lists only what the view shows".into(),
+            ));
+        }
+        let instances = if query.shown {
+            self.shown_instances()
+        } else {
+            self.instances()
+        };
         let mut out = Vec::new();
-        for i in self.instances() {
+        for i in instances {
             if !(i.visible || query.hidden) {
                 continue;
             }

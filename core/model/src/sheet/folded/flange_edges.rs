@@ -811,6 +811,25 @@ fn corner_rules(
             });
             continue;
         }
+        // A Trim Walls to Bend corner (mitcad#4385): each wall and its bend
+        // keep to the panel's side of the plane through the other bend's
+        // tangent line, square to the panel; nothing is mitred (`mitred`
+        // checks that the corner opens so).
+        if shape_of(d, i, j) == SheetCornerShape::TrimWallsToBend {
+            if later {
+                return Err(at_corner(
+                    "A Trim Walls to Bend corner is for a flange with one bend on each edge; \
+                     choose another shape for that corner.",
+                    &places,
+                ));
+            }
+            let (to_j, to_i) = (gj.tangent_keep(), gi.tangent_keep());
+            rules[i][ri].wall.push(to_j);
+            rules[i][ri].bend.push(to_j);
+            rules[j][rj].wall.push(to_i);
+            rules[j][rj].bend.push(to_i);
+            continue;
+        }
         // The bends clear the bisecting plane; where the rules' corner
         // relief opens the corner, each may run on to the other's tangent
         // line instead (mitcad#2411).
@@ -2362,16 +2381,43 @@ fn mitred<K: Kernel>(
             ));
         }
     }
+    // Trim Walls to Bend corners (mitcad#4385): the same corners, each wall
+    // and bend ending at the other bend's tangent line (`corner_rules`),
+    // with no relief cut.
+    let walls_trimmed: Vec<bool> = found
+        .iter()
+        .map(|c| shape_of(d, c.edges[0], c.edges[1]) == SheetCornerShape::TrimWallsToBend)
+        .collect();
+    for (c, _) in found.iter().zip(&walls_trimmed).filter(|(_, trim)| **trim) {
+        if !opens(c) {
+            let [i, j] = c.edges;
+            return Err(at_corner(
+                "Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave \
+                 the face on either side of the corner; choose another shape for that corner.",
+                &[
+                    edge_place(edges[i]),
+                    edge_place(edges[j]),
+                    NoticePlace::point(corner_point(&ends_of, c)),
+                ],
+            ));
+        }
+    }
     // (A Diagonal corner, mitcad#3520, ends its bends itself: never opened
-    // or relieved.)
+    // or relieved; nor is a Trim Walls to Bend one.)
     let opened: Vec<bool> = found
         .iter()
         .zip(&trimmed)
-        .map(|(c, trim)| {
+        .zip(&walls_trimmed)
+        .map(|((c, trim), walls)| {
             let [i, j] = c.edges;
             let (a, b) = (own(i), own(j));
             let diagonal = shape_of(d, i, j) == SheetCornerShape::Diagonal;
-            !trim && !diagonal && relieving && opens(c) && !named.contains(&[a.min(b), a.max(b)])
+            !trim
+                && !walls
+                && !diagonal
+                && relieving
+                && opens(c)
+                && !named.contains(&[a.min(b), a.max(b)])
         })
         .collect();
     let opened_or_trimmed: Vec<bool> = opened

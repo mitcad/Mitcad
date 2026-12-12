@@ -16,8 +16,7 @@ cmake_minimum_required(VERSION 3.24)
 # the note that its profile is the face as the file keeps it, and its
 # features a base feature of the stored face, an extrusion whose profile is
 # that face (along the direction the file stores, not flipped) and the
-# removal of the face's sheet. The design as a whole still falls back on
-# other items (its own tickets), so f3d.corpus_designs does not list it.
+# removal of the face's sheet.
 # Skipped when neither design is there.
 #
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> -P f3d-stored-profile-face-test.cmake

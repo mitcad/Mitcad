@@ -29,6 +29,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
@@ -189,7 +190,8 @@ def same_design(cli, old, new, scratch):
     # The bodies as MitCad reads them: both under the same file name, so
     # that nothing but their content can tell them apart.
     os.makedirs(scratch, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="keep-design-", dir=scratch, ignore_cleanup_errors=True) as work:
+    cleanup_options = {"ignore_cleanup_errors": True} if sys.version_info >= (3, 10) else {}
+    with tempfile.TemporaryDirectory(prefix="keep-design-", dir=scratch, **cleanup_options) as work:
         reports = []
         for name, data in (("old", old), ("new", new)):
             folder = os.path.join(work, name)

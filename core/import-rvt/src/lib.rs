@@ -52,6 +52,9 @@ pub mod plan;
 pub mod properties;
 // The elements' outcomes and the import's notices (mitcad#1051).
 pub mod outcome;
+// Where a linked model's file is (mitcad#924), below the bridges where its
+// tests run (mitcad#4444).
+pub mod links;
 
 pub use outcome::Outcome;
 

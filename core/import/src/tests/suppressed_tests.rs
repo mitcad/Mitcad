@@ -799,6 +799,128 @@ fn a_suppressed_cut_that_cuts_into_no_body_stays_a_placeholder() {
     assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
 }
 
+/// The suppressed join and cut of
+/// `a_suppressed_cut_into_a_suppressed_join_before_its_sketch_comes_in_with_it`
+/// naming their participant body by its record alone (mitcad#4207: a
+/// reported design's suppressed revolutions and cut), with a second body
+/// apart so that the block is not all bodies (participants that name every
+/// body are left out of the definition). The history holds no state with
+/// the join: the record's stored body is the block as it was before it.
+/// The join finds the block by it; the cut, tried with the join built,
+/// finds no body of the replay with the block's stored measures any more,
+/// and takes the body the join found by the same record in the same state,
+/// which the join built on: the cut's participant is read.
+#[test]
+fn a_suppressed_cut_finds_its_body_by_its_record_where_a_suppressed_join_built_on_it() {
+    let block = |entity: u64| json!([{"kind": "body", "objectType": "BRepBody", "_f3d": {"body_entity": entity}}]);
+    // The rectangle of `rectangle_sketch`, `dx` (cm) along x.
+    let shifted = |index: i64, dx: f64| {
+        let mut sketch = rectangle_sketch(index);
+        for point in sketch["detail"]["points"].as_array_mut().unwrap() {
+            let x = point["xyz"][0].as_f64().unwrap();
+            point["xyz"][0] = json!(x + dx);
+        }
+        sketch
+    };
+    // A new body `mm` long. The test kernel measures a body by its shape
+    // alone, not by its place (every centre at the origin): bodies of
+    // other lengths, so that the block's record fits the block only.
+    let body = |index: i64, sketch: i64, mm: f64| {
+        let name = format!("d{}", 10 + index);
+        let mut item = extrude(index, sketch, "NewBodyFeatureOperation", &name);
+        item["detail"]["extentOne"]["distance"] =
+            param(&name, &format!("{mm} mm"), mm / 10.0, "mm");
+        item
+    };
+    let mut join = suppressed_extrude(5, 4, "JoinFeatureOperation", 30.0, "000100");
+    join["detail"]["participantBodies"] = block(300);
+    let mut cut = suppressed_extrude(7, 4, "CutFeatureOperation", 5.0, "000100");
+    cut["detail"]["participantBodies"] = block(300);
+    // The block (F2.b0), a body far from it (F4.b0), then the suppressed
+    // join and cut beside the block, and a third body after them; the
+    // history's states are those of the items that are not suppressed.
+    let built = |upto: usize| {
+        vec![
+            rectangle_sketch(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            shifted(2, 20.0),
+            body(3, 2, 20.0),
+            shifted(4, 40.0),
+            body(5, 4, 40.0),
+        ][..upto]
+            .to_vec()
+    };
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        shifted(2, 20.0),
+        body(3, 2, 20.0),
+        rectangle_beside(4),
+        join,
+        shifted(6, 40.0),
+        cut,
+        body(8, 6, 40.0),
+    ];
+    // The history's states: the block after item 1, with the far body
+    // after item 3, with the third body after item 8 (the suppressed items
+    // have none). Stored bodies by their ids: the block #0, the far body
+    // #2, the third body #5.
+    let shapes_of = |items: Vec<Value>| {
+        let mut doc = Document::new(TestKernel::default());
+        import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        shapes(&doc)
+    };
+    let geometry = TestGeometry {
+        states: vec![
+            shapes_of(built(2)),
+            shapes_of(built(4)),
+            shapes_of(built(6)),
+        ],
+        items: HashMap::from([(1, 0), (3, 1), (8, 2)]),
+        ids: true,
+        ..TestGeometry::default()
+    };
+    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
+    source["_f3d"] = json!({"appearance": {"bodies": [
+        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
+        {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 2},
+        {"entity": 302, "name": "Body3", "blob": "BREP.test.smbh", "record": 5}
+    ]}});
+    let kernel = TestKernel::default();
+    kernel.mock.cuts_by_bounds.set(true);
+    let mut doc = Document::new(kernel);
+    let report = import_design(
+        &mut doc,
+        &dump(source),
+        &mut super::body_tests::RecordGeometry(geometry),
+        &Options::default(),
+    );
+    let text = report.text();
+    let def = |at: usize| -> Value {
+        let uid = report.items[at]
+            .features
+            .first()
+            .cloned()
+            .unwrap_or_default();
+        serde_json::from_str::<Value>(
+            &doc.query(&json!({"query": "feature", "uid": uid}).to_string())
+                .unwrap(),
+        )
+        .unwrap()["def"]
+            .clone()
+    };
+    for i in [5, 7] {
+        assert_eq!(report.items[i].outcome, Outcome::Parametric, "{i}: {text}");
+        assert_eq!(def(i)["participants"], json!(["F2.b0"]), "{i}: {text}");
+    }
+    assert_eq!(report.suppressed.suppressed_as_features, 2, "{text}");
+}
+
 #[test]
 fn a_rolled_back_pattern_repeats_a_rolled_back_fillet_on_its_copies() {
     // (mitcad#4026) A design without history whose marker is before a

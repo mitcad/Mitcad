@@ -18,15 +18,32 @@
 // fillets need a plane with a cylinder or a cone (or two coaxial cylinders
 // and cones, port patch 0500), and the ball rolling on an edge is always
 // walked. The stored designs these come from have the tori.
+//
+// A sphere of 1200 cut flat at z = 720 by a box from above, its rim
+// rounded with 96: the rounding is that torus too (radii sqrt(1104^2 -
+// 624^2) and 96, tube centres at z = 624), its contact with the flat on the
+// top of its tube, there to a rounding error (7e-14 radians past it with
+// the box's corner at x = y = -1201 or -1250, before it at -1300). Then
+// the edge between the flat and the rounding chamfered 192 across the flat
+// and 60 or 96 down the rounding (port patch 3038): with the contact past
+// the top, the chamfer's start took the faces' tangents in the wrong senses
+// and no chamfer was built ("StartSol echec", mitcad#4244). Each is one
+// valid solid taking the section between the bevel's chord, the flat, the
+// rounding (and the sphere) swept round z, as patch 3038's test has it.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
@@ -207,8 +224,111 @@ void test_boss_rim_on_its_side() {
   CHECK(std::abs(major - 7.0) <= 1e-9);
 }
 
+
+// (The sphere's chamfers.) A point of the meridian: distance from z, z.
+using Point = std::pair<double, double>;
+
+// What sweeping the closed polygon round z takes (Pappus).
+double swept(const std::vector<Point>& polygon) {
+  double moment = 0.0;
+  for (std::size_t i = 0; i < polygon.size(); ++i) {
+    const Point& a     = polygon[i];
+    const Point& b     = polygon[(i + 1) % polygon.size()];
+    const double cross = a.first * b.second - b.first * a.second;
+    moment += (a.first + b.first) * cross;
+  }
+  return std::abs(2.0 * kPi * moment / 6.0);
+}
+
+// The arc about c of radius r from angle t0 to t1, appended to `to`.
+void append_arc(std::vector<Point>& to, Point c, double r, double t0, double t1) {
+  constexpr int kSides = 4000;
+  for (int i = 0; i <= kSides; ++i) {
+    const double t = t0 + (t1 - t0) * i / kSides;
+    to.emplace_back(c.first + r * std::cos(t), c.second + r * std::sin(t));
+  }
+}
+
+// The edge at z = 720 of `body` chamfered d1 across its plane face and d2
+// across the other, faces meeting tangentially taken (patch 3038); null
+// when it fails.
+TopoDS_Shape bevelled(const TopoDS_Shape& body, double d1, double d2) {
+  const std::vector<TopoDS_Edge> edge =
+    port::edges_where(body, [](const gp_Pnt& p) { return std::abs(p.Z() - 720.0) < 1e-6; });
+  TopoDS_Face flat;
+  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Plane) {
+      flat = TopoDS::Face(f.Current());
+    }
+  }
+  CHECK(edge.size() == 1 && !flat.IsNull());
+  if (edge.size() != 1 || flat.IsNull()) {
+    return TopoDS_Shape();
+  }
+  BRepFilletAPI_MakeChamfer chamfer(body);
+  chamfer.SetTangentEdges(true);
+  chamfer.Add(d1, d2, edge.front(), flat);
+  return port::built(chamfer, "chamfer");
+}
+
+void check_taken(const char* what, double corner, const TopoDS_Shape& body, const TopoDS_Shape& result,
+                 double expected) {
+  const bool ok = !result.IsNull() && port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
+  if (!ok) {
+    std::printf("sphere cut from above, the box's corner at %.0f, %s: not one valid solid\n", corner, what);
+  }
+  CHECK(ok);
+  if (!ok) {
+    return;
+  }
+  const double taken = port::volume_of(body) - port::volume_of(result);
+  std::printf("sphere cut from above, the box's corner at %.0f, %s: took %.6f, expected %.6f\n", corner, what,
+              taken, expected);
+  CHECK(std::abs(taken - expected) <= 1e-4 * expected);
+}
+
+void test_sphere_rim_torus_chamfered_across() {
+  const Point centre{std::sqrt(1104.0 * 1104.0 - 624.0 * 624.0), 624.0}; // the ball's
+  const Point rim{centre.first, 720.0};
+  // On the rounding: 60 down it.
+  std::vector<Point> on{{rim.first - 192.0, 720.0}};
+  append_arc(on, centre, 96.0, kPi / 2.0, kPi / 2.0 - 2.0 * std::asin(60.0 / 192.0));
+  // Past it: its contact with the sphere, then the point of the sphere 96
+  // from the rim (bisection along the sphere's meridian).
+  const double contact = std::atan2(centre.second, centre.first);
+  double       lo = 0.0, hi = contact;
+  for (int i = 0; i < 200; ++i) {
+    const double mid = 0.5 * (lo + hi);
+    if (std::hypot(1200.0 * std::cos(mid) - rim.first, 1200.0 * std::sin(mid) - rim.second) > 96.0) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  const double       end = std::atan2(1200.0 * std::sin(contact) - centre.second,
+                                      1200.0 * std::cos(contact) - centre.first);
+  std::vector<Point> past{{rim.first - 192.0, 720.0}};
+  append_arc(past, centre, 96.0, kPi / 2.0, end);
+  append_arc(past, {0.0, 0.0}, 1200.0, contact, 0.5 * (lo + hi));
+  for (const double corner : {-1201.0, -1250.0, -1300.0}) {
+    const double       side   = -2.0 * corner;
+    const TopoDS_Shape sphere = BRepPrimAPI_MakeSphere(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()), 1200.0).Shape();
+    const TopoDS_Shape box =
+      BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(corner, corner, 720.0), gp::DZ(), gp::DX()), side, side, 1200.0).Shape();
+    const TopoDS_Shape cap  = BRepAlgoAPI_Cut(sphere, box).Shape();
+    const TopoDS_Shape body = port::rounded(
+      cap, port::edges_where(cap, [](const gp_Pnt& p) { return std::abs(p.Z() - 720.0) < 1e-6; }), 96.0);
+    CHECK(port::valid(body));
+    double major = 0.0;
+    CHECK(tori(body, 96.0, 624.0, major) == 1);
+    CHECK(std::abs(major - centre.first) <= 1e-7);
+    check_taken("chamfered 192 and 60", corner, body, bevelled(body, 192.0, 60.0), swept(on));
+    check_taken("chamfered 192 and 96", corner, body, bevelled(body, 192.0, 96.0), swept(past));
+  }
+}
 } // namespace
 
 MITCAD_PORT_TEST("4174", test_boss_rim_rolling_on_its_foot);
 MITCAD_PORT_TEST("4174", test_boss_foot_after_its_rim);
 MITCAD_PORT_TEST("4174", test_boss_rim_on_its_side);
+MITCAD_PORT_TEST("4174", test_sphere_rim_torus_chamfered_across);

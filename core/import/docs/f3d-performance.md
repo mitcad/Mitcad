@@ -1054,8 +1054,10 @@ thread and watchdog, its own progress). They share only:
 
 - the resolver, which learns the reference folders as it finds
   documents: kept serial, in the design's order (it is fast);
-- the cache of the documents imported (`ReferenceCache`): a document two
-  others refer to is imported once and waited for by the other;
+- the cache of the documents imported (`ReferenceCache`,
+  `mitcad_import::reference_cache`, tested in `core.import-replay`,
+  mitcad#4444): a document two others refer to is imported once and
+  waited for by the other;
 - the design's stop request (the monitor), which is only read.
 
 What must stay serial: the filling of the design's components from the

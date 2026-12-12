@@ -575,3 +575,207 @@ fn a_setup_handing_over_to_the_sub_spindle_is_posted_whole() {
     let ids: Vec<u64> = ops.iter().map(|(id, _)| *id).collect();
     assert_eq!(text(&post(&doc, Some(json!(ids)))), text(&post(&doc, None)));
 }
+
+/// Manual G-code in a milling setup (PT4): the setup's own `manual_code`,
+/// written before the operation after the one it follows with the
+/// spindle and the coolant off, kept in place when that operation is
+/// deleted, left out with it when posting some operations; grbl writes
+/// it, Estlcam refuses it in words; the setup without blocks posts as
+/// before, and its simulation is unchanged by them.
+#[test]
+fn a_milling_setup_writes_its_manual_g_code_between_the_operations() {
+    let mut doc = milled();
+    let ops = operations(&doc);
+    let before = text(&post(&doc, None));
+    let simulated =
+        |doc: &Document<MockKernel>| query(doc, json!({"query": "cam_simulate", "setup": 1}));
+    let sim_before = simulated(&doc);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"manual_code": [
+            {"name": "Clamp change", "after": ops[0].0, "text": "M0 (move the clamp)\n\nG4 P1"},
+            {"name": "Blow off", "after": ops[2].0, "text": "M0 (blow the chips out)"}
+        ]}}),
+    );
+    let whole = text(&post(&doc, None));
+    let facing = whole.find(&format!("({})", ops[0].1)).unwrap();
+    let clamp = whole
+        .find("(MANUAL CODE BEGIN: Clamp change, not simulated or read back)")
+        .unwrap();
+    let pocket = whole.find(&format!("({})", ops[1].1)).unwrap();
+    let blow = whole.find("(MANUAL CODE BEGIN: Blow off").unwrap();
+    let end = whole.rfind("M30").unwrap();
+    assert!(
+        facing < clamp && clamp < pocket && pocket < blow && blow < end,
+        "{whole}"
+    );
+    assert!(
+        whole.contains("M5\nM9\n(MANUAL CODE BEGIN: Clamp change"),
+        "{whole}"
+    );
+    assert!(
+        whole.contains("M0 (move the clamp)\nG4 P1\n(MANUAL CODE END)\nG90 G94 G17\nG21\nG54\n"),
+        "{whole}"
+    );
+    // Only the blocks' lines added: taken out, the program is as before.
+    assert_eq!(simulated(&doc), sim_before);
+
+    // The pocket alone: the facing's block left out with the facing.
+    let alone = text(&post(&doc, Some(json!([ops[1].0]))));
+    assert!(!alone.contains("Clamp change"), "{alone}");
+
+    // Estlcam writes none: refused in words.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"dialect": "estlcam"}}),
+    );
+    let refused_post = doc
+        .query(&json!({"query": "cam_post", "setup": 1}).to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused_post.contains("Estlcam does not write manual G-code here"),
+        "{refused_post}"
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"dialect": null}}),
+    );
+
+    // The facing deleted: its block comes first.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_delete", "operation": ops[0].0}),
+    );
+    let setup = query(&doc, json!({"query": "cam_setups"}));
+    let manual = &setup["setups"][0]["manual_code"];
+    assert_eq!(manual[0]["name"], "Clamp change", "{setup}");
+    assert!(manual[0].get("after").is_none(), "{setup}");
+
+    // A block after an operation the setup does not have: refused.
+    let wrong = doc
+        .command(
+            &json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"manual_code": [
+                {"name": "Lost", "after": 999, "text": "M0"}
+            ]}})
+            .to_string(),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(
+        wrong.contains("The manual G-code Lost follows an operation the setup does not have."),
+        "{wrong}"
+    );
+    // Cleared: the program as before.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"manual_code": []}}),
+    );
+    let cleared = text(&post(&doc, None));
+    assert!(!cleared.contains("MANUAL CODE"), "{cleared}");
+    // The program without the blocks posts as before they were set (the
+    // facing deleted: the same as a fresh design without it).
+    let mut fresh = milled();
+    command(
+        &mut fresh,
+        json!({"cmd": "cam_operation_delete", "operation": ops[0].0}),
+    );
+    assert_eq!(cleared, text(&post(&fresh, None)));
+    assert!(!before.contains("MANUAL CODE"));
+}
+
+/// Feed Height (LK4a) on the pocket: its rapids down end at the Feed
+/// Height and the plunge feeds from there; the facing and the rest
+/// machining untouched; above the retract height refused in the
+/// operation's error; cleared, the program as before.
+#[test]
+fn a_feed_height_ends_the_rapid_down_where_the_feed_starts() {
+    let mut doc = milled();
+    let ops = operations(&doc);
+    let before = text(&post(&doc, None));
+    let moves = |doc: &Document<MockKernel>, id: u64| -> Vec<Value> {
+        let paths = query(
+            doc,
+            json!({"query": "cam_toolpaths", "setup": 1, "operations": [id]}),
+        );
+        paths["operations"][0]["toolpath"]["moves"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{paths}"))
+            .clone()
+    };
+    // Where each rapid followed by a feed move down ends.
+    let feed_starts = |moves: &[Value]| -> Vec<f64> {
+        moves
+            .windows(2)
+            .filter(|w| {
+                w[0]["kind"] == json!("rapid")
+                    && w[1]["kind"] != json!("rapid")
+                    && w[1]["to"][2].as_f64() < w[0]["to"][2].as_f64()
+            })
+            .map(|w| w[0]["to"][2].as_f64().unwrap())
+            .collect()
+    };
+    let pocket = ops[1].0;
+    let old = feed_starts(&moves(&doc, pocket));
+    assert!(!old.is_empty());
+    let top = query(
+        &doc,
+        json!({"query": "cam_operation_auto", "setup": 1, "operation": pocket}),
+    );
+    let retract = top["values"]["retract"]["value"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("{top}"));
+    let stock_top = top["values"]["top"]["value"].as_f64().unwrap();
+    assert!(
+        old.iter().all(|z| (z - retract).abs() < 1e-9),
+        "{old:?} {retract}"
+    );
+    assert_eq!(top["values"]["feed_height"]["source"], "retract", "{top}");
+
+    let feed_height = stock_top + 0.5;
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": pocket,
+               "changes": {"heights": {"feed": feed_height}}}),
+    );
+    let new = feed_starts(&moves(&doc, pocket));
+    assert!(
+        !new.is_empty() && new.iter().all(|z| (z - feed_height).abs() < 1e-9),
+        "{new:?}"
+    );
+    let values = query(
+        &doc,
+        json!({"query": "cam_operation_auto", "setup": 1, "operation": pocket}),
+    );
+    assert_eq!(values["values"]["feed_height"]["source"], "set", "{values}");
+    // The other operations untouched.
+    let after = text(&post(&doc, None));
+    assert_ne!(after, before);
+
+    // Above the retract height: the operation's error says so.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": pocket,
+               "changes": {"heights": {"feed": retract + 5.0}}}),
+    );
+    let paths = query(
+        &doc,
+        json!({"query": "cam_toolpaths", "setup": 1, "operations": [pocket]}),
+    );
+    let error = paths["operations"][0]["error"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        error.contains("The feed height must not be above the retract height."),
+        "{paths}"
+    );
+
+    // Cleared: as before.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": pocket,
+               "changes": {"heights": {}}}),
+    );
+    assert_eq!(text(&post(&doc, None)), before);
+}

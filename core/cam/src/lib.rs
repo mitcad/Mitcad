@@ -14,8 +14,15 @@
 pub mod geom;
 pub mod machine;
 pub mod ops;
+pub mod pattern;
+#[cfg(test)]
+mod pattern_tests;
 pub mod post;
 pub mod program;
+// Sort by tool (PT3).
+pub mod sort;
+#[cfg(test)]
+mod sort_tests;
 pub mod tool;
 pub mod toolpath;
 // The spindle assembly and its collisions along a program (mitcad#1013,
@@ -124,6 +131,7 @@ mod tests {
         let heights = Heights {
             clearance: 10.0,
             retract: 2.0,
+            feed: None,
         };
         let pocket = PocketOp {
             region: Region::new(
@@ -178,6 +186,7 @@ mod tests {
             ("Contour 1", ops::contour(&outline, &tool).unwrap()),
         ] {
             program.operations.push(ProgramOp {
+                copy: None,
                 name: name.into(),
                 tool: tool.clone(),
                 spindle_rpm: 18000.0,

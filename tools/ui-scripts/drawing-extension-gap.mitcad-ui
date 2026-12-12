@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# A drawing's Extension Line Gap (mitcad#4359) on drawing-extension-gap.json:
+# Drawing1 (no gap of its own: 1 mm) with a vertical dimension of 12.5
+# between the block's bottom and top edges (sheet y 113.75 and 126.25, the
+# block from x 80 to 120), its extension lines level from the edges' ends.
+#   1. Its extension lines start 1 mm off the edges' ends (x 79 or 121).
+#   2. Extension Line Gap (mm) 2.5 in the sheet's panel sends one
+#      edit_drawing; they start 2.5 mm off (x 77.5 or 122.5).
+#   3. Undo puts 1 mm back, Redo 2.5 mm again.
+# Run by tools/ui-drawing-extension-gap-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing dimension texts [(]iso[)]: A[0-9]+ 12[.]5 at 90°$'
+wait-log '^Drawing dimension lines: A[0-9]+(?=.*(?:79[.]00|121[.]00),113[.]75>)(?=.* (?:79[.]00|121[.]00),126[.]25>)'
+wait-idle
+
+# 2. Extension Line Gap (mm) 2.5 in the sheet's panel.
+mark
+focus-widget drawingDefaultExtensionGap
+key ctrl+a
+type '2.5'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"extension_gap":2[.]5)'
+wait-log '^Drawing dimension lines: A[0-9]+(?=.*(?:77[.]50|122[.]50),113[.]75>)(?=.* (?:77[.]50|122[.]50),126[.]25>)'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultExtensionGap text 2.5
+
+# 3. Undone in one step, then redone.
+mark
+command edit.undo
+wait-log '^Drawing dimension lines: A[0-9]+(?=.*(?:79[.]00|121[.]00),113[.]75>)(?=.* (?:79[.]00|121[.]00),126[.]25>)'
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing dimension lines: A[0-9]+(?=.*(?:77[.]50|122[.]50),113[.]75>)(?=.* (?:77[.]50|122[.]50),126[.]25>)'
+wait-idle
+expect-widget-property drawingDefaultExtensionGap text 2.5
+expect-no-log '^Drawing closed'
+expect-never 'TestDriver: FAIL'

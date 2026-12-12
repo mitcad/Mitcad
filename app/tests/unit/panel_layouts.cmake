@@ -7,4 +7,5 @@
 # here, paints the design's dot from framework/DesignTags.cpp.
 target_sources(test_app PRIVATE tests/panel_layouts.cpp framework/PanelLayouts.cpp framework/PanelLayouts.hpp
                framework/DesignTags.cpp framework/DesignTags.hpp framework/DockState.cpp
-               framework/DockState.hpp framework/WindowPlace.cpp framework/WindowPlace.hpp)
+               framework/DockState.hpp framework/WindowPlace.cpp framework/WindowPlace.hpp
+               framework/FloatingPanelWindow.cpp framework/FloatingPanelWindow.hpp)

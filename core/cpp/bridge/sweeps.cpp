@@ -266,6 +266,8 @@ std::shared_ptr<geometry::Shape> loft_solid(rust::Str feature, const LoftInput& 
     spec.end.body = body_at(bodies, input.end_face_body);
     spec.end.face = std::string(input.end_face);
   }
+  // Reverse Edge Pairing of open chains (mitcad#4438).
+  spec.reverse_pairing = input.reverse_pairing;
   return geometry::loft(spec);
 }
 

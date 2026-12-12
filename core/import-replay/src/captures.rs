@@ -338,7 +338,10 @@ impl Captures {
     /// position that lists it) is a captured position (mitcad#4233): the
     /// replay puts the occurrence where the file has it there, whatever
     /// the items between leave it at; also where the file records a
-    /// placement at the item itself.
+    /// placement at the item itself. Also where that next item is a
+    /// relationship at which the file puts the occurrence back where it was
+    /// before a captured position ([`Captures::put_back`], mitcad#4303):
+    /// the replay records that placement as a captured position there.
     pub fn next_placed_by_capture(&self, occurrence: OccurrenceUid, index: i64) -> bool {
         let index = self.timeline_at(index);
         let step = self
@@ -349,6 +352,12 @@ impl Captures {
             .filter_map(|(i, _)| *i)
             .filter(|i| *i > index)
             .min();
+        // A relationship item at which the file puts the occurrence back
+        // where it had it before a captured position: the replay records
+        // that placement as a captured position of the item (mitcad#4303).
+        if step.is_some_and(|s| self.put_back(occurrence, s).is_some()) {
+            return true;
+        }
         let captured = self
             .items
             .iter()
@@ -360,6 +369,56 @@ impl Captures {
             (None, Some(_)) => true,
             (Some(s), Some(c)) => c <= s || self.captured_at(occurrence, s),
         }
+    }
+
+    /// Where the file puts the occurrence back at the item at `index`, in
+    /// its parent (mitcad#4303): the file records a placement of it at the
+    /// item, elsewhere than its placement before the item, whose origin is
+    /// where the file had it before the last captured position before the
+    /// item (the occurrence moved by that captured position, or by an item
+    /// after it), turned as it was then or as it was right before the item.
+    /// None otherwise.
+    ///
+    /// The file's solve at a relationship item may drop what a captured
+    /// position before it moved: in a frame assembly of the backup corpus
+    /// a captured position slides two bearing housings and the threaded
+    /// rods in them 20.13 mm along their profiles, a direction every row
+    /// on them leaves free (and turns the rods about their own axes, which
+    /// the rows leave free too); the next relationship puts a mirrored
+    /// bearing on a moved rod, and the one after it, which names none of
+    /// them, has the housings, the rods and the mirrored bearing back where
+    /// they were before the captured position, the rods still turned as it
+    /// turned them. MitCad's solves keep a captured position's moves, and no
+    /// row tells the two places apart.
+    pub fn put_back(&self, occurrence: OccurrenceUid, index: i64) -> Option<Transform> {
+        let index = self.timeline_at(index);
+        let steps = self.local_steps.get(&occurrence)?;
+        let last_before = |at: i64| {
+            steps
+                .iter()
+                .filter(|(i, _)| *i < at)
+                .max_by_key(|(i, _)| *i)
+                .map(|(_, t)| *t)
+        };
+        let at_item = steps.iter().find(|(i, _)| *i == index).map(|(_, t)| *t)?;
+        let before = last_before(index)?;
+        if agrees(&before, &at_item) {
+            return None;
+        }
+        let captured = self.items.keys().copied().filter(|c| *c < index).max()?;
+        let earlier = last_before(captured)?;
+        // The origin back, the turn back or kept.
+        let at_origin = Transform {
+            linear: at_item.linear,
+            translation: earlier.translation,
+        };
+        let kept_turn = Transform {
+            linear: before.linear,
+            translation: at_item.translation,
+        };
+        (agrees(&at_origin, &at_item)
+            && (agrees(&earlier, &at_item) || agrees(&kept_turn, &at_item)))
+        .then_some(at_item)
     }
 
     /// The occurrence's placement in its parent after the item at `index`
@@ -448,6 +507,32 @@ impl Captures {
             return None;
         }
         trail.iter().find(|(at, _)| *at > index).map(|(_, t)| *t)
+    }
+
+    /// Where the file has an occurrence inside a copied component of
+    /// another document right after the item at `index` (its placement in
+    /// its parent): where the last of the design's captured positions up
+    /// to the item placed it inside, else its stored placement in that
+    /// document. None for an occurrence no captured position places inside
+    /// a copy. The copy's occurrences start where the captured positions
+    /// leave them at the end (`prefill.rs`), so before the first of those
+    /// the replay has such a part elsewhere than the file *(mitcad#4305:
+    /// the frame assembly's relationship between a profile and a T-nut
+    /// inside an inserted belt idler, which holds where the file places the
+    /// idler after it with the T-nut where the idler's document stores it,
+    /// was measured with the T-nut where the design's last captured
+    /// position has it, 43.08 mm off and turned over)*.
+    pub fn inside_after(&self, occurrence: OccurrenceUid, index: i64) -> Option<Transform> {
+        let index = self.timeline_at(index);
+        let trail = self.inside_trail.get(&occurrence)?;
+        let stored = self.placements.get(&occurrence).map(|(s, _)| *s)?;
+        Some(
+            trail
+                .iter()
+                .take_while(|(at, _)| *at <= index)
+                .last()
+                .map_or(stored, |(_, t)| *t),
+        )
     }
 
     /// The occurrences a captured position places, each at its last
@@ -983,6 +1068,24 @@ fn read_steps(
         })
         .collect();
     out.local_steps = locals;
+    if crate::tracing() {
+        // Every occurrence's placements in its parent after the items that
+        // placed it (mitcad#4303).
+        let mut listed: Vec<(&OccurrenceUid, &Vec<(i64, Transform)>)> =
+            out.local_steps.iter().collect();
+        listed.sort_by_key(|(o, _)| **o);
+        for (o, steps) in listed {
+            let text: Vec<String> = steps
+                .iter()
+                .map(|(i, t)| format!("{i}: {:?}", t.translation))
+                .collect();
+            eprintln!(
+                "import: placements of {} in its parent: {}",
+                assembly.occurrence_name(*o),
+                text.join("; ")
+            );
+        }
+    }
 }
 
 /// Where one occurrence path is in the root component: after each item

@@ -561,6 +561,19 @@
 //   sketch-move <x> <y> [mods]  the pointer moved there with no button held;
 //                           mods (alt, shift, ...) on that move only, e.g.
 //                           Alt while a tool places a point (mitcad#4101)
+//   sketch-pixels click|move <x> <y> <dx> <dy>  a left click, or a move with
+//                           no button held, at view pixels off the sketch
+//                           point (mm), dx to the right and dy down: geometry
+//                           of a size in the view at any zoom (mitcad#4283)
+//   expect-sketch-field-place <field> leader|on-value|off-pointer   where a
+//                           drawing tool's value field lies against the
+//                           tool's preview (mitcad#4283): leader: on its
+//                           value it would cross the preview's curves or
+//                           points, and it is clear of them and of the
+//                           pointer, with a leader to its value; on-value:
+//                           clear of them and of the pointer, over its value,
+//                           no leader; off-pointer: on its value it would
+//                           cover the pointer, and it does not
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
 //                           only, e.g. Shift during a drag (mitcad#1538)
@@ -1146,12 +1159,28 @@
 //                           loop not run: a hang for the hang marker
 //                           (HangWatchdog.hpp, MITCAD_HANG_WATCHDOG_MS;
 //                           mitcad#1896), noted as its last action
+//   command-memory-limit <MiB>   the memory guard of model commands with a
+//                           limit of its own (1: every guarded command
+//                           refused before it runs, as with no memory
+//                           left; 0: the process's limits only, as at
+//                           start; mitcad#4335)
 //   expect-session-log <regex> [seconds]  a line of this run's session log
 //                           file matches (SessionLog.hpp; 6 s)
 //   color-scheme light|dark   ask the platform for that colour scheme, as
 //                           when the desktop's setting changes while Mitcad
 //                           runs (MITCAD_TEST_COLOR_SCHEME at a step of the
 //                           script's, mitcad#1104; Diagnostics.hpp)
+//   window-repaint          once the paint watch's earlier round has ended,
+//                           the main window asks for a frame of its own
+//                           (QWindow::requestUpdate), which Qt answers with
+//                           a repaint of the whole window, as the title
+//                           bar's buttons ask on hover on native Wayland: a
+//                           round "Paint check after a repaint of the whole
+//                           window" follows (PaintWatch.hpp; mitcad#4388)
+//   start-page-opaque on|off   the Start page declared opaque
+//                           (Qt::WA_OpaquePaintEvent) or not: `on` is the
+//                           mistake mitcad#4349 fixed, for a test's check
+//                           that its paint watch catches it
 //   expect-file <path> [seconds]   the file or folder exists
 //   expect-files <dir> <glob> <count> [seconds]   <count> files in <dir>
 //                           match the glob (hidden ones included)

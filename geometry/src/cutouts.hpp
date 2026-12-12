@@ -204,7 +204,11 @@ std::string overflow_tangent(const Shape& body, const std::vector<int>& owner,
 // comes out of a wall again near the narrow face's far edge, the wall cuts
 // the chamfer there (the wall less its part on the chamfer's open side
 // next to the far edge); where it does not, the chamfer is cut at the far
-// edge, the wall continued down to it. False when that fails.
+// edge, the wall continued down to it. A part on the open side that the
+// chamfer's surface meets only along the far edge (the chamfer reaching
+// exactly to it, its contact running over none of the wall's foot) is not
+// cut away: the wall stands as it is there (mitcad#4440). False when that
+// fails.
 bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string& generated, const Shape& input);
 
 // The dressup of the cleared body (`rounded`) with the regions put back,

@@ -78,7 +78,187 @@ named_enum! {
         "build_end_cap" => BuildEndCap(Box<mitcad_model_build::EndCapInput>),
         // Panel joints: a panel's edge in a dado, rabbet or groove (mitcad#2604).
         "build_panel_joint" => BuildPanelJoint(Box<mitcad_model_build::PanelJointInput>),
+        // Mount Component (mitcad#4345): a component's mount setup, the
+        // mount, a mount edited and its holes brought along.
+        "build_mount_setup" => BuildMountSetup(Box<MountSetupCommand>),
+        "build_mount" => BuildMount(Box<mitcad_model_build::BuildMountInput>),
+        "build_mount_edit" => BuildMountEdit(Box<MountEditCommand>),
+        "build_mount_refresh" => BuildMountRefresh {
+            component: String,
+        },
     }
+}
+
+/// The `build_mount_setup` command (mitcad#4345): a component's mount face
+/// and its mount holes, picked on its bodies.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MountSetupCommand {
+    component: String,
+    face: GeomRef,
+    holes: Vec<GeomRef>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// The `build_mount_edit` command (mitcad#4345): a mounted component's
+/// fields of `build_mount` changed (`at` with `from` and `offset`,
+/// `across`, `rotate`, `flip`, `side`, `face`, `holes`, `hole`,
+/// `hardware`), the others kept.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MountEditCommand {
+    component: String,
+    #[serde(default)]
+    at: Option<Value>,
+    #[serde(default)]
+    across: Option<Value>,
+    #[serde(default)]
+    rotate: Option<Value>,
+    #[serde(default)]
+    flip: Option<Value>,
+    #[serde(default)]
+    side: Option<Value>,
+    #[serde(default)]
+    face: Option<Value>,
+    #[serde(default)]
+    holes: Option<Value>,
+    #[serde(default)]
+    hole: Option<Value>,
+    #[serde(default)]
+    hardware: Option<Value>,
+    /// The whole repeated set edited as one (mitcad#4374): `count` and
+    /// `distance`, each kept when left out.
+    #[serde(default)]
+    repeat: Option<Value>,
+}
+
+impl MountEditCommand {
+    /// The fields given, as `build_mount`'s.
+    fn change(&self) -> Map<String, Value> {
+        [
+            ("at", &self.at),
+            ("across", &self.across),
+            ("rotate", &self.rotate),
+            ("flip", &self.flip),
+            ("side", &self.side),
+            ("face", &self.face),
+            ("holes", &self.holes),
+            ("hole", &self.hole),
+            ("hardware", &self.hardware),
+            ("repeat", &self.repeat),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| value.clone().map(|v| (key.to_owned(), v)))
+        .collect()
+    }
+}
+
+/// The `build_mount_holes` query (mitcad#4345): the holes of a component's
+/// mount face, all of them or those of a picked hole's diameter.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MountHolesQuery {
+    component: String,
+    #[serde(default)]
+    face: Option<GeomRef>,
+    #[serde(default)]
+    like: Option<GeomRef>,
+}
+
+/// What a mount made, as `build_mount` answers.
+fn mounted_json(m: &mitcad_model_build::Mounted) -> Value {
+    json!({
+        "component": m.component,
+        "occurrence": m.occurrence,
+        "joint": m.joint,
+        "points": m.points,
+        "holes": m.holes,
+        "hardware": m.hardware,
+        "copies": m.copies,
+        "warnings": m.warnings,
+    })
+}
+
+/// The `build_mount_holes` query.
+pub(crate) fn mount_holes_json<K: Kernel>(
+    doc: &Document<K>,
+    query: &MountHolesQuery,
+) -> Result<Value, ApiError> {
+    let component = doc.component_by_ref(&query.component)?;
+    // Without a face only whether the component has its setup.
+    let holes = match &query.face {
+        Some(face) => doc.mount_holes_on(component, face, query.like.as_ref())?,
+        None => Vec::new(),
+    };
+    // Where the component is first placed in the design, for the holes'
+    // marks.
+    let world = doc
+        .assembly()
+        .paths_to(component)
+        .first()
+        .map(|p| doc.path_transform(p))
+        .unwrap_or(Transform::IDENTITY);
+    let list: Vec<Value> = holes
+        .iter()
+        .map(|h| {
+            json!({
+                "body": h.body,
+                "centre": h.centre,
+                "world": world.apply_point(h.centre),
+                "diameter": h.diameter,
+                "edge": h.rim.as_ref().map(ToString::to_string),
+                "face": h.face.as_ref().map(ToString::to_string),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "component": component,
+        "holes": list,
+        "count": holes.len(),
+        "setup": doc.has_mount_setup(component),
+    }))
+}
+
+/// The `build_mounts` query (mitcad#4345): the mounted components, each with
+/// how it is mounted and whether its holes are out of date (a later
+/// timeline step moved it), with the reason in words.
+pub(crate) fn mounts_json<K: Kernel>(doc: &Document<K>) -> Value {
+    use mitcad_model_build::MountBuild;
+    let stale = doc.mounts_out_of_date();
+    let list: Vec<Value> = doc
+        .mounted_components()
+        .into_iter()
+        .map(|(component, mount)| {
+            let off = stale.iter().find(|s| s.component == component);
+            json!({
+                "component": component,
+                "name": doc.assembly().name(component),
+                "mount": mount,
+                "out_of_date": off.is_some(),
+                "message": off.map(|_| format!(
+                    "The holes of {} are out of date: a later step moved it. Bring them \
+                     along to cut them where it is now.",
+                    doc.assembly().name(component)
+                )),
+            })
+        })
+        .collect();
+    json!({"mounts": list, "count": list.len()})
+}
+
+/// The `build_mount_preview` query (mitcad#4345): what `build_mount` would
+/// make, in the design's coordinates.
+pub(crate) fn mount_preview_json<K: Kernel>(
+    doc: &Document<K>,
+    input: &mitcad_model_build::BuildMountInput,
+) -> Result<Value, ApiError> {
+    use mitcad_model_build::MountBuild;
+    let plan = doc.plan_mount_component(input)?;
+    Ok(mitcad_model_build::mount_plan_json(
+        &plan,
+        &doc.host_placement(),
+    ))
 }
 
 /// The `build_end_caps` query (mitcad#2243): the design's end caps and,
@@ -363,6 +543,39 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 }
                 value
             }
+            // A mounted component edited (mitcad#4345): mounted again with
+            // its offset, turn and flip, its holes edited in place.
+            BuildCommand::BuildEdit(input)
+                if self
+                    .component_by_ref(&input.component)
+                    .ok()
+                    .and_then(|c| self.part_info(c))
+                    .is_some_and(|i| i.record.role == BuildRole::Mounted) =>
+            {
+                use mitcad_model_build::MountBuild;
+                let component = self.component_by_ref(&input.component)?;
+                let mut change = Map::new();
+                if let Some(at) = &input.at {
+                    let mut moved = Map::new();
+                    if let Some(offset) = &at.offset {
+                        moved.insert("offset".to_owned(), json!(offset));
+                    }
+                    if let Some(from) = at.from {
+                        moved.insert("from".to_owned(), json!(from.as_str()));
+                    }
+                    change.insert("at".to_owned(), Value::Object(moved));
+                }
+                if let Some(rotate) = &input.rotate {
+                    change.insert("rotate".to_owned(), json!(rotate));
+                }
+                if let Some(flip) = input.flip {
+                    change.insert("flip".to_owned(), json!(flip));
+                }
+                let made = self.build_mount_again(component, &Value::Object(change))?;
+                let mut answer = mounted_json(&made);
+                answer["changed"] = json!(["placement"]);
+                answer
+            }
             // A timber frame laid out again (mitcad#479).
             BuildCommand::BuildEdit(input) if input.frame.is_some() => {
                 let component = self.component_by_ref(&input.component)?;
@@ -454,6 +667,45 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     })
                     .collect();
                 json!({"caps": caps, "count": caps.len()})
+            }
+            // Mount Component (mitcad#4345).
+            BuildCommand::BuildMountSetup(input) => {
+                let component = self.component_by_ref(&input.component)?;
+                let done = self.mount_setup(&mitcad_model::MountSetupInput {
+                    component,
+                    face: input.face.clone(),
+                    holes: input.holes.clone(),
+                    name: input.name.clone(),
+                })?;
+                json!({
+                    "component": component,
+                    "face": {"feature": done.face.0, "name": done.face.1},
+                    "holes": done.holes.iter().map(|(f, name, d)| json!({
+                        "feature": f, "name": name, "diameter": d,
+                    })).collect::<Vec<_>>(),
+                })
+            }
+            BuildCommand::BuildMount(input) => {
+                use mitcad_model_build::MountBuild;
+                mounted_json(&self.build_mount(&input)?)
+            }
+            BuildCommand::BuildMountEdit(input) => {
+                use mitcad_model_build::MountBuild;
+                let component = self.component_by_ref(&input.component)?;
+                let change = Value::Object(input.change());
+                // With `repeat`, the whole repeated set as one (mitcad#4374).
+                let made = if input.repeat.is_some() {
+                    self.build_mount_set_edit(component, &change)?
+                } else {
+                    self.build_mount_again(component, &change)?
+                };
+                mounted_json(&made)
+            }
+            BuildCommand::BuildMountRefresh { component } => {
+                use mitcad_model_build::MountBuild;
+                let uid = self.component_by_ref(&component)?;
+                self.build_mount_refresh(uid)?;
+                json!({"component": uid})
             }
             // Panel joints (mitcad#2604).
             BuildCommand::BuildPanelJoint(input) => {

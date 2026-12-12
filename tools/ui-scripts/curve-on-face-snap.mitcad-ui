@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# Curve on Face's held ends marked where the model holds them, and its
+# first or last point snapped onto a curve's end (mitcad#4413, GitHub
+# mitcad/Mitcad#1515; app/COMMANDS.md "Curve on Face: held ends marked
+# where they are held, ends snapped onto curves"), on curve-on-face-snap.json
+# (a 60 x 40 block 20 high, its top at z 20; CurveOnFace1, F3, on the top
+# from (2, 2, 20) to (12, 8, 20); CurveOnFace2, F4, from (50, 36, 20) to
+# (58, 36, 20)):
+#   1. Curve on Face, the top clicked at (20, 10), (35, 20) and (50, 28):
+#      three points, each marked where it was clicked.
+#   2. Start: Tangent, CurveOnFace1 clicked as its target: the curve starts
+#      at CurveOnFace1's nearer end, (12, 8, 20), and marker 1 stands there,
+#      not at the click.
+#   3. Start: Free: marker 1 back at the click, (20, 10, 20).
+#   4. The Face row again; point 3 dragged onto CurveOnFace2's start: let go
+#      there, it snaps on: End Coincident with CurveOnFace2, marker 3 at
+#      (50, 36, 20).
+#   5. End: Tangent, then OK adds CurveOnFace3 (F5) ending tangent to F4.
+# Run by tools/ui-curve-on-face-snap-test.sh (Linux) and
+# tools/ui-windows-curve-on-face-snap-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Construction shown: .*CurveOnFace2' 30
+expect-ever '^Curve F3 at ' 30
+
+# 1. Three points on the top.
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 20,10,20
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 35,20,20
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+click-view-point 50,28,20
+wait-log '^Curve on Face: point 3 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 2. The start Tangent to CurveOnFace1: marker 1 where the curve starts, at
+# CurveOnFace1's end (12, 8, 20), within 1e-6 mm.
+mark
+qt-choice input_start_condition 'Tangent'
+wait-log '^Curve on Face: Start = Tangent' 20
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Curve on Face Start Target: 1 ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 1 world (11[.]99999[0-9]|12[.]00000[0-9]),(7[.]99999[0-9]|8[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]) at ' 30
+wait-idle 30
+
+# 3. The start Free again: marker 1 back where the top was clicked, within
+# 0.5 mm in x and y (a click's point lies up to a pixel off the pointer).
+mark
+qt-choice input_start_condition 'Free'
+wait-log '^Curve on Face: Start = Free' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 1 world (19[.][5-9][0-9]*|20[.][0-4][0-9]*),(9[.][5-9][0-9]*|10[.][0-4][0-9]*),[-0-9.]+ at ' 30
+wait-idle 30
+
+# 4. Point 3 dragged onto CurveOnFace2's start: it snaps there and the end
+# is held Coincident with CurveOnFace2.
+mark
+click-logged '^Panel Curve on Face input face at '
+wait-idle 30
+mark
+drag-view-points 50,28,20 50,36,20
+wait-log '^Curve on Face: point 3 snapped onto .* at 50, 36, 20, end coincident$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 3 world (49[.]99999[0-9]|50[.]00000[0-9]),(35[.]99999[0-9]|36[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]) at ' 30
+wait-idle 30
+
+# 5. Then its condition chosen: Tangent; OK.
+mark
+qt-choice input_end_condition 'Tangent'
+wait-log '^Curve on Face: End = Tangent' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added curve on face through 3 points, end tangent$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*CurveOnFace3' 30
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.end.condition' '^tangent$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.end.curve.feature' '^F4$'
+capture-model-number endY '{"query":"feature","uid":"F5"}' def.points.2.1
+expect-near ${endY} 36 1e-6 1e-6
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

@@ -441,6 +441,12 @@ void SessionLog::prune() {
   for (qsizetype i = m_limits.dumps; i < dumps.size(); ++i) {
     QFile::remove(dumps.at(i).absoluteFilePath());
   }
+  // And the newest hang dumps (HangWatchdog, mitcad#2874).
+  const QFileInfoList hangDumps =
+      QDir(m_folder).entryInfoList({QStringLiteral("hang-*.dmp")}, QDir::Files, QDir::Time); // newest first
+  for (qsizetype i = m_limits.dumps; i < hangDumps.size(); ++i) {
+    QFile::remove(hangDumps.at(i).absoluteFilePath());
+  }
 }
 
 } // namespace mitcad

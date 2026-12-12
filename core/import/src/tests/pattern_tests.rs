@@ -2275,3 +2275,34 @@ fn patterns_of_inferred_objects_look_for_a_closer_definition() {
         false
     )));
 }
+
+/// mitcad#4434: a circular pattern of three that selects two extrusions and
+/// the 0.4 mm rounding of four narrow faces between them. Its copies without
+/// the rounding (inferred) come within 3.1e-5 of the file's state, the
+/// rounding before it within 6.7e-8 of its own; the copies with the
+/// rounding, the file's selection as read, within 8.9e-7. The first match
+/// is not taken while the file's selection may come closer, and the closer
+/// one takes its place. Copies that already match within the exact measure
+/// look for nothing more, so files whose copies are stored without their
+/// roundings take no longer.
+#[test]
+fn a_pattern_without_its_rounding_gives_way_to_the_rounded_copies() {
+    let pattern = |objects: &[&str], provenance: InputProvenance| {
+        let mut c = Candidate::new(json!({"type": "circular_pattern", "quantity": "d19",
+            "objects": {"type": "features", "features": objects}}));
+        c.input_provenance = provenance;
+        c
+    };
+    let without = pattern(&["F7", "F5"], InputProvenance::Inferred);
+    let with = pattern(&["F7", "F5", "F8"], InputProvenance::Read);
+    // The copies without the rounding made the difference themselves: the
+    // bodies before them carried 6.7e-8.
+    assert!(inferred_copies(&without) && introduced(3.1e-5, 6.7e-8));
+    // The file's own selection is not one that looks for more.
+    assert!(!inferred_copies(&with));
+    // The rounded copies come closer and are taken.
+    assert!(closer(&with, 8.9e-7, 3.1e-5));
+    assert!(!closer(&with, 3.1e-5, 3.1e-5));
+    // Copies within the exact measure are taken as they are.
+    assert!(!introduced(5e-6, 0.0));
+}

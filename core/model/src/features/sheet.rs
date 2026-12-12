@@ -629,6 +629,21 @@ impl Relief<f64> {
         }
     }
 
+    /// How far a flange's end at a concave corner is set in from the
+    /// corner (`relieve_ends`, mitcad#2117): the relief's width, a Tear's
+    /// too (mitcad#4446: the `.f3d` file's tear leaves that much material
+    /// flat beside the flange's end and slits it there), a Tear without a
+    /// width its clearance.
+    pub fn end_set_in(&self) -> f64 {
+        if self.kind == ReliefKind::Slit
+            && !(self.width.is_finite() && self.width > crate::sheet::TOLERANCE)
+        {
+            TEAR_CLEARANCE
+        } else {
+            self.width
+        }
+    }
+
     /// The refusal of a bend relief that cuts material but has no size
     /// (mitcad#4052), in words; none for a sized one or a Tear.
     pub fn size_refusal(&self) -> Option<String> {
@@ -1069,8 +1084,8 @@ impl SheetFaceDef {
                     loops: region
                         .loops
                         .iter()
-                        .map(|l| SheetLoop {
-                            segments: l
+                        .map(|l| {
+                            let mut segments: Vec<SheetSegment> = l
                                 .segments
                                 .iter()
                                 .map(|s| SheetSegment {
@@ -1080,7 +1095,11 @@ impl SheetFaceDef {
                                     },
                                     geometry: s.geometry.clone(),
                                 })
-                                .collect(),
+                                .collect();
+                            // Ends the sketch's region takes as one vertex
+                            // meet exactly in the sheet (mitcad#4267).
+                            close_loop_gaps(&mut segments);
+                            SheetLoop { segments }
                         })
                         .collect(),
                 },
@@ -1191,7 +1210,7 @@ pub(crate) fn sheet_profile_regions<'a, K: Kernel>(
     for profile in profiles {
         let regions = sketch
             .found(&profile.region)
-            .ok_or_else(|| format!("{name} has no profile {}", profile.region))?;
+            .ok_or_else(|| super::extrude::no_profile(&name, &profile.region))?;
         all.push((profile, regions));
     }
     if split == SplitProfile::Refuse {

@@ -613,6 +613,17 @@ struct InputDef {
   // window selection stay what they are. A pick OK refuses stays as a
   // plain click leaves it.
   bool shiftClickApplies = false;
+  // Selection of one item (max 1) that also holds several items of one of
+  // these kinds, added by Ctrl + click (Cmd + click on macOS) (mitcad#4419:
+  // Measure's Selection 1, several edges or sketch curves and their Total
+  // length). While the input is shown and empty or holding only items of
+  // the clicked item's kind, a Ctrl + click on an item of these kinds that
+  // it takes adds the item to it, or takes it out when it is there,
+  // whichever input takes the picks then; afterwards the picks go on as
+  // after a click into it (to the next input with room once it is full).
+  // A plain click, Ctrl + Shift and a window selection stay what they are;
+  // a Ctrl + click on another kind is a plain click. withCtrlAdds().
+  SelectFilter ctrlAddsKinds;
   // Selection: the picks by name, which the panel shows instead of their
   // count (Combine's tools in occurrences: "Screw:1, Screw:2", mitcad#544);
   // empty: the count. Called with the picks, the state and the model
@@ -654,6 +665,12 @@ struct InputDef {
   // a curve there (Revolve's, Sweep's and Loft's Profiles: a path or rail
   // across a profile, a small circle's own curve).
   bool curvesBehindProfiles = false;
+  // Selection: a sketch text's outline behind its own letters and counters
+  // (OcctViewer::setTextOutlinesBehindLetters, mitcad#4339): an input that
+  // takes a text's outline as the whole text (Extrude's and Emboss's
+  // Profiles) picks the letter or counter under the cursor before the
+  // outline around it; the outline is picked from outside the letters.
+  bool textOutlinesBehindLetters = false;
   // Selection: also the x and y axes of the sketch that sketch mode edits
   // (mitcad#876: Mirror's line), which the view does not show: sketch mode
   // picks them where no entity of the sketch is nearer, as their pick ids
@@ -691,6 +708,10 @@ struct InputDef {
   // For a list's input, the first row's value is kept. Editing a feature
   // and Cancel keep nothing.
   bool remembered = false;
+  // Value, choice or check: offers right-click › Make Default (D16,
+  // framework/PanelDefaults.hpp) unless false (CAM's Setup and Tool: the
+  // command picks them from the design).
+  bool makeDefault = true;
   // Value: the field that gets the keyboard when the panel hands it to
   // the values (mitcad#338), in place of the first visible one, while it
   // is shown (mitcad#2098: Flange's Length before its Angle). The rows keep
@@ -1068,8 +1089,9 @@ struct InputDef {
   // Value: `autoText` is the model's worked-out value also in an application
   // panel (CommandDef::accept), read after each preview while the model is
   // idle (mitcad#2792: a CAM operation's Bottom, the depth the model
-  // resolves from the picks). An application panel reads no other autoText
-  // or rowNote (3D Print's would read the design while its jobs compute it).
+  // resolves from the picks), and so is its rowNote (H1b: what Drill's Hole
+  // Selection finds). An application panel reads no other autoText or
+  // rowNote (3D Print's would read the design while its jobs compute it).
   bool autoFromModel = false;
   // Value with autoText: where the worked-out value comes from, read with
   // it ("Auto: the picked floor", mitcad#2813); the field's tooltip while
@@ -1131,6 +1153,10 @@ struct InputDef {
   }
   InputDef& withRemembered() {
     remembered = true;
+    return *this;
+  }
+  InputDef& withoutMakeDefault() {
+    makeDefault = false;
     return *this;
   }
   InputDef& withChosenByClick() {
@@ -1227,6 +1253,10 @@ struct InputDef {
     curvesBehindProfiles = true;
     return *this;
   }
+  InputDef& withTextOutlinesBehindLetters() {
+    textOutlinesBehindLetters = true;
+    return *this;
+  }
   InputDef& withVisible(std::function<bool(const CommandState&)> shown) {
     visible = std::move(shown);
     return *this;
@@ -1270,6 +1300,10 @@ struct InputDef {
   }
   InputDef& withActiveAfterPreselection() {
     activeAfterPreselection = true;
+    return *this;
+  }
+  InputDef& withCtrlAdds(SelectFilter kinds) { // mitcad#4419
+    ctrlAddsKinds = kinds;
     return *this;
   }
   InputDef& withOnPickPreselected() {
@@ -1977,6 +2011,14 @@ struct CommandDef {
   // the command layout's (mitcad#1951, framework/CommandLayout.hpp,
   // app/resources/layout/default.json), by the command's id.
   QStringList keywords; // other words the command search finds it by
+  // Not offered anywhere in the UI (mitcad#4451): no ribbon button, menu
+  // row or pinned button, not in the command search or Recent Commands
+  // (commandUnavailable), not in the view's context menus or the
+  // selection card; its layout entry is in `unplaced`. It still runs by
+  // its id: the UI test driver's `command`, live MCP's ui_command. For a
+  // command that is not usable yet (Build's Mount Component until
+  // mitcad#4374); unset it to show the command again.
+  bool hiddenInUi = false;
   Kind kind = Kind::Feature;
   Mode mode = Mode::Model;
   // A Model action that also runs in an open 2D sketch, which stays open
@@ -2308,6 +2350,13 @@ struct CommandDef {
   std::function<std::optional<PreviewMarker>(const QString& input, const SelectionItem& item, const CommandState&,
                                              const CommandContext&)>
       hoverMarker;
+  // hoverMarker's marker is of the item alone, not of where the pointer is
+  // on it (mitcad#4350: a joint origin's frame): asked once as the pointer
+  // comes onto an item, not at each move over it; asked again on another
+  // item, for another active input and after the pointer left the items.
+  // A marker with a direction is drawn as an arrow from it, with
+  // PreviewMarker::captioned its caption beside it.
+  bool hoverMarkerByItem = false;
   // The prompt for a selection input still to be picked (previewReady's)
   // under the panel's title instead of with the messages under the fields
   // (mitcad#3467, Blend Curve): in the window's text at body size in
@@ -2391,6 +2440,16 @@ struct CommandDef {
   // cut off or a release without a drag Cancelled (such a release is then
   // the click it was, for the pick input). Not with dragPlane.
   std::function<bool(const SelectionItem& under, PlaneDragPhase, CommandState&, const CommandContext&)> itemDragged;
+  // What an item drag also picks under the pointer besides the active
+  // input's kinds (mitcad#4413: Curve on Face's first or last point let go
+  // on the end of a curve, an edge, a sketch point or a vertex snaps onto
+  // it): asked at the drag's first move; from then until the drag ends the
+  // view also picks these kinds, those `itemDragTakes` takes (none: all of
+  // them), and `itemDragged` is given whichever a click there would pick
+  // first. Empty: the input's kinds alone, as before. Neither may query
+  // the model.
+  std::function<SelectFilter(const CommandState&)> itemDragKinds;
+  std::function<bool(const SelectionItem&, const CommandState&)> itemDragTakes;
   // Lines the command draws over the view in colours of their own
   // (mitcad#3997: the cells of a grid under the pointer and under a drag),
   // in the design, without a preview: asked again with the handles, after

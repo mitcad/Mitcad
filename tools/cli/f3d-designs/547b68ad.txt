@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# A scanner's housing with a base of its own (60 items, mitcad#4342, the
+# twenty-first link of the fillet-chamfer chain): the housing (extrusions,
+# roundings, chamfers, an emboss) and, in a component, a base plate with a
+# rim under it and a band round its edge. The band's bottom edges are
+# bevelled (#46) past the whole narrow face below them, and the corner
+# pieces left of that face are taken away by the defeaturing, whose merged
+# history marks the base's face at the band's top removed and modified at
+# once; that face kept no names, so the bevel of the band's top edges
+# (#47) found none of its edges and ran out of time (mitcad#4342: the
+# names go to the modified image). #38 places the base's occurrence (no
+# geometry). #14 and #49 read profiles that are not exactly the file's
+# (a loop piece without a curve of the sketch; a curve the file counts in
+# two pieces), #46 takes its edges from the history state (the file's
+# edges refused, the bevel reaching the rim below them at the corners).
+# The housing ends with 286 faces against the file's 282 (a rounding's
+# face and an emboss's sides in pieces); both bodies within 1e-5 in
+# volume.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59
+inferred: #14,#46,#49
+volume tolerance: 1e-5

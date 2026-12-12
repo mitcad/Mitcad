@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Document, ModelError, invalid};
+use super::{Document, InstanceView, ModelError, invalid};
 use crate::features::{FeatureDef, is_false};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -208,9 +208,29 @@ pub(crate) fn isolation_shows(
         })
 }
 
+/// Whether the view shows a placement (mitcad#4280): it is visible (its
+/// light bulbs, its component's Bodies folder and every occurrence on its
+/// path, the `instances` query's `visible`) and the isolation shows it
+/// ([`isolation_shows`]).
+pub(crate) fn instance_shown(isolation: &[Isolated], instance: &InstanceView) -> bool {
+    instance.visible && isolation_shows(isolation, instance.body, &instance.path)
+}
+
 impl<K: Kernel> Document<K> {
     pub fn display(&self) -> &DisplayState {
         &self.state.display
+    }
+
+    /// The placements the view shows (mitcad#4280): the visible ones, and
+    /// while something is isolated only those the isolation shows. What
+    /// File › Export's Visible bodies writes and its web page and glTF
+    /// types hold (the `instances` query's `shown`).
+    pub fn shown_instances(&self) -> Vec<InstanceView> {
+        let isolation = self.isolation();
+        self.instances()
+            .into_iter()
+            .filter(|i| instance_shown(&isolation, i))
+            .collect()
     }
 
     /// The isolated items that are there at the marker: bodies that exist

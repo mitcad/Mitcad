@@ -400,7 +400,23 @@ ShapePtr loft(const LoftSpec& spec) {
   // through-sections do not give; two sections it makes the same ruled
   // surface.
   const bool hermite = !imposed && spec.centerline.empty() && !spec.ruled && count >= 3;
-  const bool skinned = imposed || hermite;
+  // Reverse Edge Pairing (mitcad#4438): open chains of curves, skinned so
+  // that the chains after the first can be turned round once matched (two
+  // sections ruled between them as OCCT rules them, more the Hermite
+  // surfaces); whether the chains are open is checked once they are wires.
+  if (spec.reverse_pairing) {
+    if (!chains) {
+      throw std::invalid_argument("Reverse Edge Pairing turns sections of curves or edges round, and the loft has "
+                                  "none");
+    }
+    if (spec.closed) {
+      throw std::invalid_argument("a closed loft has no Reverse Edge Pairing");
+    }
+    if (spec.ruled && count > 2) {
+      throw std::invalid_argument("a ruled loft through more than two sections has no Reverse Edge Pairing");
+    }
+  }
+  const bool skinned = imposed || hermite || spec.reverse_pairing;
   return detail::run("loft", [&] {
     std::vector<Prepared> sections;
     for (std::size_t i = 0; i < count; ++i) {
@@ -439,11 +455,18 @@ ShapePtr loft(const LoftSpec& spec) {
           throw std::invalid_argument("the curve sections must be all open or all closed");
         }
       }
+      // (mitcad#4438) Closed sections have no ends to pair.
+      if (spec.reverse_pairing && !open) {
+        throw std::invalid_argument("Reverse Edge Pairing turns open sections round, and the sections are closed");
+      }
     }
     // A Perpendicular end's face (mitcad#2345), found on its body: read
-    // only, its surface's normals along the section.
-    const auto perpendicular_face = [](const LoftEnd& end, const char* which) {
-      if (end.kind != LoftEnd::Kind::Perpendicular || !end.body) {
+    // only, its surface's normals along the section; so a Tangent end's at
+    // a chain (mitcad#4438), the face it continues; a region's or a face
+    // section's Tangent takes none.
+    const auto end_face_of = [](const LoftEnd& end, const LoftSection& section, const char* which) {
+      const bool tangent_at_chain = end.kind == LoftEnd::Kind::Tangent && section.kind == LoftSection::Kind::Chain;
+      if ((end.kind != LoftEnd::Kind::Perpendicular && !tangent_at_chain) || !end.body) {
         return TopoDS_Face();
       }
       const std::vector<int> faces = end.body->find_faces(end.face);
@@ -455,16 +478,16 @@ ShapePtr loft(const LoftSpec& spec) {
       }
       return end.body->face(faces.front());
     };
-    const TopoDS_Face start_face = perpendicular_face(spec.start, "start");
-    const TopoDS_Face end_face = perpendicular_face(spec.end, "end");
+    const TopoDS_Face start_face = end_face_of(spec.start, spec.sections.front(), "start");
+    const TopoDS_Face end_face = end_face_of(spec.end, spec.sections.back(), "end");
     const auto skin_of = [&] {
       std::vector<detail::SkinSection> skin;
       for (const Prepared& section : sections) {
         skin.push_back({section.shape, section.point, section.normal, section.body, section.face, section.sources,
                         TopoDS_Face()});
       }
-      skin.front().perpendicular = start_face;
-      skin.back().perpendicular = end_face;
+      skin.front().end_face = start_face;
+      skin.back().end_face = end_face;
       return skin;
     };
     // Chains have no caps (mitcad#2345).
@@ -480,7 +503,7 @@ ShapePtr loft(const LoftSpec& spec) {
       // them; free ends without rails keep its results.
       const std::vector<detail::SkinSection> skin = skin_of();
       result = detail::skinned_loft(skin, spec.start, spec.end, spec.rails, named->named, first, last, spec.closed,
-                                    spec.solid, false, aligned && spec.rails.empty());
+                                    spec.solid, false, aligned && spec.rails.empty(), spec.reverse_pairing);
     } else if (!spec.centerline.empty()) {
       result = along_centerline(spec, sections, named->named, first, last);
     } else {
