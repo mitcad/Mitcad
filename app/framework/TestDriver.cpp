@@ -632,9 +632,8 @@ static bool revealedPalettePlace(QWidget* main, QWidget* top, const QString& log
 // value never reached it (0.80.0's macOS gate, sketch3d line 629). The
 // widget is scrolled into the card's view first, vertically and as little
 // as it takes; its middle then, in `top`'s coordinates. False when the line
-// names no such visible widget (Keep Axis and the other boxes logged by
-// their text), and the logged place stands. A place that moved is noted in
-// the log.
+// names no such visible widget (for example Keep Axis), and the logged
+// place stands. A place that moved is noted in the log.
 static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
   static const QRegularExpression line(QStringLiteral("^3D sketch (field|control) (.+) at (-?\\d+),(-?\\d+)$"));
   const QRegularExpressionMatch match = line.match(logged);
@@ -643,7 +642,11 @@ static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& lo
   }
   const QString prefix = match.captured(1) == QStringLiteral("field") ? QStringLiteral("sketch3dField ")
                                                                       : QStringLiteral("sketch3dControl ");
-  QWidget* target = namedWidget(main, prefix + match.captured(2), true);
+  const QString name = match.captured(2);
+  const QString objectName = prefix == QStringLiteral("sketch3dControl ") && name == QStringLiteral("Construction")
+                                 ? QStringLiteral("sketch3dConstruction")
+                                 : prefix + name;
+  QWidget* target = namedWidget(main, objectName, true);
   if (target == nullptr || !target->isVisible()) {
     return false;
   }

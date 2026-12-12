@@ -2801,6 +2801,27 @@ double foot_width(const TopoDS_Shape& part, const occ::handle<Geom_Surface>& sur
   return widest;
 }
 
+// How much of the trimmed bevel's boundary runs against the wall. A corner
+// face can be just as close as a side face at a single point, but its
+// continued cone has no bearing on the wall under the rest of that side.
+double wall_contact_length(const TopoDS_Face& face, const TopoDS_Shape& wall, double tolerance) {
+  double total = 0.0;
+  for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(ex.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    if (within_distance(BRepBuilderAPI_MakeVertex(middle).Vertex(), wall, tolerance)) {
+      GProp_GProps length;
+      BRepGProp::LinearProperties(edge, length);
+      total += length.Mass();
+    }
+  }
+  return total;
+}
+
 } // namespace
 
 bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string& generated, const Shape& input) {
@@ -2825,20 +2846,32 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
       TopoDS_Shape back = wall.continued;
       // The chamfer's face nearest the wall, and the wall's parts on its
       // open side at the narrow face's far edge.
-      int best = -1;
-      double nearest = Precision::Infinite();
-      for (std::size_t k = 0; k < made.size(); ++k) {
-        const double d = distance(made[k], wall.solid);
-        if (d < nearest) {
-          nearest = d;
-          best = static_cast<int>(k);
+      const TopoDS_Face* best = nullptr;
+      if (!wall.whole && !made.empty()) {
+        std::vector<double> distances;
+        distances.reserve(made.size());
+        for (const TopoDS_Face& face : made) {
+          distances.push_back(distance(face, wall.solid));
+        }
+        const double nearest = *std::min_element(distances.begin(), distances.end());
+        double longest = -1.0;
+        double best_distance = Precision::Infinite();
+        for (std::size_t k = 0; k < made.size(); ++k) {
+          const double d = distances[k];
+          if (d >= Precision::Infinite() || d > nearest + tolerance) {
+            continue;
+          }
+          const double contact = wall_contact_length(made[k], wall.solid, tolerance);
+          if (contact > longest || (contact == longest && d < best_distance)) {
+            longest = contact;
+            best_distance = d;
+            best = &made[k];
+          }
         }
       }
       // (A wall found within its face's sector is put back whole, the face
       // beyond grown out to meet the dressup, mitcad#1849.)
-      const std::optional<TopoDS_Shape> open = best >= 0 && !wall.whole
-                                                   ? side_of(made[static_cast<std::size_t>(best)], true, wall.within)
-                                                   : std::nullopt;
+      const std::optional<TopoDS_Shape> open = best != nullptr ? side_of(*best, true, wall.within) : std::nullopt;
       if (open) {
         ShapeList cut;
         bool closed = true;

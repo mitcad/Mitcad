@@ -1187,6 +1187,24 @@ private:
 bool solid_where_void_belongs(const std::string& feature, const Shape& body, const std::set<int>& removed,
                               double thickness, GeomAbs_JoinType join, const Shape& hollowed,
                               bool every_face = false) {
+  Bnd_Box box;
+  BRepBndLib::Add(body.occt(), box);
+  if (box.IsVoid()) {
+    return false;
+  }
+  double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+  box.Get(x1, y1, z1, x2, y2, z2);
+  const double margin = 0.25 * thickness;
+  const double least_width = std::min({x2 - x1, y2 - y1, z2 - z1});
+  // A thin closed body can have room for a cavity even when no point can
+  // be more than two wall thicknesses from its faces. Use the existing
+  // every-face check in that case, so a partial cavity cannot mask solid
+  // material where the void belongs.
+  every_face = every_face || (removed.empty() && least_width < 2 * (2 * thickness + margin));
+  const double far = every_face ? thickness + margin : 2 * thickness + margin;
+  if ((!every_face || removed.empty()) && least_width < 2 * far) {
+    return false;
+  }
   BRep_Builder builder;
   TopoDS_Compound walled;
   builder.MakeCompound(walled);
@@ -1207,21 +1225,6 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
     }
   }
   if (with_wall.IsEmpty()) {
-    return false;
-  }
-  Bnd_Box box;
-  BRepBndLib::Add(body.occt(), box);
-  if (box.IsVoid()) {
-    return false;
-  }
-  double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
-  box.Get(x1, y1, z1, x2, y2, z2);
-  const double margin = 0.25 * thickness;
-  const double far = every_face ? thickness + margin : 2 * thickness + margin;
-  // A body nowhere as thick as that has no such point: with every face kept,
-  // each point of it is within half the box's least width of one. (A point
-  // beside a removed face may be further from every kept face.)
-  if ((!every_face || removed.empty()) && std::min({x2 - x1, y2 - y1, z2 - z1}) < 2 * far) {
     return false;
   }
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> around;
