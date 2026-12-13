@@ -1410,9 +1410,7 @@ sheets unfold, refold and have a Flat Pattern:
   body's bend ends otherwise (in oblique pieces, or cut across at a
   mitred corner), its strip is the body's bend faces as the kernel
   develops them, exactly, and coaxial pieces of a bend that a hole or
-  cut-out across it splits are one bend with a stretch each (mitcad#4514),
-  and where such a window runs on across whole panels, the faces in one
-  plane its pieces lead to are pieces of one panel (mitcad#4602);
+  cut-out across it splits are one bend with a stretch each (mitcad#4514);
   a bend of
   180 degrees (a return fold) is the open hem of a flange. A hole or
   pocket inside a bend (an inner loop of its cylinders' faces) is cut
@@ -1420,16 +1418,11 @@ sheets unfold, refold and have a Flat Pattern:
   radius, and faces beside the flat faces leaning at most 5 degrees off
   square are cut square along the picked side's edges, each with a
   warning (mitcad#3886). A sheet that is not the body otherwise names a
-  face cut off square beside a flat face where it finds one (an end cut
-  across a bend at a slant first, or a hole cut straight through a bend
-  along one panel's normal and on into the next panel, whose walls there
-  lean off square to it, mitcad#4602), else a bend whose cylinder is not
-  its strip (a cut-out reaching its edges). CLI
-  `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`,
+  bend whose cylinder is not its strip (a cut-out reaching its edges) or
+  a face cut off square beside a flat face where it finds one. CLI
+  `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`, and
   `cli.sheet_convert_formed_1329_reported` on GitHub #1329's four
-  parts, and `cli.sheet_convert_formed_1562_reported` on GitHub #1562's
-  four (two convert; the two whose end or hole is cut at a slant are
-  refused, naming the face). The sheet's volume and centre of mass
+  parts. The sheet's volume and centre of mass
   must be the body's (`1e-6` relative), as a plate's, or, for a body
   whose faces are stored trimmed by approximated curves (edges with a
   tolerance), within the slack those edges leave, as the `.ipt` import

@@ -72600,10 +72600,6 @@ ament_package()
         <translation>a(z) %1 lapjai: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>egy kivágás által %1 darabra osztott panel lapjai nem alkotnak egy-egy tartományt (%2 található)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>egy menet lapjainak mind belsőnek vagy mind külsőnek kell lenniük</translation>
     </message>
@@ -72618,14 +72614,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>a háló lapjai nem nézhetnek mind egy irányba (a felülete egyoldalú)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>egy lap kivágás által %1 darabra osztott paneljének lapjai nem alkotnak egy-egy tartományt (%2 található)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>a(z) %1 lap kivágás által %2 darabra osztott paneljének lapjai nem alkotnak egy-egy tartományt (%3 található)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

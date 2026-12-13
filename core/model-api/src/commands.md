@@ -43493,34 +43493,3 @@ Tests: `geometry.chamfer_wider_than_rounded_corner`,
 `MITCAD_MITCAD_REPORTED`) and
 `the_distance_that_fits_is_named_in_the_designs_unit` in
 `core/model/src/features/chamfer.rs`.
-
-## Formed bends and panels split by a window, ends cut at a slant (mitcad#4602)
-
-`sheet_convert` across formed bends took coaxial pieces of a bend between
-the same two flat faces as one bend
-([mitcad#4514](#formed-bends-whose-ends-are-not-straight-or-split-by-a-cut-out-mitcad4514)).
-A window cut across a run of bends and panels (a wrap whose bends and the
-panels between them a cut-out crosses entirely, the run meeting again in
-the panels on both sides of it) splits each panel of the run into two
-faces too: the second piece of the first bend led to another face, and
-the run's last bend closed "a loop of bends" at the panel beyond the
-window.
-
-Now a piece of a bend that leads from the same panel, over the same
-cylinder, to a face in the plane of the face the first piece leads to
-makes that face a piece of the same panel: its outline is one region for
-each piece, the bends found from it are split the same way, and the sheet
-is the run's two sides with the window between them, as one flat strip
-with a window folds. A real closed loop of bends is refused as before.
-
-A sheet that is not the body because a bend's end is cut across it on a
-plane leaning off square to its flanges (more than 5 degrees) is refused
-naming that face: "a face of the body beside one of its flat faces is cut
-… degrees off square to it", not as a bend whose cylinders are not its
-strip, which they are not for the same reason. Which bodies convert is
-unchanged by it.
-
-Tests: `cli.sheet_convert_formed_1562_reported` (the reported wrap
-converts with its Flat Pattern; the reported leg, whose ends are cut 12.5
-degrees off square across its flanges and bend, is refused naming the
-face cut off square).

@@ -75780,10 +75780,6 @@ ament_package()
         <translation>as faces de %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>as faces de um painel que um recorte divide em %1 partes não formam cada uma uma única região (%2 encontradas)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>as faces de uma rosca têm de ser todas interiores ou todas exteriores</translation>
     </message>
@@ -75798,14 +75794,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>não é possível orientar todas as faces da rede de forma coerente, pois a superfície só tem um lado</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>as faces do painel de uma face que um recorte divide em %1 partes não formam cada uma uma única região (%2 encontradas)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>as faces do painel da face %1 que um recorte divide em %2 partes não formam cada uma uma única região (%3 encontradas)</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>

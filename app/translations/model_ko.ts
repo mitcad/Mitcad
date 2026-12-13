@@ -72456,10 +72456,6 @@ ament_package()
         <translation>%1의 면: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>절단부로 %1개 조각으로 나뉜 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %2개)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>나사산의 모든 면은 암나사면 또는 수나사면 중 같은 유형이어야 합니다</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>한쪽 면만 있는 표면이므로 네트워크의 모든 면을 같은 방향으로 맞출 수 없습니다</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>절단부로 %1개 조각으로 나뉜 어떤 면의 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %2개)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>절단부로 %2개 조각으로 나뉜 면 %1의 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %3개)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

@@ -76036,10 +76036,6 @@ ament_package()
         <translation>die Flächen von %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>die Flächen eines Paneels, das ein Ausschnitt in %1 Stücke teilt, bilden nicht je einen Bereich (%2 gefunden)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>die Flächen eines Gewindes müssen alle innen oder alle außen liegen</translation>
     </message>
@@ -76054,14 +76050,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>die Flächen des Netzes sind nicht einheitlich ausrichtbar (einseitige Oberfläche)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>die Flächen des Paneels einer Fläche, das ein Ausschnitt in %1 Stücke teilt, bilden nicht je einen Bereich (%2 gefunden)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>die Flächen des Paneels der Fläche %1, das ein Ausschnitt in %2 Stücke teilt, bilden nicht je einen Bereich (%3 gefunden)</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>

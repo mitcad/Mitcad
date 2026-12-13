@@ -72456,10 +72456,6 @@ ament_package()
         <translation>стените на %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>стените на панел, който изрез разделя на %1 части, не образуват по една област (намерени са %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>стените на една резба трябва да са или всички вътрешни, или всички външни</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>Стените на мрежата не могат да се ориентират в една посока (повърхнината ѝ е едностранна)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>стените на панела на стена, който изрез разделя на %1 части, не образуват по една област (намерени са %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>стените на панела на стена %1, който изрез разделя на %2 части, не образуват по една област (намерени са %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

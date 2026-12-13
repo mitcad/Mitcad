@@ -72456,10 +72456,6 @@ ament_package()
         <translation>plohe elementa %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>plohe ploče koju izrez dijeli na %1 dijelova ne čine svaka jedno područje (pronađeno: %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>sve plohe navoja moraju biti unutarnje ili sve vanjske</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>sve se plohe mreže ne mogu orijentirati u istom smjeru (njezina je površina jednostrana)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>plohe ploče jedne plohe koju izrez dijeli na %1 dijelova ne čine svaka jedno područje (pronađeno: %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>plohe ploče plohe %1 koju izrez dijeli na %2 dijelova ne čine svaka jedno područje (pronađeno: %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

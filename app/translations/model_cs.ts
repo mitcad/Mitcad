@@ -72456,10 +72456,6 @@ ament_package()
         <translation>Plochy prvku %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>stěny rovinné části, kterou výřez rozděluje na %1 kusů, netvoří každá jednu oblast. Počet nalezených oblastí: %2</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>všechny stěny závitu musí být vnitřní nebo všechny vnější</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>stěny sítě nelze všechny orientovat stejným směrem, protože plocha je jednostranná</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>stěny rovinné části jedné stěny, kterou výřez rozděluje na %1 kusů, netvoří každá jednu oblast. Počet nalezených oblastí: %2</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>stěny rovinné části stěny %1, kterou výřez rozděluje na %2 kusů, netvoří každá jednu oblast. Počet nalezených oblastí: %3</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

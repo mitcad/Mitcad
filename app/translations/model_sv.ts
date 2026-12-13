@@ -72820,10 +72820,6 @@ ament_package()
         <translation>ytor av %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>ytorna i en panel som ett urtag delar i %1 delar bildar inte en region var (%2 hittade)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>ytorna på en gänga måste alla vara inre eller alla yttre</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>nätets sidor kan inte alla vända åt samma håll (nätets yta är ensidig)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>ytorna i panelen för en yta som ett urtag delar i %1 delar bildar inte en region var (%2 hittade)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>ytorna i panelen för yta %1 som ett urtag delar i %2 delar bildar inte en region var (%3 hittade)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

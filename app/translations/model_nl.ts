@@ -72820,10 +72820,6 @@ ament_package()
         <translation>De vlakken van %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>de vlakken van een paneel dat een uitsparing in %1 stukken splitst vormen niet elk één regio (%2 gevonden)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>De vlakken van een schroefdraad moeten allemaal intern of extern zijn</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>De vlakken van het net kunnen niet allemaal in één richting staan (het oppervlak is eenzijdig)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>de vlakken van het paneel van een vlak dat een uitsparing in %1 stukken splitst vormen niet elk één regio (%2 gevonden)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>de vlakken van het paneel van vlak %1 dat een uitsparing in %2 stukken splitst vormen niet elk één regio (%3 gevonden)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

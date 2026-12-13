@@ -72820,10 +72820,6 @@ ament_package()
         <translation>Skaldnes no %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>paneļa, ko izgriezums sadala %1 daļās, skaldnes neveido katra vienu reģionu (%2 atrasts)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>Vītnes skaldnēm jābūt visām iekšējām vai visām ārējām</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>tīkla virsmas nevar būt vērstas vienā virzienā (tīkla virsma ir vienpusēja);</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>skaldnes paneļa, ko izgriezums sadala %1 daļās, skaldnes neveido katra vienu reģionu (%2 atrasts)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>skaldnes %1 paneļa, ko izgriezums sadala %2 daļās, skaldnes neveido katra vienu reģionu (%3 atrasts)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

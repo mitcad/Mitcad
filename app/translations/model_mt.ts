@@ -72820,10 +72820,6 @@ ament_package()
         <translation>il-faċċati tal %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>il-faċċati ta&apos; pannell li qatgħa taqsmu f&apos;%1 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%2 misjuba)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>il-faċċati tal-ħajt għandhom ikunu kollha interni jew esterni kollha</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>l-uċuħ tax-xibka ma jistgħux kollha jħarsu lejn naħa waħda (il-wiċċ tagħha huwa fuq naħa waħda)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>il-faċċati tal-pannell ta&apos; faċċata li qatgħa taqsmu f&apos;%1 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%2 misjuba)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>il-faċċati tal-pannell tal-faċċata %1 li qatgħa taqsmu f&apos;%2 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%3 misjuba)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

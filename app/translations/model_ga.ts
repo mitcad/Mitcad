@@ -72820,10 +72820,6 @@ ament_package()
         <translation>na aghaidheanna de %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>ní dhéanann aghaidheanna painéil a roinneann gearradh amach ina %1 phíosa réigiún amháin an ceann (%2 fuair)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>ní mór na aghaidheanna snáithe a bheith go léir inmheánach nó go léir seachtrach</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>ní féidir le aghaidheanna an líonta aghaidh a thabhairt ar bhealach amháin (tá a dhromchla aon-thaobhach)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>ní dhéanann aghaidheanna phainéal aghaidhe a roinneann gearradh amach ina %1 phíosa réigiún amháin an ceann (%2 fuair)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>ní dhéanann aghaidheanna phainéal aghaidh %1 a roinneann gearradh amach ina %2 phíosa réigiún amháin an ceann (%3 fuair)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

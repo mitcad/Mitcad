@@ -72456,10 +72456,6 @@ ament_package()
         <translation>fețele din %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>fețele unui panou pe care o decupare îl împarte în %1 bucăți nu formează fiecare o singură regiune (s-au găsit %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>fețele unui filet trebuie să fie toate interioare sau toate exterioare</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>fețele desfășurate nu pot fi toate orientate în același sens (suprafața lor are o singură parte)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>fețele panoului unei fețe pe care o decupare îl împarte în %1 bucăți nu formează fiecare o singură regiune (s-au găsit %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>fețele panoului feței %1 pe care o decupare îl împarte în %2 bucăți nu formează fiecare o singură regiune (s-au găsit %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

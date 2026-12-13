@@ -72820,10 +72820,6 @@ ament_package()
         <translation>fladerne på %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>fladerne af et panel, som en udskæring deler i %1 stykker, danner ikke hver en region (%2 fundet)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>fladerne på et gevind skal alle være interne eller alle eksterne</translation>
     </message>
@@ -72838,14 +72834,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>Nettets sider kan ikke alle vende den ene vej (dets overflade er ensidig)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>fladerne af panelet for en flade, som en udskæring deler i %1 stykker, danner ikke hver en region (%2 fundet)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>fladerne af panelet for flade %1, som en udskæring deler i %2 stykker, danner ikke hver en region (%3 fundet)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

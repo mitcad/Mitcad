@@ -76012,10 +76012,6 @@ ament_package()
         <translation>грані %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>грані панелі, яку виріз розділяє на %1 частин, не утворюють кожна однієї області (знайдено %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>усі грані різьби мають бути або внутрішніми, або зовнішніми</translation>
     </message>
@@ -76030,14 +76026,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>неможливо зорієнтувати всі грані сітки в один бік: її поверхня однобічна</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>грані панелі однієї грані, яку виріз розділяє на %1 частин, не утворюють кожна однієї області (знайдено %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>грані панелі грані %1, яку виріз розділяє на %2 частин, не утворюють кожна однієї області (знайдено %3)</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>

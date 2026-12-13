@@ -76012,10 +76012,6 @@ ament_package()
         <translation>%1 の面: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>切り欠きで %1 個に分割されたパネルの面が、それぞれ 1 つの領域になっていません(%2 個見つかりました)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>ねじの面はすべて内側か、すべて外側にしてください</translation>
     </message>
@@ -76030,14 +76026,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>この面のネットワークではすべての面を同じ向きにそろえられません(サーフェスが片側だけです)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>切り欠きで %1 個に分割された、ある面のパネルの面が、それぞれ 1 つの領域になっていません(%2 個見つかりました)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>切り欠きで %2 個に分割された面 %1 のパネルの面が、それぞれ 1 つの領域になっていません(%3 個見つかりました)</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>

@@ -39,11 +39,7 @@
 //! - coaxial pieces of a front cylinder between the same two flat faces
 //!   (a hole or cut-out across the whole bend splits it) are one bend, a
 //!   stretch of its tangent lines for each piece (mitcad#4514), its strip
-//!   the pieces as they develop. Where the cut-out runs on across the whole
-//!   panel after the bend (a window cut across a run of bends and panels,
-//!   which meet again beyond it), the pieces lead to faces in one plane:
-//!   they are pieces of one panel (mitcad#4602), its outline a region for
-//!   each, and the bends beyond it are split the same way.
+//!   the pieces as they develop.
 //!
 //! The bends are developed at the rules' neutral surface (their K-factor
 //! or allowance), with the holes and cut-outs of the faces' outlines. The
@@ -194,14 +190,14 @@ pub(super) fn reach<K: Kernel>(
         next += 1;
         let mut found: Vec<(Formed, Face)> = Vec::new();
         for (edge, start, end) in &lines {
-            let Some(round) = faces[i].names().find_map(|name| beside(name, edge)) else {
+            let Some(round) = beside(&faces[i].name, edge) else {
                 continue;
             };
             if bends
                 .iter()
                 .chain(found.iter().map(|(b, _)| b))
                 .any(|b| b.holds(&round))
-                || faces.iter().any(|f| f.is(&round))
+                || faces.iter().any(|f| f.name == round)
             {
                 continue;
             }
@@ -225,7 +221,7 @@ pub(super) fn reach<K: Kernel>(
                 let Some(name) = beside(&round, other) else {
                     continue;
                 };
-                if faces[i].is(&name) || far.iter().any(|(_, f)| f.name == name) {
+                if name == faces[i].name || far.iter().any(|(_, f)| f.name == name) {
                     continue;
                 }
                 let Ok(SurfaceGeometry::Plane { .. }) = ctx.kernel.face_geometry(shape, &name)
@@ -251,27 +247,20 @@ pub(super) fn reach<K: Kernel>(
             let Some((to_edge, flat)) = far.pop() else {
                 continue;
             };
-            // Another piece of a bend found from this panel to the same
+            // Another piece of a bend found from this face to the same
             // face (mitcad#4514): a hole or cut-out across the bend splits
-            // its cylinder; one bend, no loop. Or to another face in the
-            // same plane (mitcad#4602): a cut-out across the whole panel
-            // after the bend splits that panel too, into pieces the bend's
-            // pieces lead to, one panel (a window cut across a run of
-            // bends and panels, which meet again beyond it).
-            if let Some((known, panel)) = found.iter_mut().find(|(b, f)| {
-                b.same_cylinder(origin, axis, radius) && (f.is(&flat.name) || coplanar(f, &flat))
-            }) {
-                if !panel.is(&flat.name) {
-                    panel.pieces.push(flat.name.clone());
-                    panel.curves.extend(flat.curves);
-                }
+            // its cylinder; one bend, no loop.
+            if let Some((known, _)) = found
+                .iter_mut()
+                .find(|(b, f)| f.name == flat.name && b.same_cylinder(origin, axis, radius))
+            {
                 known
                     .more
                     .push((round, (edge.clone(), *start, *end), to_edge));
                 continue;
             }
-            let reached_before = faces.iter().any(|f| f.is(&flat.name))
-                || found.iter().any(|(_, f)| f.is(&flat.name));
+            let reached_before = faces.iter().any(|f| f.name == flat.name)
+                || found.iter().any(|(_, f)| f.name == flat.name);
             if reached_before {
                 return Err(placed_at(
                     vec![
@@ -311,14 +300,6 @@ pub(super) fn reach<K: Kernel>(
         return Ok(None);
     }
     Ok(Some(Reached { faces, bends }))
-}
-
-/// Whether the flat faces `a` and `b` lie in one plane, facing the same
-/// way (mitcad#4602): pieces of one panel.
-fn coplanar(a: &Face, b: &Face) -> bool {
-    norm(cross(a.normal, b.normal)) <= PARALLEL
-        && dot(a.normal, b.normal) > 0.0
-        && dot(sub(b.origin, a.origin), a.normal).abs() <= NEAR
 }
 
 /// Whether the cylinder `surface` lies about the axis through `point`
@@ -906,12 +887,10 @@ pub(super) fn convert<K: Kernel>(
         let SheetEmbedding::Plane { front_frame, .. } = &constructed.moving else {
             return Err("a bend's moving panel is not planar".into());
         };
-        // One region for each piece of a panel a cut-out splits
-        // (mitcad#4602).
-        let regions = outlines(to, front_frame, uid, &mut slot)?;
+        let region = outline(to, front_frame, uid, &mut slot)?;
         state.charts.push(SheetPatch {
             domain: SheetDomainRef::Panel(to_id),
-            regions,
+            regions: vec![region],
             embedding: constructed.moving.clone(),
         });
         // Read before the rips cut the panels (mitcad#4088).
@@ -1251,17 +1230,7 @@ pub(super) fn convert<K: Kernel>(
             Ok(Some(found)) if not_the_strip(ctx, shape, &developed, &found.areas).is_none() => {
                 holes = Some(found);
             }
-            _ => {
-                // An end cut across a bend at a slant (mitcad#4602: a
-                // bend's end on a plane leaning 12.5 degrees from square to
-                // both flanges) also keeps its cylinders from being the
-                // strip, as does a hole cut straight through a bend along
-                // one panel's normal and on into the next panel (its walls
-                // there 30 degrees off square); the face cut off square is
-                // the cause to name.
-                leaning(ctx, shape, &faces, &bends, rules.thickness, &aside.faces)?;
-                return Err(why);
-            }
+            _ => return Err(why),
         }
     }
     let (output, rebuilt) = match &holes {
@@ -1580,18 +1549,17 @@ fn leaning<K: Kernel>(
                 continue;
             };
             let [a, b] = edge.faces();
-            // The panel's face or a piece of it (mitcad#4602).
-            let (mine, other) = if flat.is(a) {
-                (a, b)
-            } else if flat.is(b) {
-                (b, a)
+            let other = if *a == flat.name {
+                b
+            } else if *b == flat.name {
+                a
             } else {
                 continue;
             };
             // Items set aside and countersinks (mitcad#4088) are no edges
             // of the sheet.
-            if faces.iter().any(|f| f.is(other))
-                || bends.iter().any(|b| b.holds(other))
+            if faces.iter().any(|f| f.name == *other)
+                || bends.iter().any(|b| b.face == *other)
                 || aside.contains(&other.to_string())
             {
                 continue;
@@ -1617,20 +1585,20 @@ fn leaning<K: Kernel>(
             };
             let places = vec![
                 NoticePlace::face(other.to_string()),
-                NoticePlace::face(mine.to_string()),
+                NoticePlace::face(flat.name.to_string()),
             ];
             match off {
                 Some(sine) if sine > limit => {
-                    return Err(off_square(other, mine, sine));
+                    return Err(off_square(other, &flat.name, sine));
                 }
                 Some(sine) if sine > 1e-6 => {
                     match found.iter_mut().find(|(f, _, _)| *f == *other) {
                         Some(known) if known.2 < sine => {
-                            known.1 = mine.clone();
+                            known.1 = flat.name.clone();
                             known.2 = sine;
                         }
                         Some(_) => {}
-                        None => found.push((other.clone(), mine.clone(), sine)),
+                        None => found.push((other.clone(), flat.name.clone(), sine)),
                     }
                 }
                 Some(_) => {}
@@ -1641,8 +1609,9 @@ fn leaning<K: Kernel>(
                          countersink): a sheet's edges and holes are cut square to its faces, so \
                          the body is no such sheet there",
                         format!(
-                            "face {other} beside face {mine} is cone-shaped (a countersink): a \
-                             sheet's edges and holes are cut square to its faces"
+                            "face {other} beside face {} is cone-shaped (a countersink): a \
+                             sheet's edges and holes are cut square to its faces",
+                            flat.name
                         ),
                     ));
                 }

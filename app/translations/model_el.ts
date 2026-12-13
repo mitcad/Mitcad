@@ -72456,10 +72456,6 @@ ament_package()
         <translation>οι έδρες του %1: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>οι έδρες ενός πάνελ που μια αποκοπή χωρίζει σε %1 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>Οι έδρες ενός σπειρώματος πρέπει να είναι όλες εσωτερικές ή όλες εξωτερικές</translation>
     </message>
@@ -72474,14 +72470,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>οι έδρες του πλέγματος δεν μπορούν να έχουν όλες τον ίδιο προσανατολισμό (η επιφάνειά του είναι μονόπλευρη)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>οι έδρες του πάνελ μιας έδρας που μια αποκοπή χωρίζει σε %1 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>οι έδρες του πάνελ της έδρας %1 που μια αποκοπή χωρίζει σε %2 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>

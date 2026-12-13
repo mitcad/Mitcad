@@ -76012,10 +76012,6 @@ ament_package()
         <translation>%1 的面：%2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>被切口分成 %1 块的面板，其各个面并未各自围成一个区域（找到 %2 个）</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>同一螺纹的各面须全部为内螺纹面，或全部为外螺纹面</translation>
     </message>
@@ -76030,14 +76026,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>控制网格的各面无法采用一致的朝向（该曲面是单侧的）</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>某个面所在的面板被切口分成 %1 块，其各个面并未各自围成一个区域（找到 %2 个）</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>面 %1 所在的面板被切口分成 %2 块，其各个面并未各自围成一个区域（找到 %3 个）</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>

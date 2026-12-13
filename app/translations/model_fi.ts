@@ -76000,10 +76000,6 @@ ament_package()
         <translation>kohteen %1 tahkot: %2</translation>
     </message>
     <message>
-        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>paneelin, jonka aukko jakaa %1 osaan, tahkot eivät muodosta kukin yhtä aluetta (löytyi %2)</translation>
-    </message>
-    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>kierteen tahkojen on oltava joko kaikki sisäisiä tai kaikki ulkoisia</translation>
     </message>
@@ -76018,14 +76014,6 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>verkon tahkoja ei voi kääntää kaikkia samaan suuntaan (sen pinta on yksipuolinen)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
-        <translation>tahkon paneelin, jonka aukko jakaa %1 osaan, tahkot eivät muodosta kukin yhtä aluetta (löytyi %2)</translation>
-    </message>
-    <message>
-        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
-        <translation>tahkon %1 paneelin, jonka aukko jakaa %2 osaan, tahkot eivät muodosta kukin yhtä aluetta (löytyi %3)</translation>
     </message>
     <message>
         <source>the faces or bodies do not meet: they have no curve in common</source>
